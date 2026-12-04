@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { Job, WorkerInfo } from '../api/types';
+import { imageOf, jobPrompt, modelOf, modelUsedBy, sourceJobOf } from './inspect';
+
+function job(overrides: Partial<Job>): Job {
+  return {
+    id: 'j',
+    task: 'image.generate',
+    params: {},
+    state: 'succeeded',
+    worker: 'image',
+    created_at: 1,
+    ...overrides
+  };
+}
+
+const image = { role: 'image', path: 'jobs/a/image.svg', media_type: 'image/svg+xml', bytes: 10 };
+const model = {
+  role: 'model',
+  path: 'jobs/b/model.glb',
+  media_type: 'model/gltf-binary',
+  bytes: 20
+};
+
+describe('jobPrompt', () => {
+  it('returns the trimmed prompt', () => {
+    expect(jobPrompt(job({ params: { prompt: ' a vase ' } }))).toBe('a vase');
+  });
+
+  it('returns null when there is none', () => {
+    expect(jobPrompt(job({ params: { prompt: 3 } }))).toBeNull();
+    expect(jobPrompt(job({ params: {} }))).toBeNull();
+  });
+});
+
+describe('artefacts', () => {
+  const done = job({ result: { artefacts: [model, image], metadata: {} } });
+
+  it('are found by role', () => {
+    expect(imageOf(done)).toBe(image);
+    expect(modelOf(done)).toBe(model);
+  });
+
+  it('fall back to the media type when the role is unexpected', () => {
+    const odd = job({ result: { artefacts: [{ ...image, role: 'picture' }], metadata: {} } });
+    expect(imageOf(odd)?.path).toBe(image.path);
+  });
+
+  it('are absent before the job succeeded', () => {
+    expect(imageOf(job({ state: 'running' }))).toBeUndefined();
+  });
+});
+
+describe('sourceJobOf', () => {
+  it('finds the image job behind a 3D job', () => {
+    const source = job({ id: 'a', result: { artefacts: [image], metadata: {} } });
+    const shape = job({ id: 'b', task: 'shape.generate', params: { image: image.path } });
+    expect(sourceJobOf(shape, [shape, source])).toBe(source);
+  });
+});
+
+describe('modelUsedBy', () => {
+  const descriptor = {
+    id: 'flux',
+    title: 'FLUX',
+    licence: { name: 'Apache-2.0', commercial_use: 'allowed' as const },
+    memory: { vram_mb: 1, ram_mb: 1 },
+    parked_ram_mb: 1
+  };
+  const workers: WorkerInfo[] = [
+    {
+      name: 'image',
+      reachable: true,
+      manifest: {
+        protocol: { major: 1, minor: 0 },
+        name: 'image',
+        simulated: false,
+        tasks: [
+          { name: 'image.generate', title: 'Image', lane: 'gpu', model: 'flux', params_schema: {} }
+        ],
+        models: [descriptor]
+      }
+    }
+  ];
+
+  it('follows the task to its model', () => {
+    expect(modelUsedBy(job({}), workers)).toBe(descriptor);
+  });
+
+  it('gives nothing for an unknown worker', () => {
+    expect(modelUsedBy(job({ worker: 'other' }), workers)).toBeUndefined();
+  });
+});

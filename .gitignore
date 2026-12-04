@@ -35,3 +35,7 @@ docs/.astro/
 
 # Local knowledge graph (graphify)
 /graphify-out/
+
+# SvelteKit (web interface)
+ui/build/
+ui/.svelte-kit/

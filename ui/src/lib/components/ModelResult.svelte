@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { fileUrl } from '../api/client';
+  import type { Job } from '../api/types';
+  import { formatBytes, formatFact } from '../format';
+  import type { MessageKey } from '../i18n';
+  import { modelOf } from '../jobs/inspect';
+  import { language, t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
+
+  // Facts a worker is known to report. Any other key is shown as it came.
+  const FACT_LABELS: Record<string, MessageKey> = {
+    seed: 'metaSeed',
+    resolution: 'metaResolution',
+    width: 'metaWidth',
+    height: 'metaHeight',
+    face_count: 'metaFaces',
+    vertex_count: 'metaVertices',
+    source_image: 'metaSourceImage'
+  };
+
+  let { job }: { job: Job } = $props();
+
+  const model = $derived(modelOf(job));
+  const facts = $derived(Object.entries(job.result?.metadata ?? {}));
+
+  function factLabel(key: string): string {
+    const label = FACT_LABELS[key];
+    return label ? t(label) : key;
+  }
+</script>
+
+{#if model}
+  <div class="card">
+    <h3>{t('modelReady')}</h3>
+    <dl class="facts">
+      <dt>{t('fileSize')}</dt>
+      <dd>{formatBytes(model.bytes, language.current)}</dd>
+    </dl>
+    <a class="button primary" href={fileUrl(model.path)} download={model.path.split('/').pop()}>
+      <Icon name="download" />
+      {t('downloadModel')}
+    </a>
+  </div>
+
+  {#if facts.length > 0}
+    <div class="card">
+      <h3>{t('factsTitle')}</h3>
+      <dl class="facts">
+        {#each facts as [key, value] (key)}
+          <dt>{factLabel(key)}</dt>
+          <dd>{formatFact(value)}</dd>
+        {/each}
+      </dl>
+    </div>
+  {/if}
+{/if}
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

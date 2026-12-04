@@ -1,0 +1,58 @@
+import createClient from 'openapi-fetch';
+import type { paths } from './schema';
+import type { Job, SystemInfo, TaskInfo } from './types';
+
+// The interface is served by the control plane (or proxied to it in development),
+// so every request is same-origin.
+const client = createClient<paths>({ baseUrl: '' });
+
+/** Prefix of the files the control plane serves from its data directory. */
+const FILES_PREFIX = '/api/v1/files/';
+
+/** A request the control plane refused, or that never reached it. */
+export class ApiRequestError extends Error {}
+
+/** Turns an openapi-fetch result into its data, or throws an error that people can read. */
+async function unwrap<T>(
+  request: Promise<{ data?: T; error?: unknown }>,
+  fallbackMessage: string
+): Promise<T> {
+  let result: { data?: T; error?: unknown };
+  try {
+    result = await request;
+  } catch {
+    throw new ApiRequestError(fallbackMessage);
+  }
+  if (result.data === undefined)
+    throw new ApiRequestError(errorMessage(result.error) ?? fallbackMessage);
+  return result.data;
+}
+
+/** Reads `error.message` from an `ApiError` body, whatever else the body holds. */
+export function errorMessage(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
+  const { error } = body;
+  if (typeof error !== 'object' || error === null || !('message' in error)) return undefined;
+  return typeof error.message === 'string' ? error.message : undefined;
+}
+
+/** URL of a file produced by a job; `path` is an artefact path, relative to the data directory. */
+export function fileUrl(path: string): string {
+  return FILES_PREFIX + path.split('/').map(encodeURIComponent).join('/');
+}
+
+export const api = {
+  system: (failure: string) => unwrap<SystemInfo>(client.GET('/api/v1/system'), failure),
+
+  tasks: async (failure: string): Promise<TaskInfo[]> =>
+    (await unwrap(client.GET('/api/v1/tasks'), failure)).tasks,
+
+  jobs: async (failure: string): Promise<Job[]> =>
+    (await unwrap(client.GET('/api/v1/jobs'), failure)).jobs,
+
+  createJob: (task: string, params: Record<string, unknown>, failure: string) =>
+    unwrap<Job>(client.POST('/api/v1/jobs', { body: { task, params } }), failure),
+
+  cancelJob: (id: string, failure: string) =>
+    unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure)
+};

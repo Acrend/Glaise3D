@@ -1,0 +1,41 @@
+/* Design tokens: the only place where colours, spacing and radii are chosen.
+   Dark, dense and calm, with one orange accent. Text colours were picked to reach
+   WCAG AA (4.5:1) on every surface below. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --surface-page: #121110;
+  --surface-panel: #1b1917;
+  --surface-raised: #26231f;
+  --surface-input: #100f0e;
+  --border: #3b3732;
+  --border-strong: #5a544d;
+
+  /* Text */
+  --text: #f2eee9;
+  --text-muted: #b5aea5;
+
+  /* Accent: used for the main action, focus and progress */
+  --accent: #e0703a;
+  --accent-strong: #f08a58;
+  --on-accent: #1a0c04;
+
+  /* Meaning. Always paired with a word or an icon, never colour alone. */
+  --ok: #7fd49a;
+  --warn: #f0c35a;
+  --danger: #ff8f85;
+
+  /* Spacing, radius, type */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --radius: 0.5rem;
+  --radius-small: 0.3rem;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --focus-ring: 2px solid var(--accent-strong);
+}

@@ -1,0 +1,88 @@
+<script lang="ts">
+  import { formatDuration, formatMebibytes } from '../format';
+  import { modelUsedBy } from '../jobs/inspect';
+  import { jobs } from '../state/jobs.svelte';
+  import { language, t } from '../state/language.svelte';
+  import { system } from '../state/system.svelte';
+  import LicenceBadge from './LicenceBadge.svelte';
+
+  const job = $derived(jobs.selected);
+  const model = $derived(job ? modelUsedBy(job, system.workers) : undefined);
+  const measure = $derived(job?.result?.measure);
+
+  const units = $derived({ mebibyte: t('unitMebibyte'), gibibyte: t('unitGibibyte') });
+</script>
+
+{#if job}
+  <section class="panel" aria-labelledby="identity-title">
+    <h2 id="identity-title">{t('detailsTitle')}</h2>
+
+    {#if model}
+      <dl class="facts">
+        <dt>{t('detailsModel')}</dt>
+        <dd>
+          {model.title}
+          <span class="id">{model.id}</span>
+        </dd>
+
+        <dt>{t('detailsLicence')}</dt>
+        <dd class="licence">
+          <span>{model.licence.name}</span>
+          <LicenceBadge use={model.licence.commercial_use} />
+          {#if model.licence.url}
+            <a href={model.licence.url} target="_blank" rel="noopener noreferrer">
+              {t('licenceLink')}
+            </a>
+          {/if}
+        </dd>
+      </dl>
+    {:else}
+      <p class="hint">{t('modelUnknown')}</p>
+    {/if}
+
+    {#if measure}
+      <h3>{t('detailsMeasure')}</h3>
+      <dl class="facts">
+        <dt>{t('measureDuration')}</dt>
+        <dd>{formatDuration(measure.duration_ms, language.current)}</dd>
+        <dt>{t('measureVram')}</dt>
+        <dd>{formatMebibytes(measure.vram_peak_mb, language.current, units)}</dd>
+        <dt>{t('measureRam')}</dt>
+        <dd>{formatMebibytes(measure.ram_peak_mb, language.current, units)}</dd>
+      </dl>
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-2) var(--space-4);
+    align-items: baseline;
+  }
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .id {
+    margin-left: var(--space-2);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .licence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+</style>
