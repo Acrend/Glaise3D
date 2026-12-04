@@ -174,8 +174,6 @@ Today only `docs/`, `e2e/`, `compose.dev.yaml` and `Taskfile.yml` exist.
 
 ## Open questions
 
-- The interface framework ([ADR 0007](../decisions/0007-web-interface-stack.md)) is the choice
-  most open to debate.
 - How much of a prototype library `glaise import` must understand.
 - Whether workers stream progress to the gateway or keep being polled. Polling survives a gateway
   restart during a long job; streaming is lighter.

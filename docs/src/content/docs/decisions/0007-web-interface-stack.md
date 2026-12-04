@@ -5,7 +5,7 @@ sidebar:
   label: "0007 Interface stack"
 ---
 
-**Status:** Proposed, open to debate · **Date:** 2026-12-04
+**Status:** Accepted · **Date:** 2026-12-04
 
 ## Context
 

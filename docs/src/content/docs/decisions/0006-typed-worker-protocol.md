@@ -5,7 +5,7 @@ sidebar:
   label: "0006 Worker protocol"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-04
+**Status:** Accepted · **Date:** 2026-12-04
 
 ## Context
 
