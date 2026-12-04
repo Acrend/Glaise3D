@@ -2,7 +2,7 @@
 title: Images and build times
 description: Why the prototype takes about thirty minutes to build, what its images weigh, and the plan to make builds short and portable across GPU generations.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 The prototype's first build takes about thirty minutes on a 28-thread machine, and it only works

@@ -15,14 +15,29 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 [Feuille de route](docs/src/content/docs/fr/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Pré-alpha.** Un prototype fonctionnel existe ; ce dépôt en est la réécriture complète. Les
-> versions 0.0.x posent les fondations (documentation, fiches de décision, CI/CD, releases) et ne
-> livrent pas encore d'application.
+> **Pré-alpha.** Un prototype fonctionnel existe ; ce dépôt en est la réécriture complète. Ce qui
+> tourne aujourd'hui, c'est la **démo** : le nouveau plan de contrôle et la nouvelle interface, avec
+> des workers simulés. Aucun vrai modèle n'a encore été porté : rien ici ne génère une vraie image
+> ni un vrai modèle 3D.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 
 *L'interface du prototype, en mode simulation. La réécriture sera livrée en français et en
 anglais.*
+
+## Essayer la démo
+
+Il faut Docker avec Compose v2, et aucun GPU :
+
+```sh
+git clone https://github.com/Acrend/Glaise3D.git
+cd Glaise3D
+docker compose up
+```
+
+Ouvrez ensuite <http://localhost:7900>. Le premier lancement construit l'image, ce qui prend
+quelques minutes. Vous obtenez la vraie file de tâches, la vraie gestion de la mémoire et la vraie
+interface ; les images et les modèles 3D sont des substituts produits par des workers simulés.
 
 ## Ce que ça fait
 
@@ -79,8 +94,9 @@ Tout tourne dans des conteneurs. Il faut Docker avec Compose v2 et
 
 ```sh
 task            # liste des tâches
+task up         # construit et lance la démo sur http://localhost:7900
 task docs:dev   # site de documentation avec rechargement à chaud
-task ci         # tout ce que lance la CI : linters, build du site, tests navigateur
+task ci         # tout ce que lance la CI : linters, tests unitaires et d'intégration, tests navigateur
 ```
 
 Lisez [CONTRIBUTING.md](CONTRIBUTING.md) avant d'ouvrir une pull request. Les contributions

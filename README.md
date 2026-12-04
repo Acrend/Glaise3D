@@ -14,13 +14,27 @@ quality review by local vision models, rigging and animation, and nothing leaves
 [Roadmap](docs/src/content/docs/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Pre-alpha.** A working prototype exists; this repository is its ground-up rewrite. Version
-> 0.0.x lays the foundations (documentation, decision records, CI/CD, releases) and ships no
-> application yet.
+> **Pre-alpha.** A working prototype exists; this repository is its ground-up rewrite. What runs
+> today is the **demo**: the new control plane and interface with simulated workers. No real model
+> has been ported yet, so nothing here generates a real image or a real 3D model.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
 
 *The prototype's interface, in simulation mode. The rewrite ships in English and French.*
+
+## Try the demo
+
+It needs Docker with Compose v2, and no GPU:
+
+```sh
+git clone https://github.com/Acrend/Glaise3D.git
+cd Glaise3D
+docker compose up
+```
+
+Then open <http://localhost:7900>. The first start builds the image, which takes a few minutes.
+You get the real job queue, memory planning and interface; the images and 3D models are
+placeholders made by simulated workers.
 
 ## What it does
 
@@ -84,8 +98,9 @@ Everything runs in containers. You need Docker with Compose v2 and
 
 ```sh
 task            # list the tasks
+task up         # build and start the demo on http://localhost:7900
 task docs:dev   # documentation site with hot reload
-task ci         # everything CI runs: linters, site build, browser tests
+task ci         # everything CI runs: linters, unit and integration tests, browser tests
 ```
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Humans and coding agents

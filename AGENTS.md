@@ -11,21 +11,29 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: foundations (v0.0.x).** There is no application code yet. The repository holds the
-documentation site, the decision records, the CI/CD pipeline and the release automation. Check
-the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
+**Current phase: walking skeleton (towards v0.1.0).** The control plane, a simulated worker and
+the first screen of the interface exist and run without a GPU. No real model worker has been
+rewritten yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a
+component exists.
 
 ## Map
 
 | Path | Contents |
 | --- | --- |
 | `README.md`, `README.fr.md` | Project front page, English and French |
+| `crates/glaise-protocol/` | Types of the public API and of the worker protocol: the source of every generated schema |
+| `crates/glaise-core/` | The rules, with no I/O: job states, scheduling, memory planning |
+| `crates/glaise-server/` | The control plane (`glaise` binary): HTTP API, SQLite store, engine loop |
+| `crates/glaise-mock-worker/` | A worker that speaks the real protocol and fakes its results (demo, tests) |
+| `protocol/` | OpenAPI documents **generated** from the Rust types. Never edit by hand: `task protocol:generate` |
+| `ui/` | The interface: Svelte 5, SvelteKit (static), TypeScript; English and French catalogues |
+| `docker/`, `compose.yaml` | The application image and the plain `docker compose up` |
 | `docs/` | Documentation site (Astro Starlight): configuration and a small link plugin |
 | `docs/src/content/docs/` | The pages: plain Markdown, also readable on GitHub |
 | `docs/src/content/docs/decisions/` | Architecture decision records (ADRs): one decision per file, with a status |
 | `docs/src/content/docs/architecture/` | Target architecture and the plans derived from the decisions |
 | `docs/src/content/docs/history/` | What the prototype did, measured and learned |
-| `e2e/` | Playwright tests (they exercise the documentation site until the app exists) |
+| `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
 | `Taskfile.yml`, `compose.dev.yaml` | Developer entry point and the tool containers behind it |
 | `.github/` | Workflows, issue and pull-request templates, dependency update config |
@@ -40,14 +48,30 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | Command | Effect |
 | --- | --- |
 | `task` | List every task |
+| `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
-| `task lint` | All linters: Markdown, workflows, repository links |
+| `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
+| `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
+| `task test:ui` | Unit tests of the interface |
+| `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
+| `task fmt` | Format Rust and interface sources |
+| `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |
+| `task cargo -- <args>` | Run cargo in the toolchain container |
 | `task docs:dev` | Documentation site with hot reload |
 | `task docs:build` | Build the static site |
 | `task test:site` | Playwright checks of the built site, screenshots in `data/shots/site/` |
 | `task lint:pr-title -- "feat(ui): add the viewer"` | Check a pull-request title |
 
 CI calls the same tasks. If a check fails in CI, reproduce it locally with the task of the same name.
+
+## Where things go
+
+- A change to what the control plane and a worker (or the interface) say to each other starts in
+  `crates/glaise-protocol`, then `task protocol:generate`. The generated files are committed.
+- A rule (which job may start, which model must leave memory) is a pure function in
+  `crates/glaise-core`, with unit tests. The server gathers facts and carries decisions out.
+- If it needs a model, a GPU tensor or Blender, it lives in a worker, never in the control plane.
+- Every text shown in the interface comes from `ui/src/lib/i18n/`, in English and in French.
 
 ## Rules
 

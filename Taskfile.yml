@@ -3,6 +3,7 @@
 # CI calls these same tasks: what passes here passes there.
 #
 #   task            list the tasks
+#   task up         build and start the application (demo mode, no GPU needed)
 #   task ci         run everything CI runs
 version: "3"
 
@@ -22,11 +23,50 @@ tasks:
 
   deps:
     desc: Install JavaScript dependencies (skipped while the lock file is unchanged)
-    sources: [package.json, package-lock.json, docs/package.json, e2e/package.json]
+    sources: [package.json, package-lock.json, docs/package.json, e2e/package.json, ui/package.json]
     generates: [node_modules/.package-lock.json]
     cmds:
       - mkdir -p data/cache/npm
       - "{{.RUN}} node npm ci"
+
+  # ─── Application ─────────────────────────────────────────────────────────
+  up:
+    desc: Build and start the application in demo mode on http://localhost:7900 (no GPU needed)
+    cmds: ["docker compose up --build --detach"]
+
+  down:
+    desc: Stop the application (its data volume is kept)
+    cmds: ["docker compose down"]
+
+  logs:
+    desc: Follow the logs of the application
+    cmds: ["docker compose logs --follow --tail 100"]
+    interactive: true
+
+  ui:dev:
+    desc: Interface with hot reload on http://localhost:7920, talking to the running application (task up first)
+    deps: [deps]
+    cmds: ["{{.RUN}} --service-ports ui"]
+    interactive: true
+
+  cargo:
+    desc: 'Run cargo in the toolchain container: task cargo -- add serde -p glaise-core'
+    cmds: ["{{.RUN}} rust cargo {{.CLI_ARGS}}"]
+
+  fmt:
+    desc: Format the Rust and interface sources
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} rust cargo fmt --all"
+      - "{{.RUN}} node npm run format --workspace ui"
+
+  protocol:generate:
+    desc: Regenerate the OpenAPI documents (protocol/) and the TypeScript API types from the Rust types
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi > protocol/api-v1.openapi.json'"
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi > protocol/worker-v1.openapi.json'"
+      - "{{.RUN}} node npm run generate:api --workspace ui"
 
   # ─── Documentation site ──────────────────────────────────────────────────
   docs:dev:
@@ -43,11 +83,36 @@ tasks:
 
   # ─── Linters ─────────────────────────────────────────────────────────────
   lint:
-    desc: Run every linter (Markdown, workflows, repository links)
+    desc: Run every linter (Markdown, workflows, repository links, Rust, interface, protocol)
     cmds:
       - task: lint:md
       - task: lint:workflows
       - task: lint:links
+      - task: lint:rust
+      - task: lint:ui
+      - task: lint:protocol
+
+  lint:rust:
+    desc: Check Rust formatting (rustfmt) and common mistakes (clippy, warnings are errors)
+    cmds:
+      - "{{.RUN}} rust cargo fmt --all -- --check"
+      - "{{.RUN}} rust cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+  lint:ui:
+    desc: Check the interface's types (svelte-check) and formatting (prettier)
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} node npm run check --workspace ui"
+      - "{{.RUN}} node npm run format:check --workspace ui"
+
+  lint:protocol:
+    desc: Fail when the protocol documents or the generated API types no longer match the Rust types
+    deps: [deps]
+    cmds:
+      # Generate again and compare with the files in the tree; `task protocol:generate` fixes a difference.
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi | diff -u protocol/api-v1.openapi.json -'"
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi | diff -u protocol/worker-v1.openapi.json -'"
+      - "{{.RUN}} node npm run check:api --workspace ui"
 
   lint:md:
     desc: Check Markdown style (rules in .markdownlint-cli2.jsonc)
@@ -74,6 +139,24 @@ tasks:
     silent: true
 
   # ─── Tests ───────────────────────────────────────────────────────────────
+  test:rust:
+    desc: Unit and integration tests of the Rust workspace (the control plane against simulated workers)
+    cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
+
+  test:ui:
+    desc: Unit tests of the interface (Vitest)
+    deps: [deps]
+    cmds: ["{{.RUN}} node npm run test --workspace ui"]
+
+  test:app:
+    desc: Browser tests of the running application in demo mode (Playwright), screenshots in data/shots/app/
+    deps: [deps]
+    cmds:
+      # Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
+      - GLAISE_MOCK_SPEED=0.2 docker compose up --build --detach
+      - mkdir -p data/shots/app data/playwright
+      - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
+
   test:site:
     desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/
     deps: [docs:build]
@@ -86,11 +169,14 @@ tasks:
     desc: Run everything CI runs, in the same order
     cmds:
       - task: lint
+      - task: test:rust
+      - task: test:ui
       - task: docs:build
       - task: test:site
+      - task: test:app
 
   clean:
     desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
     cmds:
       - "{{.DC}} --profile tools --profile docs down --remove-orphans"
-      - rm -rf node_modules docs/dist docs/.astro data/cache data/playwright .task
+      - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit target data/cache data/playwright .task

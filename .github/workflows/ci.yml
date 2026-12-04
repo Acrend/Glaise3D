@@ -33,8 +33,84 @@ jobs:
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: ${{ env.TASK_VERSION }}
+      # The Rust and interface linters run in their own jobs below, next to their tests.
       - name: Lint Markdown, workflows and repository links
-        run: task lint
+        run: task lint:md lint:workflows lint:links
+
+  rust:
+    name: rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Restore downloaded crates and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            data/cache/cargo/registry
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'docker/dev/rust.Dockerfile') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Formatting and clippy
+        run: task lint:rust
+      - name: Unit and integration tests
+        run: task test:rust
+      - name: Protocol documents and generated types are up to date
+        run: task lint:protocol
+
+  ui:
+    name: ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Types and formatting
+        run: task lint:ui
+      - name: Unit tests
+        run: task test:ui
+
+  app:
+    name: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Build the application image and run the browser tests against the demo
+        run: task test:app
+      - name: Show the application logs
+        if: ${{ failure() }}
+        run: docker compose logs --no-color --tail 200
+      - name: Upload screenshots and the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-test-evidence
+          path: |
+            data/shots/app/
+            data/playwright/app-report/
+          if-no-files-found: warn
+          retention-days: 14
 
   docs:
     name: docs
@@ -69,7 +145,7 @@ jobs:
   ok:
     name: ok
     if: ${{ always() }}
-    needs: [lint, docs]
+    needs: [lint, rust, ui, app, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

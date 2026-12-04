@@ -2,7 +2,7 @@
 title: Performance
 description: What the prototype measured for speed and memory, where the time and the memory go, and the optimisation work the rewrite plans, in order.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 The rewrite has three optimisation goals, in the maintainers' order of priority: memory and speed

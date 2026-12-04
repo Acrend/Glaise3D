@@ -1,0 +1,69 @@
+# Glaise3D, the plain way: `docker compose up`, then open http://localhost:7900
+#
+# This file is enough on its own. Today it starts the demo: the real control plane and interface,
+# with simulated workers, so no GPU and no model download are needed. Real workers join it as
+# they are rewritten (see the roadmap in the documentation).
+#
+# Settings (in the environment or in a `.env` file beside this one):
+#   GLAISE_PORT            port on this machine, 7900 by default
+#   GLAISE_VRAM_BUDGET_MB  VRAM the application may use
+#   GLAISE_RAM_BUDGET_MB   RAM the application may use
+#   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
+name: glaise3d
+
+x-app: &app
+  image: glaise3d:local
+  build:
+    context: .
+    dockerfile: docker/glaise.Dockerfile
+  restart: unless-stopped
+  # The containers need nothing beyond their own files and the data volume.
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-mock-worker: &mock-worker
+  <<: *app
+  entrypoint: ["glaise-mock-worker"]
+  command: ["serve"]
+  volumes:
+    - data:/data
+
+x-mock-env: &mock-env
+  GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+  GLAISE_DATA_DIR: /data
+  # 1 imitates real durations (a few seconds per job); the browser tests use a smaller factor.
+  GLAISE_MOCK_SPEED: ${GLAISE_MOCK_SPEED:-1}
+
+services:
+  # The control plane: API, job queue and the interface.
+  glaise:
+    <<: *app
+    ports:
+      # Local only. Glaise3D has no accounts yet: do not expose it to a network you do not trust.
+      - "127.0.0.1:${GLAISE_PORT:-7900}:8080"
+    environment:
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000
+      # Smaller than the two simulated models together, so that the demo shows a model being
+      # parked in RAM when the other one needs the GPU.
+      GLAISE_VRAM_BUDGET_MB: ${GLAISE_VRAM_BUDGET_MB:-16000}
+      GLAISE_RAM_BUDGET_MB: ${GLAISE_RAM_BUDGET_MB:-64000}
+    volumes:
+      - data:/data
+
+  # Simulated workers. They speak the real worker protocol and write small, real files.
+  image:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: image
+
+  shape:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: shape
+
+volumes:
+  # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
+  data:

@@ -13,6 +13,10 @@ sidebar:
 The rewrite proceeds in thin vertical slices. Each milestone leaves `main` in a state that can be
 run, tested in CI and released.
 
+**Where it stands:** the walking skeleton of 0.1.0 is built. The control plane, a simulated worker
+and the first screen of the interface run end to end with `docker compose up`, under browser
+tests. Milestone 0.2.0, the first real model worker, is next.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, automated releases | The site is live and a release is cut by the pipeline alone |

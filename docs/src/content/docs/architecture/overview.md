@@ -160,7 +160,8 @@ compose.dev.yaml       tool containers and development overrides
 Taskfile.yml           developer entry point
 ```
 
-Today only `docs/`, `e2e/`, `compose.dev.yaml` and `Taskfile.yml` exist.
+Today `crates/`, `ui/`, `protocol/`, `e2e/`, `docs/`, both compose files and `Taskfile.yml` exist.
+`workers/`, `registry/` and `bench/` arrive with the first real worker.
 
 ## Testing strategy
 

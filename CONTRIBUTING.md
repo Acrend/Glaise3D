@@ -1,9 +1,11 @@
 # Contributing to Glaise3D
 
-Thank you for looking into Glaise3D. The project is in its foundation phase: the architecture is
-being settled in the open, and no application code has landed yet. The most useful contributions
-right now are reviews of the [decision records](docs/src/content/docs/decisions/index.md) and of the
-[target architecture](docs/src/content/docs/architecture/overview.md).
+Thank you for looking into Glaise3D. The project is at its walking skeleton: the control plane,
+the interface and a simulated worker run end to end, and the real model workers are still to be
+ported. The most useful contributions right now are reviews of the
+[decision records](docs/src/content/docs/decisions/index.md), of the
+[target architecture](docs/src/content/docs/architecture/overview.md) and of the
+[worker protocol](docs/src/content/docs/architecture/protocol.md).
 
 Une version française de la présentation du projet se trouve dans [README.fr.md](README.fr.md).
 Les contributions (code, commits, tickets) se font en anglais.

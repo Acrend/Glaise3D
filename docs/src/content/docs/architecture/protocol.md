@@ -1,0 +1,82 @@
+---
+title: Protocol and API
+description: The two contracts of Glaise3D - the worker protocol and the public API - where they are defined, and how to change them.
+sidebar:
+  order: 2
+---
+
+Glaise3D has two contracts, both HTTP and JSON, both at version 1. They are defined once, as Rust
+types in the crate `glaise-protocol` ([ADR 0006](../decisions/0006-typed-worker-protocol.md)).
+Everything else is generated from them.
+
+| Contract | Between | Generated document |
+| --- | --- | --- |
+| Worker protocol | The control plane and one model worker | `protocol/worker-v1.openapi.json` |
+| Public API | The interface, or any other client, and the control plane | `protocol/api-v1.openapi.json` |
+
+A running control plane also serves the second document at `/api/v1/openapi.json`.
+
+## Worker protocol
+
+A worker serves one model family, runs one job at a time and keeps its model between jobs. The
+control plane decides when a worker runs, parks its model in RAM or unloads it; a worker never
+decides that on its own.
+
+| Operation | Purpose |
+| --- | --- |
+| `GET /v1/manifest` | What the worker offers: tasks with the schema of their parameters, models with their licence and measured memory |
+| `GET /v1/status` | Where the model is (GPU, RAM, not loaded) and the current or last job, with its progress |
+| `POST /v1/run` | Start a task. Answers at once; the job is followed through `status` |
+| `POST /v1/load` | Bring a model to the GPU, as a job |
+| `POST /v1/cancel` | Ask the running job to stop at its next checkpoint |
+| `POST /v1/park` | Move the model from VRAM to RAM |
+| `POST /v1/unload` | Drop the model from memory |
+| `POST /v1/config` | Set the memory limits the worker must respect |
+
+Three choices are worth knowing:
+
+- **Workers are polled.** The control plane asks for `status` twice a second. A job therefore
+  survives a restart of the control plane: it is found again at the next poll. A job that its
+  worker no longer knows is reported as `interrupted`, never silently lost.
+- **Files are not sent over HTTP.** The control plane and the workers share a data directory.
+  A run request names an output directory inside it; the result lists the files written there.
+- **Memory figures travel with the manifest.** The control plane plans what must leave the GPU
+  from what each worker declares, not from constants in its own code.
+
+## Public API
+
+All paths start with `/api/v1`.
+
+| Operation | Purpose |
+| --- | --- |
+| `GET /system` | Version, mode (`demo` when a worker fakes its results) and the state of each worker |
+| `GET /tasks` | Every task a job can be created for |
+| `POST /jobs` | Queue a job: a task name and its parameters |
+| `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |
+| `POST /jobs/{id}/cancel` | Cancel a queued or running job |
+| `GET /events` | Live updates as server-sent events (`job`, `workers`) |
+| `GET /files/jobs/...` | The files a job produced |
+
+A job is `queued`, then `running`, then `succeeded`, `failed` or `cancelled`. One GPU job runs
+at a time, in arrival order; a job that needs no GPU does not wait behind it.
+
+Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
+`out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.
+
+## Changing a contract
+
+1. Edit the types in `crates/glaise-protocol`.
+2. Run `task protocol:generate`. It rewrites the two documents and the TypeScript types of the
+   interface (`ui/src/lib/api/schema.d.ts`).
+3. Commit the generated files with the change. CI fails when they are out of date, and reviewers
+   read the difference in `protocol/` to see what the change does to the contract.
+
+Adding a field is a minor change. Removing or renaming one, or changing its meaning, is a major
+change: it needs a new version of the paths (`/v2/...`) and a decision record.
+
+## The simulated worker
+
+`glaise-mock-worker` implements the worker protocol in full, with simulated durations and small
+real files (an SVG picture, a binary glTF model). It is what the demo runs and what the tests of
+the control plane drive, so the code path that is tested is the one that ships. A real worker
+replaces it by answering the same eight operations.

@@ -1,6 +1,6 @@
-# Tool containers for development and CI. Nothing here is the application:
-# these services lint, build the documentation and run the browser tests,
-# so that the only host requirements are Docker and Task.
+# Tool containers for development and CI. Nothing here is the application (that is compose.yaml):
+# these services lint, build, test and serve sources with hot reload, so that the only host
+# requirements are Docker and Task.
 #
 # Use them through the Taskfile (`task --list`), not directly.
 name: glaise3d-dev
@@ -12,7 +12,7 @@ x-tool: &tool
   volumes:
     # `:z` lets containers read the bind mount on SELinux hosts (Fedora, RHEL). Ignored elsewhere.
     - .:/repo:z
-  environment:
+  environment: &tool-env
     HOME: /tmp
     CI: ${CI:-}
     npm_config_cache: /repo/data/cache/npm
@@ -28,6 +28,21 @@ services:
     <<: *tool
     image: node:26.14.0-trixie-slim
     profiles: [tools]
+
+  # Rust toolchain for the control plane: `task lint:rust`, `task test:rust`, `task cargo -- <args>`.
+  rust:
+    <<: *tool
+    build:
+      context: docker/dev
+      dockerfile: rust.Dockerfile
+    image: glaise3d-dev-rust:1.100.1
+    profiles: [tools]
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+      # Downloaded crates are kept between runs; build output goes to target/ (ignored by git).
+      CARGO_HOME: /repo/data/cache/cargo
+      CARGO_TERM_COLOR: always
 
   # Documentation site with hot reload: `task docs:dev`.
   docs:
@@ -67,3 +82,33 @@ services:
     <<: *tool
     image: lycheeverse/lychee:0.24.2
     profiles: [tools]
+
+  # Interface with hot reload, talking to the running application: `task up`, then `task ui:dev`.
+  ui:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [app]
+    networks: [app]
+    ports:
+      - "127.0.0.1:${UI_PORT:-7920}:5173"
+    environment:
+      <<: *tool-env
+      GLAISE_API: http://glaise:8080
+    command: ["npm", "run", "dev", "--workspace", "ui", "--", "--host", "0.0.0.0"]
+
+  # Browsers for the end-to-end tests of the application: `task test:app`.
+  e2e-app:
+    <<: *tool
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: [app]
+    ipc: host
+    networks: [app]
+    environment:
+      <<: *tool-env
+      APP_URL: http://glaise:8080
+
+networks:
+  # The network of the application started by compose.yaml. It exists once `task up` has run.
+  app:
+    name: glaise3d_default
+    external: true

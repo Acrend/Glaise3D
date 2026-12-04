@@ -58,6 +58,7 @@ export default defineConfig({
           translations: { fr: 'Architecture' },
           items: [
             { slug: 'architecture/overview' },
+            { slug: 'architecture/protocol' },
             { slug: 'architecture/run-modes' },
             { slug: 'architecture/images-and-builds' },
             { slug: 'architecture/performance' },

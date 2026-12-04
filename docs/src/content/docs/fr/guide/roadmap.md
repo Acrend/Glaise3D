@@ -13,6 +13,10 @@ sidebar:
 La réécriture avance par fines tranches verticales. Chaque jalon laisse `main` dans un état qui se
 lance, se teste en CI et se publie.
 
+**Où en est-on :** le squelette de la 0.1.0 est construit. Le plan de contrôle, un worker simulé et
+le premier écran de l'interface tournent de bout en bout avec `docker compose up`, sous tests
+navigateur. Le jalon 0.2.0, le premier vrai worker de modèle, est le suivant.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |

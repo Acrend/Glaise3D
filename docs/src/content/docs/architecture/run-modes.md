@@ -2,7 +2,7 @@
 title: Run modes
 description: One set of images, two ways to run them - the developer workflow and a plain docker compose up - with desktop packages left open for later.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 Glaise3D has two audiences with different needs. Both run the same images.
@@ -18,8 +18,11 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | Files | `Taskfile.yml`, `compose.yaml` and `compose.dev.yaml` together | `compose.yaml` and an optional `.env` |
 
 > [!NOTE]
-> Until version 0.1.0 there is no application to start. The Taskfile already drives the
-> documentation site, the linters and the browser tests, with the same container-only approach.
+> Today both modes start the **demo**: the real control plane and interface with simulated
+> workers, so no GPU is needed. `task up` builds the image from the sources and serves it on
+> <http://localhost:7900>; `task ui:dev` adds the interface with hot reload on port 7920. Rust
+> sources are not mounted yet: run `task up` again after changing them (dependencies stay
+> compiled in a build cache). Prebuilt images come with the release candidates.
 
 ## Developer mode
 
