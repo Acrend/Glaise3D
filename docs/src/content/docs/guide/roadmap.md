@@ -15,7 +15,8 @@ run, tested in CI and released.
 
 **Where it stands:** the walking skeleton of 0.1.0 is built. The control plane, a simulated worker
 and the first screen of the interface run end to end with `docker compose up`, under browser
-tests. Milestone 0.2.0, the first real model worker, is next.
+tests. The first real model worker, text to image with FLUX.2 klein 4B,
+runs on a GPU with `task up:gpu`; 3D is still simulated. Milestone 0.2.0 is in progress.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

@@ -27,8 +27,8 @@ class GenerateParams:
 ```
 
 Supported types: `str`, `int`, `float`, `bool`, `Literal[...]`, `X | None` and `list[X]` of those.
-Metadata keys: `description`, `minimum`, `maximum`, `min_length`, `max_length`. A field without a
-default is required. Anything else needs a decision record first.
+Metadata keys: `description`, `minimum`, `maximum`, `multiple_of`, `min_length`, `max_length`. A
+field without a default is required. Anything else needs a decision record first.
 
 **The worker**: a name, the models it can load with their measured memory and licence, and three
 memory operations.
@@ -74,7 +74,9 @@ class ImageWorker(Worker):
 - Maps exceptions: `Cancelled` gives a `cancelled` job, `MemoryError` or any exception named
   `OutOfMemoryError` (PyTorch's) gives `out_of_memory`, `InvalidParams` gives `invalid_params`,
   anything else gives `internal`.
-- Measures duration and the RAM peak of the process. Override `vram_used_mb()` to report VRAM.
+- Measures duration and the RAM peak of the process. Override `vram_used_mb()` to report VRAM, and
+  `reset_vram_peak()` with `vram_peak_mb()` to report the VRAM peak of each job (the default peak
+  is the value at the end of the job).
 - After every job and every unload, runs `gc.collect()` and glibc's `malloc_trim`: the prototype
   kept tens of GB of RAM in the allocator after models were unloaded.
 - Stores the memory budgets as `self.vram_budget_mb` and `self.ram_budget_mb` and calls

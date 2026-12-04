@@ -18,7 +18,9 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | Files | `Taskfile.yml`, `compose.yaml` and `compose.dev.yaml` together | `compose.yaml` and an optional `.env` |
 
 > [!NOTE]
-> Today both modes start the **demo**: the real control plane and interface with simulated
+> One real model exists: with an NVIDIA GPU, `task up:gpu` (the `compose.gpu.yaml` overlay)
+> replaces the simulated image worker by FLUX.2 klein 4B; the 3D worker stays simulated. Otherwise
+> today both modes start the **demo**: the real control plane and interface with simulated
 > workers, so no GPU is needed. `task up` builds the image from the sources and serves it on
 > <http://localhost:7900>; `task ui:dev` adds the interface with hot reload on port 7920. Rust
 > sources are not mounted yet: run `task up` again after changing them (dependencies stay

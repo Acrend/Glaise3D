@@ -11,9 +11,10 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: walking skeleton (towards v0.1.0).** The control plane, a simulated worker and
-the first screen of the interface exist and run without a GPU. No real model worker has been
-rewritten yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a
+**Current phase: walking skeleton, first real worker (towards v0.1.0 and v0.2.0).** The control
+plane and the first screen of the interface exist and run without a GPU against simulated workers.
+One real worker exists, the image worker (FLUX.2 klein 4B, needs an NVIDIA GPU); the 3D worker is
+still simulated. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a
 component exists.
 
 ## Map
@@ -28,12 +29,15 @@ component exists.
 | `protocol/` | OpenAPI documents **generated** from the Rust types. Never edit by hand: `task protocol:generate` |
 | `ui/` | The interface: Svelte 5, SvelteKit (static), TypeScript; English and French catalogues |
 | `docker/`, `compose.yaml` | The application image and the plain `docker compose up` |
+| `docker/workers/` | Images of the real model workers (GPU), built from the repository root |
+| `compose.gpu.yaml` | Overlay on `compose.yaml` that swaps the simulated image worker for the real one |
 | `docs/` | Documentation site (Astro Starlight): configuration and a small link plugin |
 | `docs/src/content/docs/` | The pages: plain Markdown, also readable on GitHub |
 | `docs/src/content/docs/decisions/` | Architecture decision records (ADRs): one decision per file, with a status |
 | `docs/src/content/docs/architecture/` | Target architecture and the plans derived from the decisions |
 | `docs/src/content/docs/history/` | What the prototype did, measured and learned |
 | `workers/sdk/` | The Python worker SDK (`glaise_worker`): standard library only, implements worker protocol v1 |
+| `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B; its unit tests need no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
@@ -50,11 +54,13 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | Command | Effect |
 | --- | --- |
 | `task` | List every task |
-| `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it |
+| `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
+| `task up:gpu` | The same with the real image worker (NVIDIA GPU; the first image downloads about 16 GB) |
+| `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
 | `task fmt` | Format Rust and interface sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |

@@ -17,7 +17,7 @@ from typing import Any, Literal, Union
 from .errors import InvalidParams
 
 # Keys of `field(metadata=...)` that become JSON Schema keywords and checks.
-_SCALAR_KEYWORDS = {"minimum": "minimum", "maximum": "maximum"}
+_SCALAR_KEYWORDS = {"minimum": "minimum", "maximum": "maximum", "multiple_of": "multipleOf"}
 _SIZE_KEYWORDS = {"min_length": "minLength", "max_length": "maxLength"}
 _JSON_NAMES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 _JSON_TYPE_OF_VALUE = {
@@ -43,8 +43,13 @@ class _Scalar:
     kind: type  # str, int, float or bool
     minimum: float | None = None
     maximum: float | None = None
+    multiple_of: int | None = None  # whole numbers only
     min_length: int | None = None
     max_length: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.multiple_of is not None and (self.kind is not int or self.multiple_of < 1):
+            raise TypeError("`multiple_of` needs a whole-number field and a positive value")
 
     def schema(self) -> dict[str, Any]:
         schema: dict[str, Any] = {"type": _JSON_NAMES[self.kind]}
@@ -75,6 +80,8 @@ class _Scalar:
             raise InvalidParams(f"`{where}` must be at least {self.minimum}, got {value}")
         if self.maximum is not None and value > self.maximum:
             raise InvalidParams(f"`{where}` must be at most {self.maximum}, got {value}")
+        if self.multiple_of is not None and value % self.multiple_of:
+            raise InvalidParams(f"`{where}` must be a multiple of {self.multiple_of}, got {value}")
         return float(value) if self.kind is float else value
 
 

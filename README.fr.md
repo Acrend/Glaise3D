@@ -16,9 +16,9 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 
 > [!IMPORTANT]
 > **Pré-alpha.** Un prototype fonctionnel existe ; ce dépôt en est la réécriture complète. Ce qui
-> tourne aujourd'hui, c'est la **démo** : le nouveau plan de contrôle et la nouvelle interface, avec
-> des workers simulés. Aucun vrai modèle n'a encore été porté : rien ici ne génère une vraie image
-> ni un vrai modèle 3D.
+> tourne aujourd'hui, c'est le nouveau plan de contrôle et la nouvelle interface avec **un vrai
+> modèle** : texte vers image avec FLUX.2 klein 4B (Apache-2.0), sur un GPU NVIDIA. La 3D reste
+> simulée, et sans GPU toute l'application tourne en **démo** avec des workers simulés.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 
@@ -95,6 +95,7 @@ Tout tourne dans des conteneurs. Il faut Docker avec Compose v2 et
 ```sh
 task            # liste des tâches
 task up         # construit et lance la démo sur http://localhost:7900
+task up:gpu     # la même chose avec le vrai modèle d'image (GPU NVIDIA, environ 16 Go à télécharger)
 task docs:dev   # site de documentation avec rechargement à chaud
 task ci         # tout ce que lance la CI : linters, tests unitaires et d'intégration, tests navigateur
 ```

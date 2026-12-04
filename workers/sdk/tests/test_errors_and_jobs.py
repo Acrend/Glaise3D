@@ -250,3 +250,51 @@ def test_loading_takes_the_first_part_of_the_progress_bar(start):
     # While loading the bar stays within the first fifth; the task then starts from there.
     assert all(f <= 0.2 for stage, f in seen if stage == "loading")
     assert [f for _, f in seen] == sorted(f for _, f in seen)
+
+
+class PeakWorker(Worker):
+    """Reports a peak that differs from the value at the end, and counts the resets."""
+
+    name = "peak"
+    models = [Model("m", "M", Licence("MIT", "allowed"), vram_mb=1, ram_mb=1, parked_ram_mb=1)]
+
+    def __init__(self) -> None:
+        self.resets = 0
+
+    def reset_vram_peak(self) -> None:
+        self.resets += 1
+
+    def vram_used_mb(self) -> int:
+        return 100
+
+    def vram_peak_mb(self) -> int:
+        return 900
+
+    @task("peak.run", title="Peak", model="m")
+    def run(self, params: EmptyParams, job: Job) -> Result:
+        return job.result()
+
+
+@dataclass
+class EmptyParams:
+    pass
+
+
+def test_the_vram_peak_hooks_are_called_and_reported(start):
+    worker = PeakWorker()
+    client = start(worker)
+    client.run("j1", task="peak.run", params={})
+    job, _ = client.wait()
+    assert worker.resets == 1
+    assert job["result"]["measure"]["vram_peak_mb"] == 900
+    assert client.status()["memory"]["vram_used_mb"] == 100
+
+
+def test_the_peak_defaults_to_the_vram_used_at_the_end(start):
+    class Plain(PeakWorker):
+        vram_peak_mb = Worker.vram_peak_mb  # the base class default
+
+    client = start(Plain())
+    client.run("j1", task="peak.run", params={})
+    job, _ = client.wait()
+    assert job["result"]["measure"]["vram_peak_mb"] == 100

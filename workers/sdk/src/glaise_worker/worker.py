@@ -75,6 +75,16 @@ class Worker:
         """
         return None
 
+    def reset_vram_peak(self) -> None:
+        """Called when a job starts: make `vram_peak_mb()` count from now on. Default: nothing."""
+
+    def vram_peak_mb(self) -> int | None:
+        """Highest VRAM used by this process since `reset_vram_peak()`, reported as the job's peak.
+
+        Default: `vram_used_mb()`, which is only the value at the end of the job.
+        """
+        return self.vram_used_mb()
+
     def tasks(self) -> list[TaskSpec]:
         return _collect_tasks(self)
 

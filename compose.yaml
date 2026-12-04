@@ -1,8 +1,9 @@
 # Glaise3D, the plain way: `docker compose up`, then open http://localhost:7900
 #
-# This file is enough on its own. Today it starts the demo: the real control plane and interface,
-# with simulated workers, so no GPU and no model download are needed. Real workers join it as
-# they are rewritten (see the roadmap in the documentation).
+# This file is enough on its own. It starts the demo: the real control plane and interface, with
+# simulated workers, so no GPU and no model download are needed. Real workers join it as they are
+# rewritten (see the roadmap in the documentation); with an NVIDIA GPU, add compose.gpu.yaml to
+# swap the simulated image worker for the real one.
 #
 # Settings (in the environment or in a `.env` file beside this one):
 #   GLAISE_PORT            port on this machine, 7900 by default

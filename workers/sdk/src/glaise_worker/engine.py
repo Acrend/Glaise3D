@@ -150,6 +150,19 @@ class Engine:
             log.exception("vram_used_mb() failed; reporting 0")
             return 0
 
+    def _vram_peak_mb(self) -> int:
+        try:
+            return max(0, int(self.worker.vram_peak_mb() or 0))
+        except Exception:
+            log.exception("vram_peak_mb() failed; reporting 0")
+            return 0
+
+    def _reset_vram_peak(self) -> None:
+        try:
+            self.worker.reset_vram_peak()
+        except Exception:
+            log.exception("reset_vram_peak() failed; the peak will be a lifetime peak")
+
     # ─── Starting jobs ──────────────────────────────────────────────────────────────────────────
 
     def run(self, request: Any) -> Accepted:
@@ -302,6 +315,7 @@ class Engine:
         job = self._new_job(record, output_dir)
         started = time.monotonic()
         memory.reset_ram_peak()
+        self._reset_vram_peak()
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
             needs_loading = self._bring_to_gpu(spec.model, job, share=LOADING_SHARE)
@@ -317,6 +331,7 @@ class Engine:
         job = self._new_job(record, self.data_dir / "loads" / record.id)
         started = time.monotonic()
         memory.reset_ram_peak()
+        self._reset_vram_peak()
         try:
             self._bring_to_gpu(model.id, job, share=1.0)
             self._finish(record, started, result=Result())
@@ -368,7 +383,7 @@ class Engine:
         duration_ms = int((time.monotonic() - started) * 1000)
         measure = Measure(
             duration_ms=duration_ms,
-            vram_peak_mb=self._vram_used_mb(),
+            vram_peak_mb=self._vram_peak_mb(),
             ram_peak_mb=memory.ram_peak_mb(),
         )
         state, info = "succeeded", None

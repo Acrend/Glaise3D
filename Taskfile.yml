@@ -13,11 +13,16 @@ env:
   HOST_GID: { sh: id -g }
 
 vars:
+  GPU: docker compose -f compose.yaml -f compose.gpu.yaml
   DC: docker compose -f compose.dev.yaml
   RUN: docker compose -f compose.dev.yaml run --rm
   # uv in the `python` container: locked versions, only the dependency group a task needs, and one
   # virtual environment per task and Python version under data/cache (set with `-e` by each task).
   UV: python uv run --project workers/sdk --locked --no-default-groups
+  # The image worker's unit tests: only its `test` group (pytest, pillow) is installed, never torch
+  # or diffusers. `--only-group` leaves out the project and its dependencies; the sources and the
+  # SDK are found through `pythonpath` in workers/image/pyproject.toml.
+  UV_IMAGE: python uv run --project workers/image --locked --python 3.12 --only-group test
   # Oldest and newest Python the SDK supports (ADR 0016); the newest must exist in the uv image.
   PY_VERSIONS: "3.10 3.15"
 
@@ -39,9 +44,15 @@ tasks:
     desc: Build and start the application in demo mode on http://localhost:7900 (no GPU needed)
     cmds: ["docker compose up --build --detach"]
 
+  up:gpu:
+    desc: Build and start the application with the real image worker (NVIDIA GPU; first image downloads about 16 GB)
+    cmds: ["{{.GPU}} up --build --detach"]
+
   down:
-    desc: Stop the application (its data volume is kept)
-    cmds: ["docker compose down"]
+    desc: Stop the application, in demo or GPU mode (its data volume and the downloaded models are kept)
+    cmds:
+      # The overlay only replaces the image service: this stops whichever variant is running.
+      - "{{.GPU}} down"
 
   logs:
     desc: Follow the logs of the application
@@ -123,7 +134,7 @@ tasks:
       - "{{.RUN}} node npm run check:api --workspace ui"
 
   lint:python:
-    desc: Check the worker SDK and its examples (ruff), and that the generated protocol.py is up to date
+    desc: Check the worker SDK, its examples and the workers (ruff), and that the generated protocol.py is up to date
     cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff check --config workers/sdk/pyproject.toml workers"
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --check --config workers/sdk/pyproject.toml workers"
@@ -162,10 +173,11 @@ tasks:
     cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
 
   test:python:
-    desc: Tests of the worker SDK (pytest) on the oldest and on the newest supported Python
+    desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the image worker
     cmds:
       - for: { var: PY_VERSIONS }
         cmd: "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-{{.ITEM}} {{.UV}} --python {{.ITEM}} --group test pytest -c workers/sdk/pyproject.toml workers/sdk/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-image {{.UV_IMAGE}} pytest -c workers/image/pyproject.toml workers/image/tests {{.CLI_ARGS}}"
 
   test:ui:
     desc: Unit tests of the interface (Vitest)
@@ -180,6 +192,10 @@ tasks:
       - GLAISE_MOCK_SPEED=0.2 docker compose up --build --detach
       - mkdir -p data/shots/app data/playwright
       - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
+
+  test:gpu:
+    desc: Smoke test of the real image worker against the running GPU stack (task up:gpu first; needs a GPU)
+    cmds: ["scripts/gpu-smoke.sh"]
 
   test:site:
     desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/

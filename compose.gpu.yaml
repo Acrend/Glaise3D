@@ -1,0 +1,51 @@
+# Glaise3D with a real image model: an overlay on compose.yaml for machines with an NVIDIA GPU.
+#
+#   docker compose -f compose.yaml -f compose.gpu.yaml up --build     (or: task up:gpu)
+#
+# It replaces the simulated `image` worker by the real one (FLUX.2 klein 4B). The `shape` worker
+# stays simulated, so the application still says honestly that it is in demo mode. The first
+# image downloads about 16 GB of model files into the `models` volume; later starts reuse them.
+#
+# Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
+#
+# Settings, in addition to those of compose.yaml:
+#   GLAISE_MODELS_DIR      where models are stored: a folder on this machine, or the `models` volume
+#                          by default
+#   GLAISE_VRAM_BUDGET_MB  unset by default here: without a budget the control plane does no memory
+#   GLAISE_RAM_BUDGET_MB   planning (hardware profiles come in a later milestone). Set them to see
+#                          a model being parked in RAM when another one needs the GPU.
+services:
+  glaise:
+    # The demo budgets of compose.yaml are dropped; a budget set in the environment still reaches
+    # the control plane (a variable without a value passes the host's, and nothing when unset).
+    environment:
+      GLAISE_VRAM_BUDGET_MB:
+      GLAISE_RAM_BUDGET_MB:
+
+  image:
+    image: glaise3d-worker-image:local
+    build:
+      context: .
+      dockerfile: docker/workers/image.Dockerfile
+    entrypoint: !reset null
+    command: !reset []
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+    volumes: !override
+      - data:/data
+      - ${GLAISE_MODELS_DIR:-models}:/models
+    # The root file system stays read-only, as in compose.yaml; PyTorch and Python need a /tmp.
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.
+  models:

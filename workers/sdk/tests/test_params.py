@@ -15,6 +15,7 @@ from glaise_worker.params import json_schema, parse
 class Everything:
     prompt: str = field(metadata={"min_length": 1, "max_length": 20, "description": "What to draw"})
     width: int = field(default=1024, metadata={"minimum": 256, "maximum": 2048})
+    tile: int = field(default=64, metadata={"multiple_of": 16})
     scale: float = field(default=1.5, metadata={"minimum": 0.5, "maximum": 4})
     fast: bool = False
     seed: int | None = field(default=None, metadata={"minimum": 0})
@@ -128,3 +129,14 @@ def test_unsupported_types_are_refused_when_the_schema_is_built():
         json_schema(Bad)
     with pytest.raises(TypeError, match="dataclass"):
         json_schema(dict)
+
+
+def test_multiple_of_is_declared_in_the_schema_and_checked():
+    assert json_schema(Everything)["properties"]["tile"] == {
+        "type": "integer",
+        "multipleOf": 16,
+        "default": 64,
+    }
+    assert parse(Everything, {"prompt": "a", "tile": 48}).tile == 48
+    with pytest.raises(InvalidParams, match="`tile` must be a multiple of 16, got 50"):
+        parse(Everything, {"prompt": "a", "tile": 50})

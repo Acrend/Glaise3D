@@ -15,7 +15,9 @@ lance, se teste en CI et se publie.
 
 **Où en est-on :** le squelette de la 0.1.0 est construit. Le plan de contrôle, un worker simulé et
 le premier écran de l'interface tournent de bout en bout avec `docker compose up`, sous tests
-navigateur. Le jalon 0.2.0, le premier vrai worker de modèle, est le suivant.
+navigateur. Le premier vrai worker de modèle, texte vers image
+avec FLUX.2 klein 4B, tourne sur un GPU avec `task up:gpu` ; la 3D reste simulée. Le jalon 0.2.0 est
+en cours.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
