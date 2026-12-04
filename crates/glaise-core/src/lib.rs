@@ -1,0 +1,13 @@
+//! The rules of the control plane, as plain functions over plain data.
+//!
+//! Nothing here opens a socket, a file or a database: the server gathers the facts, asks these
+//! functions what to do, and carries it out. That keeps every decision testable without a
+//! worker, a GPU or a clock.
+//!
+//! - [`job`]: which state a job may move to.
+//! - [`schedule`]: which waiting jobs may start now.
+//! - [`memory`]: which models must leave the GPU or the RAM before another one works.
+
+pub mod job;
+pub mod memory;
+pub mod schedule;

@@ -1,0 +1,559 @@
+//! The control plane and two real mock workers, driven through the public HTTP API.
+//!
+//! Nothing here is faked on the control plane's side: it starts as it does in production, with a
+//! database in a temporary data directory and workers reached over HTTP. Only the models are
+//! simulated, by the mock worker. Tests wait by polling, never by sleeping a fixed time.
+
+use std::time::{Duration, Instant};
+
+use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
+use glaise_protocol::api::{ApiError, Event, Job, JobList, JobState, Mode, SystemInfo, TaskList};
+use glaise_protocol::common::ErrorCode;
+use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerStatus};
+use glaise_server::app::{App, serve};
+use glaise_server::config::{ServeConfig, WorkerAddress};
+use reqwest::StatusCode;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+/// A run takes about 0.3 s (0.7 s for the whole chain) with a cold model.
+const FAST: f32 = 0.03;
+/// Slow enough to cancel, queue behind, or stop the control plane during a job: about 1.6 s cold.
+const SLOW: f32 = 0.15;
+/// A test that waits longer than this has hung: fail with what was last seen.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// One control plane, running until [`Plane::stop`].
+struct Plane {
+    base: String,
+    stop: oneshot::Sender<()>,
+    task: JoinHandle<anyhow::Result<()>>,
+}
+
+/// Two mock workers and, usually, a control plane in front of them.
+struct Studio {
+    image_url: String,
+    shape_url: String,
+    data_dir: TempDir,
+    http: reqwest::Client,
+    plane: Option<Plane>,
+}
+
+async fn start_worker(profile: ProfileKind, data_dir: &TempDir, speed: f32) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let url = format!("http://{}", listener.local_addr().expect("worker address"));
+    let config = WorkerConfig { profile, data_dir: data_dir.path().to_path_buf(), speed };
+    tokio::spawn(glaise_mock_worker::serve(listener, config, std::future::pending()));
+    url
+}
+
+impl Studio {
+    /// Workers and control plane, ready to take jobs.
+    async fn start(speed: f32, budget: Option<(u32, u32)>) -> Self {
+        let data_dir = TempDir::new().expect("temporary data directory");
+        let image_url = start_worker(ProfileKind::Image, &data_dir, speed).await;
+        let shape_url = start_worker(ProfileKind::Shape, &data_dir, speed).await;
+        let mut studio =
+            Self { image_url, shape_url, data_dir, http: reqwest::Client::new(), plane: None };
+        studio.start_plane(budget).await;
+        studio
+    }
+
+    /// Starts a control plane on the data directory and the workers, and waits until it has
+    /// reached both workers (it refuses jobs for tasks it has not heard of yet).
+    async fn start_plane(&mut self, budget: Option<(u32, u32)>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind the control plane");
+        let address = listener.local_addr().expect("control plane address");
+        let worker = |name: &str, url: &str| WorkerAddress { name: name.into(), url: url.into() };
+        let config = ServeConfig {
+            listen: address,
+            data_dir: self.data_dir.path().to_path_buf(),
+            workers: vec![worker("image", &self.image_url), worker("shape", &self.shape_url)],
+            ui_dir: None,
+            vram_budget_mb: budget.map(|(vram, _)| vram),
+            ram_budget_mb: budget.map(|(_, ram)| ram),
+            poll_ms: 20,
+            worker_grace_s: 1,
+        };
+        let app = App::new(config).expect("start the control plane");
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(serve(app, listener, async move {
+            let _ = stopped.await;
+        }));
+        self.plane = Some(Plane { base: format!("http://{address}"), stop, task });
+
+        let started = Instant::now();
+        loop {
+            let system = self.system().await;
+            if system.workers.len() == 2 && system.workers.iter().all(|worker| worker.reachable) {
+                return;
+            }
+            assert!(started.elapsed() < PATIENCE, "the workers were never reached: {system:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Shuts the control plane down gracefully and waits until it is gone.
+    async fn stop_plane(&mut self) {
+        let plane = self.plane.take().expect("a running control plane");
+        plane.stop.send(()).expect("the control plane is still listening for its shutdown");
+        plane.task.await.expect("the server task").expect("a clean shutdown");
+    }
+
+    fn url(&self, path: &str) -> String {
+        let plane = self.plane.as_ref().expect("a running control plane");
+        format!("{}{path}", plane.base)
+    }
+
+    async fn get(&self, path: &str) -> reqwest::Response {
+        self.http.get(self.url(path)).send().await.expect("request")
+    }
+
+    async fn get_json<T: DeserializeOwned>(&self, path: &str) -> T {
+        let response = self.get(path).await;
+        assert_eq!(response.status(), StatusCode::OK, "GET {path}");
+        response.json().await.expect("a JSON body")
+    }
+
+    async fn system(&self) -> SystemInfo {
+        self.get_json("/api/v1/system").await
+    }
+
+    /// Creates a job and returns it as the API answers: `queued`.
+    async fn create(&self, task: &str, params: Value) -> Job {
+        let (status, body) = self.try_create(task, params).await;
+        assert_eq!(status, StatusCode::CREATED, "creating {task}: {body}");
+        serde_json::from_value(body).expect("a job")
+    }
+
+    async fn try_create(&self, task: &str, params: Value) -> (StatusCode, Value) {
+        let response = self
+            .http
+            .post(self.url("/api/v1/jobs"))
+            .json(&json!({ "task": task, "params": params }))
+            .send()
+            .await
+            .expect("request");
+        (response.status(), response.json().await.expect("a JSON body"))
+    }
+
+    async fn cancel(&self, id: &str) -> (StatusCode, Value) {
+        let response = self.http.post(self.url(&format!("/api/v1/jobs/{id}/cancel"))).send().await;
+        let response = response.expect("request");
+        (response.status(), response.json().await.expect("a JSON body"))
+    }
+
+    async fn job(&self, id: &str) -> Job {
+        self.get_json(&format!("/api/v1/jobs/{id}")).await
+    }
+
+    async fn jobs(&self) -> Vec<Job> {
+        self.get_json::<JobList>("/api/v1/jobs").await.jobs
+    }
+
+    /// Polls until `done` accepts the job. Panics with the last job seen when it never does.
+    async fn wait_for(&self, id: &str, what: &str, done: impl Fn(&Job) -> bool) -> Job {
+        let started = Instant::now();
+        loop {
+            let job = self.job(id).await;
+            if done(&job) {
+                return job;
+            }
+            assert!(
+                started.elapsed() < PATIENCE,
+                "timed out waiting for the job to be {what}; last seen: {job:#?}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_for_end(&self, id: &str) -> Job {
+        self.wait_for(id, "final", |job| job.state.is_final()).await
+    }
+
+    async fn wait_for_state(&self, id: &str, state: JobState) -> Job {
+        self.wait_for(id, &format!("{state:?}"), |job| job.state == state).await
+    }
+
+    /// An image job that ends, then the shape job fed with its picture.
+    async fn run_chain(&self) -> (Job, Job) {
+        let image = self.create("image.generate", image_params()).await;
+        let image = self.wait_for_state(&image.id, JobState::Succeeded).await;
+        let shape = self.create("shape.generate", json!({ "image": artefact_path(&image) })).await;
+        let shape = self.wait_for_state(&shape.id, JobState::Succeeded).await;
+        (image, shape)
+    }
+}
+
+fn image_params() -> Value {
+    json!({ "prompt": "a small blue teapot", "width": 256, "height": 256, "seed": 1 })
+}
+
+fn artefact_path(job: &Job) -> String {
+    let result = job.result.as_ref().expect("a result");
+    result.artefacts[0].path.clone()
+}
+
+fn placement_of(system: &SystemInfo, worker: &str) -> Placement {
+    let worker = system.workers.iter().find(|info| info.name == worker).expect("a known worker");
+    worker.status.as_ref().expect("a reachable worker").model.placement
+}
+
+async fn worker_status(http: &reqwest::Client, url: &str) -> WorkerStatus {
+    let response = http.get(format!("{url}/v1/status")).send().await.expect("request");
+    response.json().await.expect("a worker status")
+}
+
+fn error_of(job: &Job) -> (ErrorCode, String) {
+    let error = job.error.as_ref().unwrap_or_else(|| panic!("the job has no error: {job:#?}"));
+    (error.code, error.message.clone())
+}
+
+#[tokio::test]
+async fn the_system_reports_demo_mode_with_both_workers_and_their_tasks() {
+    let studio = Studio::start(FAST, None).await;
+
+    let system = studio.system().await;
+    assert_eq!(system.mode, Mode::Demo);
+    assert_eq!(system.workers.len(), 2);
+    for (info, name, task) in system
+        .workers
+        .iter()
+        .zip([("image", "image.generate"), ("shape", "shape.generate")])
+        .map(|(info, (name, task))| (info, name, task))
+    {
+        assert_eq!(info.name, name);
+        assert!(info.reachable, "{name} should be reachable");
+        let manifest = info.manifest.as_ref().expect("a manifest");
+        assert_eq!(manifest.name, name);
+        assert!(manifest.simulated);
+        assert_eq!(manifest.tasks[0].name, task);
+        assert!(info.status.is_some());
+    }
+
+    let tasks: TaskList = studio.get_json("/api/v1/tasks").await;
+    let mut offered: Vec<(&str, &str)> =
+        tasks.tasks.iter().map(|info| (info.worker.as_str(), info.task.name.as_str())).collect();
+    offered.sort_unstable();
+    assert_eq!(offered, [("image", "image.generate"), ("shape", "shape.generate")]);
+}
+
+#[tokio::test]
+async fn an_image_job_goes_from_queued_to_succeeded_and_its_file_can_be_downloaded() {
+    let studio = Studio::start(FAST, None).await;
+
+    let created = studio.create("image.generate", image_params()).await;
+    assert_eq!(created.state, JobState::Queued);
+    assert_eq!(created.worker, "image");
+
+    let running = studio.wait_for_state(&created.id, JobState::Running).await;
+    assert!(running.started_at.is_some());
+    assert!(running.ended_at.is_none());
+
+    let done = studio.wait_for_state(&created.id, JobState::Succeeded).await;
+    let (started, ended) = (done.started_at.expect("started_at"), done.ended_at.expect("ended_at"));
+    assert!(started <= ended);
+    assert!(done.progress.is_none(), "a finished job has no progress");
+    assert!(done.error.is_none());
+    let result = done.result.as_ref().expect("a result");
+    assert_eq!(result.artefacts.len(), 1);
+    let artefact = &result.artefacts[0];
+    assert_eq!(artefact.media_type, "image/svg+xml");
+
+    let response = studio.get(&format!("/api/v1/files/{}", artefact.path)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let policy = response.headers().get("content-security-policy").expect("a content policy");
+    assert!(policy.to_str().unwrap().contains("sandbox"), "policy: {policy:?}");
+    let body = response.bytes().await.expect("a body");
+    assert_eq!(body.len() as u64, artefact.bytes);
+    assert!(body.starts_with(b"<svg"), "not an SVG: {:?}", &body[..body.len().min(40)]);
+}
+
+#[tokio::test]
+async fn a_shape_job_fed_with_the_image_artefact_produces_a_glb() {
+    let studio = Studio::start(FAST, None).await;
+
+    let (image, shape) = studio.run_chain().await;
+    assert_eq!(shape.worker, "shape");
+    let artefact = &shape.result.as_ref().expect("a result").artefacts[0];
+    assert_eq!(artefact.media_type, "model/gltf-binary");
+    assert!(artefact.path.starts_with("jobs/"), "path: {}", artefact.path);
+    assert_ne!(artefact.path, artefact_path(&image));
+
+    let response = studio.get(&format!("/api/v1/files/{}", artefact.path)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.bytes().await.expect("a body");
+    assert!(body.starts_with(b"glTF"), "not a GLB: {:?}", &body[..body.len().min(8)]);
+}
+
+#[tokio::test]
+async fn with_a_budget_the_idle_model_is_parked_in_ram_to_make_room() {
+    let studio = Studio::start(FAST, Some((16_000, 64_000))).await;
+
+    studio.run_chain().await;
+
+    let system = studio.system().await;
+    assert_eq!(placement_of(&system, "image"), Placement::Ram);
+    assert_eq!(placement_of(&system, "shape"), Placement::Gpu);
+}
+
+#[tokio::test]
+async fn without_a_budget_both_models_stay_on_the_gpu() {
+    let studio = Studio::start(FAST, None).await;
+
+    studio.run_chain().await;
+
+    let system = studio.system().await;
+    assert_eq!(placement_of(&system, "image"), Placement::Gpu);
+    assert_eq!(placement_of(&system, "shape"), Placement::Gpu);
+}
+
+#[tokio::test]
+async fn a_job_whose_model_exceeds_the_budget_fails_with_out_of_memory() {
+    let studio = Studio::start(FAST, Some((8_000, 64_000))).await;
+
+    let job = studio.create("image.generate", image_params()).await;
+    let failed = studio.wait_for_state(&job.id, JobState::Failed).await;
+
+    let (code, message) = error_of(&failed);
+    assert_eq!(code, ErrorCode::OutOfMemory);
+    assert!(message.contains("budget"), "the message should mention the budget: {message}");
+    assert!(failed.result.is_none());
+}
+
+#[tokio::test]
+async fn gpu_jobs_run_one_at_a_time_in_arrival_order() {
+    let studio = Studio::start(SLOW, None).await;
+
+    let mut ids = Vec::new();
+    for seed in 0..3 {
+        let params = json!({ "prompt": "a queue of pictures", "seed": seed, "width": 256 });
+        ids.push(studio.create("image.generate", params).await.id);
+    }
+
+    // Look at the whole queue over and over until it is empty: two jobs running at the same
+    // time would show up in some snapshot.
+    let started = Instant::now();
+    loop {
+        let jobs: Vec<Job> =
+            studio.jobs().await.into_iter().filter(|job| ids.contains(&job.id)).collect();
+        let running = jobs.iter().filter(|job| job.state == JobState::Running).count();
+        assert!(running <= 1, "two jobs run at once: {jobs:#?}");
+        if jobs.iter().all(|job| job.state.is_final()) {
+            break;
+        }
+        assert!(started.elapsed() < PATIENCE, "the queue did not drain: {jobs:#?}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let mut previous_end = None;
+    for id in &ids {
+        let job = studio.job(id).await;
+        assert_eq!(job.state, JobState::Succeeded, "{job:#?}");
+        let (started, ended) = (job.started_at.unwrap(), job.ended_at.unwrap());
+        if let Some(previous_end) = previous_end {
+            assert!(started >= previous_end, "job {id} started before the previous one ended");
+        }
+        previous_end = Some(ended);
+    }
+}
+
+#[tokio::test]
+async fn a_queued_job_is_cancelled_at_once_and_a_running_one_ends_cancelled() {
+    let studio = Studio::start(SLOW, None).await;
+
+    let first = studio.create("image.generate", image_params()).await;
+    let second = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&first.id, JobState::Running).await;
+
+    // The second job waits behind the first: cancelling it needs no worker.
+    let (status, body) = studio.cancel(&second.id).await;
+    assert_eq!(status, StatusCode::OK);
+    let answer: Job = serde_json::from_value(body).expect("a job");
+    assert_eq!(answer.state, JobState::Cancelled);
+    assert_eq!(studio.job(&second.id).await.state, JobState::Cancelled);
+
+    // The first one stops at its worker's next checkpoint.
+    let (status, _) = studio.cancel(&first.id).await;
+    assert_eq!(status, StatusCode::OK);
+    let cancelled = studio.wait_for_state(&first.id, JobState::Cancelled).await;
+    assert!(cancelled.ended_at.is_some());
+    assert!(cancelled.result.is_none());
+
+    for id in [&first.id, &second.id] {
+        let (status, body) = studio.cancel(id).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let error: ApiError = serde_json::from_value(body).expect("an API error");
+        assert_eq!(error.error.code, ErrorCode::Conflict);
+    }
+}
+
+#[tokio::test]
+async fn a_job_cannot_be_cancelled_once_it_has_succeeded() {
+    let studio = Studio::start(FAST, None).await;
+
+    let job = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&job.id, JobState::Succeeded).await;
+
+    let (status, body) = studio.cancel(&job.id).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let error: ApiError = serde_json::from_value(body).expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::Conflict);
+    assert_eq!(studio.job(&job.id).await.state, JobState::Succeeded);
+}
+
+#[tokio::test]
+async fn a_simulated_out_of_memory_fails_the_job_with_that_error_code() {
+    let studio = Studio::start(FAST, None).await;
+
+    let params = json!({ "prompt": "too big", "simulate_failure": "out_of_memory" });
+    let job = studio.create("image.generate", params).await;
+    let failed = studio.wait_for_state(&job.id, JobState::Failed).await;
+
+    assert_eq!(error_of(&failed).0, ErrorCode::OutOfMemory);
+    assert!(failed.progress.is_none());
+    assert!(failed.ended_at.is_some());
+}
+
+#[tokio::test]
+async fn bad_requests_get_a_json_error_with_a_stable_code() {
+    let studio = Studio::start(FAST, None).await;
+
+    let (status, body) = studio.try_create("music.generate", json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let error: ApiError = serde_json::from_value(body).expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::InvalidParams);
+
+    let response = studio.get("/api/v1/jobs/no-such-job").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let error: ApiError = response.json().await.expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::NotFound);
+
+    let response = studio.get("/api/v1/no-such-endpoint").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let error: ApiError = response.json().await.expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::NotFound);
+
+    assert_eq!(studio.get("/healthz").await.status(), StatusCode::OK);
+}
+
+/// Reads server-sent events from a response, one at a time.
+struct EventStream {
+    response: reqwest::Response,
+    buffer: String,
+}
+
+impl EventStream {
+    /// The next event as its name and its JSON data. Comments (keep-alives) are skipped.
+    async fn next(&mut self) -> (String, Event) {
+        loop {
+            while let Some(end) = self.buffer.find("\n\n") {
+                let block: String = self.buffer.drain(..end + 2).collect();
+                let field = |name: &str| {
+                    let prefix = format!("{name}:");
+                    block.lines().find_map(|line| line.strip_prefix(&prefix)).map(str::trim)
+                };
+                if let (Some(name), Some(data)) = (field("event"), field("data")) {
+                    let event = serde_json::from_str(data)
+                        .unwrap_or_else(|error| panic!("bad event data {data:?}: {error}"));
+                    return (name.to_string(), event);
+                }
+            }
+            let chunk = self.response.chunk().await.expect("a readable stream");
+            let chunk = chunk.expect("the stream ended too early");
+            self.buffer.push_str(&String::from_utf8_lossy(&chunk));
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_event_stream_opens_with_workers_then_follows_a_job_to_its_end() {
+    let studio = Studio::start(FAST, None).await;
+
+    let response = studio.get("/api/v1/events").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut stream = EventStream { response, buffer: String::new() };
+
+    let reading = async {
+        let (name, event) = stream.next().await;
+        assert_eq!(name, "workers");
+        assert!(matches!(event, Event::Workers { .. }), "{event:?}");
+
+        // The stream is subscribed once the headers are in, so no event of this job is missed.
+        let created = studio.create("image.generate", image_params()).await;
+        let mut states = Vec::new();
+        loop {
+            let (name, event) = stream.next().await;
+            if let Event::Job { job } = event {
+                assert_eq!(name, "job");
+                assert_eq!(job.id, created.id);
+                states.push(job.state);
+                if job.state.is_final() {
+                    return states;
+                }
+            }
+        }
+    };
+    let states = tokio::time::timeout(Duration::from_secs(20), reading)
+        .await
+        .expect("the event stream should carry the whole job");
+
+    assert_eq!(states.first(), Some(&JobState::Queued));
+    assert_eq!(states.last(), Some(&JobState::Succeeded));
+}
+
+#[tokio::test]
+async fn a_running_job_survives_a_restart_of_the_control_plane() {
+    let mut studio = Studio::start(SLOW, None).await;
+
+    let job = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&job.id, JobState::Running).await;
+
+    studio.stop_plane().await;
+    studio.start_plane(None).await;
+
+    // Found again at the first turn of the new control plane, then followed to its end.
+    let done = studio.wait_for_end(&job.id).await;
+    assert_eq!(done.state, JobState::Succeeded, "{done:#?}");
+    assert!(done.result.is_some());
+}
+
+#[tokio::test]
+async fn a_job_its_worker_has_forgotten_is_interrupted() {
+    let mut studio = Studio::start(SLOW, None).await;
+
+    let job = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&job.id, JobState::Running).await;
+    studio.stop_plane().await;
+
+    // While nobody watches, the job finishes and the worker moves on to another job: its status
+    // no longer mentions ours, exactly as after a restart of the worker.
+    let started = Instant::now();
+    loop {
+        let status = worker_status(&studio.http, &studio.image_url).await;
+        if status.job.is_some_and(|job: WorkerJob| job.state == WorkerJobState::Succeeded) {
+            break;
+        }
+        assert!(started.elapsed() < PATIENCE, "the worker never finished the job");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let other = json!({
+        "job_id": "somebody-else",
+        "task": "image.generate",
+        "params": image_params(),
+        "output_dir": "jobs/somebody-else",
+    });
+    let accepted = studio.http.post(format!("{}/v1/run", studio.image_url)).json(&other);
+    assert_eq!(accepted.send().await.expect("request").status(), StatusCode::OK);
+
+    studio.start_plane(None).await;
+
+    let done = studio.wait_for_end(&job.id).await;
+    assert_eq!(done.state, JobState::Interrupted, "{done:#?}");
+    assert_eq!(error_of(&done).0, ErrorCode::Interrupted);
+    assert!(done.result.is_none());
+}

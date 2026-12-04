@@ -1,0 +1,201 @@
+//! What the control plane knows of each worker, and how it talks to them.
+
+use std::sync::RwLock;
+use std::time::{Duration, Instant};
+
+use glaise_protocol::api::{Mode, TaskInfo, WorkerInfo};
+use glaise_protocol::common::{ErrorCode, ErrorInfo, TimestampMs};
+use glaise_protocol::worker::{
+    Accepted, Ack, ModelDescriptor, RunRequest, TaskDescriptor, WorkerManifest, WorkerStatus, paths,
+};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::config::WorkerAddress;
+
+/// A configured worker, as last seen.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub name: String,
+    pub url: String,
+    /// Read once, the first time the worker answers.
+    pub manifest: Option<WorkerManifest>,
+    /// Absent while the worker does not answer.
+    pub status: Option<WorkerStatus>,
+    /// Since when it has not answered; absent while it answers and before the first attempt.
+    pub unreachable_since: Option<Instant>,
+    /// When a job was last started on it: the least recently used model leaves memory first.
+    pub last_used: TimestampMs,
+}
+
+impl Entry {
+    pub fn info(&self) -> WorkerInfo {
+        WorkerInfo {
+            name: self.name.clone(),
+            reachable: self.status.is_some(),
+            manifest: self.manifest.clone(),
+            status: self.status.clone(),
+        }
+    }
+
+    pub fn task(&self, name: &str) -> Option<&TaskDescriptor> {
+        self.manifest.as_ref()?.tasks.iter().find(|task| task.name == name)
+    }
+
+    pub fn model(&self, id: &str) -> Option<&ModelDescriptor> {
+        self.manifest.as_ref()?.models.iter().find(|model| model.id == id)
+    }
+}
+
+/// Every configured worker. Locks are held for the time of a copy, never across an `await`.
+pub struct Registry {
+    entries: RwLock<Vec<Entry>>,
+}
+
+impl Registry {
+    pub fn new(addresses: &[WorkerAddress]) -> Self {
+        let entries = addresses
+            .iter()
+            .map(|address| Entry {
+                name: address.name.clone(),
+                url: address.url.clone(),
+                manifest: None,
+                status: None,
+                unreachable_since: None,
+                last_used: TimestampMs::default(),
+            })
+            .collect();
+        Self { entries: RwLock::new(entries) }
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        self.entries.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    pub fn entry(&self, name: &str) -> Option<Entry> {
+        self.entries().into_iter().find(|entry| entry.name == name)
+    }
+
+    pub fn update(&self, name: &str, change: impl FnOnce(&mut Entry)) {
+        let mut entries = self.entries.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.name == name) {
+            change(entry);
+        }
+    }
+
+    pub fn snapshot(&self) -> Vec<WorkerInfo> {
+        self.entries().iter().map(Entry::info).collect()
+    }
+
+    /// Every task offered by a worker that has answered at least once.
+    pub fn tasks(&self) -> Vec<TaskInfo> {
+        let mut tasks = Vec::new();
+        for entry in self.entries() {
+            for task in entry.manifest.iter().flat_map(|manifest| &manifest.tasks) {
+                tasks.push(TaskInfo { worker: entry.name.clone(), task: task.clone() });
+            }
+        }
+        tasks
+    }
+
+    pub fn find_task(&self, name: &str) -> Option<TaskInfo> {
+        self.tasks().into_iter().find(|info| info.task.name == name)
+    }
+
+    pub fn mode(&self) -> Mode {
+        let simulated =
+            |entry: &Entry| entry.manifest.as_ref().is_some_and(|manifest| manifest.simulated);
+        if self.entries().iter().any(simulated) { Mode::Demo } else { Mode::Live }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum WorkerError {
+    /// No answer, or an answer that is not the protocol.
+    #[error("the worker cannot be reached: {0}")]
+    Unreachable(String),
+    /// The worker understood and said no.
+    #[error("the worker refused ({status}): {}", error.message)]
+    Refused { status: u16, error: ErrorInfo },
+}
+
+impl WorkerError {
+    /// The error as it is recorded on a job.
+    pub fn info(&self) -> ErrorInfo {
+        match self {
+            Self::Unreachable(reason) => {
+                ErrorInfo::new(ErrorCode::WorkerUnavailable, reason.clone())
+            }
+            Self::Refused { error, .. } => error.clone(),
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        matches!(self, Self::Refused { status: 409, .. })
+    }
+}
+
+/// HTTP client of the worker protocol. One per process: it keeps connections open.
+#[derive(Clone)]
+pub struct WorkerClient {
+    http: reqwest::Client,
+}
+
+impl WorkerClient {
+    pub fn new(timeout: Duration) -> Result<Self, reqwest::Error> {
+        Ok(Self { http: reqwest::Client::builder().timeout(timeout).build()? })
+    }
+
+    pub async fn manifest(&self, url: &str) -> Result<WorkerManifest, WorkerError> {
+        answer(self.http.get(format!("{url}{}", paths::MANIFEST))).await
+    }
+
+    pub async fn status(&self, url: &str) -> Result<WorkerStatus, WorkerError> {
+        answer(self.http.get(format!("{url}{}", paths::STATUS))).await
+    }
+
+    pub async fn run(&self, url: &str, request: &RunRequest) -> Result<Accepted, WorkerError> {
+        self.post(url, paths::RUN, Some(request)).await
+    }
+
+    pub async fn cancel(&self, url: &str) -> Result<Ack, WorkerError> {
+        self.post(url, paths::CANCEL, None::<&()>).await
+    }
+
+    pub async fn park(&self, url: &str) -> Result<Ack, WorkerError> {
+        self.post(url, paths::PARK, None::<&()>).await
+    }
+
+    pub async fn unload(&self, url: &str) -> Result<Ack, WorkerError> {
+        self.post(url, paths::UNLOAD, None::<&()>).await
+    }
+
+    async fn post<B: Serialize, T: DeserializeOwned>(
+        &self,
+        url: &str,
+        path: &str,
+        body: Option<&B>,
+    ) -> Result<T, WorkerError> {
+        let request = self.http.post(format!("{url}{path}"));
+        answer(match body {
+            Some(body) => request.json(body),
+            None => request,
+        })
+        .await
+    }
+}
+
+/// Sends a request and reads the answer the protocol promises: the expected body on success, an
+/// [`ErrorInfo`] with an error status otherwise.
+async fn answer<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, WorkerError> {
+    let unreachable = |error: reqwest::Error| WorkerError::Unreachable(error.to_string());
+    let response = request.send().await.map_err(unreachable)?;
+    let status = response.status();
+    if status.is_success() {
+        return response.json().await.map_err(unreachable);
+    }
+    match response.json::<ErrorInfo>().await {
+        Ok(error) => Err(WorkerError::Refused { status: status.as_u16(), error }),
+        Err(_) => Err(WorkerError::Unreachable(format!("unexpected answer with status {status}"))),
+    }
+}

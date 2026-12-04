@@ -1,0 +1,197 @@
+//! `shape.generate`: builds a small vase-like solid of revolution as a GLB file.
+//!
+//! The vase is faceted (flat shading, one normal per triangle). Its outline and colour come from
+//! the seed, so different seeds give visibly different models.
+
+use std::f32::consts::TAU;
+use std::io;
+use std::path::Path;
+
+use glaise_protocol::common::Artefact;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use super::{
+    Output, Rng, SimulatedFailure, Stage, artefact_path, default_seed, hsl_to_rgb, safe_relative,
+};
+use crate::glb::{self, Mesh};
+
+pub const TASK: &str = "shape.generate";
+pub const MODEL: &str = "trellis-2-4b";
+
+const RESOLUTIONS: [u32; 3] = [512, 1024, 1536];
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Params {
+    /// Path of an image artefact, relative to the data directory.
+    image: String,
+    #[serde(default = "default_resolution")]
+    resolution: u32,
+    seed: Option<u32>,
+    pub simulate_failure: Option<SimulatedFailure>,
+}
+
+fn default_resolution() -> u32 {
+    1024
+}
+
+impl Params {
+    pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
+        let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if !RESOLUTIONS.contains(&params.resolution) {
+            return Err(format!(
+                "`resolution` must be one of 512, 1024, 1536, got {}",
+                params.resolution
+            ));
+        }
+        let image = safe_relative(&params.image).map_err(|e| format!("`image`: {e}"))?;
+        if !data_dir.join(image).is_file() {
+            return Err(format!("`image`: no file `{}` in the data directory", params.image));
+        }
+        Ok(params)
+    }
+
+    pub fn write(&self, dir: &Path, output_dir: &Path) -> io::Result<Output> {
+        let seed = self.seed.unwrap_or_else(|| default_seed(&self.image));
+        let seed_bits = u64::from(seed);
+        let mesh = vase(seed_bits);
+        let [r, g, b] = hsl_to_rgb(Rng::new(seed_bits).below(360) as f32, 0.6, 0.55);
+        let glb = glb::encode(&mesh, [r, g, b, 1.0]);
+        std::fs::write(dir.join("model.glb"), &glb)?;
+
+        let artefact = Artefact {
+            role: "model".into(),
+            path: artefact_path(output_dir, "model.glb"),
+            media_type: "model/gltf-binary".into(),
+            bytes: glb.len() as u64,
+        };
+        let mut metadata = Map::new();
+        metadata.insert("seed".into(), json!(seed));
+        metadata.insert("resolution".into(), json!(self.resolution));
+        metadata.insert("source_image".into(), json!(self.image));
+        metadata.insert("vertex_count".into(), json!(mesh.positions.len()));
+        metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
+        Ok(Output { artefacts: vec![artefact], metadata })
+    }
+}
+
+pub fn stages() -> Vec<Stage> {
+    vec![
+        Stage { name: "sampling", label: "Sampling the structure", steps: 25, millis: 4500 },
+        Stage { name: "meshing", label: "Extracting the mesh", steps: 0, millis: 1200 },
+        Stage { name: "texturing", label: "Painting the textures", steps: 0, millis: 1500 },
+    ]
+}
+
+pub fn schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["image"],
+        "additionalProperties": false,
+        "properties": {
+            "image": {
+                "description": "Path of an image artefact, relative to the data directory.",
+                "type": "string"
+            },
+            "resolution": { "type": "integer", "enum": RESOLUTIONS, "default": 1024 },
+            "seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+            "simulate_failure": {
+                "description": "Mock worker only: make the job fail halfway with this error code.",
+                "type": "string",
+                "enum": ["out_of_memory", "internal"]
+            }
+        }
+    })
+}
+
+/// A vase standing on `y = 0`, 12 to 16 sides, closed at the bottom and open at the top.
+fn vase(seed: u64) -> Mesh {
+    let mut rng = Rng::new(seed);
+    let sides = 12 + rng.below(5);
+    let belly = 0.55 + 0.2 * rng.unit();
+    let neck = 0.2 + 0.1 * rng.unit();
+    // (height, radius) of each ring, from the foot to the lip.
+    let rings = [
+        (0.0, 0.7 * belly),
+        (0.05, 0.85 * belly),
+        (0.35, belly),
+        (0.7, 0.7 * belly),
+        (0.95, neck),
+        (1.15, neck),
+        (1.25, neck * 1.4),
+    ];
+    let point = |ring: usize, side: u32| {
+        let (y, r) = rings[ring];
+        let angle = TAU * side as f32 / sides as f32;
+        [r * angle.cos(), y, r * angle.sin()]
+    };
+
+    let mut mesh = Mesh::default();
+    for side in 0..sides {
+        let next = (side + 1) % sides;
+        // Foot: a triangle fan facing down.
+        triangle(&mut mesh, [0.0, 0.0, 0.0], point(0, side), point(0, next));
+        for ring in 0..rings.len() - 1 {
+            let (a, b) = (point(ring, side), point(ring + 1, side));
+            let (c, d) = (point(ring, next), point(ring + 1, next));
+            triangle(&mut mesh, a, b, c);
+            triangle(&mut mesh, c, b, d);
+        }
+    }
+    mesh
+}
+
+/// Add one flat-shaded triangle, with the normal taken from its winding (counter-clockwise).
+fn triangle(mesh: &mut Mesh, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
+    let normal = normalise(cross(sub(b, a), sub(c, a)));
+    let first = mesh.positions.len() as u32;
+    mesh.positions.extend([a, b, c]);
+    mesh.normals.extend([normal; 3]);
+    mesh.indices.extend([first, first + 1, first + 2]);
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn normalise(v: [f32; 3]) -> [f32; 3] {
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if length == 0.0 { [0.0, 1.0, 0.0] } else { [v[0] / length, v[1] / length, v[2] / length] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vase_is_valid_and_deterministic() {
+        let mesh = vase(5);
+        assert_eq!(mesh.positions.len(), mesh.normals.len());
+        assert_eq!(mesh.indices.len(), mesh.positions.len());
+        assert!(mesh.indices.iter().all(|&i| (i as usize) < mesh.positions.len()));
+        assert_eq!(mesh.positions, vase(5).positions);
+    }
+
+    #[test]
+    fn sides_face_outwards_and_the_foot_faces_down() {
+        let mesh = vase(9);
+        // The first triangle is the foot; the second is the first band of the side.
+        assert!(mesh.normals[0][1] < -0.99);
+        let n = mesh.normals[3];
+        let p = mesh.positions[3];
+        assert!(n[0] * p[0] + n[2] * p[2] > 0.0);
+    }
+
+    #[test]
+    fn parse_checks_resolution_and_image() {
+        let dir = std::env::temp_dir();
+        assert!(Params::parse(&json!({"image": "x.png", "resolution": 100}), &dir).is_err());
+        assert!(Params::parse(&json!({"image": "../x.png"}), &dir).is_err());
+        assert!(Params::parse(&json!({"image": "definitely-missing.png"}), &dir).is_err());
+    }
+}

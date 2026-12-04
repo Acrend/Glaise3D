@@ -1,0 +1,91 @@
+//! Command line of the mock worker: `serve` runs it, `openapi` prints the protocol document.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use anyhow::{Context, bail};
+use clap::{Args, Parser, Subcommand};
+use glaise_mock_worker::routes::ApiDoc;
+use glaise_mock_worker::{Config, ProfileKind, serve};
+use tokio::net::TcpListener;
+use utoipa::OpenApi;
+
+#[derive(Parser)]
+#[command(version, about = "A worker that speaks worker protocol v1 and fakes its results")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the worker.
+    Serve(ServeArgs),
+    /// Print the OpenAPI document of the worker protocol as JSON.
+    Openapi,
+}
+
+#[derive(Args)]
+struct ServeArgs {
+    /// Address to listen on.
+    #[arg(long, env = "GLAISE_WORKER_LISTEN", default_value = "0.0.0.0:8000")]
+    listen: SocketAddr,
+    /// Which worker to pretend to be.
+    #[arg(long, env = "GLAISE_WORKER_PROFILE")]
+    profile: ProfileKind,
+    /// Data directory shared with the control plane; results are written below it.
+    #[arg(long, env = "GLAISE_DATA_DIR")]
+    data_dir: PathBuf,
+    /// Multiplier of every simulated delay: 1 is realistic, 0.01 is fast.
+    #[arg(long, env = "GLAISE_MOCK_SPEED", default_value_t = 1.0)]
+    speed: f32,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    match Cli::parse().command {
+        Command::Openapi => {
+            println!("{}", ApiDoc::openapi().to_pretty_json()?);
+            Ok(())
+        }
+        Command::Serve(args) => run(args).await,
+    }
+}
+
+async fn run(args: ServeArgs) -> anyhow::Result<()> {
+    if !(args.speed.is_finite() && args.speed > 0.0) {
+        bail!("--speed must be a positive number, got {}", args.speed);
+    }
+    // Colours only when a person is watching: container logs stay plain text.
+    let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
+    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_ansi(colours).init();
+
+    let listener = TcpListener::bind(args.listen)
+        .await
+        .with_context(|| format!("cannot listen on {}", args.listen))?;
+    tracing::info!(listen = %args.listen, profile = ?args.profile, speed = args.speed, "mock worker started");
+    let config = Config { profile: args.profile, data_dir: args.data_dir, speed: args.speed };
+    serve(listener, config, shutdown_signal()).await?;
+    tracing::info!("mock worker stopped");
+    Ok(())
+}
+
+/// Completes on ctrl-c or SIGTERM, which is what `docker stop` sends.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            // Without a SIGTERM handler, ctrl-c is the only way out.
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    tokio::select! {
+        () = ctrl_c => {},
+        () = terminate => {},
+    }
+}

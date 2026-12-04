@@ -1,0 +1,100 @@
+//! Shared state of the control plane, and start-up.
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use glaise_protocol::api::{Event, Job};
+use tokio::net::TcpListener;
+use tokio::sync::{Mutex, Notify, broadcast, watch};
+
+use crate::config::ServeConfig;
+use crate::store::{self, Store};
+use crate::workers::{Registry, WorkerClient};
+use crate::{api, engine};
+
+/// A request to a worker that takes longer than this counts as no answer. Every operation of the
+/// protocol answers at once: long work is a job followed through `status`.
+const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Events kept for a slow subscriber before it is dropped and has to reconnect.
+const EVENT_BACKLOG: usize = 256;
+
+pub struct App {
+    pub config: ServeConfig,
+    pub store: Store,
+    pub registry: Registry,
+    pub client: WorkerClient,
+    events: broadcast::Sender<Event>,
+    /// Wakes the engine before its next poll: a job arrived, or a cancellation was asked.
+    pub wake: Notify,
+    /// Held by whoever changes jobs, so that the engine and a request handler never decide the
+    /// fate of the same job at the same time.
+    pub turn: Mutex<()>,
+    stopping: watch::Sender<bool>,
+}
+
+impl App {
+    pub fn new(config: ServeConfig) -> anyhow::Result<Arc<Self>> {
+        let jobs_dir = config.jobs_dir();
+        std::fs::create_dir_all(&jobs_dir)
+            .with_context(|| format!("cannot create the data directory {}", jobs_dir.display()))?;
+        let database = config.database_path();
+        let store = Store::open(&database)
+            .with_context(|| format!("cannot open the database {}", database.display()))?;
+        Ok(Arc::new(Self {
+            registry: Registry::new(&config.workers),
+            client: WorkerClient::new(WORKER_TIMEOUT)?,
+            events: broadcast::channel(EVENT_BACKLOG).0,
+            wake: Notify::new(),
+            turn: Mutex::new(()),
+            stopping: watch::channel(false).0,
+            store,
+            config,
+        }))
+    }
+
+    /// Sends an event to every connected client. Nobody listening is not an error.
+    pub fn announce(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// Saves a job that changed and tells the clients.
+    pub fn record(&self, job: &Job) -> store::Result<()> {
+        self.store.save(job)?;
+        self.announce(Event::Job { job: Box::new(job.clone()) });
+        Ok(())
+    }
+
+    /// Completes when the server starts shutting down. Event streams end on it: they would
+    /// otherwise keep their connection, and so the server, open for ever.
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        let mut stopping = self.stopping.subscribe();
+        async move {
+            let _ = stopping.wait_for(|stopping| *stopping).await;
+        }
+    }
+}
+
+/// Serves the API on `listener` and runs the engine until `shutdown` completes.
+pub async fn serve(
+    app: Arc<App>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
+    let engine = tokio::spawn(engine::run(app.clone()));
+    let router = api::router(app.clone());
+    let served = axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            let _ = app.stopping.send(true);
+        })
+        .await;
+    engine.abort();
+    Ok(served?)
+}

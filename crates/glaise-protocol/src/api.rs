@@ -1,0 +1,122 @@
+//! Public API v1: what the interface and other clients exchange with the control plane.
+//!
+//! All paths start with `/api/v1`. Errors are answered with an HTTP error status and an
+//! [`ApiError`] body. Live updates come as server-sent events carrying an [`Event`].
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
+
+use crate::common::{ErrorInfo, Progress, TaskResult, TimestampMs};
+use crate::worker::{TaskDescriptor, WorkerManifest, WorkerStatus};
+
+/// Life of a job in the control plane's queue.
+///
+/// `queued → running → succeeded | failed | cancelled`. A queued job can be cancelled directly.
+/// A job that was running when the control plane stopped is `interrupted` at the next start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Interrupted,
+}
+
+impl JobState {
+    /// True once the job can no longer change.
+    pub fn is_final(self) -> bool {
+        !matches!(self, Self::Queued | Self::Running)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Job {
+    pub id: String,
+    /// Task name, for example `image.generate`.
+    pub task: String,
+    #[schema(value_type = Object)]
+    pub params: Value,
+    pub state: JobState,
+    /// Name of the worker that offers the task.
+    pub worker: String,
+    /// Present while the job is running.
+    pub progress: Option<Progress>,
+    /// Present once the job has succeeded.
+    pub result: Option<TaskResult>,
+    /// Present once the job has failed or was interrupted.
+    pub error: Option<ErrorInfo>,
+    pub created_at: TimestampMs,
+    pub started_at: Option<TimestampMs>,
+    pub ended_at: Option<TimestampMs>,
+}
+
+/// Body of `POST /api/v1/jobs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CreateJob {
+    pub task: String,
+    #[schema(value_type = Object)]
+    pub params: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct JobList {
+    /// Most recent first.
+    pub jobs: Vec<Job>,
+}
+
+/// A task a client may ask for, with the worker that offers it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct TaskInfo {
+    pub worker: String,
+    pub task: TaskDescriptor,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct TaskList {
+    pub tasks: Vec<TaskInfo>,
+}
+
+/// Whether results are real. `demo` as soon as one worker fakes its results.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    Demo,
+    Live,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct SystemInfo {
+    /// Version of the control plane, for example `0.1.0`.
+    pub version: String,
+    pub mode: Mode,
+    pub workers: Vec<WorkerInfo>,
+}
+
+/// A configured worker as the control plane last saw it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct WorkerInfo {
+    pub name: String,
+    pub reachable: bool,
+    /// Absent until the worker has been reached once.
+    pub manifest: Option<WorkerManifest>,
+    /// Absent while the worker is unreachable.
+    pub status: Option<WorkerStatus>,
+}
+
+/// What the event stream carries. The `type` field tells the variants apart.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// A job was created or changed (state, progress, result).
+    Job { job: Box<Job> },
+    /// A worker became reachable or unreachable, or its model moved.
+    Workers { workers: Vec<WorkerInfo> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ApiError {
+    pub error: ErrorInfo,
+}

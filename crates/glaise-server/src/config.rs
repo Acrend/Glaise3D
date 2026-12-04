@@ -1,0 +1,100 @@
+//! Options of `glaise serve`. Each one can also be set through an environment variable, which is
+//! how the container images are configured.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use glaise_core::memory::Budget;
+
+#[derive(Debug, Clone, clap::Args)]
+pub struct ServeConfig {
+    /// Address the HTTP server listens on.
+    #[arg(long, env = "GLAISE_LISTEN", default_value = "127.0.0.1:8080")]
+    pub listen: SocketAddr,
+
+    /// Directory shared with the workers: the database and every generated file live there.
+    #[arg(long, env = "GLAISE_DATA_DIR", default_value = "data")]
+    pub data_dir: PathBuf,
+
+    /// A worker, written `name=url`. Repeat the option, or separate entries with commas.
+    #[arg(long = "worker", env = "GLAISE_WORKERS", value_delimiter = ',', value_parser = parse_worker)]
+    pub workers: Vec<WorkerAddress>,
+
+    /// Directory of the built interface. Without it only the API is served.
+    #[arg(long, env = "GLAISE_UI_DIR")]
+    pub ui_dir: Option<PathBuf>,
+
+    /// VRAM the application may use, in mebibytes. Set together with the RAM budget.
+    #[arg(long, env = "GLAISE_VRAM_BUDGET_MB", requires = "ram_budget_mb")]
+    pub vram_budget_mb: Option<u32>,
+
+    /// RAM the application may use, in mebibytes.
+    #[arg(long, env = "GLAISE_RAM_BUDGET_MB", requires = "vram_budget_mb")]
+    pub ram_budget_mb: Option<u32>,
+
+    /// How often workers are asked for their status, in milliseconds.
+    #[arg(long, env = "GLAISE_POLL_MS", default_value_t = 500)]
+    pub poll_ms: u64,
+
+    /// How long a silent worker is waited for before its running job is declared failed, in seconds.
+    #[arg(long, env = "GLAISE_WORKER_GRACE_S", default_value_t = 30)]
+    pub worker_grace_s: u64,
+}
+
+impl ServeConfig {
+    /// The memory budget, when one was given. Without it no model is ever asked to leave.
+    pub fn budget(&self) -> Option<Budget> {
+        Some(Budget { vram_mb: self.vram_budget_mb?, ram_mb: self.ram_budget_mb? })
+    }
+
+    pub fn poll_interval(&self) -> Duration {
+        Duration::from_millis(self.poll_ms)
+    }
+
+    pub fn worker_grace(&self) -> Duration {
+        Duration::from_secs(self.worker_grace_s)
+    }
+
+    pub fn database_path(&self) -> PathBuf {
+        self.data_dir.join("glaise.db")
+    }
+
+    /// Where workers write the files of each job. The only part of the data directory served over HTTP.
+    pub fn jobs_dir(&self) -> PathBuf {
+        self.data_dir.join(JOBS_DIR)
+    }
+}
+
+/// Name of the directory of job files inside the data directory.
+pub const JOBS_DIR: &str = "jobs";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkerAddress {
+    pub name: String,
+    pub url: String,
+}
+
+fn parse_worker(text: &str) -> Result<WorkerAddress, String> {
+    let (name, url) = text.split_once('=').ok_or_else(|| {
+        format!("expected name=url, for example image=http://image:8000, got {text:?}")
+    })?;
+    if name.is_empty() || !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err(format!("expected name=url with an http(s) URL, got {text:?}"));
+    }
+    Ok(WorkerAddress { name: name.to_string(), url: url.trim_end_matches('/').to_string() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_is_written_name_equals_url() {
+        let worker = parse_worker("image=http://image:8000/").unwrap();
+        assert_eq!(worker, WorkerAddress { name: "image".into(), url: "http://image:8000".into() });
+        assert!(parse_worker("http://image:8000").is_err());
+        assert!(parse_worker("image=image:8000").is_err());
+        assert!(parse_worker("=http://image:8000").is_err());
+    }
+}

@@ -1,0 +1,24 @@
+//! The control plane of Glaise3D.
+//!
+//! It owns the job queue, decides which worker runs what and when, keeps the record of every
+//! job, and serves the public API and the interface. It contains no model code: anything that
+//! needs a model, a GPU tensor or Blender lives in a worker.
+//!
+//! - [`config`]: command-line options and environment variables.
+//! - [`store`]: jobs in SQLite.
+//! - [`workers`]: what is known of each worker, and the HTTP client that talks to them.
+//! - [`engine`]: the loop that follows running jobs and starts waiting ones.
+//! - [`api`]: the public HTTP API and its OpenAPI document.
+//! - [`app`]: shared state and start-up.
+//!
+//! The rules themselves (job states, scheduling, memory planning) are in `glaise-core`.
+
+pub mod api;
+pub mod app;
+pub mod config;
+pub mod engine;
+pub mod store;
+pub mod workers;
+
+/// Product version, from `version.txt` at the root of the repository (release automation owns it).
+pub const VERSION: &str = include_str!("../../../version.txt").trim_ascii();

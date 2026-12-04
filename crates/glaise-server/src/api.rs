@@ -1,0 +1,285 @@
+//! The public HTTP API, version 1, and its OpenAPI document.
+//!
+//! Handlers stay thin: they check the request, read or write the store, wake the engine and
+//! answer. Whatever takes time happens in the engine, and reaches clients through the event stream.
+
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use axum::extract::{Path, Query, State};
+use axum::http::header::{CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use futures_util::stream::{self, Stream, StreamExt};
+use glaise_core::job::JobEvent;
+use glaise_protocol::api::{
+    ApiError, CreateJob, Event, Job, JobList, JobState, SystemInfo, TaskList,
+};
+use glaise_protocol::common::{ErrorCode, ErrorInfo, TimestampMs};
+use serde::Deserialize;
+use tokio_stream::wrappers::BroadcastStream;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::trace::TraceLayer;
+use utoipa::{IntoParams, OpenApi};
+
+use crate::app::App;
+use crate::store::StoreError;
+use crate::{VERSION, engine};
+
+const DEFAULT_LIST_LIMIT: u32 = 100;
+const MAX_LIST_LIMIT: u32 = 500;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Glaise3D API",
+        version = "1.0",
+        description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand."
+    ),
+    paths(system, tasks, list_jobs, create_job, get_job, cancel_job, events)
+)]
+pub struct ApiDoc;
+
+/// The OpenAPI document of this API, as committed under `protocol/`.
+pub fn openapi_json() -> String {
+    let mut json = ApiDoc::openapi().to_pretty_json().expect("the OpenAPI document is plain data");
+    json.push('\n');
+    json
+}
+
+pub fn router(app: Arc<App>) -> Router {
+    // Job files come from models and, one day, from imported libraries: they are never trusted
+    // as pages. Opened directly, an SVG or HTML file gets no scripts and no access to the API.
+    let no_scripts =
+        HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    let files = Router::new()
+        .nest_service("/jobs", ServeDir::new(app.config.jobs_dir()))
+        .layer(SetResponseHeaderLayer::overriding(CONTENT_SECURITY_POLICY, no_scripts))
+        .layer(SetResponseHeaderLayer::overriding(
+            X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ));
+
+    let router = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route(
+            "/api/v1/openapi.json",
+            get(|| async { ([("content-type", "application/json")], openapi_json()) }),
+        )
+        .route("/api/v1/system", get(system))
+        .route("/api/v1/tasks", get(tasks))
+        .route("/api/v1/jobs", get(list_jobs).post(create_job))
+        .route("/api/v1/jobs/{id}", get(get_job))
+        .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
+        .route("/api/v1/events", get(events))
+        .nest("/api/v1/files", files)
+        // Anything else under /api is a mistake, not a page of the interface.
+        .route(
+            "/api/{*rest}",
+            any(|| async {
+                Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such endpoint")
+            }),
+        );
+
+    let router = match &app.config.ui_dir {
+        // The interface is a single-page application: unknown paths get its entry page.
+        Some(ui) => router
+            .fallback_service(ServeDir::new(ui).fallback(ServeFile::new(ui.join("index.html")))),
+        None => router,
+    };
+    router.with_state(app).layer(TraceLayer::new_for_http())
+}
+
+/// Version, mode and workers.
+#[utoipa::path(get, path = "/api/v1/system", tag = "system", responses((status = 200, body = SystemInfo)))]
+async fn system(State(app): State<Arc<App>>) -> Json<SystemInfo> {
+    Json(SystemInfo {
+        version: VERSION.to_string(),
+        mode: app.registry.mode(),
+        workers: app.registry.snapshot(),
+    })
+}
+
+/// Every task a job can be created for.
+#[utoipa::path(get, path = "/api/v1/tasks", tag = "system", responses((status = 200, body = TaskList)))]
+async fn tasks(State(app): State<Arc<App>>) -> Json<TaskList> {
+    Json(TaskList { tasks: app.registry.tasks() })
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ListQuery {
+    /// How many jobs to return, 100 by default and 500 at most.
+    limit: Option<u32>,
+}
+
+/// The latest jobs, most recent first.
+#[utoipa::path(get, path = "/api/v1/jobs", tag = "jobs", params(ListQuery), responses((status = 200, body = JobList)))]
+async fn list_jobs(
+    State(app): State<Arc<App>>,
+    Query(query): Query<ListQuery>,
+) -> Result<Json<JobList>, Failure> {
+    let limit = query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT);
+    Ok(Json(JobList { jobs: app.store.recent(limit)? }))
+}
+
+/// Queues a job. It starts when its worker and the GPU are free.
+#[utoipa::path(
+    post, path = "/api/v1/jobs", tag = "jobs", request_body = CreateJob,
+    responses((status = 201, body = Job), (status = 400, body = ApiError, description = "Unknown task or malformed parameters"))
+)]
+async fn create_job(
+    State(app): State<Arc<App>>,
+    Json(request): Json<CreateJob>,
+) -> Result<(StatusCode, Json<Job>), Failure> {
+    let Some(offer) = app.registry.find_task(&request.task) else {
+        let message = format!("no reachable worker offers the task {:?}", request.task);
+        return Err(Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, message));
+    };
+    if !request.params.is_object() {
+        return Err(Failure::new(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidParams,
+            "params must be an object",
+        ));
+    }
+    let job = Job {
+        // Version 7 identifiers sort by creation time, which keeps files and logs in order.
+        id: uuid::Uuid::now_v7().simple().to_string(),
+        task: request.task,
+        params: request.params,
+        state: JobState::Queued,
+        worker: offer.worker,
+        progress: None,
+        result: None,
+        error: None,
+        created_at: TimestampMs::now(),
+        started_at: None,
+        ended_at: None,
+    };
+    app.store.insert(&job, offer.task.lane)?;
+    app.announce(Event::Job { job: Box::new(job.clone()) });
+    app.wake.notify_one();
+    Ok((StatusCode::CREATED, Json(job)))
+}
+
+#[utoipa::path(
+    get, path = "/api/v1/jobs/{id}", tag = "jobs", params(("id" = String, Path, description = "Job identifier")),
+    responses((status = 200, body = Job), (status = 404, body = ApiError))
+)]
+async fn get_job(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Job>, Failure> {
+    Ok(Json(find(&app, &id)?))
+}
+
+/// Cancels a job. A queued job is cancelled at once; a running one at its worker's next
+/// checkpoint, so the answer may still say `running`.
+#[utoipa::path(
+    post, path = "/api/v1/jobs/{id}/cancel", tag = "jobs", params(("id" = String, Path, description = "Job identifier")),
+    responses(
+        (status = 200, body = Job),
+        (status = 404, body = ApiError),
+        (status = 409, body = ApiError, description = "The job has already ended"),
+        (status = 502, body = ApiError, description = "The worker running the job could not be told")
+    )
+)]
+async fn cancel_job(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Job>, Failure> {
+    let _turn = app.turn.lock().await;
+    let mut job = find(&app, &id)?;
+    match job.state {
+        JobState::Queued => engine::finish(&app, &mut job, JobEvent::Cancel, None)?,
+        JobState::Running => {
+            let worker = app.registry.entry(&job.worker);
+            let url = worker.map(|entry| entry.url).unwrap_or_default();
+            if let Err(error) = app.client.cancel(&url).await {
+                return Err(Failure { status: StatusCode::BAD_GATEWAY, error: error.info() });
+            }
+            app.wake.notify_one();
+        }
+        _ => {
+            return Err(Failure::new(
+                StatusCode::CONFLICT,
+                ErrorCode::Conflict,
+                "the job has already ended",
+            ));
+        }
+    }
+    Ok(Json(job))
+}
+
+/// Live updates as server-sent events.
+///
+/// Each event is named after its `type` (`job`, `workers`) and carries an `Event` as JSON. The
+/// stream opens with the current state of the workers. A client that reconnects must fetch the
+/// job list again: events sent while it was away are not replayed.
+#[utoipa::path(
+    get, path = "/api/v1/events", tag = "system",
+    responses((status = 200, content_type = "text/event-stream", body = Event))
+)]
+async fn events(
+    State(app): State<Arc<App>>,
+) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let first = Event::Workers { workers: app.registry.snapshot() };
+    // A subscriber that falls too far behind gets an error from the channel: ending its stream
+    // makes the browser reconnect and start again from a clean state.
+    let live =
+        BroadcastStream::new(app.subscribe()).take_while(|event| std::future::ready(event.is_ok()));
+    let stream = stream::once(std::future::ready(first))
+        .chain(live.filter_map(|event| std::future::ready(event.ok())))
+        .map(|event| Ok(server_sent(&event)))
+        .take_until(app.stopped());
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+fn server_sent(event: &Event) -> SseEvent {
+    let name = match event {
+        Event::Job { .. } => "job",
+        Event::Workers { .. } => "workers",
+    };
+    SseEvent::default().event(name).json_data(event).unwrap_or_default()
+}
+
+fn find(app: &App, id: &str) -> Result<Job, Failure> {
+    app.store
+        .get(id)?
+        .ok_or_else(|| Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such job"))
+}
+
+/// An error answer: an HTTP status and the protocol's error body.
+pub struct Failure {
+    status: StatusCode,
+    error: ErrorInfo,
+}
+
+impl Failure {
+    fn new(status: StatusCode, code: ErrorCode, message: impl Into<String>) -> Self {
+        Self { status, error: ErrorInfo::new(code, message) }
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        (self.status, Json(ApiError { error: self.error })).into_response()
+    }
+}
+
+impl From<StoreError> for Failure {
+    fn from(error: StoreError) -> Self {
+        // The details go to the log; clients only learn that it is not their fault.
+        tracing::error!(%error, "a request failed on the store");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::Internal,
+            "internal error, see the server log",
+        )
+    }
+}

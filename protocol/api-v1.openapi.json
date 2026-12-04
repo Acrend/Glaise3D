@@ -1,0 +1,1033 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Glaise3D API",
+    "description": "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "version": "1.0"
+  },
+  "paths": {
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Live updates as server-sent events.",
+        "description": "Each event is named after its `type` (`job`, `workers`) and carries an `Event` as JSON. The\nstream opens with the current state of the workers. A client that reconnects must fetch the\njob list again: events sent while it was away are not replayed.",
+        "operationId": "events",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "The latest jobs, most recent first.",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many jobs to return, 100 by default and 500 at most.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Queues a job. It starts when its worker and the GPU are free.",
+        "operationId": "create_job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown task or malformed parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "operationId": "get_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancels a job. A queued job is cancelled at once; a running one at its worker's next\ncheckpoint, so the answer may still say `running`.",
+        "operationId": "cancel_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The job has already ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The worker running the job could not be told",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Version, mode and workers.",
+        "operationId": "system",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Every task a job can be created for.",
+        "operationId": "tasks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorInfo"
+          }
+        }
+      },
+      "Artefact": {
+        "type": "object",
+        "description": "A file produced by a task.",
+        "required": [
+          "role",
+          "path",
+          "media_type",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "media_type": {
+            "type": "string",
+            "description": "IANA media type, for example `image/png` or `model/gltf-binary`."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path relative to the data directory shared by the control plane and the workers."
+          },
+          "role": {
+            "type": "string",
+            "description": "What the file is for the task, for example `image`, `model` or `preview`."
+          }
+        }
+      },
+      "CommercialUse": {
+        "type": "string",
+        "enum": [
+          "allowed",
+          "conditional",
+          "forbidden"
+        ]
+      },
+      "CreateJob": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/jobs`.",
+        "required": [
+          "task",
+          "params"
+        ],
+        "properties": {
+          "params": {
+            "type": "object"
+          },
+          "task": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_params",
+          "not_found",
+          "conflict",
+          "out_of_memory",
+          "worker_unavailable",
+          "interrupted",
+          "internal"
+        ]
+      },
+      "ErrorInfo": {
+        "type": "object",
+        "description": "Why something failed, as a stable code for programs and a message for people.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A job was created or changed (state, progress, result).",
+            "required": [
+              "job",
+              "type"
+            ],
+            "properties": {
+              "job": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "job"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A worker became reachable or unreachable, or its model moved.",
+            "required": [
+              "workers",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "workers"
+                ]
+              },
+              "workers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WorkerInfo"
+                }
+              }
+            }
+          }
+        ],
+        "description": "What the event stream carries. The `type` field tells the variants apart."
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "id",
+          "task",
+          "params",
+          "state",
+          "worker",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/TimestampMs"
+          },
+          "ended_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimestampMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorInfo",
+                "description": "Present once the job has failed or was interrupted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Progress",
+                "description": "Present while the job is running."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskResult",
+                "description": "Present once the job has succeeded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimestampMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "task": {
+            "type": "string",
+            "description": "Task name, for example `image.generate`."
+          },
+          "worker": {
+            "type": "string",
+            "description": "Name of the worker that offers the task."
+          }
+        }
+      },
+      "JobList": {
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "Most recent first."
+          }
+        }
+      },
+      "JobState": {
+        "type": "string",
+        "description": "Life of a job in the control plane's queue.\n\n`queued → running → succeeded | failed | cancelled`. A queued job can be cancelled directly.\nA job that was running when the control plane stopped is `interrupted` at the next start.",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ]
+      },
+      "Lane": {
+        "type": "string",
+        "description": "Which queue a task waits in. One GPU task runs at a time; CPU tasks do not wait behind it.",
+        "enum": [
+          "gpu",
+          "cpu"
+        ]
+      },
+      "Licence": {
+        "type": "object",
+        "required": [
+          "name",
+          "commercial_use"
+        ],
+        "properties": {
+          "commercial_use": {
+            "$ref": "#/components/schemas/CommercialUse"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name as its authors write it, for example `Apache-2.0` or `FLUX Non-Commercial License`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Measure": {
+        "type": "object",
+        "description": "What a task cost, measured by the worker.",
+        "required": [
+          "duration_ms",
+          "vram_peak_mb",
+          "ram_peak_mb"
+        ],
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ram_peak_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vram_peak_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MemoryNeed": {
+        "type": "object",
+        "description": "Memory a model occupies, in mebibytes.",
+        "required": [
+          "vram_mb",
+          "ram_mb"
+        ],
+        "properties": {
+          "ram_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vram_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MemoryReport": {
+        "type": "object",
+        "description": "Memory of the worker process as the system reports it, in mebibytes.",
+        "required": [
+          "vram_used_mb",
+          "ram_used_mb"
+        ],
+        "properties": {
+          "ram_used_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vram_used_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Mode": {
+        "type": "string",
+        "description": "Whether results are real. `demo` as soon as one worker fakes its results.",
+        "enum": [
+          "demo",
+          "live"
+        ]
+      },
+      "ModelDescriptor": {
+        "type": "object",
+        "description": "A model a worker can load, with what it costs and what its licence allows.",
+        "required": [
+          "id",
+          "title",
+          "licence",
+          "memory",
+          "parked_ram_mb"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "licence": {
+            "$ref": "#/components/schemas/Licence"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryNeed",
+            "description": "Measured peak while the model is on the GPU and working."
+          },
+          "parked_ram_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "RAM the model occupies once parked.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelStatus": {
+        "type": "object",
+        "required": [
+          "placement"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the model in memory; absent when `placement` is `none`."
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          }
+        }
+      },
+      "Placement": {
+        "type": "string",
+        "description": "Where a worker's model currently is.",
+        "enum": [
+          "gpu",
+          "ram",
+          "none"
+        ]
+      },
+      "Progress": {
+        "type": "object",
+        "description": "How far a running job has got.",
+        "required": [
+          "stage",
+          "label",
+          "step",
+          "total",
+          "fraction"
+        ],
+        "properties": {
+          "fraction": {
+            "type": "number",
+            "format": "float",
+            "description": "Overall completion of the job, from 0.0 to 1.0."
+          },
+          "label": {
+            "type": "string",
+            "description": "Text for people, in the language the worker was asked for."
+          },
+          "stage": {
+            "type": "string",
+            "description": "Machine name of the current stage, for example `sampling`."
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current step within the stage; 0 when the stage has no steps.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of steps in the stage; 0 when unknown.",
+            "minimum": 0
+          }
+        }
+      },
+      "ProtocolVersion": {
+        "type": "object",
+        "description": "A change of `major` breaks compatibility; a change of `minor` only adds.",
+        "required": [
+          "major",
+          "minor"
+        ],
+        "properties": {
+          "major": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "minor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SystemInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "mode",
+          "workers"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the control plane, for example `0.1.0`."
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkerInfo"
+            }
+          }
+        }
+      },
+      "TaskDescriptor": {
+        "type": "object",
+        "description": "One kind of work a worker can do.",
+        "required": [
+          "name",
+          "title",
+          "lane",
+          "params_schema"
+        ],
+        "properties": {
+          "lane": {
+            "$ref": "#/components/schemas/Lane"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the model the task needs in memory, if any."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique across workers, written `<family>.<verb>`, for example `image.generate`."
+          },
+          "params_schema": {
+            "type": "object",
+            "description": "JSON Schema of the task's parameters."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskInfo": {
+        "type": "object",
+        "description": "A task a client may ask for, with the worker that offers it.",
+        "required": [
+          "worker",
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskDescriptor"
+          },
+          "worker": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskList": {
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskInfo"
+            }
+          }
+        }
+      },
+      "TaskResult": {
+        "type": "object",
+        "description": "What a finished task hands back.",
+        "required": [
+          "artefacts",
+          "metadata"
+        ],
+        "properties": {
+          "artefacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Artefact"
+            }
+          },
+          "measure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Measure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Task-specific facts worth keeping with the result (seed, resolution, face count)."
+          }
+        }
+      },
+      "TimestampMs": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A point in time: milliseconds since the Unix epoch, UTC."
+      },
+      "WorkerInfo": {
+        "type": "object",
+        "description": "A configured worker as the control plane last saw it.",
+        "required": [
+          "name",
+          "reachable"
+        ],
+        "properties": {
+          "manifest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkerManifest",
+                "description": "Absent until the worker has been reached once."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkerStatus",
+                "description": "Absent while the worker is unreachable."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WorkerJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "progress",
+          "started_at"
+        ],
+        "properties": {
+          "ended_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimestampMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorInfo",
+                "description": "Present once `state` is `failed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The identifier the control plane sent with the request."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkerJobKind"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskResult",
+                "description": "Present once `state` is `succeeded` (empty for a `load` job)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/TimestampMs"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkerJobState"
+          }
+        }
+      },
+      "WorkerJobKind": {
+        "type": "string",
+        "enum": [
+          "run",
+          "load"
+        ]
+      },
+      "WorkerJobState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "WorkerManifest": {
+        "type": "object",
+        "description": "What a worker offers. The control plane reads it once, when the worker is first reached.",
+        "required": [
+          "protocol",
+          "name",
+          "simulated",
+          "tasks",
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelDescriptor"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique name of the worker, for example `image`."
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/ProtocolVersion"
+          },
+          "simulated": {
+            "type": "boolean",
+            "description": "True for a worker that fakes its results (demo mode, tests)."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskDescriptor"
+            }
+          }
+        }
+      },
+      "WorkerStatus": {
+        "type": "object",
+        "required": [
+          "name",
+          "busy",
+          "model"
+        ],
+        "properties": {
+          "busy": {
+            "type": "boolean",
+            "description": "True while a job is running. A busy worker refuses `run`, `load`, `park` and `unload`."
+          },
+          "job": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkerJob",
+                "description": "The running job, or the last one until another replaces it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelStatus"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

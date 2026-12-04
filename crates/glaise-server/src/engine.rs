@@ -1,0 +1,319 @@
+//! The loop that makes jobs advance.
+//!
+//! Every turn does three things, in this order:
+//!
+//! 1. ask each worker for its status;
+//! 2. bring running jobs up to date with what their worker reports;
+//! 3. start the waiting jobs that may start, after making room in memory for their model.
+//!
+//! Workers are polled, not listened to: a job that outlives a restart of the control plane is
+//! simply found again at the next turn. What *may* happen is decided by `glaise-core`; this
+//! module only gathers the facts and carries the decisions out.
+
+use std::time::{Duration, Instant};
+
+use futures_util::future::join_all;
+use glaise_core::job::{JobEvent, transition};
+use glaise_core::memory::{Action, Holder, make_room};
+use glaise_core::schedule::{Slot, next_to_start};
+use glaise_protocol::api::{Event, Job, JobState, WorkerInfo};
+use glaise_protocol::common::{ErrorCode, ErrorInfo, Lane, Progress, TimestampMs};
+use glaise_protocol::worker::{
+    PROTOCOL, RunRequest, TaskDescriptor, WorkerJobState, WorkerManifest, WorkerStatus,
+};
+
+use crate::app::App;
+use crate::config::JOBS_DIR;
+use crate::store;
+use crate::workers::{Entry, WorkerClient, WorkerError};
+
+/// Runs until its task is aborted.
+pub async fn run(app: std::sync::Arc<App>) {
+    loop {
+        if let Err(error) = turn(&app).await {
+            tracing::error!(%error, "the engine could not complete its turn");
+        }
+        tokio::select! {
+            () = app.wake.notified() => {}
+            () = tokio::time::sleep(app.config.poll_interval()) => {}
+        }
+    }
+}
+
+async fn turn(app: &App) -> store::Result<()> {
+    let _turn = app.turn.lock().await;
+    refresh_workers(app).await;
+    follow_running_jobs(app)?;
+    start_waiting_jobs(app).await
+}
+
+// ─── 1. Workers ──────────────────────────────────────────────────────────────
+
+async fn refresh_workers(app: &App) {
+    let before = without_jobs(app.registry.snapshot());
+    let entries = app.registry.entries();
+    let answers = join_all(entries.iter().map(|entry| ask(&app.client, entry))).await;
+
+    for (entry, answer) in entries.iter().zip(answers) {
+        app.registry.update(&entry.name, |entry| match answer {
+            Ok((manifest, status)) => {
+                if entry.status.is_none() {
+                    tracing::info!(worker = %entry.name, url = %entry.url, "worker reachable");
+                }
+                entry.manifest = Some(manifest);
+                entry.status = Some(status);
+                entry.unreachable_since = None;
+            }
+            Err(error) => {
+                if entry.unreachable_since.is_none() {
+                    tracing::warn!(worker = %entry.name, url = %entry.url, %error, "worker unreachable");
+                    entry.unreachable_since = Some(Instant::now());
+                }
+                entry.status = None;
+            }
+        });
+    }
+
+    let after = app.registry.snapshot();
+    if without_jobs(after.clone()) != before {
+        app.announce(Event::Workers { workers: after });
+    }
+}
+
+/// The manifest (fetched once) and the current status of a worker.
+async fn ask(
+    client: &WorkerClient,
+    entry: &Entry,
+) -> Result<(WorkerManifest, WorkerStatus), WorkerError> {
+    let manifest = match &entry.manifest {
+        Some(manifest) => manifest.clone(),
+        None => {
+            let manifest = client.manifest(&entry.url).await?;
+            if manifest.protocol.major != PROTOCOL.major {
+                return Err(WorkerError::Unreachable(format!(
+                    "it speaks worker protocol {}.{}, this control plane speaks {}.x",
+                    manifest.protocol.major, manifest.protocol.minor, PROTOCOL.major
+                )));
+            }
+            manifest
+        }
+    };
+    Ok((manifest, client.status(&entry.url).await?))
+}
+
+/// What clients are told about workers through `workers` events: everything but the progress of
+/// their job, which already travels with the job itself.
+fn without_jobs(mut workers: Vec<WorkerInfo>) -> Vec<WorkerInfo> {
+    for status in workers.iter_mut().filter_map(|worker| worker.status.as_mut()) {
+        status.job = None;
+    }
+    workers
+}
+
+// ─── 2. Running jobs ─────────────────────────────────────────────────────────
+
+fn follow_running_jobs(app: &App) -> store::Result<()> {
+    let running = app.store.active()?.into_iter().filter(|(job, _)| job.state == JobState::Running);
+    for (mut job, _lane) in running {
+        let Some(entry) = app.registry.entry(&job.worker) else {
+            let gone =
+                ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker is no longer configured");
+            finish(app, &mut job, JobEvent::Fail, Some(gone))?;
+            continue;
+        };
+        let Some(status) = &entry.status else {
+            let silence = entry.unreachable_since.map_or(Duration::ZERO, |since| since.elapsed());
+            if silence > app.config.worker_grace() {
+                let silent =
+                    ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker stopped answering");
+                finish(app, &mut job, JobEvent::Fail, Some(silent))?;
+            }
+            continue;
+        };
+        let Some(reported) = status.job.as_ref().filter(|reported| reported.id == job.id) else {
+            let lost = "its worker no longer knows this job: the worker was probably restarted";
+            finish(
+                app,
+                &mut job,
+                JobEvent::Interrupt,
+                Some(ErrorInfo::new(ErrorCode::Interrupted, lost)),
+            )?;
+            continue;
+        };
+        match reported.state {
+            WorkerJobState::Running => {
+                if job.progress.as_ref() != Some(&reported.progress) {
+                    job.progress = Some(reported.progress.clone());
+                    app.record(&job)?;
+                }
+            }
+            WorkerJobState::Succeeded => {
+                job.result = reported.result.clone();
+                finish(app, &mut job, JobEvent::Succeed, None)?;
+            }
+            WorkerJobState::Failed => {
+                let unexplained =
+                    || ErrorInfo::new(ErrorCode::Internal, "the worker gave no reason");
+                finish(
+                    app,
+                    &mut job,
+                    JobEvent::Fail,
+                    Some(reported.error.clone().unwrap_or_else(unexplained)),
+                )?;
+            }
+            WorkerJobState::Cancelled => finish(app, &mut job, JobEvent::Cancel, None)?,
+        }
+    }
+    Ok(())
+}
+
+/// Moves a job to a final state and records it.
+pub(crate) fn finish(
+    app: &App,
+    job: &mut Job,
+    event: JobEvent,
+    error: Option<ErrorInfo>,
+) -> store::Result<()> {
+    match transition(job.state, event) {
+        Ok(state) => {
+            job.state = state;
+            job.error = error;
+            job.progress = None;
+            job.ended_at = Some(TimestampMs::now());
+            app.record(job)
+        }
+        Err(impossible) => {
+            tracing::error!(job = %job.id, %impossible, "ignored an impossible change of job state");
+            Ok(())
+        }
+    }
+}
+
+// ─── 3. Waiting jobs ─────────────────────────────────────────────────────────
+
+async fn start_waiting_jobs(app: &App) -> store::Result<()> {
+    let queue = app.store.active()?;
+    let slots = |state: JobState| -> Vec<Slot<'_>> {
+        let in_state = queue.iter().filter(move |(job, _)| job.state == state);
+        in_state
+            .map(|(job, lane): &(Job, Lane)| Slot {
+                job: &job.id,
+                worker: &job.worker,
+                lane: *lane,
+            })
+            .collect()
+    };
+    let starting = next_to_start(&slots(JobState::Queued), &slots(JobState::Running));
+
+    for (job, _lane) in queue.iter().filter(|(job, _)| starting.contains(&job.id.as_str())) {
+        start(app, job.clone()).await?;
+    }
+    Ok(())
+}
+
+/// Hands a job to its worker. A job that cannot start yet is left in the queue for the next turn.
+async fn start(app: &App, mut job: Job) -> store::Result<()> {
+    let Some(entry) = app.registry.entry(&job.worker) else {
+        let gone =
+            ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker is no longer configured");
+        return finish(app, &mut job, JobEvent::Fail, Some(gone));
+    };
+    // A worker that does not answer, or is busy loading its model, keeps the job waiting.
+    let Some(status) = entry.status.as_ref().filter(|status| !status.busy) else {
+        return Ok(());
+    };
+    let Some(task) = entry.task(&job.task) else {
+        let withdrawn =
+            ErrorInfo::new(ErrorCode::InvalidParams, "its worker no longer offers this task");
+        return finish(app, &mut job, JobEvent::Fail, Some(withdrawn));
+    };
+
+    // The worker loads its model by itself when the job starts; our part is to make room first.
+    let already_on_gpu = status.model.placement == glaise_protocol::worker::Placement::Gpu;
+    if !already_on_gpu {
+        match make_room_for(app, &entry, task).await {
+            Ok(()) => {}
+            Err(Blocked::Wait) => return Ok(()),
+            Err(Blocked::Refuse(error)) => {
+                return finish(app, &mut job, JobEvent::Fail, Some(error));
+            }
+        }
+    }
+
+    let request = RunRequest {
+        job_id: job.id.clone(),
+        task: job.task.clone(),
+        params: job.params.clone(),
+        output_dir: format!("{JOBS_DIR}/{}", job.id),
+    };
+    match app.client.run(&entry.url, &request).await {
+        Ok(_accepted) => {
+            let now = TimestampMs::now();
+            job.state = JobState::Running;
+            job.started_at = Some(now);
+            job.progress = Some(Progress::default());
+            app.registry.update(&entry.name, |entry| entry.last_used = now);
+            app.record(&job)
+        }
+        Err(error) if error.is_busy() || matches!(error, WorkerError::Unreachable(_)) => Ok(()),
+        Err(refusal) => finish(app, &mut job, JobEvent::Fail, Some(refusal.info())),
+    }
+}
+
+/// Why a job cannot start right now.
+enum Blocked {
+    /// Try again at the next turn.
+    Wait,
+    /// It never will: fail the job with this explanation.
+    Refuse(ErrorInfo),
+}
+
+/// Parks or unloads the models of other workers until the model of `task` fits the budget.
+async fn make_room_for(app: &App, entry: &Entry, task: &TaskDescriptor) -> Result<(), Blocked> {
+    let model = task.model.as_deref().and_then(|id| entry.model(id));
+    let (Some(budget), Some(model)) = (app.config.budget(), model) else {
+        return Ok(());
+    };
+    let orders =
+        make_room(model.memory, &holders(app, &entry.name), budget).map_err(|too_big| {
+            Blocked::Refuse(ErrorInfo::new(ErrorCode::OutOfMemory, too_big.to_string()))
+        })?;
+
+    for order in orders {
+        let (name, verb) = match &order {
+            Action::Park(name) => (name, "park"),
+            Action::Unload(name) => (name, "unload"),
+        };
+        let Some(other) = app.registry.entry(name) else { continue };
+        let sent = match order {
+            Action::Park(_) => app.client.park(&other.url).await,
+            Action::Unload(_) => app.client.unload(&other.url).await,
+        };
+        match sent {
+            Ok(_) => tracing::info!(worker = %other.name, verb, "made room for {}", entry.name),
+            Err(error) => {
+                tracing::warn!(worker = %other.name, verb, %error, "could not make room; will retry");
+                return Err(Blocked::Wait);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The models the other workers hold, as the memory planner wants them.
+fn holders(app: &App, except: &str) -> Vec<Holder> {
+    let others = app.registry.entries().into_iter().filter(|entry| entry.name != except);
+    others
+        .filter_map(|entry| {
+            let held = &entry.status.as_ref()?.model;
+            let model = entry.model(held.id.as_deref()?)?;
+            Some(Holder {
+                worker: entry.name.clone(),
+                placement: held.placement,
+                memory: model.memory,
+                parked_ram_mb: model.parked_ram_mb,
+                last_used: entry.last_used,
+            })
+        })
+        .collect()
+}
