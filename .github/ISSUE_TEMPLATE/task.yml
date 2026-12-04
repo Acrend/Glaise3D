@@ -1,0 +1,44 @@
+name: Task
+description: A unit of work with a clear outcome, written so that a human or an AI agent can pick it up.
+title: "<type>(<scope>): <outcome>"
+labels: ["task", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write the task so that someone with no context can finish it without asking a question.
+        The title should already read like the pull-request title that will close it.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this matters now. Link the decision record, the architecture page or the issue it comes from.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What is true when the task is done, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist that can be verified. Each line is observable, not a wish.
+      value: |
+        - [ ] 
+        - [ ] `task ci` passes
+    validations:
+      required: true
+  - type: textarea
+    id: pointers
+    attributes:
+      label: Pointers
+      description: Files, modules, documents or commands worth reading first.
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this task must not touch, to keep the pull request small.

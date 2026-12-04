@@ -1,0 +1,13 @@
+{
+  "name": "glaise3d",
+  "private": true,
+  "description": "Workspace root for the JavaScript parts of Glaise3D: the documentation site and the end-to-end tests.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "docs",
+    "e2e"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

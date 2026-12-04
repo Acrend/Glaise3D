@@ -1,0 +1,96 @@
+# Developer entry point. Every task runs its tools in containers (compose.dev.yaml),
+# so the only host requirements are Docker with Compose v2 and Task itself.
+# CI calls these same tasks: what passes here passes there.
+#
+#   task            list the tasks
+#   task ci         run everything CI runs
+version: "3"
+
+env:
+  # Containers run as the calling user, so files they write in the repository belong to you.
+  HOST_UID: { sh: id -u }
+  HOST_GID: { sh: id -g }
+
+vars:
+  DC: docker compose -f compose.dev.yaml
+  RUN: docker compose -f compose.dev.yaml run --rm
+
+tasks:
+  default:
+    cmds: ["{{.TASK_EXE}} --list"]
+    silent: true
+
+  deps:
+    desc: Install JavaScript dependencies (skipped while the lock file is unchanged)
+    sources: [package.json, package-lock.json, docs/package.json, e2e/package.json]
+    generates: [node_modules/.package-lock.json]
+    cmds:
+      - mkdir -p data/cache/npm
+      - "{{.RUN}} node npm ci"
+
+  # ─── Documentation site ──────────────────────────────────────────────────
+  docs:dev:
+    desc: Documentation site with hot reload on http://localhost:7910/Glaise3D/
+    deps: [deps]
+    cmds: ["{{.RUN}} --service-ports docs"]
+    interactive: true
+
+  docs:build:
+    desc: Build the static documentation site into docs/dist/
+    deps: [deps]
+    run: once # `task ci` asks for it twice (directly, then as a dependency of test:site)
+    cmds: ["{{.RUN}} node npm run build --workspace docs"]
+
+  # ─── Linters ─────────────────────────────────────────────────────────────
+  lint:
+    desc: Run every linter (Markdown, workflows, repository links)
+    cmds:
+      - task: lint:md
+      - task: lint:workflows
+      - task: lint:links
+
+  lint:md:
+    desc: Check Markdown style (rules in .markdownlint-cli2.jsonc)
+    cmds: ["{{.RUN}} markdownlint"]
+
+  lint:workflows:
+    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security)
+    cmds:
+      - "{{.RUN}} actionlint -color"
+      - "{{.RUN}} zizmor --offline --pedantic .github/"
+
+  lint:links:
+    desc: Check that relative links in the repository's Markdown point to existing files
+    cmds: ["{{.RUN}} lychee --offline --no-progress --include-fragments '*.md' '.github/**/*.md'"]
+
+  lint:links:external:
+    desc: Check external links in all Markdown (needs network; run on a schedule in CI, not on pull requests)
+    cmds: ["{{.RUN}} lychee --no-progress --max-retries 2 --exclude-path node_modules --exclude-path data '**/*.md'"]
+
+  lint:pr-title:
+    desc: 'Check a pull-request title: task lint:pr-title -- "feat(ui): add the viewer" (or set PR_TITLE)'
+    # Task already shell-quotes each argument of CLI_ARGS: quoting again would add literal quotes.
+    cmds: ["scripts/check-conventional-title.sh {{.CLI_ARGS}}"]
+    silent: true
+
+  # ─── Tests ───────────────────────────────────────────────────────────────
+  test:site:
+    desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/
+    deps: [docs:build]
+    cmds:
+      - mkdir -p data/shots/site data/playwright
+      - "{{.RUN}} e2e npm test --workspace e2e -- {{.CLI_ARGS}}"
+
+  # ─── Everything ──────────────────────────────────────────────────────────
+  ci:
+    desc: Run everything CI runs, in the same order
+    cmds:
+      - task: lint
+      - task: docs:build
+      - task: test:site
+
+  clean:
+    desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
+    cmds:
+      - "{{.DC}} --profile tools --profile docs down --remove-orphans"
+      - rm -rf node_modules docs/dist docs/.astro data/cache data/playwright .task

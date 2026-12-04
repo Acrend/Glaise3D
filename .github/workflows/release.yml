@@ -1,0 +1,41 @@
+# Keeps a "release pull request" up to date with the next version number and the changelog,
+# computed from the Conventional Commit titles merged into main. Merging that pull request
+# creates the tag and the GitHub release.
+# Process and repository settings: docs/src/content/docs/contributing/releases.md
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release-please
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag, the release and the release branch
+      pull-requests: write # open and update the release pull request
+      issues: write # create the labels release-please puts on that pull request
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          # A pull request opened with the default token does not trigger CI. When the
+          # RELEASE_TOKEN secret exists (a fine-grained token or a GitHub App token with
+          # contents and pull-requests write access), checks run on the release pull request.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Jobs that build and attach release artefacts (container images, installers) will go here,
+  # guarded by:  if: needs.release-please.outputs.release_created == 'true'

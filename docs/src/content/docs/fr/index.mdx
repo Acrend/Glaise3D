@@ -1,0 +1,53 @@
+---
+title: Glaise3D
+description: Un studio d'IA local qui transforme un texte ou une image en modèle 3D texturé, riggé et animé, sur votre propre carte graphique.
+template: splash
+hero:
+  tagline: D'une phrase ou d'une image à un modèle 3D texturé, riggé et animé. Sur votre propre carte graphique, sans rien envoyer dans le cloud.
+  image:
+    file: ../../../assets/logo.svg
+  actions:
+    - text: Qu'est-ce que Glaise3D ?
+      link: guide/what-is-glaise3d/
+      icon: right-arrow
+    - text: Feuille de route
+      link: guide/roadmap/
+      variant: secondary
+    - text: Code source sur GitHub
+      link: https://github.com/Acrend/Glaise3D
+      icon: external
+      variant: minimal
+    # Sur téléphone cette page n'affiche pas le menu des langues : on garde un lien explicite.
+    - text: English
+      link: ../
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+> [!IMPORTANT]
+> Glaise3D est en pré-alpha. Un prototype fonctionnel existe ; ce projet en est la réécriture
+> complète. La version 0.0.1 pose les fondations (documentation, décisions, CI/CD, releases) et ne
+> livre pas encore d'application. La [feuille de route](guide/roadmap.md) décrit la suite.
+
+<CardGrid>
+  <Card title="Local d'abord" icon="laptop">
+    Tout tourne sur votre machine, dans des conteneurs. Pas de compte, pas de service en ligne :
+    vos prompts, vos images et vos modèles restent chez vous.
+  </Card>
+  <Card title="Une chaîne complète" icon="puzzle">
+    Génération d'image, 3D avec textures PBR, préréglages d'export pour le jeu et le rendu,
+    contrôle qualité par des modèles de vision locaux, rig, animation à partir d'une phrase.
+  </Card>
+  <Card title="Des licences claires" icon="approve-check">
+    Chaque modèle et chaque outil a sa propre licence. Glaise3D les suit et vous dit ce qu'un
+    export vous permet de faire.
+  </Card>
+  <Card title="Mesuré, pas supposé" icon="magnifier">
+    Une étape d'affinage ne remplace le modèle dont elle part que si elle gagne sur un banc
+    d'essai fixe. Les chiffres sont publiés avec les décisions.
+  </Card>
+</CardGrid>
+
+La documentation technique (architecture, décisions, contribution) est rédigée en anglais, la
+langue de travail du dépôt. Les pages non traduites s'affichent en anglais.

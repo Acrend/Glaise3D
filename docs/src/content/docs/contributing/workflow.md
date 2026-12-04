@@ -1,0 +1,84 @@
+---
+title: Working together
+description: How humans and coding agents propose, review and merge changes in this repository.
+sidebar:
+  order: 1
+---
+
+Two maintainers and their coding agents work here, mostly through GitHub. The rules are the same
+for everyone and are short on purpose. The canonical summary is
+[`AGENTS.md`](https://github.com/Acrend/Glaise3D/blob/main/AGENTS.md) at the root of the repository.
+
+## From idea to merge
+
+```mermaid
+flowchart LR
+  I["Issue<br/>task, bug or proposal"] --> B["Branch<br/>from main"]
+  B --> P["Pull request<br/>Conventional Commit title"]
+  P --> C{"CI / ok<br/>PR title / conventional"}
+  C -- red --> B
+  C -- green --> R["Review"]
+  R --> M["Squash-merge<br/>into main"]
+  M --> RP["Release pull request<br/>updated automatically"]
+```
+
+1. **Issue first.** Work starts from an issue so that it is visible before it is written. The
+   *Task* form asks for context, outcome and acceptance criteria: enough for someone, or an agent,
+   with no other context to finish it.
+2. **Branch from `main`**, named after the change: `feat/model-viewer`, `fix/queue-order`,
+   `docs/hardware-tiers`.
+3. **Run `task ci`** before pushing. CI runs the same tasks.
+4. **Open a pull request** with a Conventional Commit title and the template filled in, including
+   what was *not* tested.
+5. **Review.** The reviewer reads the change, not only the green check.
+6. **Squash-merge.** The title becomes the commit on `main`. The branch is deleted.
+
+`main` is always releasable. Nobody pushes to it directly, maintainers included.
+
+## Pull-request titles
+
+```text
+<type>(<optional scope>): <subject>
+```
+
+| Type | Use it for | In release notes | Version effect before 1.0 |
+| --- | --- | --- | --- |
+| `feat` | A new capability | yes | minor |
+| `fix` | A bug fix | yes | patch |
+| `perf` | A measured speed or memory gain | yes | patch |
+| `revert` | Reverting an earlier change | yes | patch |
+| `docs` | Documentation only | no | none |
+| `refactor`, `test`, `build`, `ci`, `chore` | No change in behaviour | no | none |
+
+A breaking change adds `!` before the colon and explains the migration in the description.
+Suggested scopes: `gateway`, `protocol`, `ui`, `worker-sdk`, `worker-image`, `worker-shape`,
+`worker-judge`, `worker-rig`, `docker`, `docs`, `ci`, `deps`.
+
+```sh
+task lint:pr-title -- "feat(gateway): stream job progress as server-sent events"
+```
+
+## Working with coding agents
+
+- **An agent is a contributor, not an exception.** Its pull requests pass the same checks and the
+  same review. The person who started it is the author and answers for the change.
+- **Give agents tasks, not vibes.** An issue written with the *Task* form is the brief.
+- **Agents read before they write:** `AGENTS.md`, then the decision records that touch the area.
+- **Say what was automated.** The pull-request template asks which parts an agent wrote.
+- **Agents never get broader rights than the task needs.** A token given to an agent is limited
+  to this repository and to the permissions of an ordinary contributor.
+
+## Decisions
+
+A change with lasting consequences comes with a [decision record](../decisions/index.md) in the
+same pull request, or in an earlier one if it needs discussion. Reviewers may ask for one.
+
+## Labels
+
+| Label | Meaning |
+| --- | --- |
+| `task`, `bug`, `proposal` | Kind of issue, set by the issue forms |
+| `needs-triage` | New, not yet looked at by a maintainer |
+| `ready` | Specified well enough to be picked up |
+| `blocked` | Waiting on something named in a comment |
+| `area: …` | Part of the project, matching the scopes above |

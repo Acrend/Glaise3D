@@ -1,0 +1,14 @@
+# Normalise line endings to LF in the repository on every platform.
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+*.glb binary
+
+# Lock files are generated: collapse them in pull-request diffs.
+package-lock.json linguist-generated=true
+Cargo.lock linguist-generated=true
+uv.lock linguist-generated=true

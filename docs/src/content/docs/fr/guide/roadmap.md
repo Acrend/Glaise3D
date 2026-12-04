@@ -1,0 +1,39 @@
+---
+title: Feuille de route
+description: Les jalons, des fondations de la 0.0.1 à la parité fonctionnelle avec le prototype en 1.0.0.
+sidebar:
+  order: 2
+---
+
+> [!NOTE]
+> Cette feuille de route est une proposition. Les jalons sont confirmés à mesure que les
+> [fiches de décision](../../decisions/index.md) dont ils dépendent sont acceptées, et leur contenu
+> peut glisser d'une version à l'autre.
+
+La réécriture avance par fines tranches verticales. Chaque jalon laisse `main` dans un état qui se
+lance, se teste en CI et se publie.
+
+| Version | Résultat | Terminé quand |
+| --- | --- | --- |
+| **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |
+| **0.1.0** | Squelette qui marche : passerelle, workers simulés et coquille de la nouvelle interface | `docker compose up` affiche l'interface en mode démo sans carte graphique, et les tests navigateur tournent en CI |
+| **0.2.0** | Premier vrai chemin : du texte à l'image par le SDK des workers ; vrais téléchargements de modèles | Une image est générée sur GPU par la nouvelle pile |
+| **0.3.0** | De l'image à la 3D, avec préréglages d'export et visionneuse ; extensions compilées une fois pour RTX 30, 40 et 50 | Un GLB texturé est produit et affiché sur au moins deux générations de GPU |
+| **0.4.0** | Contrôle qualité par des modèles de vision locaux ; bibliothèque avec recherche, filtres et variantes | Un lot est généré, noté et parcouru |
+| **0.5.0** | Rig et animation | Un personnage riggé et animé est exporté en GLB et en FBX |
+| **0.6.0** | Pièces et assemblage | Un personnage est découpé, régénéré pièce par pièce et réassemblé |
+| **0.7.0** | Profils matériels et panneau mémoire | Le même build s'adapte aux [paliers de mémoire](../../guide/hardware.md) |
+| **0.8.0** | Import d'une bibliothèque du prototype ; interface complète en français et en anglais | Une bibliothèque existante s'ouvre dans la nouvelle application |
+| **0.9.x** | Versions candidates : images précompilées, chemin de mise à jour, documentation complète | Des testeurs extérieurs l'installent en une commande |
+| **1.0.0** | Parité fonctionnelle avec le prototype, les deux modes de lancement documentés et testés | Chaque ligne de la liste de parité du [rapport des origines](../../history/origins.md) est couverte ou explicitement abandonnée |
+
+Après la 1.0.0 : des paquets installables pour Linux, Windows et macOS. Leur forme est
+volontairement [laissée ouverte](../../decisions/0014-desktop-packaging-stays-open.md) tant que
+l'application ne tourne pas bien en conteneurs.
+
+## Comment les versions avancent
+
+Les numéros de version sont calculés à partir des pull requests fusionnées depuis la dernière
+release, selon le [versionnage sémantique](https://semver.org/lang/fr/). Avant la 1.0.0, une
+nouvelle capacité augmente le numéro mineur et un correctif le numéro de patch. Les détails sont
+dans la page [releases](../../contributing/releases.md).

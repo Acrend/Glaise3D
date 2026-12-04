@@ -1,0 +1,85 @@
+# Continuous integration. Each job runs a task from Taskfile.yml: reproduce a failure
+# locally with the task of the same name, or everything at once with `task ci`.
+#
+# Branch protection requires a single status, "CI / ok". Add new jobs to its `needs` list.
+# Design notes: docs/src/content/docs/contributing/ci-cd.md
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TASK_VERSION: 3.55.0
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Lint Markdown, workflows and repository links
+        run: task lint
+
+  docs:
+    name: docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Build the documentation site
+        run: task docs:build
+      - name: Browser checks and screenshots
+        run: task test:site
+      - name: Upload screenshots and the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-test-evidence
+          path: |
+            data/shots/site/
+            data/playwright/report/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The only status that branch protection requires. It fails when any job above
+  # failed or was cancelled, and passes when they succeeded or were skipped.
+  ok:
+    name: ok
+    if: ${{ always() }}
+    needs: [lint, docs]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check the results of all jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"result": "(failure|cancelled)"'; then
+            echo "::error::At least one job failed or was cancelled."
+            exit 1
+          fi

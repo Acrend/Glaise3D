@@ -1,0 +1,40 @@
+name: Bug report
+description: Something behaves differently from what the documentation says.
+title: "fix: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead. Paste exact error text.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or commit.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, GPU model and VRAM, driver version, Docker version, system RAM.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Remove tokens and personal paths before pasting.

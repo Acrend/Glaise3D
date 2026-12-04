@@ -1,0 +1,71 @@
+---
+title: Run modes
+description: One set of images, two ways to run them - the developer workflow and a plain docker compose up - with desktop packages left open for later.
+sidebar:
+  order: 2
+---
+
+Glaise3D has two audiences with different needs. Both run the same images.
+
+| | Developer mode | User mode |
+| --- | --- | --- |
+| For | Maintainers, contributors, coding agents | Anyone who wants to use the application |
+| Needs | Docker with Compose v2, [Task](https://taskfile.dev) | Docker with Compose v2, an NVIDIA GPU with the NVIDIA Container Toolkit |
+| Start | `task up` | `docker compose up` |
+| Images | Built locally, layers cached | Pulled prebuilt from the registry |
+| Source code | Mounted into the containers: an edit shows after a reload | Baked into the images |
+| Extras | Mock workers, Playwright, screenshots, benchmarks, linters | None |
+| Files | `Taskfile.yml`, `compose.yaml` and `compose.dev.yaml` together | `compose.yaml` and an optional `.env` |
+
+> [!NOTE]
+> Until version 0.1.0 there is no application to start. The Taskfile already drives the
+> documentation site, the linters and the browser tests, with the same container-only approach.
+
+## Developer mode
+
+The prototype's workflow is kept as it is, because it works:
+
+- **Nothing is installed on the host.** Every tool, from Node.js to the browsers used in tests,
+  runs in a container that executes as your user, so files it writes belong to you.
+- **One entry point.** `task` lists everything. `task ci` runs what CI runs.
+- **Simulation first.** The interface is developed and tested against mock workers. A GPU is only
+  needed to work on a worker itself.
+- **Screenshots are evidence.** Browser tests save named screenshots under `data/shots/`; CI
+  uploads them with every run.
+
+`compose.dev.yaml` holds what only developers need: tool containers, source mounts, test profiles.
+It is layered on top of `compose.yaml`, never a fork of it.
+
+## User mode
+
+`compose.yaml` must be enough on its own:
+
+```sh
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
+docker compose up
+```
+
+- Images come from the GitHub Container Registry, tagged with the release version.
+- Model weights download on first use into a folder you choose, with progress in the interface.
+- A demo variant starts the interface with mock workers on a machine without a GPU.
+- The application listens on `localhost` only. Remote access is an explicit, documented opt-in.
+
+Building locally stays possible (`docker compose build`) for people who prefer not to pull images,
+and that build must not need the developer tooling.
+
+## After 1.0: desktop packages
+
+Installable packages for Linux, Windows and macOS are the long-term goal. Three shapes are
+possible, and the architecture keeps all of them reachable
+([ADR 0014](../decisions/0014-desktop-packaging-stays-open.md)):
+
+| Shape | What the package contains | What it relies on |
+| --- | --- | --- |
+| Launcher | A small desktop application that checks the machine, starts the containers and opens the interface | Docker on the user's machine |
+| Native | The gateway binary plus managed Python environments for the workers | Working GPU drivers; much more packaging work per platform |
+| Client | Only the interface and the gateway, connected to a machine that has the GPU | A reachable Glaise3D server |
+
+What makes this possible is the split described in the [overview](overview.md): the control plane
+is one static binary with no Python in it, and it reaches workers only through a network protocol.
+Whether a worker runs in a container, in a local process or on another machine is a detail of how
+it is launched.

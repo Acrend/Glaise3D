@@ -1,0 +1,12 @@
+{
+  "name": "@glaise3d/e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests (Playwright). They exercise the documentation site until the application exists.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

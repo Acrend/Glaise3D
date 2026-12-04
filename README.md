@@ -1,1 +1,98 @@
 # Glaise3D
+
+[![CI](https://github.com/Acrend/Glaise3D/actions/workflows/ci.yml/badge.svg)](https://github.com/Acrend/Glaise3D/actions/workflows/ci.yml)
+[![Documentation](https://img.shields.io/badge/docs-acrend.github.io%2FGlaise3D-e0703a)](https://acrend.github.io/Glaise3D/)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
+**From a sentence or a picture to a textured, rigged and animated 3D model, on your own GPU.**
+
+Glaise3D is a local-first AI studio. It chains image generation, image-to-3D, export presets,
+quality review by local vision models, rigging and animation, and nothing leaves your machine.
+*Glaise* is the French word for modelling clay.
+
+[Lire en français](README.fr.md) · [Documentation](https://acrend.github.io/Glaise3D/) ·
+[Roadmap](docs/src/content/docs/guide/roadmap.md)
+
+> [!IMPORTANT]
+> **Pre-alpha.** A working prototype exists; this repository is its ground-up rewrite. Version
+> 0.0.x lays the foundations (documentation, decision records, CI/CD, releases) and ships no
+> application yet.
+
+![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
+
+*The prototype's interface, in simulation mode. The rewrite ships in English and French.*
+
+## What it does
+
+| Stage | What happens |
+| --- | --- |
+| Image | A prompt becomes an image, or you bring your own |
+| 3D | The image becomes a mesh with PBR textures |
+| Export | Cleaning, remeshing, texture baking; presets for general use, games and rigging |
+| Quality review | Local vision models grade the result, criterion by criterion |
+| Rig and animation | A skeleton is computed, then a sentence becomes an animation clip |
+| Pieces and assembly | A character is split into parts, generated separately and reassembled |
+
+Each model and tool has its own licence, and some forbid commercial use. Glaise3D tracks them and
+tells you what an export may be used for.
+
+## Where the project stands
+
+The prototype runs the whole chain on one machine with an RTX 5090. The rewrite turns it into a
+project other people can run, read and contribute to:
+
+- **Hardware:** NVIDIA RTX 30, 40 and 50 series, with
+  [memory tiers](docs/src/content/docs/guide/hardware.md) down to 8 GB of VRAM (bare minimum,
+  without guarantee).
+- **Two ways to run it:** the developer workflow (Task, Docker Compose, Playwright), and a plain
+  `docker compose up` for everyone else.
+- **Readable code:** a Rust control plane, Python model workers and a TypeScript interface, with
+  typed contracts between them. These choices are
+  [proposed and argued](docs/src/content/docs/decisions/index.md), not final.
+- **Later:** installable packages for Linux, Windows and macOS.
+
+```mermaid
+flowchart LR
+  UI["Web UI"] --> API["Control plane<br/>API, job queue, memory manager"]
+  API -- "worker protocol" --> W["Model workers<br/>image, 3D, judge, rig"]
+  API --> S[("SQLite and files")]
+  W --> S
+```
+
+| Version | Outcome |
+| --- | --- |
+| **0.0.1** | Foundations: documentation, decisions, CI/CD, automated releases |
+| **0.1.0** | Walking skeleton: gateway, mock workers, new interface shell, no GPU needed |
+| **0.2.0 to 0.8.0** | The chain, one stage at a time, then hardware profiles and library import |
+| **1.0.0** | Feature parity with the prototype, both run modes documented and tested |
+
+## Documentation
+
+- [What is Glaise3D?](docs/src/content/docs/guide/what-is-glaise3d.md)
+- [Architecture overview](docs/src/content/docs/architecture/overview.md) and
+  [run modes](docs/src/content/docs/architecture/run-modes.md)
+- [Images and build times](docs/src/content/docs/architecture/images-and-builds.md) and
+  [performance](docs/src/content/docs/architecture/performance.md)
+- [Decision records](docs/src/content/docs/decisions/index.md): the technical choices and why
+- [Origins](docs/src/content/docs/history/origins.md): what the prototype built, measured and
+  learned
+
+## Working on it
+
+Everything runs in containers. You need Docker with Compose v2 and
+[Task](https://taskfile.dev/installation/) (named `go-task` on some Linux distributions).
+
+```sh
+task            # list the tasks
+task docs:dev   # documentation site with hot reload
+task ci         # everything CI runs: linters, site build, browser tests
+```
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Humans and coding agents
+follow the same rules, written once in [AGENTS.md](AGENTS.md). Security reports go through
+[SECURITY.md](SECURITY.md).
+
+## Licence
+
+Code and documentation are released under the [Apache License 2.0](LICENSE). The models and tools
+that Glaise3D drives keep their own licences.

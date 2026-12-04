@@ -1,0 +1,41 @@
+---
+title: Decision records
+description: The technical choices of the rewrite, each with its context, alternatives and status.
+sidebar:
+  label: Overview
+  order: 0
+---
+
+This is the report on the technical choices of the rewrite. Each line is a record that states the
+context, the decision, its consequences and the alternatives that lost. How records are written and
+accepted is described in [ADR 0001](0001-record-architecture-decisions.md).
+
+**Accepted** records reflect decisions the maintainers have taken. **Proposed** records are
+recommendations waiting for their review.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-record-architecture-decisions.md) | Decisions with lasting consequences are written down as records | Accepted |
+| [0002](0002-start-from-a-clean-history.md) | The repository starts from a clean history; the prototype is preserved as a report | Accepted |
+| [0003](0003-english-repository-bilingual-interface.md) | English repository, interface in English and French | Accepted |
+| [0004](0004-apache-2-0-and-model-licences-as-data.md) | Apache-2.0 for the code; model licences tracked as data and shown to the user | Accepted · mechanism proposed |
+| [0005](0005-rust-control-plane-python-model-plane.md) | Control plane in Rust, models in Python workers | Proposed |
+| [0006](0006-typed-worker-protocol.md) | One typed, versioned worker protocol, with generated code on each side | Proposed |
+| [0007](0007-web-interface-stack.md) | Interface in Svelte 5, SvelteKit (static) and TypeScript | Proposed, open to debate |
+| [0008](0008-sqlite-metadata-files-artefacts.md) | SQLite for metadata, plain files for artefacts | Proposed |
+| [0009](0009-two-run-modes-one-set-of-images.md) | Developer workflow and plain `docker compose up`, on the same images | Accepted · mechanics proposed |
+| [0010](0010-gpu-images-built-once.md) | GPU extensions built once as wheels for RTX 30, 40 and 50; images published | Proposed |
+| [0011](0011-conventional-commits-and-release-please.md) | Conventional Commits and release-please for versions and releases | Proposed |
+| [0012](0012-ci-runs-the-taskfile.md) | CI runs the Taskfile behind one required check, with explicit extension points | Proposed |
+| [0013](0013-documentation-with-astro-starlight.md) | Documentation with Astro Starlight on GitHub Pages | Proposed |
+| [0014](0014-desktop-packaging-stays-open.md) | Desktop packaging is deferred; three shapes stay reachable | Accepted |
+| [0015](0015-hardware-targets-and-memory-tiers.md) | RTX 30, 40 and 50; 8 GB + 16 GB as a bare minimum; hardware profiles | Accepted · mechanics proposed |
+
+## The three choices that shape everything else
+
+1. **Rust control plane, Python workers** ([0005](0005-rust-control-plane-python-model-plane.md)).
+   It decides the repository layout, the skills needed and the packaging options.
+2. **A typed protocol between them** ([0006](0006-typed-worker-protocol.md)). It is what makes two
+   languages affordable, and what lets a mock worker stand in for a GPU in tests.
+3. **The interface stack** ([0007](0007-web-interface-stack.md)). The most debatable of the
+   fifteen, and the one to settle first, because the interface shell opens version 0.1.0.

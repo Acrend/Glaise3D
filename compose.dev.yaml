@@ -1,0 +1,69 @@
+# Tool containers for development and CI. Nothing here is the application:
+# these services lint, build the documentation and run the browser tests,
+# so that the only host requirements are Docker and Task.
+#
+# Use them through the Taskfile (`task --list`), not directly.
+name: glaise3d-dev
+
+x-tool: &tool
+  # Run as the calling user so that files written into the repository belong to them.
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  working_dir: /repo
+  volumes:
+    # `:z` lets containers read the bind mount on SELinux hosts (Fedora, RHEL). Ignored elsewhere.
+    - .:/repo:z
+  environment:
+    HOME: /tmp
+    CI: ${CI:-}
+    npm_config_cache: /repo/data/cache/npm
+    npm_config_update_notifier: "false"
+    npm_config_fund: "false"
+    ASTRO_TELEMETRY_DISABLED: "1"
+    DOCS_SITE: ${DOCS_SITE:-}
+    DOCS_BASE: ${DOCS_BASE:-}
+
+services:
+  # Node.js for the documentation site and for installing JavaScript dependencies.
+  node:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [tools]
+
+  # Documentation site with hot reload: `task docs:dev`.
+  docs:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [docs]
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-7910}:4321"
+    command: ["npm", "run", "dev", "--workspace", "docs", "--", "--host", "0.0.0.0"]
+
+  # Browsers for the end-to-end tests. The image version must match @playwright/test in e2e/package.json.
+  e2e:
+    <<: *tool
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: [tools]
+    ipc: host
+
+  markdownlint:
+    <<: *tool
+    image: davidanson/markdownlint-cli2:v0.24.2
+    profiles: [tools]
+
+  # Checks GitHub Actions workflows: syntax, expressions, embedded shell (shellcheck).
+  actionlint:
+    <<: *tool
+    image: rhysd/actionlint:1.7.12
+    profiles: [tools]
+
+  # Audits GitHub Actions workflows for security problems (unpinned actions, excessive permissions, injection).
+  zizmor:
+    <<: *tool
+    image: ghcr.io/zizmorcore/zizmor:1.33.1
+    profiles: [tools]
+
+  # Link checker.
+  lychee:
+    <<: *tool
+    image: lycheeverse/lychee:0.24.2
+    profiles: [tools]
