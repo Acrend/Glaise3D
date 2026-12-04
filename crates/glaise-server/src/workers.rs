@@ -135,6 +135,11 @@ impl WorkerError {
     }
 }
 
+/// How long a worker may take to park or unload a model. These two operations answer when the
+/// memory has really moved: tens of gigabytes leaving the GPU take seconds, far more than a
+/// status request is allowed.
+const MEMORY_OPERATION_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// HTTP client of the worker protocol. One per process: it keeps connections open.
 #[derive(Clone)]
 pub struct WorkerClient {
@@ -163,11 +168,13 @@ impl WorkerClient {
     }
 
     pub async fn park(&self, url: &str) -> Result<Ack, WorkerError> {
-        self.post(url, paths::PARK, None::<&()>).await
+        answer(self.http.post(format!("{url}{}", paths::PARK)).timeout(MEMORY_OPERATION_TIMEOUT))
+            .await
     }
 
     pub async fn unload(&self, url: &str) -> Result<Ack, WorkerError> {
-        self.post(url, paths::UNLOAD, None::<&()>).await
+        let request = self.http.post(format!("{url}{}", paths::UNLOAD));
+        answer(request.timeout(MEMORY_OPERATION_TIMEOUT)).await
     }
 
     async fn post<B: Serialize, T: DeserializeOwned>(
