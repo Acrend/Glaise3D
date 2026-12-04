@@ -81,6 +81,7 @@ export default defineConfig({
             { slug: 'contributing/workflow' },
             { slug: 'contributing/ci-cd' },
             { slug: 'contributing/releases' },
+            { slug: 'contributing/writing-a-worker' },
           ],
         },
       ],

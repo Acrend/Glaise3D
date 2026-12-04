@@ -1,9 +1,13 @@
 // A short tour of the site that checks what a visitor relies on (languages, diagrams, search)
 // and leaves named screenshots in data/shots/site/<project>/. CI uploads them with every run:
 // they are the visual evidence for a change to the site.
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { shotsDir } from './site';
+
+const decisionsDir = fileURLToPath(new URL('../../docs/src/content/docs/decisions/', import.meta.url));
 
 async function screenshot(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: join(shotsDir, testInfo.project.name, `${name}.png`), fullPage: true });
@@ -70,7 +74,9 @@ test('architecture diagrams are drawn', async ({ page }, testInfo) => {
 
 test('the decision records are listed with their status', async ({ page }, testInfo) => {
   await page.goto('decisions/');
-  await expect(page.getByRole('row')).toHaveCount(16); // header + 15 records
+  // One row per record file, plus the header: a record missing from the index fails here.
+  const records = readdirSync(decisionsDir).filter((file) => /^\d{4}-.*\.md$/.test(file));
+  await expect(page.getByRole('row')).toHaveCount(records.length + 1);
   await page.getByRole('table').getByRole('link', { name: '0005' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Rust control plane');
   await screenshot(page, testInfo, '07-decision-record');

@@ -33,6 +33,8 @@ component exists.
 | `docs/src/content/docs/decisions/` | Architecture decision records (ADRs): one decision per file, with a status |
 | `docs/src/content/docs/architecture/` | Target architecture and the plans derived from the decisions |
 | `docs/src/content/docs/history/` | What the prototype did, measured and learned |
+| `workers/sdk/` | The Python worker SDK (`glaise_worker`): standard library only, implements worker protocol v1 |
+| `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
 | `Taskfile.yml`, `compose.dev.yaml` | Developer entry point and the tool containers behind it |
@@ -59,6 +61,8 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task cargo -- <args>` | Run cargo in the toolchain container |
 | `task docs:dev` | Documentation site with hot reload |
 | `task docs:build` | Build the static site |
+| `task lint:python` | Ruff on the worker SDK, and a check that its generated `protocol.py` is current |
+| `task test:python` | pytest on the worker SDK, on Python 3.10 and on the newest supported one |
 | `task test:site` | Playwright checks of the built site, screenshots in `data/shots/site/` |
 | `task lint:pr-title -- "feat(ui): add the viewer"` | Check a pull-request title |
 

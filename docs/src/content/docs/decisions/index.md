@@ -30,6 +30,7 @@ recommendations waiting for their review.
 | [0013](0013-documentation-with-astro-starlight.md) | Documentation with Astro Starlight on GitHub Pages | Proposed |
 | [0014](0014-desktop-packaging-stays-open.md) | Desktop packaging is deferred; three shapes stay reachable | Accepted |
 | [0015](0015-hardware-targets-and-memory-tiers.md) | RTX 30, 40 and 50; 8 GB + 16 GB as a bare minimum; hardware profiles | Accepted · mechanics proposed |
+| [0016](0016-worker-sdk-without-dependencies.md) | The Python worker SDK uses the standard library only | Accepted |
 
 ## The three choices that shape everything else
 
@@ -38,7 +39,7 @@ recommendations waiting for their review.
 2. **A typed protocol between them** ([0006](0006-typed-worker-protocol.md)). It is what makes two
    languages affordable, and what lets a mock worker stand in for a GPU in tests.
 3. **The interface stack** ([0007](0007-web-interface-stack.md)). The most debatable of the
-   fifteen, settled first because the interface shell opens version 0.1.0.
+   records, settled first because the interface shell opens version 0.1.0.
 
 All three were accepted on 4 December 2026, together with the storage record
 ([0008](0008-sqlite-metadata-files-artefacts.md)), so that work on version 0.1.0 could start.

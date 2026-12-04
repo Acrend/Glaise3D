@@ -1,0 +1,107 @@
+"""What a worker author subclasses: the `Worker` base class and the `@task` decorator."""
+
+from __future__ import annotations
+
+import inspect
+import typing
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, ClassVar, Literal
+
+from .job import Job
+from .model import Model
+from .params import json_schema
+
+
+@dataclass(frozen=True)
+class TaskSpec:
+    """A handler with what `@task` declared about it."""
+
+    name: str
+    title: str
+    model: str | None
+    lane: Literal["gpu", "cpu"]
+    params_class: type
+    func: Callable[..., Any]
+
+    def schema(self) -> dict[str, Any]:
+        return json_schema(self.params_class)
+
+
+def task(
+    name: str, title: str, model: str | None = None, lane: Literal["gpu", "cpu"] = "gpu"
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Declare a method as a task: `name` is `<family>.<verb>`, `model` the id it needs loaded.
+
+    The method receives `(self, params, job)`, where `params` is an instance of the dataclass its
+    second parameter is annotated with.
+    """
+
+    def declare(func: Callable[..., Any]) -> Callable[..., Any]:
+        func._glaise_task = (name, title, model, lane)  # type: ignore[attr-defined]
+        return func
+
+    return declare
+
+
+class Worker:
+    """Base class of a worker. Set `name` and `models`, write tasks, override the memory hooks."""
+
+    name: ClassVar[str] = ""
+    simulated: ClassVar[bool] = False  # True for a worker that fakes its results
+    models: ClassVar[list[Model]] = []
+
+    # Set by the SDK when the control plane sends `config`; None until then.
+    vram_budget_mb: int | None = None
+    ram_budget_mb: int | None = None
+
+    def load(self, model: Model, job: Job) -> None:
+        """Bring `model` to the GPU, from RAM (after `park`) or from disk. Default: nothing."""
+
+    def park(self) -> None:
+        """Move the model from the GPU to RAM. Default: nothing."""
+
+    def unload(self) -> None:
+        """Drop the model from memory. It may be called when nothing is loaded. Default: nothing."""
+
+    def on_config(self) -> None:
+        """Called after the budgets changed: adjust what you can (batch sizes, offloading)."""
+
+    def vram_used_mb(self) -> int | None:
+        """VRAM used by this process in MiB, or None when you cannot tell (reported as 0).
+
+        It is read after each job for the peak, so return the peak if you can, for example from
+        `torch.cuda.max_memory_allocated()`; it is also read for the status report.
+        """
+        return None
+
+    def tasks(self) -> list[TaskSpec]:
+        return _collect_tasks(self)
+
+
+def _collect_tasks(worker: Worker) -> list[TaskSpec]:
+    specs: list[TaskSpec] = []
+    seen: set[str] = set()
+    for cls in type(worker).__mro__:  # the most derived definition of a name wins
+        for attribute, func in vars(cls).items():
+            declared = getattr(func, "_glaise_task", None)
+            if declared is None or attribute in seen:
+                continue
+            seen.add(attribute)
+            name, title, model, lane = declared
+            specs.append(TaskSpec(name, title, model, lane, _params_class(func, name), func))
+    return specs
+
+
+def _params_class(func: Callable[..., Any], task_name: str) -> type:
+    parameters = list(inspect.signature(func).parameters.values())
+    if len(parameters) != 3:
+        raise TypeError(
+            f"task {task_name}: expected (self, params, job), got {len(parameters)} parameters"
+        )
+    hint = typing.get_type_hints(func).get(parameters[1].name)
+    if not isinstance(hint, type):
+        raise TypeError(
+            f"task {task_name}: annotate `{parameters[1].name}` with its parameters dataclass"
+        )
+    return hint

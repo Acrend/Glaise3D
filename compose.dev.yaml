@@ -44,6 +44,20 @@ services:
       CARGO_HOME: /repo/data/cache/cargo
       CARGO_TERM_COLOR: always
 
+  # Python for the worker SDK: `task lint:python`, `task test:python`. The uv cache, the Python
+  # interpreters it downloads and the virtual environments (one per task, set by the Taskfile) live
+  # under data/cache, never in the sources.
+  python:
+    <<: *tool
+    image: ghcr.io/astral-sh/uv:0.13.13-python3.15-trixie-slim
+    profiles: [tools]
+    environment:
+      <<: *tool-env
+      UV_CACHE_DIR: /repo/data/cache/uv
+      UV_PYTHON_INSTALL_DIR: /repo/data/cache/uv-python
+      UV_LINK_MODE: copy
+      PYTHONDONTWRITEBYTECODE: "1"
+
   # Documentation site with hot reload: `task docs:dev`.
   docs:
     <<: *tool

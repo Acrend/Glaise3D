@@ -15,6 +15,11 @@ env:
 vars:
   DC: docker compose -f compose.dev.yaml
   RUN: docker compose -f compose.dev.yaml run --rm
+  # uv in the `python` container: locked versions, only the dependency group a task needs, and one
+  # virtual environment per task and Python version under data/cache (set with `-e` by each task).
+  UV: python uv run --project workers/sdk --locked --no-default-groups
+  # Oldest and newest Python the SDK supports (ADR 0016); the newest must exist in the uv image.
+  PY_VERSIONS: "3.10 3.15"
 
 tasks:
   default:
@@ -54,19 +59,21 @@ tasks:
     cmds: ["{{.RUN}} rust cargo {{.CLI_ARGS}}"]
 
   fmt:
-    desc: Format the Rust and interface sources
+    desc: Format the Rust, interface and Python sources
     deps: [deps]
     cmds:
       - "{{.RUN}} rust cargo fmt --all"
       - "{{.RUN}} node npm run format --workspace ui"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --config workers/sdk/pyproject.toml workers"
 
   protocol:generate:
-    desc: Regenerate the OpenAPI documents (protocol/) and the TypeScript API types from the Rust types
+    desc: Regenerate the OpenAPI documents (protocol/), the TypeScript API types and the Python worker types from the Rust types
     deps: [deps]
     cmds:
       - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi > protocol/api-v1.openapi.json'"
       - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi > protocol/worker-v1.openapi.json'"
       - "{{.RUN}} node npm run generate:api --workspace ui"
+      - "{{.RUN}} python scripts/generate-protocol-py.sh workers/sdk/src/glaise_worker/protocol.py"
 
   # ─── Documentation site ──────────────────────────────────────────────────
   docs:dev:
@@ -83,7 +90,7 @@ tasks:
 
   # ─── Linters ─────────────────────────────────────────────────────────────
   lint:
-    desc: Run every linter (Markdown, workflows, repository links, Rust, interface, protocol)
+    desc: Run every linter (Markdown, workflows, repository links, Rust, interface, protocol, Python)
     cmds:
       - task: lint:md
       - task: lint:workflows
@@ -91,6 +98,7 @@ tasks:
       - task: lint:rust
       - task: lint:ui
       - task: lint:protocol
+      - task: lint:python
 
   lint:rust:
     desc: Check Rust formatting (rustfmt) and common mistakes (clippy, warnings are errors)
@@ -113,6 +121,16 @@ tasks:
       - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi | diff -u protocol/api-v1.openapi.json -'"
       - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi | diff -u protocol/worker-v1.openapi.json -'"
       - "{{.RUN}} node npm run check:api --workspace ui"
+
+  lint:python:
+    desc: Check the worker SDK and its examples (ruff), and that the generated protocol.py is up to date
+    cmds:
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff check --config workers/sdk/pyproject.toml workers"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --check --config workers/sdk/pyproject.toml workers"
+      # Generate again and compare with the file in the tree; `task protocol:generate` fixes a difference.
+      - mkdir -p data/cache/generated
+      - "{{.RUN}} python scripts/generate-protocol-py.sh data/cache/generated/protocol.py"
+      - diff -u workers/sdk/src/glaise_worker/protocol.py data/cache/generated/protocol.py
 
   lint:md:
     desc: Check Markdown style (rules in .markdownlint-cli2.jsonc)
@@ -143,6 +161,12 @@ tasks:
     desc: Unit and integration tests of the Rust workspace (the control plane against simulated workers)
     cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
 
+  test:python:
+    desc: Tests of the worker SDK (pytest) on the oldest and on the newest supported Python
+    cmds:
+      - for: { var: PY_VERSIONS }
+        cmd: "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-{{.ITEM}} {{.UV}} --python {{.ITEM}} --group test pytest -c workers/sdk/pyproject.toml workers/sdk/tests {{.CLI_ARGS}}"
+
   test:ui:
     desc: Unit tests of the interface (Vitest)
     deps: [deps]
@@ -170,6 +194,7 @@ tasks:
     cmds:
       - task: lint
       - task: test:rust
+      - task: test:python
       - task: test:ui
       - task: docs:build
       - task: test:site

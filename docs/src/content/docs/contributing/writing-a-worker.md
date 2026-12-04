@@ -1,0 +1,112 @@
+---
+title: Writing a worker
+description: How to build a model worker on the Python SDK - what you write, what the SDK does, how to run and test it, and the rules.
+sidebar:
+  order: 4
+---
+
+A worker is a small HTTP server that runs one kind of model for the control plane, following the
+[worker protocol](../architecture/protocol.md). The Python SDK (`workers/sdk`, package
+`glaise_worker`) implements that protocol for you with the standard library only, so it installs
+next to any pinned model environment ([ADR 0016](../decisions/0016-worker-sdk-without-dependencies.md)).
+
+## What you write
+
+The complete example is [`workers/examples/demo_worker.py`](https://github.com/Acrend/Glaise3D/blob/main/workers/examples/demo_worker.py).
+It reduces to four pieces.
+
+**Parameters**, as a dataclass. The SDK turns it into the JSON Schema of the manifest and checks
+every request against it before a job starts.
+
+```python
+@dataclass
+class GenerateParams:
+    prompt: str = field(metadata={"min_length": 1, "description": "What to draw"})
+    width: int = field(default=512, metadata={"minimum": 64, "maximum": 2048})
+    seed: int | None = field(default=None, metadata={"minimum": 0, "maximum": 4294967295})
+```
+
+Supported types: `str`, `int`, `float`, `bool`, `Literal[...]`, `X | None` and `list[X]` of those.
+Metadata keys: `description`, `minimum`, `maximum`, `min_length`, `max_length`. A field without a
+default is required. Anything else needs a decision record first.
+
+**The worker**: a name, the models it can load with their measured memory and licence, and three
+memory operations.
+
+```python
+class ImageWorker(Worker):
+    name = "image"
+    models = [Model(id="flux-3-klein", title="FLUX 3 Klein", vram_mb=11800, ram_mb=40000,
+                    parked_ram_mb=20000,
+                    licence=Licence(name="FLUX Non-Commercial License", commercial_use="conditional"))]
+
+    def load(self, model, job): ...  # bring the model to the GPU, from RAM or from disk
+    def park(self): ...              # GPU -> RAM
+    def unload(self): ...            # drop it
+```
+
+**A task**: a method with the parameters and the job. It reports progress, writes files into
+`job.output_dir` and returns a result.
+
+```python
+    @task("image.generate", title="Generate an image", model="flux-3-klein")
+    def generate(self, params: GenerateParams, job: Job) -> Result:
+        job.progress("sampling", "Sampling", step=3, total=20, fraction=0.4)
+        path = job.output_dir / "image.png"
+        ...
+        return job.result(artefacts=[job.artefact("image", path, "image/png")], metadata={"seed": 7})
+```
+
+**An entry point**: `serve(ImageWorker())`. It reads `GLAISE_WORKER_LISTEN` (default
+`0.0.0.0:8000`) and `GLAISE_DATA_DIR`.
+
+## What the SDK does for you
+
+- Serves the eight operations, with errors as an HTTP status and an `ErrorInfo` body. A stack
+  trace never reaches the client; it goes to the log.
+- Builds the manifest from the class and refuses bad parameters (unknown key, missing, wrong type,
+  out of range) with `invalid_params` and a message that names the field.
+- Runs one job at a time on its own thread and answers `409 conflict` to anything that would
+  change a busy worker. Cancellation is always acknowledged.
+- Tracks where the model is (`gpu`, `ram`, `none`). Before a task whose model is not on the GPU it
+  calls your `load` inside the job, as the stage `loading`; after a failed load or an
+  out-of-memory it calls `unload` and reports `none`.
+- Maps exceptions: `Cancelled` gives a `cancelled` job, `MemoryError` or any exception named
+  `OutOfMemoryError` (PyTorch's) gives `out_of_memory`, `InvalidParams` gives `invalid_params`,
+  anything else gives `internal`.
+- Measures duration and the RAM peak of the process. Override `vram_used_mb()` to report VRAM.
+- After every job and every unload, runs `gc.collect()` and glibc's `malloc_trim`: the prototype
+  kept tens of GB of RAM in the allocator after models were unloaded.
+- Stores the memory budgets as `self.vram_budget_mb` and `self.ram_budget_mb` and calls
+  `on_config()` when they change.
+
+## Run and test a worker
+
+```sh
+PYTHONPATH=workers/sdk/src GLAISE_DATA_DIR=data/demo python workers/examples/demo_worker.py
+curl http://localhost:8000/v1/manifest
+```
+
+Point the control plane at it with `GLAISE_WORKERS=demo=http://localhost:8000` and the same
+`GLAISE_DATA_DIR` as the worker: they share that directory. The tests start the demo worker on a free
+port, drive it over real HTTP and check every answer against `protocol/worker-v1.openapi.json`.
+Do the same for yours: copy `workers/sdk/tests/conftest.py` and assert what your task promises.
+
+| Command | Effect |
+| --- | --- |
+| `task test:python` | pytest on Python 3.10 and on the newest supported Python |
+| `task lint:python` | ruff, and a check that the generated `protocol.py` is current |
+| `task fmt` | Formats Rust, interface and Python |
+
+`protocol.py` is generated from the protocol document by `task protocol:generate`. Never edit it.
+
+## Rules
+
+- **One job at a time.** Do not start threads that outlive your task, and call `job.progress` or
+  `job.check` often enough that a cancellation is honoured within a second or two.
+- **Never write outside the data directory.** Write in `job.output_dir`; `job.artefact` refuses a
+  file anywhere else. Read inputs only from paths below `job.data_dir`.
+- **Report licences honestly.** Users see the name and the commercial-use flag of each model. When
+  in doubt, choose `conditional` and link the text.
+- **Declare real memory figures.** The control plane plans what must leave the GPU from them.
+- **Keep dependencies in the model's environment**, not in the SDK. The SDK stays standard library.

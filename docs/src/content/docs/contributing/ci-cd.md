@@ -18,12 +18,14 @@ flowchart TB
     L["CI / lint<br/>Markdown, workflows, links"]
     RS["CI / rust<br/>clippy, tests, generated protocol files"]
     U["CI / ui<br/>types, formatting, unit tests"]
+    PY["CI / python<br/>ruff, generated types, tests on two Pythons"]
     A["CI / app<br/>image build, browser tests of the demo"]
     D["CI / docs<br/>build, browser checks, screenshots"]
     OK["CI / ok"]
     L --> OK
     RS --> OK
     U --> OK
+    PY --> OK
     A --> OK
     D --> OK
   end
@@ -37,7 +39,7 @@ flowchart TB
 
 | Workflow | Trigger | What it does | Local equivalent |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace and the interface, builds the application image and the site, runs the browser tests of both | `task ci` |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface and the Python worker SDK, builds the application image and the site, runs the browser tests of both | `task ci` |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
 | `release.yml` | Pushes to `main` | Maintains the release pull request; tags and publishes | none |
