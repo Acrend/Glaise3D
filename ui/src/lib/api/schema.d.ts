@@ -86,6 +86,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/prototype": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a library of the prototype can be imported, and how much of it already is. */
+        get: operations["status"];
+        put?: never;
+        /**
+         * Imports the next items of the library of the prototype: their pictures, 3D models, rigs
+         *     and clips become creations of this library, with their files copied. Call it again until
+         *     `remaining` is 0. An item that is already here is never imported twice.
+         */
+        post: operations["import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -401,6 +423,14 @@ export interface components {
              */
             vram_total_mb?: number | null;
         };
+        /** @description Body of `POST /api/v1/imports/prototype`. */
+        ImportPrototype: {
+            /**
+             * Format: int32
+             * @description How many items to import in this request: 10 by default, 50 at most.
+             */
+            limit?: number | null;
+        };
         Job: {
             created_at: components["schemas"]["TimestampMs"];
             /**
@@ -419,6 +449,12 @@ export interface components {
             parent?: string | null;
             progress?: components["schemas"]["Progress"] | null;
             result?: components["schemas"]["TaskResult"] | null;
+            /**
+             * @description For a job that starts a creation from a file of another one (an edited picture, a piece
+             *     of a character): the job that wrote that file. Unlike a parent, the source may be
+             *     deleted without this job.
+             */
+            source?: string | null;
             started_at?: components["schemas"]["TimestampMs"] | null;
             state: components["schemas"]["JobState"];
             /** @description Task name, for example `image.generate`. */
@@ -566,6 +602,36 @@ export interface components {
             /** Format: int32 */
             minor: number;
         };
+        /** @description What one request imported from the library of the prototype. */
+        PrototypeImported: {
+            /** @description The creations that were made, one per item. */
+            imported: string[];
+            /**
+             * Format: int32
+             * @description How many items are still to import.
+             */
+            remaining: number;
+            /** @description The items that could not be imported, with the reason. */
+            skipped: components["schemas"]["SkippedItem"][];
+        };
+        /**
+         * @description The library of the prototype the control plane was given to read, and how much of it is
+         *     already here.
+         */
+        PrototypeLibrary: {
+            /** @description False when no library was given, or when the folder holds no item. */
+            available: boolean;
+            /**
+             * Format: int32
+             * @description How many of them were imported.
+             */
+            imported: number;
+            /**
+             * Format: int32
+             * @description How many items the library holds.
+             */
+            items: number;
+        };
         /** @description The opinion of a vision model on one result, criterion by criterion. */
         Review: {
             criteria: components["schemas"]["CriterionMark"][];
@@ -585,6 +651,11 @@ export interface components {
         };
         /** @enum {string} */
         Severity: "blocking" | "major" | "minor";
+        SkippedItem: {
+            /** @description The folder of the item in the library. */
+            item: string;
+            reason: string;
+        };
         /**
          * @description A job to create when another one succeeds, on a file that job made.
          *
@@ -622,6 +693,12 @@ export interface components {
             name: string;
             /** @description JSON Schema of the task's parameters. */
             params_schema: Record<string, unknown>;
+            /**
+             * @description True when what the task makes is the start of a creation of its own even though it is
+             *     given a file of another job: a picture redrawn from a picture, a piece of a character.
+             *     Such a job has no parent; it remembers where it comes from as its `source`.
+             */
+            starts_creation?: boolean;
             title: string;
         };
         /** @description A task a client may ask for, with the worker that offers it. */
@@ -706,6 +783,8 @@ export interface operations {
                 picture?: components["schemas"]["PictureOrigin"];
                 /** @description Only the creations with a finished 3D model, or without any. */
                 models?: components["schemas"]["ModelFilter"];
+                /** @description Only the creations drawn from a file of this job (an edit, a piece of a character). */
+                source?: string;
                 /** @description The order of the list, `updated` by default. */
                 sort?: components["schemas"]["CreationOrder"];
                 /** @description How many creations to return, 100 by default and 500 at most. */
@@ -812,6 +891,57 @@ export interface operations {
             };
             /** @description Larger than 64 MB */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrototypeLibrary"];
+                };
+            };
+        };
+    };
+    import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPrototype"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrototypeImported"];
+                };
+            };
+            /** @description No library of the prototype was given to the control plane */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

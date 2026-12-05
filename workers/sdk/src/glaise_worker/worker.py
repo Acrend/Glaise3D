@@ -23,22 +23,29 @@ class TaskSpec:
     lane: Literal["gpu", "cpu"]
     params_class: type
     func: Callable[..., Any]
+    starts_creation: bool = False
 
     def schema(self) -> dict[str, Any]:
         return json_schema(self.params_class)
 
 
 def task(
-    name: str, title: str, model: str | None = None, lane: Literal["gpu", "cpu"] = "gpu"
+    name: str,
+    title: str,
+    model: str | None = None,
+    lane: Literal["gpu", "cpu"] = "gpu",
+    starts_creation: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Declare a method as a task: `name` is `<family>.<verb>`, `model` the id it needs loaded.
 
     The method receives `(self, params, job)`, where `params` is an instance of the dataclass its
-    second parameter is annotated with.
+    second parameter is annotated with. `starts_creation` is for a task whose result is a new
+    entry of the library even though it is given a file of another job: a picture redrawn from
+    a picture, a piece of a character.
     """
 
     def declare(func: Callable[..., Any]) -> Callable[..., Any]:
-        func._glaise_task = (name, title, model, lane)  # type: ignore[attr-defined]
+        func._glaise_task = (name, title, model, lane, starts_creation)  # type: ignore[attr-defined]
         return func
 
     return declare
@@ -98,8 +105,9 @@ def _collect_tasks(worker: Worker) -> list[TaskSpec]:
             if declared is None or attribute in seen:
                 continue
             seen.add(attribute)
-            name, title, model, lane = declared
-            specs.append(TaskSpec(name, title, model, lane, _params_class(func, name), func))
+            name, title, model, lane, starts_creation = declared
+            params_class = _params_class(func, name)
+            specs.append(TaskSpec(name, title, model, lane, params_class, func, starts_creation))
     return specs
 
 

@@ -100,6 +100,7 @@ class Engine:
                     lane=s.lane,
                     model=s.model,
                     params_schema=s.schema(),
+                    starts_creation=s.starts_creation,
                 )
                 for s in self._tasks.values()
             ],

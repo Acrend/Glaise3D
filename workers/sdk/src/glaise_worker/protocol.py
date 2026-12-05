@@ -174,6 +174,7 @@ class TaskDescriptor:
     params_schema: dict[str, Any]
     title: str
     model: str | None = None
+    starts_creation: bool | None = None
 
 
 @dataclass

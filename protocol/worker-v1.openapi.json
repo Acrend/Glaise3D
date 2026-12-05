@@ -961,6 +961,10 @@
             "type": "object",
             "description": "JSON Schema of the task's parameters."
           },
+          "starts_creation": {
+            "type": "boolean",
+            "description": "True when what the task makes is the start of a creation of its own even though it is\ngiven a file of another job: a picture redrawn from a picture, a piece of a character.\nSuch a job has no parent; it remembers where it comes from as its `source`."
+          },
           "title": {
             "type": "string"
           }

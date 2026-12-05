@@ -161,14 +161,19 @@ class ImageWorker(Worker):
             metadata={"framing": framing},
         )
 
-    @task("image.edit", title="Edit an image", model=MODEL_ID)
+    @task("image.edit", title="Edit an image", model=MODEL_ID, starts_creation=True)
     def edit(self, params: EditParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         width, height = prompts.edit_size(*reference.size)  # the shape of the source
         prompt = prompts.edit_prompt(params.instruction)
         return self._draw(job, prompt, width, height, params.seed, reference)
 
-    @task("image.character", title="Draw a character sheet front", model=MODEL_ID)
+    @task(
+        "image.character",
+        title="Draw a character sheet front",
+        model=MODEL_ID,
+        starts_creation=True,
+    )
     def character(self, params: CharacterParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         prompt = prompts.front_prompt(
@@ -182,7 +187,7 @@ class ImageWorker(Worker):
         prompt = prompts.view_prompt(params.view, params.pose)
         return self._draw(job, prompt, *prompts.SHEET_SIZE, params.seed, reference)
 
-    @task("image.piece", title="Draw a piece of a character", model=MODEL_ID)
+    @task("image.piece", title="Draw a piece of a character", model=MODEL_ID, starts_creation=True)
     def piece(self, params: PieceParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         metadata: dict[str, Any] = {"role": params.role, "mirror": params.role in prompts.MIRRORED}
