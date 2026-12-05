@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Job } from '../api/types';
+  import { asksForConsent } from '../jobs/consent';
   import { t } from '../state/language.svelte';
+  import DownloadConsent from './DownloadConsent.svelte';
 
   let { job }: { job: Job } = $props();
 
@@ -13,14 +15,19 @@
   );
 </script>
 
-<div class="failure">
-  <p>{summary}</p>
-  {#if job.error}
-    <p class="message">{job.error.message}</p>
-  {:else if job.state !== 'cancelled'}
-    <p class="hint">{t('noErrorDetails')}</p>
-  {/if}
-</div>
+<!-- Not a failure the person has to read: a question they can answer. -->
+{#if asksForConsent(job)}
+  <DownloadConsent {job} />
+{:else}
+  <div class="failure">
+    <p>{summary}</p>
+    {#if job.error}
+      <p class="message">{job.error.message}</p>
+    {:else if job.state !== 'cancelled'}
+      <p class="hint">{t('noErrorDetails')}</p>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .failure {

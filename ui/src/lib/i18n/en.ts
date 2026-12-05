@@ -115,6 +115,31 @@ export const en = {
   modelReady: '3D model ready',
   fileSize: 'File size',
   downloadModel: 'Download GLB',
+  downloadFbx: 'Download FBX',
+
+  // Rig and animation
+  rigTitle: 'Rig',
+  rigExplain:
+    'A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can be posed and animated.',
+  rigAsk: 'Rig this model',
+  rigHeavyHint:
+    'A rig works best on a light model. Export this model again with the game setting first.',
+  rigReady: 'Rig ready',
+  animationReady: 'Animation ready',
+  triesLabel: 'Tries',
+  triesHint: 'More tries take longer and keep the best one.',
+  animateTitle: 'Animate',
+  animateExplain: 'Describe a movement: a clip is made for this skeleton.',
+  animatePromptLabel: 'Movement',
+  animatePromptPlaceholder: 'walks forward, then waves',
+  animateLoop: 'Loop',
+  animateAsk: 'Animate',
+  animateNonCommercial:
+    'What {model} makes ({licence}) cannot be used commercially, and neither can what is made from it.',
+  consentTitle: 'The animation model must be downloaded first',
+  consentText:
+    'The model that makes animations is not on this computer yet. What it makes cannot be used commercially. Downloading it is your choice.',
+  consentAsk: 'Download and animate',
   factsTitle: 'Facts',
   failedText: 'This job failed.',
   cancelledText: 'This job was cancelled.',
@@ -134,6 +159,9 @@ export const en = {
   viewModeClay: 'Clay',
   viewModeWireframe: 'Wireframe',
   viewResetView: 'Reset view',
+  viewSkeleton: 'Skeleton',
+  viewPause: 'Pause',
+  viewPlay: 'Play',
 
   // Facts recorded with a result (`result.metadata`); other keys are shown as received
   metaSeed: 'Seed',
@@ -146,12 +174,20 @@ export const en = {
   metaTextureSize: 'Texture size',
   metaRawFaces: 'Faces before simplification',
   metaUvCoverage: 'UV coverage',
+  metaBones: 'Bones',
+  metaTries: 'Tries',
+  metaClipLength: 'Clip length',
+  metaLoop: 'Loop',
+  yes: 'Yes',
+  no: 'No',
 
   // Identity card
   detailsTitle: 'Identity card',
   detailsModel: 'Model',
   detailsLicence: 'Licence',
   detailsMeasure: 'Measured cost',
+  detailsUse: 'Use of this result',
+  detailsUseFrom: 'Because of {model}',
   measureDuration: 'Duration',
   measureVram: 'GPU memory peak',
   measureRam: 'RAM peak',
@@ -202,6 +238,8 @@ export const en = {
   variantShape: 'Resolution {resolution}, {preset} setting',
   variantResolution: 'Resolution {resolution}',
   variantPreset: '{preset} setting',
+  variantBones: '{count} bones',
+  variantClip: 'Clip of {duration}',
   deleteAction: 'Delete',
   deleteAtWork: 'Something of this creation is still at work: cancel it or wait before deleting.',
   deleteQuestion: 'Delete this result and its files?',
@@ -228,6 +266,8 @@ export const en = {
   taskShapeExport: '3D model export',
   taskImageReview: 'Picture review',
   taskModelReview: '3D model review',
+  taskRigGenerate: 'Rig',
+  taskAnimationGenerate: 'Animation',
 
   // Errors shown to the user when a request fails
   errorLoad: 'Could not load the data from the server.',

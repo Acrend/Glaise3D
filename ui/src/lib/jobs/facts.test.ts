@@ -7,7 +7,9 @@ describe('shownFacts', () => {
       seed: 7,
       source_image: 'jobs/a/image.png',
       face_count: 10,
-      source_latent: 'x'
+      source_latent: 'x',
+      source_model: 'jobs/m/model.glb',
+      source_rig: 'jobs/r/rig.glb'
     };
     expect(shownFacts(metadata).map(([key]) => key)).toEqual(['seed', 'face_count']);
   });
@@ -29,6 +31,11 @@ describe('factText', () => {
 
   it('shows a coverage as a percentage', () => {
     expect(factText('uv_coverage', 0.558, 'en')).toBe('56%');
+  });
+
+  it('shows the length of a clip in seconds', () => {
+    expect(factText('duration_s', 2, 'en')).toBe('2 s');
+    expect(factText('duration_s', 2.54, 'en')).toBe('2.5 s');
   });
 
   it('shows anything else as it came', () => {

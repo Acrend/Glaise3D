@@ -9,6 +9,10 @@ export const EXPORT_TASK = 'shape.export';
 /** A vision model looks at a picture and marks it, criterion by criterion. */
 export const REVIEW_TASK = 'image.review';
 export const MODEL_REVIEW_TASK = 'model.review';
+/** A skeleton and skin weights for a 3D model. */
+export const RIG_TASK = 'rig.generate';
+/** A clip, made from a sentence, for a rigged model. */
+export const ANIMATION_TASK = 'animation.generate';
 /** The tasks whose result is a review, of a picture or of a 3D model. */
 export const REVIEW_TASKS: readonly string[] = [REVIEW_TASK, MODEL_REVIEW_TASK];
 
@@ -146,4 +150,56 @@ export function modelReviewParams(
   language: string
 ): Record<string, unknown> {
   return { board, language, ...(reference ? { reference } : {}), ...(request ? { request } : {}) };
+}
+
+/** How many draws a rig and a clip may be given: the best is kept, and more take longer. */
+export const RIG_TRIES = [1, 2, 3] as const;
+export const ANIMATION_TRIES = [1, 2, 4] as const;
+export const MAX_MOVEMENT_LENGTH = 500;
+
+/** A model with more faces than this is heavier than a rig likes: the game preset has 60,000. */
+export const RIG_FACE_LIMIT = 60000;
+
+/** `model` is the `path` of the GLB artefact (role `model`) of a 3D model job. */
+export function rigParams(model: string, tries: number): Record<string, unknown> {
+  return { model, tries };
+}
+
+/**
+ * `rig` is the `path` of a rig artefact and `prompt` says the movement. `download` is only ever
+ * sent as true, after the user agreed: absent, the worker refuses to fetch its model.
+ */
+export function animationParams(
+  rig: string,
+  prompt: string,
+  tries: number,
+  loop: boolean,
+  download = false
+): Record<string, unknown> {
+  return { rig, prompt: prompt.trim(), tries, loop, ...(download ? { download: true } : {}) };
+}
+
+/** What the form of the Animate card holds. */
+export interface AnimationDraft {
+  prompt: string;
+  tries: number;
+  loop: boolean;
+}
+
+export const EMPTY_ANIMATION_DRAFT: AnimationDraft = { prompt: '', tries: 1, loop: false };
+
+/** The form that would make a clip again, read from the parameters of its job. */
+export function animationDraftOf(params: unknown): AnimationDraft {
+  const asked = (params ?? {}) as { prompt?: unknown; tries?: unknown; loop?: unknown };
+  const tries = ANIMATION_TRIES.find((option) => option === asked.tries);
+  return {
+    prompt: typeof asked.prompt === 'string' ? asked.prompt : EMPTY_ANIMATION_DRAFT.prompt,
+    tries: tries ?? EMPTY_ANIMATION_DRAFT.tries,
+    loop: asked.loop === true
+  };
+}
+
+/** True when a model of `faceCount` faces is heavy enough that rigging it is not advised. */
+export function isHeavyForRig(faceCount: unknown): boolean {
+  return typeof faceCount === 'number' && faceCount > RIG_FACE_LIMIT;
 }

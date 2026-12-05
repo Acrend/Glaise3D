@@ -1,18 +1,21 @@
 // Words for the states and tasks of jobs. Kept apart from the components because the history,
 // the stage and the identity card all need them.
 import type { Job, JobState, Severity } from './api/types';
-import { jobFileName, jobPrompt, sourceJobOf } from './jobs/inspect';
+import { formatDuration } from './format';
+import { jobFileName, jobPrompt, modelJobAt, sourceJobOf } from './jobs/inspect';
 import {
+  ANIMATION_TASK,
   EXPORT_TASK,
   IMPORT_TASK,
   MODEL_REVIEW_TASK,
   REVIEW_TASKS,
+  RIG_TASK,
   SHAPE_TASK,
   type Preset
 } from './jobs/params';
 import { reviewOf, reviewedModelOf, type Verdict } from './jobs/review';
 import type { MessageKey } from './i18n';
-import { t } from './state/language.svelte';
+import { language, t } from './state/language.svelte';
 
 const STATE_KEYS = {
   queued: 'stateQueued',
@@ -29,7 +32,9 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'shape.generate': 'taskShapeGenerate',
   'shape.export': 'taskShapeExport',
   'image.review': 'taskImageReview',
-  'model.review': 'taskModelReview'
+  'model.review': 'taskModelReview',
+  'rig.generate': 'taskRigGenerate',
+  'animation.generate': 'taskAnimationGenerate'
 };
 
 /** The criteria of a review that have a name here; another one is shown by its key. */
@@ -103,6 +108,15 @@ export function variantLabel(job: Job): string | null {
     const review = reviewOf(job);
     return review ? t('reviewScore', { score: review.score }) : null;
   }
+  if (job.task === RIG_TASK) {
+    const bones = job.result?.metadata.bone_count;
+    return typeof bones === 'number' ? t('variantBones', { count: bones }) : null;
+  }
+  if (job.task === ANIMATION_TASK) {
+    const seconds = job.result?.metadata.duration_s;
+    if (typeof seconds !== 'number') return null;
+    return t('variantClip', { duration: formatDuration(seconds * 1000, language.current) });
+  }
   const preset = presetName(job);
   if (job.task === EXPORT_TASK) return preset ? t('variantPreset', { preset }) : null;
   if (job.task !== SHAPE_TASK) return null;
@@ -121,6 +135,11 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
   if (job.task === EXPORT_TASK) {
     const preset = presetName(job);
     return preset ? t('historyExported', { preset }) : t('historyExportedPlain');
+  }
+  if (job.task === RIG_TASK) {
+    // Named like the model it was made from, when that model is among the loaded jobs.
+    const model = modelJobAt((job.params as { model?: unknown }).model, jobs);
+    return model ? jobSummary(model, jobs) : t('historyOfModel');
   }
   const own = jobPrompt(job);
   if (own) return own;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDuration, formatMebibytes } from '../format';
   import { modelUsedBy } from '../jobs/inspect';
+  import { lineLicence } from '../jobs/licence';
   import { IMPORT_TASK } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
@@ -9,6 +10,8 @@
 
   const job = $derived(jobs.selected);
   const model = $derived(job ? modelUsedBy(job, system.workers) : undefined);
+  // The result is as restricted as the strictest model of its line, not only its own.
+  const licence = $derived(job ? lineLicence(job, jobs.list, system.workers) : null);
   const measure = $derived(job?.result?.measure);
 
   const units = $derived({ mebibyte: t('unitMebibyte'), gibibyte: t('unitGibibyte') });
@@ -41,6 +44,19 @@
       <p class="hint">{t('modelImported')}</p>
     {:else}
       <p class="hint">{t('modelUnknown')}</p>
+    {/if}
+
+    {#if licence}
+      <dl class="facts">
+        <dt>{t('detailsUse')}</dt>
+        <dd class="licence">
+          <LicenceBadge use={licence.use} />
+          <!-- Named only when it is not the model of this very job, which is shown above. -->
+          {#if licence.from.id !== job.id}
+            <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
+          {/if}
+        </dd>
+      </dl>
     {/if}
 
     {#if measure}

@@ -34,6 +34,16 @@ export const modelOf = (job: Job) => findArtefact(job, 'model', 'model/');
 export const viewsOf = (job: Job) => artefactsOf(job).find((artefact) => artefact.role === 'views');
 
 /**
+ * Rig, clip and FBX are found by role only. `modelOf` falls back on the media type, which a rig
+ * and a clip share with a model: it cannot tell the kinds of job apart.
+ */
+const byRole = (job: Job, role: string) =>
+  artefactsOf(job).find((artefact) => artefact.role === role);
+export const rigOf = (job: Job) => byRole(job, 'rig');
+export const animationOf = (job: Job) => byRole(job, 'animation');
+export const fbxOf = (job: Job) => byRole(job, 'fbx');
+
+/**
  * The path of the latent a 3D model can be exported from again: the latent artefact that a
  * generation kept, or the one an export started from. Undefined when the worker kept none.
  */
@@ -83,4 +93,25 @@ export function modelUsedBy(job: Job, workers: readonly WorkerInfo[]): ModelDesc
   const manifest = workers.find((worker) => worker.name === job.worker)?.manifest;
   const modelId = manifest?.tasks.find((task) => task.name === job.task)?.model;
   return manifest?.models.find((model) => model.id === modelId);
+}
+
+/**
+ * The model a task would use, read from the manifest of the worker that offers it. For a job
+ * that was never made (the form of a task) there is no job to ask `modelUsedBy` about.
+ */
+export function modelOfTask(
+  taskName: string,
+  workers: readonly WorkerInfo[]
+): ModelDescriptor | undefined {
+  for (const { manifest } of workers) {
+    const task = manifest?.tasks.find((candidate) => candidate.name === taskName);
+    if (task) return manifest?.models.find((model) => model.id === task.model);
+  }
+  return undefined;
+}
+
+/** The job whose 3D model file (role `model`) is at `path`: what a rig was made from. */
+export function modelJobAt(path: unknown, jobs: readonly Job[]): Job | undefined {
+  if (typeof path !== 'string') return undefined;
+  return jobs.find((candidate) => byRole(candidate, 'model')?.path === path);
 }

@@ -12,7 +12,7 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
-  await expect(workers.getByRole('listitem')).toHaveCount(3);
+  await expect(workers.getByRole('listitem')).toHaveCount(5);
   await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
   await screenshot(page, testInfo, '01-studio');
 
@@ -26,7 +26,8 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   // The identity card says which model made it and what its licence allows.
   const card = page.getByRole('region', { name: 'Identity card' });
   await expect(card.getByText('FLUX 3 Klein (simulated)')).toBeVisible();
-  await expect(card.getByText('Commercial use: conditions apply')).toBeVisible();
+  // Twice: the licence of the model, and what it means for the use of this result.
+  await expect(card.getByText('Commercial use: conditions apply')).toHaveCount(2);
   await screenshot(page, testInfo, '03-image-done');
 
   // Image to 3D.

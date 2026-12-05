@@ -4,10 +4,13 @@
 // Models can reach 500,000 triangles and 4096 x 4096 textures, so nothing here costs time per
 // triangle after the file is loaded: the geometry is never copied, switching mode only
 // reassigns materials mesh by mesh, and the scene is drawn when something changed, not in a loop.
+// The one exception is a clip that plays: then, and only then, a frame asks for the next one.
 import {
+  AnimationMixer,
   Box3,
   Color,
   DoubleSide,
+  LoopRepeat,
   Material,
   Mesh,
   MeshBasicMaterial,
@@ -15,10 +18,13 @@ import {
   PMREMGenerator,
   PerspectiveCamera,
   Scene,
+  SkeletonHelper,
+  SkinnedMesh,
   Sphere,
   Texture,
   Vector3,
   WebGLRenderer,
+  type AnimationClip,
   type BufferGeometry,
   type Object3D,
   type WebGLRenderTarget
@@ -31,6 +37,7 @@ import {
   ViewerError,
   clampPixelRatio,
   clipPlanes,
+  frameDelta,
   frameDistance,
   usableRadius,
   zoomLimits,
@@ -41,6 +48,14 @@ const FIELD_OF_VIEW = 40;
 /** Where the camera sits relative to the target at the start: slightly above, from the front. */
 const VIEW_DIRECTION = new Vector3(0.55, 0.35, 1).normalize();
 const CLAY_COLOUR = '#b9b1a6';
+
+/** What a loaded file holds, for the shell to offer the matching buttons. */
+export interface ModelContent {
+  /** Bones of the skeleton; 0 for a file with none. */
+  bones: number;
+  /** The clip the file carries, if any (the first one when there are several). */
+  clip: { duration: number } | null;
+}
 
 export class ModelViewer {
   private readonly renderer: WebGLRenderer;
@@ -58,6 +73,12 @@ export class ModelViewer {
   private wireframeMaterial: Material | null = null;
 
   private model: Object3D | null = null;
+  private skeletonHelper: SkeletonHelper | null = null;
+  private skeletonShown = false;
+  private mixer: AnimationMixer | null = null;
+  private playing = false;
+  /** When the last frame was drawn while playing; null when nothing moved since. */
+  private lastFrameMs: number | null = null;
   private frame = { center: new Vector3(), radius: 1 };
   private mode: ViewMode = DEFAULT_VIEW_MODE;
   private animationFrame = 0;
@@ -89,36 +110,72 @@ export class ModelViewer {
     this.controls.addEventListener('change', this.onControlsChange);
   }
 
-  /** Loads a GLB and frames it. Rejects with a `load` ViewerError. */
-  async load(url: string): Promise<void> {
+  /** Loads a GLB and frames it. Rejects with a `load` ViewerError. A clip is loaded paused. */
+  async load(url: string): Promise<ModelContent> {
     this.abort = new AbortController();
     let gltfScene: Object3D;
+    let clips: AnimationClip[];
     try {
       const response = await fetch(url, { signal: this.abort.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await response.arrayBuffer();
       const gltf = await new GLTFLoader().parseAsync(buffer, '');
       gltfScene = gltf.scene;
+      clips = gltf.animations;
     } catch (error) {
       throw new ViewerError('load', error);
     }
     if (this.disposed) {
       disposeObject(gltfScene);
-      return;
+      return { bones: 0, clip: null };
     }
 
     this.model = gltfScene;
+    const bones = new Set<Object3D>();
     gltfScene.traverse((object) => {
       if (!(object instanceof Mesh)) return;
       this.meshes.push(object);
       this.originalMaterials.set(object, object.material);
+      if (object instanceof SkinnedMesh) {
+        for (const bone of object.skeleton.bones) bones.add(bone);
+        // Culling uses the bounds of the bind pose: a moving limb would vanish at the edges.
+        object.frustumCulled = false;
+      }
     });
     this.scene.add(gltfScene);
+
+    const clip = clips[0] ?? null;
+    if (clip) {
+      this.mixer = new AnimationMixer(gltfScene);
+      this.mixer.clipAction(clip).setLoop(LoopRepeat, Infinity).play();
+      // Pose the model at the start of the clip before it is measured and drawn.
+      this.mixer.update(0);
+    }
+    if (bones.size > 0) {
+      this.skeletonHelper = this.makeSkeletonHelper(gltfScene);
+      this.scene.add(this.skeletonHelper);
+    }
 
     const sphere = new Box3().setFromObject(gltfScene).getBoundingSphere(new Sphere());
     this.frame = { center: sphere.center, radius: usableRadius(sphere.radius) };
     this.applyMode();
     this.resetView();
+    return { bones: bones.size, clip: clip ? { duration: clip.duration } : null };
+  }
+
+  /** Shows or hides the skeleton, drawn through the mesh so that every bone can be seen. */
+  setSkeletonVisible(visible: boolean): void {
+    this.skeletonShown = visible;
+    if (this.skeletonHelper) this.skeletonHelper.visible = visible;
+    this.requestRender();
+  }
+
+  /** Plays the clip in a loop, or holds it where it is. Without a clip it changes nothing. */
+  setPlaying(playing: boolean): void {
+    if (!this.mixer || playing === this.playing) return;
+    this.playing = playing;
+    this.lastFrameMs = null;
+    this.requestRender();
   }
 
   /** Switches the way the loaded model is drawn. Cheap: it only reassigns materials. */
@@ -160,9 +217,18 @@ export class ModelViewer {
     if (this.disposed) return;
     this.disposed = true;
     this.abort?.abort();
+    this.playing = false;
     cancelAnimationFrame(this.animationFrame);
     this.controls.removeEventListener('change', this.onControlsChange);
     this.controls.dispose();
+    if (this.skeletonHelper) {
+      this.scene.remove(this.skeletonHelper);
+      this.skeletonHelper.dispose();
+    }
+    if (this.mixer && this.model) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.model);
+    }
     if (this.model) {
       // Free the file's own materials, not the display-mode ones currently on the meshes.
       this.mode = DEFAULT_VIEW_MODE;
@@ -226,6 +292,18 @@ export class ModelViewer {
     return material;
   }
 
+  private makeSkeletonHelper(root: Object3D): SkeletonHelper {
+    const helper = new SkeletonHelper(root);
+    const material = helper.material as Material;
+    // No depth test and drawn last: the bones lie inside the mesh and must show through it.
+    material.depthTest = false;
+    material.depthWrite = false;
+    material.transparent = true;
+    helper.renderOrder = 1;
+    helper.visible = this.skeletonShown;
+    return helper;
+  }
+
   private track<T extends { dispose(): void }>(resource: T): T {
     this.resources.add(resource);
     return resource;
@@ -234,12 +312,16 @@ export class ModelViewer {
   /** Asks for one draw at the next frame; asking twice before it happens draws once. */
   private requestRender(): void {
     if (this.disposed || this.animationFrame) return;
-    this.animationFrame = requestAnimationFrame(() => {
+    this.animationFrame = requestAnimationFrame((nowMs) => {
       this.animationFrame = 0;
+      if (this.playing) {
+        this.mixer?.update(frameDelta(this.lastFrameMs, nowMs));
+        this.lastFrameMs = nowMs;
+      }
       // Damping keeps moving the camera after the pointer is released: update() says so.
       const moving = this.controls.update();
       this.renderer.render(this.scene, this.camera);
-      if (moving) this.requestRender();
+      if (moving || this.playing) this.requestRender();
     });
   }
 }
@@ -249,6 +331,7 @@ function disposeObject(root: Object3D): void {
   root.traverse((object) => {
     if (!(object instanceof Mesh)) return;
     object.geometry.dispose();
+    if (object instanceof SkinnedMesh) object.skeleton.dispose();
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
       for (const value of Object.values(material)) {

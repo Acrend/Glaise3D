@@ -178,7 +178,10 @@ function scoreOf(creation: Creation): number | null {
 
 export function summaryOf(creation: Creation): CreationSummary {
   return {
-    models: creation.jobs.filter((job) => job.state === 'succeeded' && modelOf(job)).length,
+    // By role, as the server counts them: a rig or a clip is a GLB too, but not one more model.
+    models: creation.jobs.filter(
+      (job) => job.state === 'succeeded' && artefactsOf(job).some(({ role }) => role === 'model')
+    ).length,
     working: creation.jobs.filter((job) => !hasEnded(job.state)).length,
     score: scoreOf(creation)
   };

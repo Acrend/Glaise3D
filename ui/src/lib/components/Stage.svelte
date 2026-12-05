@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { IMAGE_TASKS, MODEL_TASKS, REVIEW_TASKS } from '../jobs/params';
+  import { ANIMATION_TASK, IMAGE_TASKS, MODEL_TASKS, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
   import { jobSummary, taskLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import AnimationResult from './AnimationResult.svelte';
   import ImageResult from './ImageResult.svelte';
   import ModelResult from './ModelResult.svelte';
   import ReviewResult from './ReviewResult.svelte';
+  import RigResult from './RigResult.svelte';
   import StageFailure from './StageFailure.svelte';
   import StageProgress from './StageProgress.svelte';
   import StateBadge from './StateBadge.svelte';
@@ -42,6 +44,10 @@
           <ModelResult {job} />
         {:else if REVIEW_TASKS.includes(job.task)}
           <ReviewResult {job} />
+        {:else if job.task === RIG_TASK}
+          <RigResult {job} />
+        {:else if job.task === ANIMATION_TASK}
+          <AnimationResult {job} />
         {/if}
       {:else}
         <StageFailure {job} />

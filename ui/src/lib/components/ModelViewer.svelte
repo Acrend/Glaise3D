@@ -4,8 +4,8 @@
   // and the buttons. three.js is imported on demand so the studio opens without it.
   import type { MessageKey } from '../i18n';
   import { t } from '../state/language.svelte';
-  import { DEFAULT_VIEW_MODE, VIEW_MODES, type ViewMode } from '../viewer/logic';
-  import type { ModelViewer } from '../viewer/viewer';
+  import { DEFAULT_VIEW_MODE, VIEW_MODES, startsPlaying, type ViewMode } from '../viewer/logic';
+  import type { ModelContent, ModelViewer } from '../viewer/viewer';
 
   const MODE_LABELS: Record<ViewMode, MessageKey> = {
     textured: 'viewModeTextured',
@@ -14,13 +14,19 @@
     wireframe: 'viewModeWireframe'
   };
 
-  let { url }: { url: string } = $props();
+  // `showSkeleton` only says whether the skeleton starts shown: the toggle is the person's.
+  let { url, showSkeleton = false }: { url: string; showSkeleton?: boolean } = $props();
 
   let container: HTMLDivElement | undefined = $state();
   let viewer: ModelViewer | null = $state.raw(null);
   type Status = 'loading' | 'ready' | 'webgl-unavailable' | 'load-failed';
   let status = $state<Status>('loading');
   let mode: ViewMode = $state(DEFAULT_VIEW_MODE);
+  // What the file holds, known once it is loaded: it decides which buttons exist.
+  let content = $state<ModelContent | null>(null);
+  // svelte-ignore state_referenced_locally
+  let skeleton = $state(showSkeleton);
+  let playing = $state(false);
 
   // One viewer per file, on a canvas of its own: a canvas whose WebGL context was released
   // cannot get a new one.
@@ -38,6 +44,8 @@
     let observer: ResizeObserver | null = null;
     let cancelled = false;
     status = 'loading';
+    content = null;
+    playing = false;
 
     (async () => {
       try {
@@ -48,8 +56,14 @@
         observer = new ResizeObserver(() => created?.resize(host.clientWidth, host.clientHeight));
         observer.observe(host);
         viewer = created;
-        await created.load(fileUrl);
-        if (!cancelled) status = 'ready';
+        const loaded = await created.load(fileUrl);
+        if (cancelled) return;
+        content = loaded;
+        // A clip plays from the start, unless the person asked their system for less motion.
+        playing =
+          !!loaded.clip &&
+          startsPlaying(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        status = 'ready';
       } catch (error) {
         if (cancelled) return;
         status =
@@ -69,6 +83,14 @@
   // Applies the chosen mode as soon as there is a viewer, and again whenever it changes.
   $effect(() => {
     viewer?.setMode(mode);
+  });
+
+  $effect(() => {
+    viewer?.setSkeletonVisible(skeleton);
+  });
+
+  $effect(() => {
+    viewer?.setPlaying(playing);
   });
 
   const failed = $derived(status === 'webgl-unavailable' || status === 'load-failed');
@@ -99,14 +121,31 @@
         </button>
       {/each}
     </div>
-    <button
-      type="button"
-      class="button"
-      disabled={status !== 'ready'}
-      onclick={() => viewer?.resetView()}
-    >
-      {t('viewResetView')}
-    </button>
+    <div class="tools">
+      <button
+        type="button"
+        class="button"
+        disabled={status !== 'ready'}
+        onclick={() => viewer?.resetView()}
+      >
+        {t('viewResetView')}
+      </button>
+      {#if content && content.bones > 0}
+        <button
+          type="button"
+          class="button"
+          aria-pressed={skeleton}
+          onclick={() => (skeleton = !skeleton)}
+        >
+          {t('viewSkeleton')}
+        </button>
+      {/if}
+      {#if content?.clip}
+        <button type="button" class="button" onclick={() => (playing = !playing)}>
+          {playing ? t('viewPause') : t('viewPlay')}
+        </button>
+      {/if}
+    </div>
   </div>
   {#if status === 'ready'}
     <p class="hint">{t('viewerHelp')}</p>
@@ -164,7 +203,8 @@
     gap: var(--space-2);
   }
 
-  .modes {
+  .modes,
+  .tools {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);

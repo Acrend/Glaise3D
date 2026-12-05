@@ -119,6 +119,31 @@ export const fr: Messages = {
   modelReady: 'Modèle 3D prêt',
   fileSize: 'Taille du fichier',
   downloadModel: 'Télécharger le GLB',
+  downloadFbx: 'Télécharger le FBX',
+
+  // Rig and animation
+  rigTitle: 'Rig',
+  rigExplain:
+    'Un rig donne au modèle un squelette et les poids de peau qui l’y attachent, pour qu’il puisse être mis en pose et animé.',
+  rigAsk: 'Rigger ce modèle',
+  rigHeavyHint:
+    'Un rig donne de meilleurs résultats sur un modèle léger. Exportez d’abord ce modèle à nouveau avec le réglage jeu.',
+  rigReady: 'Rig prêt',
+  animationReady: 'Animation prête',
+  triesLabel: 'Essais',
+  triesHint: 'Plus d’essais prennent plus de temps ; le meilleur est gardé.',
+  animateTitle: 'Animer',
+  animateExplain: 'Décrivez un mouvement : un clip est fabriqué pour ce squelette.',
+  animatePromptLabel: 'Mouvement',
+  animatePromptPlaceholder: 'avance, puis fait un signe de la main',
+  animateLoop: 'Boucle',
+  animateAsk: 'Animer',
+  animateNonCommercial:
+    'Ce que fait {model} ({licence}) ne peut pas servir à un usage commercial, pas plus que ce qui en est tiré.',
+  consentTitle: 'Le modèle d’animation doit d’abord être téléchargé',
+  consentText:
+    'Le modèle qui fabrique les animations n’est pas encore sur cet ordinateur. Ce qu’il fait ne peut pas servir à un usage commercial. Le télécharger est votre choix.',
+  consentAsk: 'Télécharger et animer',
   viewerTitle: 'Visionneuse du modèle',
   viewerLabel: 'Vue 3D du modèle. Glissez pour tourner, faites défiler pour zoomer.',
   viewerLoading: 'Chargement du modèle…',
@@ -133,6 +158,9 @@ export const fr: Messages = {
   viewModeClay: 'Argile',
   viewModeWireframe: 'Fil de fer',
   viewResetView: 'Recentrer la vue',
+  viewSkeleton: 'Squelette',
+  viewPause: 'Pause',
+  viewPlay: 'Lecture',
   factsTitle: 'Informations',
   failedText: 'Ce travail a échoué.',
   cancelledText: 'Ce travail a été annulé.',
@@ -150,12 +178,20 @@ export const fr: Messages = {
   metaTextureSize: 'Taille des textures',
   metaRawFaces: 'Faces avant simplification',
   metaUvCoverage: 'Couverture UV',
+  metaBones: 'Os',
+  metaTries: 'Essais',
+  metaClipLength: 'Durée du clip',
+  metaLoop: 'Boucle',
+  yes: 'Oui',
+  no: 'Non',
 
   // Identity card
   detailsTitle: 'Fiche d’identité',
   detailsModel: 'Modèle',
   detailsLicence: 'Licence',
   detailsMeasure: 'Coût mesuré',
+  detailsUse: 'Usage de ce résultat',
+  detailsUseFrom: 'À cause de {model}',
   measureDuration: 'Durée',
   measureVram: 'Pic de mémoire GPU',
   measureRam: 'Pic de RAM',
@@ -206,6 +242,8 @@ export const fr: Messages = {
   variantShape: 'Résolution {resolution}, réglage {preset}',
   variantResolution: 'Résolution {resolution}',
   variantPreset: 'Réglage {preset}',
+  variantBones: '{count} os',
+  variantClip: 'Clip de {duration}',
   deleteAction: 'Supprimer',
   deleteAtWork:
     'Un travail de cette création est encore en cours : annulez-le ou attendez avant de supprimer.',
@@ -233,6 +271,8 @@ export const fr: Messages = {
   taskShapeExport: 'Export du modèle 3D',
   taskImageReview: 'Relecture de l’image',
   taskModelReview: 'Relecture du modèle 3D',
+  taskRigGenerate: 'Rig',
+  taskAnimationGenerate: 'Animation',
 
   // Errors shown to the user when a request fails
   errorLoad: 'Impossible de charger les données du serveur.',

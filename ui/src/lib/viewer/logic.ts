@@ -71,3 +71,23 @@ export function clampPixelRatio(devicePixelRatio: number, cap = MAX_PIXEL_RATIO)
 export function usableRadius(radius: number): number {
   return Number.isFinite(radius) && radius > 0 ? radius : 1;
 }
+
+/**
+ * Whether a clip starts playing. A person who asked their system for less motion gets the first
+ * pose and a Play button instead of a loop that moves by itself.
+ */
+export function startsPlaying(prefersReducedMotion: boolean): boolean {
+  return !prefersReducedMotion;
+}
+
+/** The longest a frame may count for when a clip advances: after a hidden tab, it must not jump. */
+export const MAX_FRAME_SECONDS = 0.25;
+
+/**
+ * How far a clip advances at a frame, from the time of the last frame drawn while playing
+ * (null when it was not playing: the first frame after a pause moves nothing).
+ */
+export function frameDelta(previousMs: number | null, nowMs: number): number {
+  if (previousMs === null) return 0;
+  return Math.min(Math.max((nowMs - previousMs) / 1000, 0), MAX_FRAME_SECONDS);
+}

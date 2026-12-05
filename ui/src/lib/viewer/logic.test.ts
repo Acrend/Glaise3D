@@ -5,7 +5,9 @@ import {
   ViewerError,
   clampPixelRatio,
   clipPlanes,
+  frameDelta,
   frameDistance,
+  startsPlaying,
   usableRadius,
   zoomLimits
 } from './logic';
@@ -88,5 +90,27 @@ describe('view modes', () => {
     const error = new ViewerError('webgl');
     expect(error.kind).toBe('webgl');
     expect(error).toBeInstanceOf(Error);
+  });
+});
+
+describe('startsPlaying', () => {
+  it('plays unless the person asked for less motion', () => {
+    expect(startsPlaying(false)).toBe(true);
+    expect(startsPlaying(true)).toBe(false);
+  });
+});
+
+describe('frameDelta', () => {
+  it('moves nothing on the first frame after a start or a pause', () => {
+    expect(frameDelta(null, 5000)).toBe(0);
+  });
+
+  it('is the time since the last frame, in seconds', () => {
+    expect(frameDelta(1000, 1016)).toBeCloseTo(0.016, 6);
+  });
+
+  it('does not jump after a long gap, nor go back in time', () => {
+    expect(frameDelta(0, 60_000)).toBe(0.25);
+    expect(frameDelta(2000, 1000)).toBe(0);
   });
 });

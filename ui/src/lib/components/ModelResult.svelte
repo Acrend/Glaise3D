@@ -2,37 +2,22 @@
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
   import { formatBytes } from '../format';
-  import type { MessageKey } from '../i18n';
-  import { factText, shownFacts } from '../jobs/facts';
   import { modelOf, referenceOf, viewsOf } from '../jobs/inspect';
   import { MODEL_REVIEW_TASK, modelReviewParams } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
-  import { PRESET_LABELS, verdictLabel } from '../labels';
+  import { verdictLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
   import ExportAgain from './ExportAgain.svelte';
+  import FactsCard from './FactsCard.svelte';
   import ModelViewer from './ModelViewer.svelte';
-
-  // Facts a worker is known to report. Any other key is shown as it came.
-  const FACT_LABELS: Record<string, MessageKey> = {
-    seed: 'metaSeed',
-    resolution: 'metaResolution',
-    width: 'metaWidth',
-    height: 'metaHeight',
-    face_count: 'metaFaces',
-    vertex_count: 'metaVertices',
-    preset: 'metaPreset',
-    texture_size: 'metaTextureSize',
-    raw_face_count: 'metaRawFaces',
-    uv_coverage: 'metaUvCoverage'
-  };
+  import RigCard from './RigCard.svelte';
 
   let { job }: { job: Job } = $props();
 
   const model = $derived(modelOf(job));
-  const facts = $derived(shownFacts(job.result?.metadata));
   // The board that shows the model from six sides: what a person skims and what a judge reads.
   const views = $derived(viewsOf(job));
   const reviewed = $derived(views ? latestReview(jobs.list, views.path) : null);
@@ -51,19 +36,6 @@
     );
     await jobs.create(MODEL_REVIEW_TASK, params, t('errorCreate'));
     asking = false;
-  }
-
-  function factLabel(key: string): string {
-    const label = FACT_LABELS[key];
-    return label ? t(label) : key;
-  }
-
-  function factValue(key: string, value: unknown): string {
-    // A preset is a keyword of the protocol: show the words the forms use for it.
-    if (key === 'preset' && (value === 'all_round' || value === 'game')) {
-      return t(PRESET_LABELS[value]);
-    }
-    return factText(key, value, language.current);
   }
 </script>
 
@@ -108,17 +80,9 @@
 
   <ExportAgain {job} />
 
-  {#if facts.length > 0}
-    <div class="card">
-      <h3>{t('factsTitle')}</h3>
-      <dl class="facts">
-        {#each facts as [key, value] (key)}
-          <dt>{factLabel(key)}</dt>
-          <dd>{factValue(key, value)}</dd>
-        {/each}
-      </dl>
-    </div>
-  {/if}
+  <RigCard {job} />
+
+  <FactsCard {job} />
 {/if}
 
 <style>

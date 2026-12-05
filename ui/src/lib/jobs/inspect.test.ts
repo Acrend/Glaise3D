@@ -5,7 +5,12 @@ import {
   jobFileName,
   jobPrompt,
   latentOf,
+  animationOf,
+  fbxOf,
+  modelJobAt,
   modelOf,
+  modelOfTask,
+  rigOf,
   modelUsedBy,
   referenceOf,
   sourceJobOf,
@@ -191,5 +196,93 @@ describe('latentOf', () => {
     const generated = job({ task: 'shape.generate', result: { artefacts: [model], metadata: {} } });
     expect(latentOf(generated)).toBeUndefined();
     expect(latentOf(job({ task: 'shape.export', params: {} }))).toBeUndefined();
+  });
+});
+
+describe('rig, clip and FBX', () => {
+  const rig = { role: 'rig', path: 'jobs/c/rig.glb', media_type: 'model/gltf-binary', bytes: 5 };
+  const clip = {
+    role: 'animation',
+    path: 'jobs/d/animation.glb',
+    media_type: 'model/gltf-binary',
+    bytes: 6
+  };
+  const fbx = {
+    role: 'fbx',
+    path: 'jobs/c/rig.fbx',
+    media_type: 'application/octet-stream',
+    bytes: 7
+  };
+
+  it('are found by role only', () => {
+    const rigged = job({ task: 'rig.generate', result: { artefacts: [rig, fbx], metadata: {} } });
+    expect(rigOf(rigged)).toBe(rig);
+    expect(fbxOf(rigged)).toBe(fbx);
+    expect(animationOf(rigged)).toBeUndefined();
+  });
+
+  it('are not mistaken for one another through the media type', () => {
+    const animated = job({ result: { artefacts: [clip], metadata: {} } });
+    expect(animationOf(animated)).toBe(clip);
+    expect(rigOf(animated)).toBeUndefined();
+    // `modelOf` answers on any GLB: it cannot tell the kinds apart.
+    expect(modelOf(animated)).toBe(clip);
+  });
+});
+
+describe('modelJobAt', () => {
+  it('finds the job whose model file is at the path', () => {
+    const made = job({ id: 'm', result: { artefacts: [model], metadata: {} } });
+    expect(modelJobAt(model.path, [job({ id: 'x' }), made])).toBe(made);
+  });
+
+  it('does not take a rig for a model, and knows nothing of an unknown path', () => {
+    const rigged = job({
+      id: 'r',
+      result: { artefacts: [{ ...model, role: 'rig' }], metadata: {} }
+    });
+    expect(modelJobAt(model.path, [rigged])).toBeUndefined();
+    expect(modelJobAt(undefined, [rigged])).toBeUndefined();
+  });
+});
+
+describe('modelOfTask', () => {
+  const descriptor = {
+    id: 'unimate',
+    title: 'UniMate',
+    licence: { name: 'CC BY-NC 4.0', commercial_use: 'forbidden' as const },
+    memory: { vram_mb: 1, ram_mb: 1 },
+    parked_ram_mb: 1
+  };
+  const worker = (name: string, manifestTasks: string[]): WorkerInfo => ({
+    name,
+    reachable: true,
+    manifest: {
+      protocol: { major: 1, minor: 1 },
+      name,
+      simulated: true,
+      tasks: manifestTasks.map((task) => ({
+        name: task,
+        title: task,
+        lane: 'gpu' as const,
+        model: 'unimate',
+        params_schema: {}
+      })),
+      models: [descriptor]
+    }
+  });
+
+  it('reads the model of a task from the worker that offers it', () => {
+    const workers = [
+      worker('image', ['image.generate']),
+      worker('animation', ['animation.generate'])
+    ];
+    expect(modelOfTask('animation.generate', workers)).toBe(descriptor);
+  });
+
+  it('gives nothing for a task no worker offers', () => {
+    expect(
+      modelOfTask('animation.generate', [worker('image', ['image.generate'])])
+    ).toBeUndefined();
   });
 });

@@ -239,6 +239,22 @@ describe('what a creation shows', () => {
     expect(summaryOf(creation(cat))).toEqual({ models: 0, working: 0, score: null });
   });
 
+  it('does not count a rig or a clip as one more model, and opens the latest of them', () => {
+    const rigFile = { ...glb, role: 'rig', path: 'jobs/r/rig.glb' };
+    const clipFile = { ...glb, role: 'animation', path: 'jobs/c/animation.glb' };
+    const rig = madeFrom(teapotModel, 'rig', 70, {
+      task: 'rig.generate',
+      result: { artefacts: [rigFile], metadata: {} }
+    });
+    const clip = madeFrom(rig, 'clip', 80, {
+      task: 'animation.generate',
+      result: { artefacts: [clipFile], metadata: {} }
+    });
+    const whole = creation(teapot, teapotModel, rig, clip);
+    expect(summaryOf(whole).models).toBe(1);
+    expect(jobToOpen(whole)?.id).toBe('clip');
+  });
+
   it('can be read best mark first, the creations never reviewed last', () => {
     const fair = creation(teapot, reviewOf(teapot, 'r1', 50, 95), reviewOf(teapot, 'r2', 60, 61));
     const good = creation(cat, reviewOf(cat, 'r3', 70, 88));

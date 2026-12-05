@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EMPTY_ANIMATION_DRAFT,
   EMPTY_DRAFT,
   MAX_SEED,
+  animationDraftOf,
+  animationParams,
   draftOf,
   exportParams,
   imageBatch,
   imageParams,
+  isHeavyForRig,
   otherPreset,
   parseSeed,
+  rigParams,
   shapeParams
 } from './params';
 
@@ -115,5 +120,66 @@ describe('otherPreset', () => {
 
   it('suggests the light preset when the used one is unknown', () => {
     expect(otherPreset(undefined)).toBe('game');
+  });
+});
+
+describe('rigParams', () => {
+  it('names the model file and the number of tries', () => {
+    expect(rigParams('jobs/1/model.glb', 2)).toEqual({ model: 'jobs/1/model.glb', tries: 2 });
+  });
+});
+
+describe('animationParams', () => {
+  it('trims the prompt and leaves `download` out', () => {
+    const params = animationParams('jobs/2/rig.glb', '  walks forward  ', 2, true);
+    expect(params).toEqual({
+      rig: 'jobs/2/rig.glb',
+      prompt: 'walks forward',
+      tries: 2,
+      loop: true
+    });
+    expect('download' in params).toBe(false);
+  });
+
+  it('never sends `download` as false', () => {
+    expect('download' in animationParams('r', 'p', 1, false, false)).toBe(false);
+  });
+
+  it('sends `download` once the user agreed', () => {
+    expect(animationParams('r', 'p', 1, false, true)).toEqual({
+      rig: 'r',
+      prompt: 'p',
+      tries: 1,
+      loop: false,
+      download: true
+    });
+  });
+});
+
+describe('animationDraftOf', () => {
+  it('reads the form that would make a clip again', () => {
+    const params = animationParams('r', 'waves', 4, true);
+    expect(animationDraftOf(params)).toEqual({ prompt: 'waves', tries: 4, loop: true });
+  });
+
+  it('falls back on the defaults for anything the form does not offer', () => {
+    expect(animationDraftOf({ prompt: 'x', tries: 3, loop: 'yes' })).toEqual({
+      prompt: 'x',
+      tries: 1,
+      loop: false
+    });
+    expect(animationDraftOf(null)).toEqual(EMPTY_ANIMATION_DRAFT);
+  });
+});
+
+describe('isHeavyForRig', () => {
+  it('is true above the 60,000 faces of the game preset only', () => {
+    expect(isHeavyForRig(60000)).toBe(false);
+    expect(isHeavyForRig(60001)).toBe(true);
+  });
+
+  it('is false when the count is unknown', () => {
+    expect(isHeavyForRig(undefined)).toBe(false);
+    expect(isHeavyForRig('many')).toBe(false);
   });
 });
