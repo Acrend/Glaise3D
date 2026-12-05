@@ -77,7 +77,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | Splitting a character into pieces; doing one piece again | Done. The wording of four pieces was redone for FLUX.2 klein 4B; the torso piece is still unreliable on it |
-| Assembly: placing, moving, merging into one mesh and one atlas | Done. The merged model has no board of views yet, so it cannot be reviewed |
+| Assembly: placing, moving, merging into one mesh and one atlas | Done |
 
 ## Memory, models, look, access
 

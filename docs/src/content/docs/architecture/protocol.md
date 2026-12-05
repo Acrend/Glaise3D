@@ -177,8 +177,9 @@ picture of a character (`master`, and optionally its cutout `master_cutout` and 
 per piece a position, a rotation, a scale, a 4x4 matrix row by row and a note, plus a mirrored
 twin for an arm, a hand or a foot, and what was measured). `assembly.merge` takes 2 to 12 GLB
 files, each with an optional 4x4 matrix, and writes `model`: one GLB with one mesh, one material
-and one texture atlas. A parameter can hold a list of objects; a path inside them is checked
-like any other.
+and one texture atlas, and `views`, the same board of six views, in colour then in clay, as the
+shape worker writes (drawn with NumPy alone). A parameter can hold a list of objects; a path
+inside them is checked like any other.
 
 ## Changing a contract
 
