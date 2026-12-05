@@ -314,7 +314,7 @@ export const en = {
   accessToken: 'Access token',
   accessEnter: 'Enter',
   accessWrong: 'Wrong token',
-  accessWaiting: 'Too many attempts: try again in {minutes} minutes',
+  accessWaiting: 'Too many attempts: try again in {minutes} min',
   accessLock: 'Lock this browser',
 
   // Create panel

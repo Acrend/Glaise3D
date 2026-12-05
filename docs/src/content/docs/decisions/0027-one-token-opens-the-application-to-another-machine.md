@@ -26,7 +26,9 @@ one more image to build, configure and keep in step with the routes of the gatew
   least. Without it the gate is open, as before.
 - **Never reachable by accident.** The address the application is published on is a setting
   (`GLAISE_BIND`, `127.0.0.1` by default) that the control plane is told. It refuses to start
-  when that address is not a loopback address and no token is set, and says why.
+  when that address is not a loopback address and no token is set, and says why. Not told,
+  it goes by the address it listens on, which in a container is every address: the image
+  started by hand without a token stops too.
 - **The token is given once, then a session stands for it.** `POST /api/v1/access` with the
   token answers with a cookie that holds a random session identifier (`HttpOnly`,
   `SameSite=Strict`). Sessions live in the memory of the control plane, sixty-four at most, and

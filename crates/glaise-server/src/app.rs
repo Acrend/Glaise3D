@@ -71,11 +71,13 @@ impl App {
     /// Prepares the control plane. Refuses, with the reason, when the access settings would make
     /// it reachable from another machine without a token.
     pub fn new(config: ServeConfig) -> anyhow::Result<Arc<Self>> {
-        let gate = glaise_core::access::gate(
-            config.access_token.as_deref(),
-            config.published_address.as_deref(),
-        )
-        .context("the access settings are not safe")?;
+        // Not told where it is published, the control plane takes the address it listens on:
+        // in a container that is every address, so a plain `docker run -p` without a token
+        // stops here instead of opening the library to the network.
+        let published =
+            config.published_address.clone().unwrap_or_else(|| config.listen.ip().to_string());
+        let gate = glaise_core::access::gate(config.access_token.as_deref(), Some(&published))
+            .context("the access settings are not safe")?;
         let jobs_dir = config.jobs_dir();
         std::fs::create_dir_all(&jobs_dir)
             .with_context(|| format!("cannot create the data directory {}", jobs_dir.display()))?;

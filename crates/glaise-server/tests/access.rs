@@ -313,6 +313,17 @@ async fn the_control_plane_does_not_start_reachable_without_a_good_token() {
     let refusal = App::new(exposed).err().expect("a refusal");
     assert!(format!("{refusal:#}").contains("0.0.0.0"), "{refusal:#}");
 
+    // Not told where it is published, it goes by the address it listens on: a container
+    // listens on every address, and a bare `docker run -p` must not open the library.
+    let everywhere: SocketAddr = "0.0.0.0:0".parse().expect("an address");
+    let mut untold = config(data_dir.path(), everywhere, None);
+    untold.published_address = None;
+    let refusal = App::new(untold).err().expect("a refusal");
+    assert!(format!("{refusal:#}").contains("GLAISE_ACCESS_TOKEN"), "{refusal:#}");
+    let mut local = config(data_dir.path(), listen, None);
+    local.published_address = None;
+    assert!(App::new(local).is_ok(), "listening on the loopback address needs no token");
+
     let short = config(data_dir.path(), listen, Some("fifteen-letters"));
     let refusal = App::new(short).err().expect("a refusal");
     assert!(format!("{refusal:#}").contains("16 at least"), "{refusal:#}");

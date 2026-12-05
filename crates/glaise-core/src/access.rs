@@ -35,7 +35,9 @@ pub enum StartRefusal {
     #[error("the access token has {length} characters: it needs {MIN_TOKEN_LENGTH} at least")]
     TokenTooShort { length: usize },
     #[error(
-        "the application is published on {address}, which other machines can reach, and no access token is set"
+        "the application is published on {address}, which other machines can reach, and no access \
+         token is set: set GLAISE_ACCESS_TOKEN, or say that it is published on this machine only \
+         (GLAISE_PUBLISHED_ADDRESS=127.0.0.1)"
     )]
     PublishedWithoutToken { address: String },
 }

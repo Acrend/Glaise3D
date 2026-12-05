@@ -53,8 +53,8 @@ pub struct ServeConfig {
     pub access_token: Option<String>,
 
     /// The address of this machine the application is published on (in a container, the
-    /// address of the host, not `GLAISE_LISTEN`). Glaise refuses to start when other machines
-    /// can reach it and no access token is set.
+    /// address of the host, not `GLAISE_LISTEN`); the address of `GLAISE_LISTEN` when absent.
+    /// Glaise refuses to start when other machines can reach it and no access token is set.
     #[arg(long, env = "GLAISE_PUBLISHED_ADDRESS")]
     pub published_address: Option<String>,
 }

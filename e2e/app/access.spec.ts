@@ -70,7 +70,7 @@ test('a locked studio asks for the token, loads nothing before it, and can be lo
 
   await token.fill('still-not-the-token');
   await enter.click();
-  await expect(page.getByRole('alert')).toHaveText('Too many attempts: try again in 9 minutes');
+  await expect(page.getByRole('alert')).toHaveText('Too many attempts: try again in 9 min');
   expect(loaded, 'nothing is asked of the API while the browser is locked').toEqual([]);
 
   // The wait is over: the right token opens the studio, which loads as usual.
