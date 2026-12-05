@@ -95,13 +95,18 @@ Deux modèles d'une création se comparent côte à côte, caméras liées.
 
 Pour la 0.9.x, les versions candidates, l'empaquetage est écrit. Un workflow réutilisable construit
 les sept images (l'application et les six workers) et les publie sur le GitHub Container Registry
-quand Release Please crée une version. `compose.yaml` et `compose.gpu.yaml` récupèrent désormais
-ces images, et les constructions depuis les sources sont passées dans deux surcouches,
+quand Release Please crée une version. `compose.yaml` et `compose.gpu.yaml` récupèrent désormais ces
+images, et les constructions depuis les sources sont passées dans deux surcouches,
 `compose.build.yaml` et `compose.gpu.build.yaml`, que le Taskfile utilise pour que le flux des
-développeurs ne change pas. Mettre à jour, c'est indiquer une version plus récente, et les volumes
-de données et de modèles sont conservés. Les règles d'une porte d'accès sont écrites dans le plan
-de contrôle. Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas
-testée.
+développeurs ne change pas. [Mettre à jour](upgrading.md), c'est indiquer une version plus récente :
+la bibliothèque est copiée, puis mise à niveau sur place, et une bibliothèque écrite par une version
+plus récente est refusée sans être touchée ([ADR
+0028](../../decisions/0028-a-library-is-upgraded-in-place-after-a-copy.md)). L'application s'ouvre à
+une autre machine avec un seul jeton, demandé par le plan de contrôle lui-même, qui refuse de
+démarrer joignable sans jeton ([ADR
+0027](../../decisions/0027-one-token-opens-the-application-to-another-machine.md)). Un guide
+utilisateur couvre l'installation, l'atelier, l'accès à distance et le dépannage, en français et en
+anglais. Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas testée.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

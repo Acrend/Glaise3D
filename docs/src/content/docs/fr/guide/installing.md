@@ -21,7 +21,10 @@ demandent un GPU NVIDIA et téléchargent des modèles. Les deux servent l'appli
   dans un conteneur.
 - **Pour les vrais workers :** un GPU NVIDIA, son pilote et le NVIDIA Container Toolkit sur
   l'hôte. Les GPU visés et la mémoire dont chaque étape a besoin sont sur la
-  [page matériel](../../guide/hardware.md) ; les chiffres ne sont pas répétés ici.
+  [page matériel](../../guide/hardware.md) ; les chiffres ne sont pas répétés ici. Pour vérifier
+  que Docker voit le GPU : `docker run --rm --gpus all ubuntu nvidia-smi` doit afficher la carte
+  (le toolkit place `nvidia-smi` dans le conteneur). L'installation du toolkit est décrite dans
+  le [guide de NVIDIA](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - **Facultatif :** [Task](https://taskfile.dev) (le binaire s'appelle `go-task` sur certaines
   distributions Linux) pour les commandes courtes quand on construit depuis les sources.
 
@@ -100,7 +103,9 @@ Tous sont facultatifs.
 | --- | --- | --- |
 | `GLAISE_VERSION` | la version à laquelle le fichier appartient | La version des images à lancer, pour l'application et les workers |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | D'où viennent les images (pour un miroir, par exemple) |
-| `GLAISE_PORT` | `7900` | Le port de cette machine sur lequel l'application est publiée, sur `127.0.0.1` uniquement |
+| `GLAISE_PORT` | `7900` | Le port de cette machine sur lequel l'application est publiée |
+| `GLAISE_BIND` | `127.0.0.1` | L'adresse sur laquelle elle est publiée : cette machine seulement par défaut. Voir [Accès à distance](remote-access.md) |
+| `GLAISE_ACCESS_TOKEN` | aucun | Le jeton demandé depuis une autre machine, 16 caractères au moins. Obligatoire quand `GLAISE_BIND` n'est pas une adresse de bouclage |
 | `GLAISE_VRAM_BUDGET_MB` | détecté | Un budget de mémoire vidéo, en Mio. À donner avec `GLAISE_RAM_BUDGET_MB`, ou laisser les deux vides pour la détection |
 | `GLAISE_RAM_BUDGET_MB` | détecté | Un budget de mémoire système, en Mio. Même règle |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplie les durées simulées. Démo uniquement |
@@ -108,9 +113,6 @@ Tous sont facultatifs.
 | `GLAISE_MODELS_DIR` | le volume `models` | Où sont rangés les modèles : un dossier de cette machine. Vrais workers uniquement |
 | `HF_TOKEN` | aucun | Un jeton Hugging Face, pour le seul modèle qui demande un compte (voir plus bas). Vrais workers uniquement |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | Le nom du volume qui contient la bibliothèque. Changez-le pour tenir un essai à l'écart de votre bibliothèque |
-
-Ouvrir l'application à une autre machine demande deux réglages de plus, décrits dans
-[Accès à distance](remote-access.md).
 
 Le budget mémoire peut aussi se lire et se changer dans l'interface ; voyez le panneau mémoire
 dans [Utiliser l'atelier](using-the-studio.md).

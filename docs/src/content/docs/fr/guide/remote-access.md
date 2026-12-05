@@ -9,10 +9,9 @@ Par défaut, Glaise3D n'écoute que sur votre propre machine : `compose.yaml` pu
 `127.0.0.1`. Pour utiliser l'atelier depuis un téléphone, ou pour mettre le GPU dans une autre
 pièce, vous l'ouvrez au réseau volontairement, avec un jeton.
 
-> [!IMPORTANT]
-> Cette page décrit ce que décide l'[ADR 0027](../../decisions/0027-one-token-opens-the-application-to-another-machine.md)
-> (en anglais). Le code est en cours de branchement à part : consultez les notes de version de
-> votre version avant de vous y fier.
+Les raisons de chaque règle ci-dessous sont dans
+l'[ADR 0027](../../decisions/0027-one-token-opens-the-application-to-another-machine.md) (en
+anglais).
 
 ## Pourquoi un jeton
 

@@ -11,8 +11,9 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: towards parity with the prototype (pieces and assembly, the memory panel and
-the import of a prototype library are written; release candidates next).** The control plane and
+**Current phase: release candidates (the features of the prototype kept for 1.0 are written;
+the publication of images, the upgrade of a library and the access gate are too, and no image
+has been published yet).** The control plane and
 the interface exist and run without a GPU against simulated workers, from the prompt to an
 animated clip. Six real workers exist. Five need an NVIDIA GPU: the image worker (FLUX.2 klein
 4B), which also edits a picture and draws a character and its pieces, the shape worker (TRELLIS.2

@@ -91,8 +91,8 @@ candidate. `task down` stops either variant.
 Two settings choose the release: `GLAISE_VERSION` (the version the file belongs to by default,
 kept in step with each release by Release Please) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by
 default, for a mirror). To upgrade, set a newer `GLAISE_VERSION` or download the newer files and
-run `docker compose up` again: the data and models volumes are kept. Read the release notes first:
-no migration of the data is tested yet.
+run `docker compose up` again: the data and models volumes are kept, and the library is copied
+before it is brought forward ([Upgrading](../guide/upgrading.md)).
 
 ### Where the images come from
 

@@ -20,7 +20,10 @@ GPU and download models. Both serve the application on <http://localhost:7900>.
   container.
 - **For the real workers:** an NVIDIA GPU, its driver and the NVIDIA Container Toolkit on the
   host. The GPUs aimed at, and how much memory each stage needs, are on the
-  [hardware page](hardware.md); the numbers are not repeated here.
+  [hardware page](hardware.md); the numbers are not repeated here. To check that Docker sees
+  the GPU: `docker run --rm --gpus all ubuntu nvidia-smi` must print the card (the toolkit puts
+  `nvidia-smi` in the container). Installing the toolkit is described in
+  [NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 - **Optional:** [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux
   distributions) for the short commands used when building from the sources.
 
@@ -95,7 +98,9 @@ one is optional.
 | --- | --- | --- |
 | `GLAISE_VERSION` | the release the file belongs to | The release of the images to run, for the application and the workers |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | Where the images come from (for a mirror, for example) |
-| `GLAISE_PORT` | `7900` | The port of this machine the application is published on, on `127.0.0.1` only |
+| `GLAISE_PORT` | `7900` | The port of this machine the application is published on |
+| `GLAISE_BIND` | `127.0.0.1` | The address it is published on: this machine only by default. See [Remote access](remote-access.md) |
+| `GLAISE_ACCESS_TOKEN` | none | The token asked from another machine, 16 characters at least. Required when `GLAISE_BIND` is not a loopback address |
 | `GLAISE_VRAM_BUDGET_MB` | detected | A budget of video memory, in MiB. Set it with `GLAISE_RAM_BUDGET_MB`, or leave both unset for detection |
 | `GLAISE_RAM_BUDGET_MB` | detected | A budget of system memory, in MiB. Same rule |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplies the simulated durations. Demo only |
@@ -103,9 +108,6 @@ one is optional.
 | `GLAISE_MODELS_DIR` | the `models` volume | Where models are stored: a folder of this machine. Real workers only |
 | `HF_TOKEN` | none | A Hugging Face token, for the one model that asks for an account (see below). Real workers only |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | The name of the volume that holds the library. Change it to keep a test away from your library |
-
-Opening the application to another machine takes two more settings, described on
-[Remote access](remote-access.md).
 
 The memory budget can also be read and changed in the interface; see the memory panel in
 [Using the studio](using-the-studio.md).

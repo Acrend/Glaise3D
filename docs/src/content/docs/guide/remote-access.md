@@ -9,10 +9,8 @@ By default Glaise3D listens on your own machine only: `compose.yaml` publishes t
 `127.0.0.1`. To use the studio from a phone, or to put the GPU in another room, you open it to
 the network on purpose, with a token.
 
-> [!IMPORTANT]
-> This page describes what [ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)
-> decides. The code is being wired in separately: check the release notes of your version before
-> relying on it.
+The reasons for each rule below are in
+[ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md).
 
 ## Why a token
 
