@@ -30,6 +30,9 @@ LARGEST_SOURCE_SIDE = 4096
 MIN_TRANSPARENT_SHARE = 0.02
 # A pixel belongs to the subject when it is at least this opaque (TRELLIS.2's own threshold).
 SUBJECT_ALPHA = 0.8 * 255
+# The cut-out kept to be projected onto the texture is as sharp as the source allows, up to this
+# side (the prototype's).
+KEPT_CUT_OUT_SIDE = 2048
 
 
 def open_picture(path: Path) -> Image.Image:
@@ -62,9 +65,33 @@ def is_cut_out(image: Image.Image) -> bool:
 def frame_subject(cut_out: Image.Image, side: int = MODEL_SIDE) -> Image.Image:
     """From a cut-out RGBA picture, the square RGB picture the model reads.
 
-    The square is centred on the subject and as large as its longest side; it may reach outside
-    the picture, where it is empty. The colours are multiplied by the transparency, which leaves
-    the subject on black.
+    The square is that of `subject_square`, reduced to `side` at most. The colours are multiplied
+    by the transparency, which leaves the subject on black.
+    """
+    square = subject_square(cut_out)
+    if square.width > side:
+        square = square.resize((side, side), Image.Resampling.LANCZOS)
+
+    pixels = np.asarray(square).astype(np.float32) / 255
+    on_black = pixels[:, :, :3] * pixels[:, :, 3:4]
+    return Image.fromarray((on_black * 255).round().astype(np.uint8), "RGB")
+
+
+def kept_cut_out(cut_out: Image.Image, side: int = KEPT_CUT_OUT_SIDE) -> Image.Image:
+    """The RGBA square of the subject, reduced to `side` at most: what the export projects.
+
+    It is framed exactly as the picture the model reads, so the model fills it the same way.
+    """
+    square = subject_square(cut_out)
+    if square.width > side:
+        square = square.resize((side, side), Image.Resampling.LANCZOS)
+    return square
+
+
+def subject_square(cut_out: Image.Image) -> Image.Image:
+    """The RGBA square centred on the subject and as large as its longest side.
+
+    It may reach outside the picture, where it is transparent.
     """
     alpha = np.asarray(cut_out)[:, :, 3]
     rows, columns = np.nonzero(alpha > SUBJECT_ALPHA)
@@ -78,10 +105,4 @@ def frame_subject(cut_out: Image.Image, side: int = MODEL_SIDE) -> Image.Image:
     left = round(centre_x - extent / 2)
     top = round(centre_y - extent / 2)
     box = (left, top, left + extent, top + extent)
-    square = cut_out.crop(box)
-    if square.width > side:
-        square = square.resize((side, side), Image.Resampling.LANCZOS)
-
-    pixels = np.asarray(square).astype(np.float32) / 255
-    on_black = pixels[:, :, :3] * pixels[:, :, 3:4]
-    return Image.fromarray((on_black * 255).round().astype(np.uint8), "RGB")
+    return cut_out.crop(box)

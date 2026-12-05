@@ -41,6 +41,8 @@ pub struct Params {
     normal_map: bool,
     #[serde(default = "yes")]
     straighten: bool,
+    #[serde(default = "yes")]
+    reproject: bool,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -65,6 +67,7 @@ fn report_choices(
     faces: Option<u32>,
     normal_map: bool,
     straighten: bool,
+    reproject: bool,
 ) {
     let of_preset = if preset == "game" { 60_000 } else { 500_000 };
     metadata.insert("requested_face_count".into(), json!(faces.unwrap_or(of_preset)));
@@ -72,6 +75,14 @@ fn report_choices(
     if straighten {
         metadata.insert("yaw_degrees".into(), json!(0.0));
     }
+    // The real worker projects the source picture onto the texture and says how it went; the
+    // simulated one has no picture to project, and reports the outcome of a good fit.
+    let reprojection = if reproject {
+        json!({"accepted": true})
+    } else {
+        json!({"accepted": false, "skipped": "turned_off"})
+    };
+    metadata.insert("reprojection".into(), reprojection);
 }
 
 fn default_resolution() -> u32 {
@@ -119,7 +130,14 @@ impl Params {
         metadata.insert("resolution".into(), json!(self.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
-        report_choices(&mut metadata, &self.preset, self.faces, self.normal_map, self.straighten);
+        report_choices(
+            &mut metadata,
+            &self.preset,
+            self.faces,
+            self.normal_map,
+            self.straighten,
+            self.reproject,
+        );
         Ok(Output { artefacts: vec![model, views, latent], metadata })
     }
 }
@@ -146,6 +164,8 @@ pub struct ExportParams {
     normal_map: bool,
     #[serde(default = "yes")]
     straighten: bool,
+    #[serde(default = "yes")]
+    reproject: bool,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -171,7 +191,14 @@ impl ExportParams {
         metadata.insert("resolution".into(), json!(latent.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_latent".into(), json!(self.latent));
-        report_choices(&mut metadata, &self.preset, self.faces, self.normal_map, self.straighten);
+        report_choices(
+            &mut metadata,
+            &self.preset,
+            self.faces,
+            self.normal_map,
+            self.straighten,
+            self.reproject,
+        );
         Ok(Output { artefacts: vec![model, views], metadata })
     }
 }
@@ -278,6 +305,11 @@ pub fn export_schema() -> Value {
                 "type": "boolean",
                 "default": true
             },
+            "reproject": {
+                "description": "Project the cut-out source picture onto the texture where it sees the surface well: sharper colours on the side the picture shows.",
+                "type": "boolean",
+                "default": true
+            },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -326,6 +358,11 @@ pub fn schema() -> Value {
             },
             "straighten": {
                 "description": "Turn the model to face the front, by its symmetry.",
+                "type": "boolean",
+                "default": true
+            },
+            "reproject": {
+                "description": "Project the cut-out source picture onto the texture where it sees the surface well: sharper colours on the side the picture shows.",
                 "type": "boolean",
                 "default": true
             },
@@ -426,6 +463,38 @@ mod tests {
         assert!(Params::parse(&json!({"image": "x.png", "resolution": 100}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "../x.png"}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "definitely-missing.png"}), &dir).is_err());
+    }
+
+    #[test]
+    fn the_projection_of_the_picture_is_on_unless_turned_off_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("in.png"), b"png").unwrap();
+        let output = dir.path().join("jobs").join("j");
+        std::fs::create_dir_all(&output).unwrap();
+        for (given, expected) in [
+            (json!({"image": "in.png"}), json!({"accepted": true})),
+            (
+                json!({"image": "in.png", "reproject": false}),
+                json!({"accepted": false, "skipped": "turned_off"}),
+            ),
+        ] {
+            let params = Params::parse(&given, dir.path()).unwrap();
+            let written = params.write(&output, Path::new("jobs/j")).unwrap();
+            assert_eq!(written.metadata["reprojection"], expected);
+            let latent = written.artefacts.iter().find(|a| a.role == "latent").unwrap();
+            let again = ExportParams::parse(
+                &json!({"latent": latent.path, "reproject": given.get("reproject").unwrap_or(&json!(true))}),
+                dir.path(),
+            )
+            .unwrap();
+            let exported = again.write(dir.path(), &output, Path::new("jobs/j")).unwrap();
+            assert_eq!(exported.metadata["reprojection"], expected);
+        }
+        let refused = Params::parse(&json!({"image": "in.png", "reproject": "yes"}), dir.path());
+        assert!(refused.is_err_and(|message| message.contains("boolean")));
+        for schema in [schema(), export_schema()] {
+            assert_eq!(schema["properties"]["reproject"]["default"], json!(true));
+        }
     }
 
     #[test]

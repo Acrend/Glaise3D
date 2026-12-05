@@ -213,4 +213,77 @@ def test_export_writes_actual_counts_and_the_optional_bake_and_yaw(monkeypatch, 
     assert result.facts["face_count"] == document["accessors"][3]["count"] // 3 == 2
     assert result.facts["decimation_silhouette_iou"] == 0.96
     assert result.facts["yaw_degrees"] == (12.2 if enabled else 0.0)
+    assert result.facts["reprojection"] == {"accepted": False, "skipped": "no_cut_out"}
     assert result.views == b"preview"
+
+
+def fake_mesh_library(monkeypatch, vertices):
+    """CuMesh and the volume replaced by fakes that keep the mesh as it is."""
+
+    class Mesh:
+        def init(self, points, triangles):
+            self.points, self.triangles = points, triangles
+
+        def read(self):
+            return self.points, self.triangles
+
+        def simplify(self, target):
+            pass
+
+        def uv_unwrap(self, **_):
+            return self.points, self.triangles, vertices[:, :2].contiguous()
+
+        def __getattr__(self, name):  # the cleaning steps
+            return lambda *_, **__: None
+
+    mesh_library = SimpleNamespace(
+        CuMesh=Mesh,
+        cuBVH=lambda *_: QuadSurface(),
+        remeshing=SimpleNamespace(remesh_narrow_band_dc=lambda *geometry, **_: geometry),
+    )
+    monkeypatch.setitem(sys.modules, "cumesh", mesh_library)
+    monkeypatch.setattr(torch.Tensor, "cuda", lambda tensor: tensor)
+    monkeypatch.setattr(export, "_sample_volume", lambda _, __, points: torch.ones(len(points), 5))
+
+
+@pytest.mark.parametrize("reproject", [False, True])
+def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatch, reproject):
+    vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32)
+    fake_mesh_library(monkeypatch, vertices)
+    order, painted = [], []
+
+    def project(points, triangles, uvs, texture, positions, normals, colours, picture, **_):
+        order.append("reproject")
+        assert torch.equal(points, vertices)  # TRELLIS.2's axes, not yet turned
+        assert picture == "cut-out"
+        assert texture.shape == (4, 4, 3) and len(positions) == len(normals) == len(colours) == 16
+        green = torch.tensor([0.0, 1.0, 0.0]).expand(len(colours), 3)
+        return green, {"accepted": True, "iou": 0.9}
+
+    def straighten(points, normals, triangles):
+        order.append("straighten")
+        return points, normals, 0.0
+
+    def board(points, normals, uvs, triangles, texture):
+        painted.append(texture)
+        return b"preview"
+
+    monkeypatch.setattr(export.reproject, "reproject", project)
+    monkeypatch.setattr(export, "straighten_mesh", straighten)
+    monkeypatch.setattr(export.views, "board", board)
+    mesh = SimpleNamespace(
+        vertices=vertices,
+        faces=faces,
+        layout={"base_color": slice(3), "metallic": slice(3, 4), "roughness": slice(4, 5)},
+    )
+    settings = export.Preset(faces=100_000, texture_size=4, normal_map=False, reproject=reproject)
+    result = export.export_glb(mesh, 512, settings, lambda *_: None, cut_out="cut-out")
+    if reproject:
+        assert order == ["reproject", "straighten"]
+        assert result.facts["reprojection"] == {"accepted": True, "iou": 0.9}
+        assert painted[0].reshape(-1, 3).tolist() == [[0.0, 1.0, 0.0]] * 16
+    else:
+        assert order == ["straighten"]
+        assert result.facts["reprojection"] == {"accepted": False, "skipped": "turned_off"}
+        assert painted[0].reshape(-1, 3).tolist() == [[1.0, 1.0, 1.0]] * 16

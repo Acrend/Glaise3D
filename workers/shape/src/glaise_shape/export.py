@@ -6,7 +6,10 @@ material values around it. An export:
 1. rebuilds the surface as one clean skin and reduces it towards the requested triangle count;
 2. unfolds it into a UV layout;
 3. paints the textures from the raw surface's material volume and the intermediate mesh's normals;
-4. straightens the model and writes the file.
+4. lays the cut-out source picture over the colours where it sees the surface well
+   (`reproject.py`), before anything turns the model, so that the camera is fitted in the axes
+   TRELLIS.2 built the model in;
+5. straightens the model and writes the file.
 
 The mesh work runs on the GPU with CuMesh (MIT), the volume is read with FlexGEMM (MIT), and the
 texels are found by `rasterise.py`. TRELLIS.2's own export does the same with nvdiffrast, which
@@ -23,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import glb, normal_map, views
+from . import glb, normal_map, reproject, views
 from .decimate import decimate
 from .rasterise import interpolate, rasterise_uv, spread
 from .straighten import straighten_mesh
@@ -38,6 +41,7 @@ class Preset:
     texture_size: int  # side of the square textures, in texels
     normal_map: bool = True
     straighten: bool = True
+    reproject: bool = True
 
 
 # The prototype compared the first two on screen and found them indistinguishable at normal
@@ -84,13 +88,16 @@ class Exported:
     facts: dict[str, Any]
 
 
-def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exported:
+def export_glb(
+    mesh: Any, grid_size: int, preset: Preset, report: Report, cut_out: Any = None
+) -> Exported:
     """Return the GLB file, the PNG board that shows it from several sides, and facts about it.
 
     `mesh` is what `Trellis2ImageTo3DPipeline.decode_latent` returns for one model: `vertices`,
     `faces`, and the volume as `coords` (voxel indices), `attrs` (values) and `layout` (which
     columns of `attrs` are the base colour, the metalness and the roughness). `grid_size` is the
-    resolution of that volume (512, 1024 or 1536).
+    resolution of that volume (512, 1024 or 1536). `cut_out` is the RGBA picture the model was
+    made from, cut out and cropped on its subject (a Pillow image), or None when it is unknown.
     """
     import cumesh
     import torch
@@ -197,13 +204,39 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
     on_raw = (
         raw_vertices[raw_faces[nearest_face.long()].long()] * nearest_weights.unsqueeze(-1)
     ).sum(dim=1)
-    values = _sample_volume(mesh, grid_size, on_raw)
-    del on_reduced, nearest_face, nearest_weights, on_raw, face_map, weight_map
+    values = _sample_volume(mesh, grid_size, on_raw).float()
+    del nearest_face, nearest_weights, on_raw
 
     painted = torch.zeros((size, size, values.shape[1]), device=values.device)
-    painted[covered] = values.float()
-    painted = spread(painted.clamp(0, 1), covered, texels=max(4, size // 128))
+    painted[covered] = values
     layout = mesh.layout
+    if not preset.reproject:
+        stats["reprojection"] = reproject.skipped("turned_off")
+    elif cut_out is None:
+        stats["reprojection"] = reproject.skipped("no_cut_out")
+    else:
+        report("texturing", "Projecting the source picture", 0.7)
+        torch.cuda.empty_cache()
+        colour = layout["base_color"]
+        texel_normals = interpolate(normals, faces, face_map, weight_map)
+        colours, stats["reprojection"] = reproject.reproject(
+            vertices,
+            faces,
+            uvs,
+            painted[..., colour],
+            on_reduced,
+            texel_normals,
+            values[:, colour],
+            cut_out,
+            simplify=_simplified,
+        )
+        values[:, colour] = colours
+        painted[covered] = values
+        del texel_normals, colours
+    del on_reduced, face_map, weight_map, values
+    # The texels no triangle covers take the colours of their neighbours (after the projection,
+    # so that they carry the projected colours).
+    painted = spread(painted.clamp(0, 1), covered, texels=max(4, size // 128))
     base_colour = painted[..., layout["base_color"]]
     metallic = painted[..., layout["metallic"]]
     roughness = painted[..., layout["roughness"]]
@@ -314,6 +347,16 @@ def rows_in(table: Any, wanted: Any) -> Any:
         missing = int((found == absent).sum())
         raise ValueError(f"{missing} of {len(wanted)} rows are not in the table")
     return found
+
+
+def _simplified(vertices: Any, faces: Any, target: int) -> tuple[Any, Any]:
+    """A copy of a mesh reduced to about `target` triangles, by CuMesh (on the GPU)."""
+    import cumesh
+
+    work = cumesh.CuMesh()
+    work.init(vertices.contiguous(), faces.int().contiguous())
+    work.simplify(target)
+    return work.read()
 
 
 def _clean(work: Any) -> None:

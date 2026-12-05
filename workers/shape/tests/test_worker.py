@@ -22,8 +22,8 @@ def fake_export(monkeypatch):
     """`export_glb` needs a GPU: it is replaced where `worker.py` imported it."""
     calls = []
 
-    def export_glb(mesh, grid_size, preset, report):
-        calls.append({"mesh": mesh, "grid_size": grid_size, "preset": preset})
+    def export_glb(mesh, grid_size, preset, report, cut_out=None):
+        calls.append({"mesh": mesh, "grid_size": grid_size, "preset": preset, "cut_out": cut_out})
         report("meshing", "Rebuilding the surface", 0.0)
         report("writing", "Writing the file", 1.0)
         return Exported(
@@ -98,8 +98,14 @@ def test_export_options_are_typed_and_bounded(params, source):
         assert parse(params, {source: "input", "faces": boundary}).faces == boundary
     for option in ("normal_map", "straighten"):
         assert properties[option] == {"type": "boolean", "default": True}
+    assert properties["reproject"]["type"] == "boolean"
+    assert properties["reproject"]["default"] is True
+    assert "source picture" in properties["reproject"]["description"]
+    for option in ("normal_map", "straighten", "reproject"):
         with pytest.raises(InvalidParams, match=option):
             parse(params, {source: "input", option: "false"})
+        assert getattr(parse(params, {source: "input"}), option) is True
+        assert getattr(parse(params, {source: "input", option: False}), option) is False
 
 
 @pytest.mark.parametrize(
@@ -223,6 +229,7 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
         ("views", "image/png"),
         ("latent", "application/octet-stream"),
         ("input", "image/png"),
+        ("cut_out", "image/png"),
     ]
     paths = {a.role: tmp_path / a.path for a in result.artefacts}
     assert paths["model"].read_bytes() == b"glb"
@@ -230,6 +237,12 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
     assert Latent.load(paths["latent"]).grid_size == 512
     with Image.open(paths["input"]) as prepared:
         assert prepared.mode == "RGB" and prepared.width == prepared.height
+    # The cut-out kept for the projection: the same square, with its transparency.
+    assert paths["cut_out"] == paths["latent"].with_name("cut_out.png")
+    with Image.open(paths["cut_out"]) as cut_out:
+        assert cut_out.mode == "RGBA" and cut_out.size == (64, 64)
+    assert fake_export[0]["cut_out"].mode == "RGBA"
+    assert fake_export[0]["preset"].reproject
     assert all(a.bytes == (tmp_path / a.path).stat().st_size for a in result.artefacts)
     assert result.metadata == {
         "seed": 5,
@@ -285,7 +298,7 @@ def test_a_cancellation_raised_while_sampling_propagates_and_the_backend_is_rele
 def test_a_cancellation_during_the_export_releases_the_backend_too(
     worker, backend, tmp_path, monkeypatch
 ):
-    def export_glb(mesh, grid_size, preset, report):
+    def export_glb(mesh, grid_size, preset, report, cut_out=None):
         raise Cancelled
 
     monkeypatch.setattr(worker_module, "export_glb", export_glb)
@@ -299,7 +312,7 @@ def test_a_cancellation_during_the_export_releases_the_backend_too(
 # ─── shape.export ───────────────────────────────────────────────────────────────────────────────
 
 
-def saved_latent(tmp_path, grid_size=1024):
+def saved_latent(tmp_path, grid_size=1024, cut_out=False):
     latent = Latent(
         shape=np.ones((4, 2), dtype=np.float32),
         texture=np.zeros((4, 3), dtype=np.float32),
@@ -309,6 +322,8 @@ def saved_latent(tmp_path, grid_size=1024):
     path = tmp_path / "jobs" / "old" / "latent.npz"
     path.parent.mkdir(parents=True)
     latent.save(path)
+    if cut_out:
+        Image.new("RGBA", (16, 16), (200, 30, 30, 255)).save(path.with_name("cut_out.png"))
     return "jobs/old/latent.npz"
 
 
@@ -424,3 +439,54 @@ def test_a_512_run_has_one_shape_loop_and_so_gives_it_more_of_the_bar():
 def test_an_unknown_loop_name_is_reported_without_failing():
     stage, label, fraction = SamplingProgress(512).step("Something new", 1, 4)
     assert (stage, label) == ("structure", "Sampling the structure") and 0 <= fraction <= 1
+
+
+def test_export_again_projects_the_cut_out_kept_beside_the_latent(worker, tmp_path, fake_export):
+    job, _ = make_job(tmp_path)
+    worker.export(parse(ExportParams, {"latent": saved_latent(tmp_path, cut_out=True)}), job)
+    cut_out = fake_export[0]["cut_out"]
+    assert (cut_out.mode, cut_out.size) == ("RGBA", (16, 16))
+    assert fake_export[0]["preset"].reproject
+
+
+def test_export_again_without_a_kept_cut_out_goes_on_without_it(worker, tmp_path, fake_export):
+    job, _ = make_job(tmp_path)
+    worker.export(parse(ExportParams, {"latent": saved_latent(tmp_path)}), job)
+    assert fake_export[0]["cut_out"] is None and fake_export[0]["preset"].reproject
+
+
+def test_an_unreadable_cut_out_is_left_out(worker, tmp_path, fake_export):
+    name = saved_latent(tmp_path)
+    (tmp_path / "jobs" / "old" / "cut_out.png").write_text("not a picture")
+    worker.export(parse(ExportParams, {"latent": name}), make_job(tmp_path)[0])
+    assert fake_export[0]["cut_out"] is None
+
+
+def test_a_cut_out_that_is_a_link_is_not_followed(worker, tmp_path, fake_export):
+    name = saved_latent(tmp_path)
+    elsewhere = tmp_path / "elsewhere.png"
+    Image.new("RGBA", (8, 8)).save(elsewhere)
+    (tmp_path / "jobs" / "old" / "cut_out.png").symlink_to(elsewhere)
+    worker.export(parse(ExportParams, {"latent": name}), make_job(tmp_path)[0])
+    assert fake_export[0]["cut_out"] is None
+
+
+@pytest.mark.parametrize("task", ["generate", "export"])
+def test_the_projection_can_be_turned_off(worker, tmp_path, fake_export, task):
+    if task == "generate":
+        generate(worker, tmp_path, reproject=False)
+    else:
+        values = {"latent": saved_latent(tmp_path, cut_out=True), "reproject": False}
+        worker.export(parse(ExportParams, values), make_job(tmp_path)[0])
+    assert not fake_export[0]["preset"].reproject
+
+
+def test_the_facts_of_the_projection_reach_the_result(worker, tmp_path, monkeypatch):
+    facts = {"accepted": True, "iou": 0.91, "azimuth_degrees": 12.5, "elevation_degrees": 4.0}
+
+    def export_glb(mesh, grid_size, preset, report, cut_out=None):
+        return Exported(glb=b"glb", views=b"png", facts={"reprojection": facts})
+
+    monkeypatch.setattr(worker_module, "export_glb", export_glb)
+    result, _, _ = generate(worker, tmp_path)
+    assert result.metadata["reprojection"] == facts

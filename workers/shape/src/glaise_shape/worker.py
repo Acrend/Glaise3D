@@ -7,8 +7,13 @@ Two tasks share one model:
   latent: seconds of decoding instead of a new generation.
 
 Both tasks take an optional `faces` budget from 2,000 to 500,000, with the selected preset's
-texture size. `normal_map` and `straighten` are on by default and can each be turned off.
-Results report `requested_face_count`, the achieved `face_count` and the applied `yaw_degrees`.
+texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
+off. Results report `requested_face_count`, the achieved `face_count`, the applied `yaw_degrees`
+and what the projection of the source picture did (`reprojection`).
+
+The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
+beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
+older generation) is made without the projection, and says so.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -27,6 +32,7 @@ import gc
 import logging
 import secrets
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Literal
 
 from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
@@ -38,11 +44,19 @@ from .export import PRESETS, export_glb
 log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
+# The cut-out source picture, kept by a generation in its folder, beside its latent.
+CUT_OUT_FILE = "cut_out.png"
 SEED = {"minimum": 0, "maximum": 4294967295}
 FACES = {
     "minimum": 2_000,
     "maximum": 500_000,
     "description": "Target triangle count. Defaults to the preset's count.",
+}
+REPROJECT = {
+    "description": (
+        "Project the cut-out source picture onto the texture where it sees the surface well: "
+        "sharper colours on the side the picture shows."
+    )
 }
 
 # The share of a generation's progress bar each part takes: (start, end).
@@ -72,6 +86,7 @@ class GenerateParams:
     faces: int | None = field(default=None, metadata=FACES)
     normal_map: bool = True
     straighten: bool = True
+    reproject: bool = field(default=True, metadata=REPROJECT)
 
 
 @dataclass
@@ -88,6 +103,7 @@ class ExportParams:
     faces: int | None = field(default=None, metadata=FACES)
     normal_map: bool = True
     straighten: bool = True
+    reproject: bool = field(default=True, metadata=REPROJECT)
 
 
 class SamplingProgress:
@@ -220,6 +236,9 @@ class ShapeWorker(Worker):
         prepared = picture.frame_subject(image)
         prepared_path = job.output_dir / "input.png"
         prepared.save(prepared_path, format="PNG")
+        cut_out = picture.kept_cut_out(image)
+        cut_out_path = job.output_dir / CUT_OUT_FILE
+        cut_out.save(cut_out_path, format="PNG")
         job.check()
 
         sampling = SamplingProgress(params.resolution)
@@ -236,7 +255,7 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=DECODING[1])
             latent_path = job.output_dir / "latent.npz"
             latent.save(latent_path)
-            files, facts = self._export(mesh, latent.grid_size, params, job, EXPORTING)
+            files, facts = self._export(mesh, latent.grid_size, params, job, EXPORTING, cut_out)
             del mesh
         finally:
             self.backend.release()
@@ -246,6 +265,7 @@ class ShapeWorker(Worker):
                 *files,
                 job.artefact("latent", latent_path, "application/octet-stream"),
                 job.artefact("input", prepared_path, "image/png"),
+                job.artefact("cut_out", cut_out_path, "image/png"),
             ],
             metadata={
                 "seed": seed,
@@ -259,11 +279,12 @@ class ShapeWorker(Worker):
     @task("shape.export", title="Export a 3D model again", model=MODEL_ID)
     def export(self, params: ExportParams, job: Job) -> Result:
         source = job.input_file(params.latent, "latent")
+        cut_out = _cut_out_beside(source) if params.reproject else None
         try:
             job.progress("decoding", "Decoding the model", fraction=0.0)
             latent = Latent.load(source)
             mesh = self.backend.decode(self._pipe, latent)
-            files, facts = self._export(mesh, latent.grid_size, params, job, (0.3, 1.0))
+            files, facts = self._export(mesh, latent.grid_size, params, job, (0.3, 1.0), cut_out)
             del mesh
         finally:
             self.backend.release()
@@ -284,9 +305,11 @@ class ShapeWorker(Worker):
         params: GenerateParams | ExportParams,
         job: Job,
         span: tuple[float, float],
+        cut_out: Any = None,
     ) -> tuple[list[Any], dict[str, Any]]:
         """Write `model.glb` and the board of its views, `views.png`, in the job's folder.
 
+        `cut_out` is the cut-out source picture to project onto the texture, if it is known.
         Returns the two artefacts and the facts of the export. Cancellation is honoured between
         two stages.
         """
@@ -300,8 +323,9 @@ class ShapeWorker(Worker):
             faces=preset.faces if params.faces is None else params.faces,
             normal_map=params.normal_map,
             straighten=params.straighten,
+            reproject=params.reproject,
         )
-        exported = export_glb(mesh, grid_size, settings, report)
+        exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
         model_path = job.output_dir / "model.glb"
         model_path.write_bytes(exported.glb)
         views_path = job.output_dir / "views.png"
@@ -311,6 +335,25 @@ class ShapeWorker(Worker):
             job.artefact("views", views_path, "image/png"),
         ]
         return files, exported.facts
+
+
+def _cut_out_beside(latent: Path) -> Any:
+    """The cut-out source picture a generation kept beside its latent, or None.
+
+    `latent` was already checked to be inside the data directory; the picture is read only if it
+    is a plain file in the same folder (a symbolic link could lead anywhere).
+    """
+    from PIL import Image
+
+    path = latent.with_name(CUT_OUT_FILE)
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        with Image.open(path) as image:
+            return image.convert("RGBA")
+    except (OSError, ValueError):
+        log.warning("the cut-out beside %s cannot be read", latent.name, exc_info=True)
+        return None
 
 
 def _within(span: tuple[float, float], fraction: float) -> float:
