@@ -8,6 +8,7 @@ import pytest
 from conftest import FakeBackend, make_job
 from PIL import Image
 
+from glaise_image.prompts import OBJECT_SUFFIX
 from glaise_image.worker import STEPS, GenerateParams, ImageWorker, choose_placement
 from glaise_worker import Cancelled, InvalidParams
 from glaise_worker.params import json_schema, parse
@@ -23,8 +24,9 @@ def generate(worker, tmp_path, cancel=None, **params):
 def test_the_schema_asks_only_for_the_prompt():
     schema = json_schema(GenerateParams)
     assert schema["required"] == ["prompt"]
-    assert schema["properties"]["width"]["default"] == 1024
+    assert "default" not in schema["properties"]["width"]  # absent, the framing chooses
     assert schema["properties"]["height"]["maximum"] == 2048
+    assert schema["properties"]["framing"]["default"] == "auto"
 
 
 @pytest.mark.parametrize("bad", [{"width": 255}, {"height": 2049}, {"seed": -1}, {"prompt": ""}])
@@ -51,7 +53,14 @@ def test_a_png_in_rgb_is_written_and_listed_with_its_size(worker, tmp_path):
 
 def test_the_seed_is_reported_and_used(worker, backend, tmp_path):
     result, _, _ = generate(worker, tmp_path, seed=7)
-    assert result.metadata == {"seed": 7, "width": 1024, "height": 1024, "steps": STEPS}
+    assert result.metadata == {
+        "seed": 7,
+        "width": 1024,
+        "height": 1024,
+        "steps": STEPS,
+        "prompt_sent": "a teapot. " + OBJECT_SUFFIX,
+        "framing": "object",
+    }
     assert backend.seeds == [7]
 
 

@@ -1,6 +1,10 @@
-"""The image worker: text to image with FLUX.2 klein 4B (Apache-2.0), full precision.
+"""The image worker: FLUX.2 klein 4B (Apache-2.0), full precision.
 
-One model, one task. The model is distilled for 4 steps without guidance, so both are fixed.
+One model, five tasks: a picture from a prompt (`image.generate`), and four that start from a
+picture: an edit by an instruction, the front of a character sheet drawn from any photograph, a
+back or profile view drawn from that front, and one piece of a character drawn alone. Their texts
+are in `prompts.py`. The model is distilled for 4 steps without guidance, so both are fixed for
+every task.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -15,12 +19,12 @@ from __future__ import annotations
 import gc
 import logging
 import secrets
-from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from glaise_worker import Job, Licence, Model, Result, Worker, task
 
-from . import weights
+from . import picture, prompts, weights
+from .params import CharacterParams, EditParams, GenerateParams, PieceParams, ViewParams
 from .torch_backend import TorchBackend
 
 log = logging.getLogger(__name__)
@@ -28,19 +32,8 @@ log = logging.getLogger(__name__)
 MODEL_ID = "flux-2-klein-4b"
 STEPS = 4  # the distilled model's own number of steps
 GUIDANCE = 1.0  # a distilled model has no classifier-free guidance
-SIZE = {"minimum": 256, "maximum": 2048, "multiple_of": 16}
 # What the activations (latents, the decoder of the image) need on top of the weights.
 VRAM_MARGIN_MB = 5 * 1024
-
-
-@dataclass
-class GenerateParams:
-    prompt: str = field(metadata={"min_length": 1, "description": "What to draw"})
-    # Multiples of 16: the model works on latents 16 times smaller than the picture. Declared
-    # here, a wrong size is refused before the job starts, not after a model load.
-    width: int = field(default=1024, metadata={**SIZE, "description": "Width in pixels"})
-    height: int = field(default=1024, metadata={**SIZE, "description": "Height in pixels"})
-    seed: int | None = field(default=None, metadata={"minimum": 0, "maximum": 4294967295})
 
 
 def choose_placement(
@@ -151,11 +144,72 @@ class ImageWorker(Worker):
     def vram_peak_mb(self) -> int:
         return self.backend.peak_reserved_mb()
 
-    # ─── The task ───────────────────────────────────────────────────────────────────────────────
+    # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
+    # Each task writes its prompt and chooses its size; `_draw` runs the model the same way for
+    # all. The job's own parameters keep what the user wrote: the metadata says what was sent.
 
     @task("image.generate", title="Generate an image", model=MODEL_ID)
     def generate(self, params: GenerateParams, job: Job) -> Result:
-        seed = params.seed if params.seed is not None else secrets.randbits(32)
+        framing = prompts.resolve_framing(params.framing, params.prompt)
+        width, height = prompts.framing_size(framing)
+        return self._draw(
+            job,
+            prompts.framed_prompt(params.prompt, framing),
+            params.width if params.width is not None else width,
+            params.height if params.height is not None else height,
+            params.seed,
+            metadata={"framing": framing},
+        )
+
+    @task("image.edit", title="Edit an image", model=MODEL_ID)
+    def edit(self, params: EditParams, job: Job) -> Result:
+        reference = self._reference(job, params.image)
+        width, height = prompts.edit_size(*reference.size)  # the shape of the source
+        prompt = prompts.edit_prompt(params.instruction)
+        return self._draw(job, prompt, width, height, params.seed, reference)
+
+    @task("image.character", title="Draw a character sheet front", model=MODEL_ID)
+    def character(self, params: CharacterParams, job: Job) -> Result:
+        reference = self._reference(job, params.image)
+        prompt = prompts.front_prompt(
+            params.subject, params.pose, params.keep_held, params.precision
+        )
+        return self._draw(job, prompt, *prompts.SHEET_SIZE, params.seed, reference)
+
+    @task("image.view", title="Draw a character sheet view", model=MODEL_ID)
+    def view(self, params: ViewParams, job: Job) -> Result:
+        reference = self._reference(job, params.image)
+        prompt = prompts.view_prompt(params.view, params.pose)
+        return self._draw(job, prompt, *prompts.SHEET_SIZE, params.seed, reference)
+
+    @task("image.piece", title="Draw a piece of a character", model=MODEL_ID)
+    def piece(self, params: PieceParams, job: Job) -> Result:
+        reference = self._reference(job, params.image)
+        metadata: dict[str, Any] = {"role": params.role, "mirror": params.role in prompts.MIRRORED}
+        key = None
+        if prompts.needs_key(params.role, params.prompt):
+            # the hair's mannequin takes the colour the character wears least; the assembly
+            # removes that colour afterwards, so it must be known
+            key = metadata["key"] = prompts.free_key_of(reference)
+        prompt = prompts.piece_prompt(params.role, params.what, params.prompt, key)
+        return self._draw(job, prompt, *prompts.PIECE_SIZE, params.seed, reference, metadata)
+
+    def _reference(self, job: Job, path: str) -> Any:
+        job.progress("reading", "Reading the source picture", fraction=0.02)
+        return picture.open_reference(job.input_file(path, "image"))
+
+    def _draw(
+        self,
+        job: Job,
+        prompt: str,
+        width: int,
+        height: int,
+        seed: int | None,
+        reference: Any | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> Result:
+        """Run the model once and write `image.png`. `reference` is the picture to start from."""
+        seed = seed if seed is not None else secrets.randbits(32)
 
         def on_step_end(_pipe: Any, step: int, _timestep: Any, tensors: dict[str, Any]) -> Any:
             # Raises `Cancelled` when asked to: the pipeline stops between two steps.
@@ -168,17 +222,21 @@ class ImageWorker(Worker):
             )
             return tensors
 
+        # FLUX.2 klein takes reference pictures as `image`, a list of PIL pictures (it scales
+        # them to about a megapixel itself). Without one, it draws from the prompt alone.
+        references = {} if reference is None else {"image": [reference]}
         job.progress("encoding", "Reading the prompt", fraction=0.05)
         try:
             with self.backend.inference_mode():
                 output = self._pipe(
-                    prompt=params.prompt,
-                    width=params.width,
-                    height=params.height,
+                    prompt=prompt,
+                    width=width,
+                    height=height,
                     num_inference_steps=STEPS,
                     guidance_scale=GUIDANCE,
                     generator=self.backend.make_generator(seed),
                     callback_on_step_end=on_step_end,
+                    **references,
                 )
         except BaseException:
             # A stopped run leaves components on the GPU: let diffusers put its hooks in order.
@@ -192,9 +250,11 @@ class ImageWorker(Worker):
             artefacts=[job.artefact("image", path, "image/png")],
             metadata={
                 "seed": seed,
-                "width": params.width,
-                "height": params.height,
+                "width": width,
+                "height": height,
                 "steps": STEPS,
+                "prompt_sent": prompt,
+                **(metadata or {}),
             },
         )
 
