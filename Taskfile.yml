@@ -218,6 +218,10 @@ tasks:
     desc: Smoke test of the real workers against the running GPU stack (task up:gpu first; needs a GPU)
     cmds: ["scripts/gpu-smoke.sh"]
 
+  test:gpu:pieces:
+    desc: Smoke test of the pieces, the assembly and the memory budget against the running GPU stack (needs a GPU)
+    cmds: ["scripts/gpu-smoke-pieces.sh"]
+
   test:site:
     desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/
     deps: [docs:build]
