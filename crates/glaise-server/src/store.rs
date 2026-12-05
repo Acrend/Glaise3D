@@ -263,6 +263,7 @@ impl Store {
                            SELECT 1 FROM json_each(origin.params) AS member
                            WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\'))
                        AND (?6 IS NULL OR (origin.worker = ?7) = ?6)
+                       AND (?10 IS NULL OR origin.source = ?10)
                        AND (?8 IS NULL OR ?8 = EXISTS (
                            SELECT 1 FROM jobs AS made, json_each(made.result, '$.artefacts') AS artefact
                            WHERE made.creation = origin.id AND made.state = ?5
@@ -280,7 +281,8 @@ impl Store {
                 brought,
                 CONTROL_PLANE,
                 with_model,
-                MODEL_ROLE
+                MODEL_ROLE,
+                query.source
             ];
             let rows = statement.query_map(values, |row| row.get(0))?;
             rows.collect::<rusqlite::Result<_>>()?
@@ -340,6 +342,9 @@ pub struct LibraryQuery<'a> {
     pub picture: Option<PictureOrigin>,
     /// Only the creations with a finished 3D model, or without any.
     pub models: Option<ModelFilter>,
+    /// Only the creations drawn from a file of this job: the pieces of a character, the edits
+    /// of a picture.
+    pub source: Option<&'a str>,
     pub order: CreationOrder,
     /// How many creations at most.
     pub limit: u32,
@@ -351,6 +356,7 @@ impl Default for LibraryQuery<'_> {
             search: None,
             picture: None,
             models: None,
+            source: None,
             order: CreationOrder::default(),
             limit: 100,
         }
@@ -850,6 +856,13 @@ mod tests {
 
         // Two creations in the library, and deleting the first leaves the second.
         assert_eq!(store.creations(&LibraryQuery::default()).unwrap().len(), 2);
+        let drawn_from = |source| {
+            let query = LibraryQuery { source: Some(source), ..LibraryQuery::default() };
+            let found = store.creations(&query).unwrap();
+            found.into_iter().map(|creation| creation.id).collect::<Vec<_>>()
+        };
+        assert_eq!(drawn_from("picture"), ["edit"]);
+        assert!(drawn_from("edit").is_empty());
         let LineDeletion::Deleted(gone) = store.delete_line("picture").unwrap() else {
             panic!("the picture should be deleted");
         };

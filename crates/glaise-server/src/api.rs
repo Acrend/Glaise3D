@@ -265,6 +265,8 @@ struct CreationsQuery {
     picture: Option<PictureOrigin>,
     /// Only the creations with a finished 3D model, or without any.
     models: Option<ModelFilter>,
+    /// Only the creations drawn from a file of this job (an edit, a piece of a character).
+    source: Option<String>,
     /// The order of the list, `updated` by default.
     sort: Option<CreationOrder>,
     /// How many creations to return, 100 by default and 500 at most.
@@ -285,6 +287,7 @@ async fn list_creations(
         search: query.search.as_deref().map(str::trim).filter(|text| !text.is_empty()),
         picture: query.picture,
         models: query.models,
+        source: query.source.as_deref(),
         order: query.sort.unwrap_or_default(),
         limit: query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT),
     };
