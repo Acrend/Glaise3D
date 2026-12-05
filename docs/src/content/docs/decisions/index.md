@@ -36,6 +36,7 @@ recommendations waiting for their review.
 | [0019](0019-the-judge-is-a-worker-around-llama-cpp.md) | Quality review is a task; a worker runs a vision model in llama.cpp, and its marks never discard anything | Accepted |
 | [0020](0020-the-maker-of-a-model-draws-its-views.md) | Every export writes a board of six views; the judge reviews a 3D model by reading it | Accepted |
 | [0021](0021-rig-and-animation-workers.md) | Rig and animation are two workers around upstream tools; a non-commercial model is downloaded only when the user agrees | Accepted |
+| [0022](0022-a-chain-is-steps-carried-by-a-job.md) | One request asks for a picture, its model, its rig and its clips: each job carries the steps that follow its success | Accepted |
 
 ## The three choices that shape everything else
 
