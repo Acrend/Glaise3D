@@ -1,23 +1,72 @@
 // The library, as plain functions: a creation is a first job (a picture, generated or brought)
 // with every job made from it. The server sends creations whole; these functions keep them
 // current as jobs arrive from the event stream, and answer what the screens ask about them.
-import type { Artefact, Creation, Job } from '../api/types';
+import type {
+  Artefact,
+  Creation,
+  CreationOrder,
+  Job,
+  ModelFilter,
+  PictureOrigin
+} from '../api/types';
 import { imageOf, modelOf } from '../jobs/inspect';
+import { IMPORT_TASK } from '../jobs/params';
 import { applyJob, hasEnded } from '../jobs/reducer';
 
-/** Most recently updated first, as the API lists them; the identifier breaks ties. */
-function latestFirst(a: Creation, b: Creation): number {
-  return b.updated_at - a.updated_at || b.id.localeCompare(a.id);
+/**
+ * What the library is asked to show: a search, two filters that add up, and an order. It is
+ * sent to the server, which answers the list; the same rules are written here to keep that list
+ * true while jobs arrive from the event stream.
+ */
+export interface LibraryView {
+  search: string;
+  picture: PictureOrigin | 'all';
+  models: ModelFilter | 'all';
+  order: CreationOrder;
 }
 
+export const DEFAULT_VIEW: LibraryView = {
+  search: '',
+  picture: 'all',
+  models: 'all',
+  order: 'updated'
+};
+
+/** True when the view leaves creations out: then a creation the list lacks may just not match. */
+export function isNarrowed(view: LibraryView): boolean {
+  return view.search.trim() !== '' || view.picture !== 'all' || view.models !== 'all';
+}
+
+/** When a creation started: the date of its first job (jobs are kept oldest first). */
+function startedAt(creation: Creation): number {
+  return creation.jobs[0]?.created_at ?? creation.updated_at;
+}
+
+/** The orders of the API. The identifier breaks ties: it grows with time. */
+const ORDERS: Record<CreationOrder, (a: Creation, b: Creation) => number> = {
+  updated: (a, b) => b.updated_at - a.updated_at || b.id.localeCompare(a.id),
+  newest: (a, b) => startedAt(b) - startedAt(a) || b.id.localeCompare(a.id),
+  oldest: (a, b) => startedAt(a) - startedAt(b) || a.id.localeCompare(b.id)
+};
+
 /**
- * Whether a creation belongs in the library: its first job gave a picture or may still give
- * one. A first job that failed or was cancelled left nothing to build on; the server does not
- * list it either.
+ * Whether a creation belongs in the library as `view` asks for it. In any view, its first job
+ * must have given a picture or may still give one: a first job that failed or was cancelled
+ * left nothing to build on, and the server does not list it either.
  */
-function isAlive(creation: Creation): boolean {
+export function belongs(creation: Creation, view: LibraryView): boolean {
   const origin = originOf(creation);
-  return !!origin && (origin.state === 'succeeded' || !hasEnded(origin.state));
+  if (!origin || (hasEnded(origin.state) && origin.state !== 'succeeded')) return false;
+  if (!matchesSearch(origin, view.search)) return false;
+  const brought = origin.task === IMPORT_TASK;
+  if (view.picture !== 'all' && brought !== (view.picture === 'brought')) return false;
+  const hasModel = summaryOf(creation).models > 0;
+  return view.models === 'all' || hasModel === (view.models === 'with');
+}
+
+/** The creations a view shows, in its order. */
+export function arrange(creations: readonly Creation[], view: LibraryView): Creation[] {
+  return creations.filter((creation) => belongs(creation, view)).sort(ORDERS[view.order]);
 }
 
 /** A creation with its jobs oldest first and the date of the latest one. */
@@ -34,27 +83,31 @@ function withJobs(id: string, jobs: readonly Job[]): Creation {
 }
 
 /**
- * Applies a job received from the event stream to the creations. The input is untouched.
+ * Applies a job received from the event stream to the creations of a view. The input is
+ * untouched. A creation that no longer belongs in the view leaves the list.
  *
  * Returns null when the job belongs to a creation that is not in the list and is not its first
  * job: the rest of that creation is unknown here, so the caller has to fetch it.
  */
 export function applyJobToCreations(
   creations: readonly Creation[],
-  incoming: Job
+  incoming: Job,
+  view: LibraryView = DEFAULT_VIEW
 ): Creation[] | null {
   const known = creations.find((creation) => creation.id === incoming.creation);
   if (!known && incoming.id !== incoming.creation) return null;
   const updated = withJobs(incoming.creation, applyJob(known?.jobs ?? [], incoming));
   const others = creations.filter((creation) => creation.id !== updated.id);
-  return isAlive(updated) ? [...others, updated].sort(latestFirst) : others;
+  return arrange([...others, updated], view);
 }
 
 /** Puts a creation fetched from the server in the list, in place of what was known of it. */
-export function applyCreation(creations: readonly Creation[], incoming: Creation): Creation[] {
-  return [...creations.filter((creation) => creation.id !== incoming.id), incoming].sort(
-    latestFirst
-  );
+export function applyCreation(
+  creations: readonly Creation[],
+  incoming: Creation,
+  view: LibraryView = DEFAULT_VIEW
+): Creation[] {
+  return arrange([...creations.filter((creation) => creation.id !== incoming.id), incoming], view);
 }
 
 /** Forgets deleted jobs. A creation that lost its first job is gone with it. */

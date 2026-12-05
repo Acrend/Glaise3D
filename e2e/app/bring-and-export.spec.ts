@@ -1,43 +1,7 @@
 // Two more ways through the studio: bringing a picture instead of generating one, and exporting
 // a finished 3D model again with another preset. Named screenshots go to data/shots/app/<project>/.
-import { deflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalScroll, screenshot } from './helpers';
-
-/** CRC-32 of a PNG chunk, written out so that the test needs no library. */
-function crc32(bytes: Buffer): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function chunk(type: string, data: Buffer): Buffer {
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([length, body, crc]);
-}
-
-/** A real, tiny PNG: a size × size square of one orange colour. */
-function orangePng(size = 16): Buffer {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB, default compression, filter and interlace
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(size).fill([224, 112, 58]).flat())]);
-  const pixels = deflateSync(Buffer.concat(Array(size).fill(row)));
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', pixels),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
+import { expectNoHorizontalScroll, orangePng, screenshot } from './helpers';
 
 test('a picture brought by the user becomes a 3D model', async ({ page }, testInfo) => {
   const errors: string[] = [];

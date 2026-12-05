@@ -1,7 +1,13 @@
 // The library in demo mode: what was made is found again, opened, and deleted with what was
 // made from it. Screenshots go to data/shots/app/<project>/ like those of the other tests.
-import { expect, test } from '@playwright/test';
-import { expectNoHorizontalScroll, screenshot, screenshotOf, watchForErrors } from './helpers';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import {
+  expectNoHorizontalScroll,
+  orangePng,
+  screenshot,
+  screenshotOf,
+  watchForErrors,
+} from './helpers';
 
 test('a creation is found in the library, opened, and deleted piece by piece', async ({ page }, testInfo) => {
   const errors = watchForErrors(page);
@@ -43,7 +49,7 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   await page.reload();
   await expect(library).toBeVisible();
   await library.getByLabel('Search').fill(`${mark} that nothing matches`);
-  await expect(library.getByText('Nothing matches this search.')).toBeVisible();
+  await expect(library.getByText('Nothing matches what is asked.')).toBeVisible();
   await library.getByLabel('Search').fill(mark);
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
 
@@ -73,7 +79,70 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   await expect(page.getByRole('region', { name: 'History' }).getByText(prompt)).toHaveCount(0);
   await screens.getByRole('link', { name: 'Library' }).click();
   await library.getByLabel('Search').fill(mark);
-  await expect(library.getByText('Nothing matches this search.')).toBeVisible();
+  await expect(library.getByText('Nothing matches what is asked.')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+/** Queues a job through the API and waits for its result: faster than the screens for a set-up. */
+async function finished(request: APIRequestContext, task: string, params: object) {
+  const created = await (await request.post('/api/v1/jobs', { data: { task, params } })).json();
+  await expect
+    .poll(async () => (await (await request.get(`/api/v1/jobs/${created.id}`)).json()).state)
+    .toBe('succeeded');
+  return (await request.get(`/api/v1/jobs/${created.id}`)).json();
+}
+
+test('the library is narrowed by its filters and follows the chosen order', async ({ page, request }, testInfo) => {
+  const errors = watchForErrors(page);
+  const mark = `${testInfo.project.name}${Date.now()}`;
+  const generated = `A filtered kettle ${mark}`;
+  const brought = `filtered-${mark}.png`;
+
+  // A generated picture with a 3D model, then a brought picture with none.
+  const picture = await finished(request, 'image.generate', { prompt: generated });
+  await finished(request, 'shape.generate', { image: picture.result.artefacts[0].path });
+  const imported = await request.post(`/api/v1/imports/image?name=${brought}`, {
+    data: orangePng(),
+    headers: { 'content-type': 'application/octet-stream' },
+  });
+  expect(imported.status()).toBe(201);
+
+  const library = page.getByRole('region', { name: 'Library' });
+  const cards = library.getByRole('listitem');
+  await page.goto('/#library');
+  await library.getByLabel('Search').fill(mark);
+  await expect(library.getByText('Creations shown: 2')).toBeVisible();
+
+  // Latest activity first by default: the brought picture came last.
+  await expect(cards.first()).toContainText(brought);
+  await library.getByLabel('Order').selectOption({ label: 'Oldest first' });
+  await expect(cards.first()).toContainText(generated);
+  await library.getByLabel('Order').selectOption({ label: 'Newest first' });
+  await expect(cards.first()).toContainText(brought);
+
+  // Where the picture came from.
+  await library.getByLabel('Pictures').selectOption({ label: 'Brought by you' });
+  await expect(library.getByText('Creations shown: 1')).toBeVisible();
+  await expect(cards.first()).toContainText(brought);
+  await screenshot(page, testInfo, '25-library-filtered');
+  await expectNoHorizontalScroll(page);
+  await library.getByLabel('Pictures').selectOption({ label: 'Generated' });
+  await expect(cards.first()).toContainText(generated);
+
+  // Filters add up: a generated picture without a 3D model, there is none here.
+  await library.getByLabel('3D models').selectOption({ label: 'Without a 3D model' });
+  await expect(library.getByText('Nothing matches what is asked.')).toBeVisible();
+  await library.getByLabel('Pictures').selectOption({ label: 'All' });
+  await expect(cards.first()).toContainText(brought);
+  await library.getByLabel('3D models').selectOption({ label: 'With a 3D model' });
+  await expect(library.getByText('Creations shown: 1')).toBeVisible();
+  await expect(cards.first()).toContainText(generated);
+
+  // A view follows what happens: the brought picture joins it when its first model is done.
+  const file = (await imported.json()).result.artefacts[0].path;
+  await finished(request, 'shape.generate', { image: file });
+  await expect(library.getByText('Creations shown: 2')).toBeVisible();
 
   expect(errors).toEqual([]);
 });

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Creation, Job } from '../api/types';
 import {
+  DEFAULT_VIEW,
   applyCreation,
   applyJobToCreations,
+  arrange,
+  belongs,
   coverOf,
   descendantCount,
+  isNarrowed,
   jobToOpen,
   lineOf,
   matchesSearch,
@@ -125,6 +129,63 @@ describe('removeJobsFromCreations', () => {
 
   it('keeps creations that are not concerned as they are', () => {
     expect(removeJobsFromCreations(library, ['cat'])[0]).toBe(library[0]);
+  });
+});
+
+describe('a view of the library', () => {
+  const brought = job('brought', 20, { task: 'image.import', worker: 'glaise' });
+  const failedModel = madeFrom(brought, 'brought-model', 45, { state: 'failed', result: null });
+  const library = [
+    creation(teapot, teapotModel, teapotExport),
+    creation(brought, failedModel),
+    creation(cat)
+  ];
+  const shown = (view: Partial<typeof DEFAULT_VIEW>) =>
+    ids(arrange(library, { ...DEFAULT_VIEW, ...view }));
+
+  it('shows everything, latest activity first, when nothing is asked', () => {
+    expect(shown({})).toEqual(['brought', 'teapot', 'cat']);
+    expect(isNarrowed(DEFAULT_VIEW)).toBe(false);
+  });
+
+  it('narrows by where the picture came from', () => {
+    expect(shown({ picture: 'brought' })).toEqual(['brought']);
+    expect(shown({ picture: 'generated' })).toEqual(['teapot', 'cat']);
+    expect(isNarrowed({ ...DEFAULT_VIEW, picture: 'brought' })).toBe(true);
+  });
+
+  it('narrows by finished 3D models: a failed one does not count', () => {
+    expect(shown({ models: 'with' })).toEqual(['teapot']);
+    expect(shown({ models: 'without' })).toEqual(['brought', 'cat']);
+  });
+
+  it('adds the filters and the search up', () => {
+    expect(shown({ models: 'without', picture: 'generated' })).toEqual(['cat']);
+    expect(shown({ models: 'without', search: 'nothing like it' })).toEqual([]);
+    expect(isNarrowed({ ...DEFAULT_VIEW, search: '  ' })).toBe(false);
+  });
+
+  it('orders by when creations started, either way', () => {
+    expect(shown({ order: 'newest' })).toEqual(['cat', 'brought', 'teapot']);
+    expect(shown({ order: 'oldest' })).toEqual(['teapot', 'brought', 'cat']);
+  });
+
+  it('never shows a creation whose first job gave nothing', () => {
+    const dead = creation(job('dead', 99, { state: 'cancelled', result: null }));
+    expect(belongs(dead, DEFAULT_VIEW)).toBe(false);
+  });
+
+  it('drops a creation from a view the moment it stops matching', () => {
+    const view = { ...DEFAULT_VIEW, models: 'without' as const };
+    const catModel = madeFrom(cat, 'cat-model', 70, { state: 'running', result: null });
+    const working = applyJobToCreations([creation(cat)], catModel, view);
+    expect(ids(working)).toEqual(['cat']);
+    const done = applyJobToCreations(
+      working ?? [],
+      { ...catModel, state: 'succeeded', result: { artefacts: [glb], metadata: {} } },
+      view
+    );
+    expect(ids(done)).toEqual([]);
   });
 });
 

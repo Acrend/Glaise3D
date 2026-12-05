@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch';
+import type { LibraryView } from '../library/creations';
 import type { paths } from './schema';
 import type { Creation, Job, SystemInfo, TaskInfo } from './types';
 
@@ -85,9 +86,14 @@ export const api = {
   deleteJob: async (id: string, failure: string): Promise<string[]> =>
     (await unwrap(client.DELETE('/api/v1/jobs/{id}', { params: { path: { id } } }), failure)).jobs,
 
-  /** The library, most recently updated first; `search` narrows it to matching first jobs. */
-  creations: async (search: string, failure: string): Promise<Creation[]> => {
-    const query = search.trim() === '' ? {} : { search: search.trim() };
+  /** The library as a view asks for it: searched, filtered and ordered by the server. */
+  creations: async (view: LibraryView, failure: string): Promise<Creation[]> => {
+    const query = {
+      ...(view.search.trim() === '' ? {} : { search: view.search.trim() }),
+      ...(view.picture === 'all' ? {} : { picture: view.picture }),
+      ...(view.models === 'all' ? {} : { models: view.models }),
+      sort: view.order
+    };
     return (await unwrap(client.GET('/api/v1/creations', { params: { query } }), failure))
       .creations;
   },

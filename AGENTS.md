@@ -14,9 +14,9 @@ in the [origins report](docs/src/content/docs/history/origins.md).
 **Current phase: first real path, from a prompt to a 3D model (towards v0.3.0).** The control
 plane and the first screen of the interface exist and run without a GPU against simulated workers.
 Two real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B) and the shape
-worker (TRELLIS.2 4B). A first library exists (creations, search, deletion). Quality review, rig
-and animation do not exist yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before
-assuming a component exists.
+worker (TRELLIS.2 4B). A first library exists (creations, search, filters, deletion). Quality
+review, rig and animation do not exist yet. Check the
+[roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
 
 ## Map
 

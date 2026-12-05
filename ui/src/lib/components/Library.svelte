@@ -3,7 +3,15 @@
   import type { Creation } from '../api/types';
   import { formatRelativeTime } from '../format';
   import { jobSummary } from '../labels';
-  import { coverOf, jobToOpen, originOf, summaryOf } from '../library/creations';
+  import type { MessageKey } from '../i18n';
+  import {
+    coverOf,
+    isNarrowed,
+    jobToOpen,
+    originOf,
+    summaryOf,
+    type LibraryView
+  } from '../library/creations';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { library } from '../state/library.svelte';
@@ -12,12 +20,41 @@
   /** How long the hand must rest before a search is sent: one request per word, not per letter. */
   const SEARCH_DELAY_MS = 250;
 
-  let typed = $state(library.search);
+  let typed = $state(library.view.search);
   let pending: ReturnType<typeof setTimeout> | undefined;
 
   function search() {
     clearTimeout(pending);
-    pending = setTimeout(() => void library.setSearch(typed, t('errorLoad')), SEARCH_DELAY_MS);
+    pending = setTimeout(
+      () => void library.show({ search: typed }, t('errorLoad')),
+      SEARCH_DELAY_MS
+    );
+  }
+
+  // The choices of the three lists, with the words for each.
+  const PICTURES = [
+    ['all', 'libraryPictureAll'],
+    ['generated', 'libraryPictureGenerated'],
+    ['brought', 'libraryPictureBrought']
+  ] as const satisfies readonly (readonly [LibraryView['picture'], MessageKey])[];
+  const MODELS = [
+    ['all', 'libraryModelsAll'],
+    ['with', 'libraryModelsWith'],
+    ['without', 'libraryModelsWithout']
+  ] as const satisfies readonly (readonly [LibraryView['models'], MessageKey])[];
+  const ORDERS = [
+    ['updated', 'libraryOrderUpdated'],
+    ['newest', 'libraryOrderNewest'],
+    ['oldest', 'libraryOrderOldest']
+  ] as const satisfies readonly (readonly [LibraryView['order'], MessageKey])[];
+
+  /** A list changed: read its value back as the keyword it holds. */
+  function choose<Key extends 'picture' | 'models' | 'order'>(key: Key) {
+    return (event: Event & { currentTarget: HTMLSelectElement }) =>
+      void library.show(
+        { [key]: event.currentTarget.value } as Pick<LibraryView, Key>,
+        t('errorLoad')
+      );
   }
 
   // Relative times age while nobody touches the page: refresh them every 30 seconds.
@@ -42,15 +79,41 @@
 <section class="panel" aria-labelledby="library-title">
   <div class="head">
     <h2 id="library-title">{t('libraryTitle')}</h2>
-    <div class="search">
-      <label for="library-search">{t('librarySearchLabel')}</label>
-      <input
-        id="library-search"
-        type="search"
-        placeholder={t('librarySearchPlaceholder')}
-        bind:value={typed}
-        oninput={search}
-      />
+    <div class="controls">
+      <div>
+        <label for="library-picture">{t('libraryPictureLabel')}</label>
+        <select id="library-picture" value={library.view.picture} onchange={choose('picture')}>
+          {#each PICTURES as [value, label] (value)}
+            <option {value}>{t(label)}</option>
+          {/each}
+        </select>
+      </div>
+      <div>
+        <label for="library-models">{t('libraryModelsLabel')}</label>
+        <select id="library-models" value={library.view.models} onchange={choose('models')}>
+          {#each MODELS as [value, label] (value)}
+            <option {value}>{t(label)}</option>
+          {/each}
+        </select>
+      </div>
+      <div>
+        <label for="library-order">{t('libraryOrderLabel')}</label>
+        <select id="library-order" value={library.view.order} onchange={choose('order')}>
+          {#each ORDERS as [value, label] (value)}
+            <option {value}>{t(label)}</option>
+          {/each}
+        </select>
+      </div>
+      <div class="search">
+        <label for="library-search">{t('librarySearchLabel')}</label>
+        <input
+          id="library-search"
+          type="search"
+          placeholder={t('librarySearchPlaceholder')}
+          bind:value={typed}
+          oninput={search}
+        />
+      </div>
     </div>
   </div>
 
@@ -59,7 +122,7 @@
     {#if !library.loaded}
       {t('libraryLoading')}
     {:else if library.creations.length === 0}
-      {library.search.trim() === '' ? t('libraryEmpty') : t('libraryNoMatch')}
+      {isNarrowed(library.view) ? t('libraryNoMatch') : t('libraryEmpty')}
     {:else}
       {t('libraryCount', { count: library.creations.length })}
     {/if}
@@ -100,14 +163,25 @@
 <style>
   .head {
     display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .controls {
+    display: flex;
     flex-wrap: wrap;
     align-items: end;
-    justify-content: space-between;
-    gap: var(--space-3) var(--space-5);
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .controls select {
+    width: auto;
+    max-width: 100%;
   }
 
   .search {
-    flex: 0 1 22rem;
+    flex: 1 1 16rem;
     min-width: 0;
   }
 
