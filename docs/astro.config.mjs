@@ -51,6 +51,7 @@ export default defineConfig({
             { slug: 'guide/what-is-glaise3d' },
             { slug: 'guide/roadmap' },
             { slug: 'guide/hardware' },
+            { slug: 'guide/upgrading' },
           ],
         },
         {
