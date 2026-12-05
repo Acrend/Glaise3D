@@ -20,8 +20,9 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 > contrôle et la nouvelle interface : une phrase devient une image (FLUX.2 klein 4B, Apache-2.0)
 > et l'image un modèle 3D texturé (TRELLIS.2, MIT), affiché dans une vue 3D et gardé dans une
 > première bibliothèque ; un modèle de vision local (Qwen3.5 9B, Apache-2.0) relit une image ou
-> un modèle 3D à la demande. Le rig et l'animation ne sont pas encore réécrits. Sans GPU, toute
-> l'application tourne en **démo** avec des workers simulés.
+> un modèle 3D à la demande, et un modèle 3D reçoit un squelette et ses poids de skinning
+> (SkinTokens, MIT), enregistrés en GLB et en FBX. L'animation n'est pas encore réécrite. Sans GPU,
+> toute l'application tourne en **démo** avec des workers simulés, animation comprise.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 
@@ -51,9 +52,10 @@ workers simulés par les vrais (`task up:gpu` fait la même chose) :
 docker compose -f compose.yaml -f compose.gpu.yaml up --build
 ```
 
-La première construction compile trois extensions GPU, ce qui prend quelques minutes. La première
-image et le premier modèle 3D téléchargent chacun environ 16 Go de fichiers de modèle dans un
-volume Docker ; les lancements suivants les réutilisent.
+La première construction compile des extensions GPU, ce qui prend une vingtaine de minutes. La
+première image et le premier modèle 3D téléchargent chacun environ 16 Go de fichiers de modèle dans
+un volume Docker, la première relecture environ 10 Go et le premier rig environ 2 Go ; les
+lancements suivants les réutilisent.
 
 Le modèle 3D lit l'image avec DINOv3, que Meta ne donne qu'aux comptes qui ont accepté sa licence.
 Acceptez-la sur la
@@ -123,7 +125,7 @@ Tout tourne dans des conteneurs. Il faut Docker avec Compose v2 et
 ```sh
 task            # liste des tâches
 task up         # construit et lance la démo sur http://localhost:7900
-task up:gpu     # la même chose avec les vrais modèles (GPU NVIDIA, environ 42 Go à télécharger)
+task up:gpu     # la même chose avec les vrais modèles (GPU NVIDIA, environ 44 Go à télécharger)
 task docs:dev   # site de documentation avec rechargement à chaud
 task ci         # tout ce que lance la CI : linters, tests unitaires et d'intégration, tests navigateur
 ```

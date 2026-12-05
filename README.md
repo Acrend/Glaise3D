@@ -18,9 +18,10 @@ quality review by local vision models, rigging and animation, and nothing leaves
 > today, on an NVIDIA GPU, is the first real path through the new control plane and interface: a
 > prompt becomes an image (FLUX.2 klein 4B, Apache-2.0) and the image a textured 3D model
 > (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library; a local vision model
-> (Qwen3.5 9B, Apache-2.0) reviews a picture or a 3D model on request. Rig and animation are
-> not rewritten yet. Without a GPU the whole application runs as a **demo** of simulated
-> workers.
+> (Qwen3.5 9B, Apache-2.0) reviews a picture or a 3D model on request, and a 3D model gets a
+> skeleton and skin weights (SkinTokens, MIT), saved as GLB and FBX. Animation is not rewritten
+> yet. Without a GPU the whole application runs as a **demo** of simulated workers, animation
+> included.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
 
@@ -49,9 +50,9 @@ workers for the real ones (`task up:gpu` does the same):
 docker compose -f compose.yaml -f compose.gpu.yaml up --build
 ```
 
-The first build compiles three GPU extensions, which takes a few minutes. The first image and the
-first 3D model each download about 16 GB of model files into a Docker volume; later starts reuse
-them.
+The first build compiles GPU extensions, which takes about twenty minutes. The first image and
+the first 3D model each download about 16 GB of model files into a Docker volume, the first review
+about 10 GB and the first rig about 2 GB; later starts reuse them.
 
 The 3D model reads the picture with DINOv3, which Meta only gives to accounts that accepted its
 licence. Accept it on the
@@ -128,7 +129,7 @@ Everything runs in containers. You need Docker with Compose v2 and
 ```sh
 task            # list the tasks
 task up         # build and start the demo on http://localhost:7900
-task up:gpu     # the same with the real models (NVIDIA GPU, about 42 GB download)
+task up:gpu     # the same with the real models (NVIDIA GPU, about 44 GB download)
 task docs:dev   # documentation site with hot reload
 task ci         # everything CI runs: linters, unit and integration tests, browser tests
 ```

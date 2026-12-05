@@ -52,7 +52,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Drop proposed, except automatic straightening: 0.6.0 |
 | GLB | Done |
 | OBJ and STL | 0.5.0 |
-| Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | 0.5.0 |
+| Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | Rigged GLB and FBX: done. Animations: 0.5.0 |
 
 ## Quality review
 
@@ -67,7 +67,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| Rig by SkinTokens, one to three tries with the best kept, smoothed weights | 0.5.0 |
+| Rig by SkinTokens, one to three tries with the best kept, smoothed weights | Done |
 | Rig by UniRig | Drop proposed: SkinTokens scored better on nine models of nine |
 | Clips from a sentence, several tries ranked by measured defects, loop, the full set (idle, walk, run, jump, attack) | 0.5.0. The animation model is not free for commercial use: it is downloaded only when the user asks for it |
 | Cloth with spring bones | Drop proposed: still "running-in" in the prototype |

@@ -1,0 +1,60 @@
+# The Python environment SkinTokens runs in, inside the image of the rig worker. Nothing is
+# built from this folder: it exists so that the environment is locked (uv.lock) like every other
+# one in the repository. The worker itself (../pyproject.toml) has its own, much smaller one, and
+# starts SkinTokens as a child process (ADR 0021).
+[project]
+name = "glaise-rig-tool"
+version = "0.0.0"
+description = "Locked environment of SkinTokens (skeleton and skin weights) for the rig worker of Glaise3D."
+license = "Apache-2.0"
+# Blender as a Python module (bpy 4.2) exists for Python 3.11 only.
+requires-python = ">=3.11,<3.12"
+# What SkinTokens imports at the commit pinned in docker/workers/rig.Dockerfile. Versions are
+# pinned by uv.lock, not here. flash-attn is not listed: no published wheel covers the RTX 30, 40
+# and 50 series at once, so the image compiles it and adds it to this environment.
+dependencies = [
+  # The version the prototype ran SkinTokens on for weeks. Moving it is a change to test on a GPU.
+  "torch==2.7.1",
+  # Reads and writes the model files, and writes the FBX of a rig. Blender 4.2 needs numpy 1.
+  "bpy==4.2.0",
+  "numpy<2",
+  "transformers>=4.57,<5",
+  "diffusers>=0.35",
+  "lightning",
+  "omegaconf",
+  "einops",
+  "scipy",
+  "trimesh",
+  "open3d",
+  "fast-simplification",
+  # The checkpoints hold their configuration as python-box objects.
+  "python-box",
+  "addict",
+  "huggingface_hub",
+  "requests",
+  "tqdm",
+  # SkinTokens talks to Blender through a small local HTTP server of its own.
+  "bottle",
+  "tornado",
+  # Imported at the top of its command line, although no web page is ever served here.
+  "gradio",
+]
+
+[tool.uv]
+package = false
+
+# PyTorch built for CUDA 12.8 (RTX 50 series and older), and Blender's own index for bpy.
+# `explicit` means only the packages named below are looked up there, never another one.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "blender"
+url = "https://download.blender.org/pypi/"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+bpy = { index = "blender" }

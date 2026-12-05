@@ -99,6 +99,21 @@ So a 1024 grid should fit an 8 GB card and a 1536 grid a 16 GB one, as far as VR
 an emulation on a 32 GB card: no smaller card has run it. RAM is the other half of the question:
 the worker holds 19.6 GB at rest and 34 GB at the peak, whatever the card.
 
+The rig worker was measured the same day, one run each. Its model lives in a child process that
+ends with the job, so the figures are those of the driver for the whole card and of the
+container, read twice a second from outside:
+
+| Job | Time | VRAM | RAM peak of the container |
+| --- | --- | --- | --- |
+| Rig of a model of 56,000 triangles, one try | 46 s | 3.1 GB | 4.9 GB |
+| The same, three tries | 53 s | 3.1 GB | 5.6 GB |
+| Rig of a model of 480,000 triangles, one try | 79 s | 3.1 GB | 6.8 GB |
+
+Most of a rig's time is spent starting: about 40 seconds to read the weights and start Blender,
+then 2 to 3 seconds per rig drawn. Three tries cost little more than one, which is why they
+share one child process. Between two jobs the worker holds nothing: no VRAM, about 100 MB of
+RAM.
+
 ## Where the time goes
 
 - **Loading and switching models**, far more than computing. The models do not fit in VRAM

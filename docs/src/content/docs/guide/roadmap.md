@@ -33,6 +33,15 @@ clay, shown under the model and read by the same vision model. A mark never hide
 What 0.4.0 leaves out for now: a second opinion from another vision model, and duels between two
 results.
 
+0.5.0 is under way. A finished 3D model can be rigged: a fourth real worker runs SkinTokens, draws
+one to three rigs, smooths their skin weights when measures say it helps, keeps the best, and
+saves it as GLB and FBX. The viewer shows the skeleton. From a rig, a sentence asks for an
+animation clip, which the viewer plays; this last step exists in the demo only, with a simulated
+worker, until the real animation worker is written. Its model forbids commercial use, so it will
+be downloaded only when the user agrees: the screen that asks is already there
+([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). The identity card of a result now
+says what may be done with it, from the licences of every model of its line.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, automated releases | The site is live and a release is cut by the pipeline alone |

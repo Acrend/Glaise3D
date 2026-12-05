@@ -34,6 +34,16 @@ d'une planche de six vues du modèle, en couleurs puis en argile, affichée sous
 par le même modèle de vision. Une note ne cache jamais rien. Ce que le 0.4.0 laisse de côté pour
 l'instant : un second avis par un autre modèle de vision, et les duels entre deux résultats.
 
+Le 0.5.0 est en cours. Un modèle 3D terminé peut être riggé : un quatrième vrai worker lance
+SkinTokens, tire un à trois rigs, lisse leurs poids de skinning quand les mesures disent que cela
+aide, garde le meilleur et l'enregistre en GLB et en FBX. La vue 3D montre le squelette. À partir
+d'un rig, une phrase demande un clip d'animation, que la vue 3D joue ; cette dernière étape
+n'existe qu'en démo, avec un worker simulé, tant que le vrai worker d'animation n'est pas écrit.
+Son modèle interdit l'usage commercial : il ne sera téléchargé que si l'utilisateur l'accepte, et
+l'écran qui pose la question existe déjà
+([ADR 0021](../../decisions/0021-rig-and-animation-workers.md)). La fiche d'identité d'un résultat
+dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |

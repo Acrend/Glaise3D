@@ -3,10 +3,12 @@
 #   docker compose -f compose.yaml -f compose.gpu.yaml up --build     (or: task up:gpu)
 #
 # It replaces the simulated workers by the real ones: `image` (FLUX.2 klein 4B), `shape`
-# (TRELLIS.2 4B) and `judge` (Qwen3.5 9B in llama.cpp). The first image downloads about 16 GB of
-# model files into the `models` volume, the first 3D model about 16 GB more and the first review
-# about 10 GB; later starts reuse them. The first build compiles TRELLIS.2's CUDA extensions and
-# llama.cpp, which takes several minutes.
+# (TRELLIS.2 4B), `judge` (Qwen3.5 9B in llama.cpp) and `rig` (SkinTokens). The first image
+# downloads about 16 GB of model files into the `models` volume, the first 3D model about 16 GB
+# more, the first review about 10 GB and the first rig about 2 GB; later starts reuse them. The
+# first build compiles TRELLIS.2's CUDA extensions, llama.cpp and flash-attn, which takes a
+# while. There is no real animation worker yet: the simulated one is left out, because it could
+# not read a real rig.
 #
 # Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
 #
@@ -41,6 +43,7 @@ services:
     # The demo budgets of compose.yaml are dropped; a budget set in the environment still reaches
     # the control plane (a variable without a value passes the host's, and nothing when unset).
     environment:
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000
       GLAISE_VRAM_BUDGET_MB:
       GLAISE_RAM_BUDGET_MB:
 
@@ -79,6 +82,21 @@ services:
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
+
+  rig:
+    <<: *real-worker
+    image: glaise3d-worker-rig:local
+    build:
+      context: .
+      dockerfile: docker/workers/rig.Dockerfile
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+  # Simulated, and of no use beside real workers: none is started, and one left by the demo
+  # is stopped.
+  animation:
+    scale: 0
 
 volumes:
   # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.

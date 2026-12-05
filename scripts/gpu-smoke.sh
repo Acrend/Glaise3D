@@ -175,10 +175,32 @@ const modelKeys = modelReview.criteria.map((c) => c.key).join(" ");
 check(modelKeys === "geometry all_sides anatomy fidelity textures", `it marks the criteria of a model (${modelReview.criteria.map((c) => c.mark).join(", ")})`);
 check(fifth.job.parent === second.job.id, "the review of the model says it was made from the model");
 
-// The five jobs form one creation, read back from the library.
+// A skeleton and skin weights for the model: a GLB that carries them, and the same thing as FBX.
+const askedRig = await post("/api/v1/jobs", { task: "rig.generate", params: { model: model.path, tries: 1, seed: 3 } });
+check(askedRig.response.ok, `rig job created on the model (HTTP ${askedRig.response.status})`);
+const sixth = await finish(askedRig.body.id, 40 * 60000);
+check(sixth.job.state === "succeeded", `rig job succeeded in ${seconds(sixth.seconds)}${sixth.job.error ? ": " + sixth.job.error.message : ""}`);
+const rig = sixth.job.result.artefacts.find((a) => a.role === "rig");
+check(rig && rig.media_type === "model/gltf-binary", `artefact has role rig and type model/gltf-binary (${rig?.bytes} bytes)`);
+const rigFile = await fetch(new URL(`/api/v1/files/${rig.path}`, base));
+const rigGlb = Buffer.from(await rigFile.arrayBuffer());
+check(rigFile.status === 200 && rigGlb.readUInt32LE(0) === 0x46546c67 && rigGlb.readUInt32LE(8) === rigGlb.length, "the rig is served and is a whole binary glTF");
+const rigGltf = JSON.parse(rigGlb.subarray(20, 20 + rigGlb.readUInt32LE(12)).toString("utf8"));
+const bones = rigGltf.skins?.[0]?.joints.length ?? 0;
+check(bones > 1 && sixth.job.result.metadata.bone_count === bones, `it has a skeleton of ${bones} bones, the number the worker reported`);
+const skinned = rigGltf.meshes.some((mesh) => mesh.primitives.some((p) => "JOINTS_0" in p.attributes && "WEIGHTS_0" in p.attributes));
+check(skinned, "its mesh carries skin weights");
+check((rigGltf.images ?? []).length > 0, "the textures of the model came through");
+const fbx = sixth.job.result.artefacts.find((a) => a.role === "fbx");
+const fbxFile = await fetch(new URL(`/api/v1/files/${fbx?.path}`, base));
+const fbxBytes = Buffer.from(await fbxFile.arrayBuffer());
+check(fbxFile.status === 200 && fbxBytes.subarray(0, 18).toString("latin1") === "Kaydara FBX Binary" && fbxBytes.length === fbx.bytes, `the FBX is served and is a binary FBX (${fbx?.bytes} bytes)`);
+check(sixth.job.parent === second.job.id, "the rig says it was made from the model");
+
+// The six jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
 const line = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id].join(" "), "the library holds the image, its model, the export and the two reviews as one creation");
+check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id, sixth.job.id].join(" "), "the library holds the image, its model, the export, the two reviews and the rig as one creation");
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
@@ -194,7 +216,7 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth]]) {
+for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth], ["rig", sixth]]) {
   console.log(`\nmeasures of the ${name} job:`);
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
   console.log(`  wall clock including queue: ${seconds(run.seconds)}`);

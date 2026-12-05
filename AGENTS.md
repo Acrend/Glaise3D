@@ -11,13 +11,14 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: first real path, from a prompt to a 3D model (towards v0.5.0).** The control
-plane and the first screen of the interface exist and run without a GPU against simulated workers.
-Three real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B), the shape
-worker (TRELLIS.2 4B) and the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures and
-3D models. A first library exists (creations, search, filters, deletion). Rig and animation do not
-exist yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component
-exists.
+**Current phase: from a prompt to a rigged 3D model (towards v0.5.0).** The control plane and the
+interface exist and run without a GPU against simulated workers, from the prompt to an animated
+clip. Four real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B), the
+shape worker (TRELLIS.2 4B), the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures
+and 3D models, and the rig worker (SkinTokens), which gives a 3D model a skeleton. A first library
+exists (creations, search, filters, deletion). Animation is simulated only: no real animation
+worker exists yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a
+component exists.
 
 ## Map
 
@@ -42,6 +43,7 @@ exists.
 | `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B; its unit tests need no GPU |
 | `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2; its unit tests need no GPU |
 | `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by a vision model in llama.cpp; its unit tests need no GPU |
+| `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens, run as a child process in its own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
@@ -63,7 +65,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
-| `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for a few minutes, the first jobs download about 42 GB) |
+| `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for about twenty minutes, the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
 | `task fmt` | Format Rust and interface sources |
