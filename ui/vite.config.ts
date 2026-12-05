@@ -15,7 +15,9 @@ export default defineConfig({
     })
   ],
   server: {
-    proxy: { '/api': { target: apiTarget, changeOrigin: true } }
+    // The browser's own Host header goes through: the control plane refuses a write whose
+    // Origin names another host than its Host, and here both name the Vite server.
+    proxy: { '/api': { target: apiTarget } }
   },
   test: {
     include: ['src/**/*.test.ts']

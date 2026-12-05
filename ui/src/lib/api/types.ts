@@ -4,6 +4,7 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 
+export type AccessState = Schemas['AccessState'];
 export type BudgetOrigin = Schemas['BudgetOrigin'];
 export type FilesState = Schemas['FilesState'];
 export type MemoryNeed = Schemas['MemoryNeed'];

@@ -2,6 +2,7 @@
   import { jobs } from '../state/jobs.svelte';
   import { system } from '../state/system.svelte';
   import { t } from '../state/language.svelte';
+  import BrandMark from './BrandMark.svelte';
   import DemoBadge from './DemoBadge.svelte';
   import Icon from './Icon.svelte';
   import JobActivity from './JobActivity.svelte';
@@ -36,14 +37,7 @@
 
 <header class="topbar" data-busy={activity ? '1' : '0'}>
   <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="var(--accent)" />
-      <path
-        stroke="var(--accent-ink)"
-        stroke-width="2"
-        d="M16 6l8 4.5v9L16 24l-8-4.5v-9zM8 10.5l8 4.5 8-4.5M16 15v9"
-      />
-    </svg>
+    <BrandMark />
     <span class="brand-name">{t('brandName')}</span>
     <span class="brand-sub">{t('brandSubtitle')}</span>
     {#if system.mode === 'demo'}<DemoBadge />{/if}

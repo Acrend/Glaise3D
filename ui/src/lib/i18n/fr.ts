@@ -311,6 +311,14 @@ export const fr: Messages = {
   versionLabel: 'Version {version}',
   connectionLost: 'Connexion au serveur perdue. Nouvelle tentative…',
 
+  // Access gate, when the studio is opened to another machine
+  accessPrompt: 'Cet atelier demande le jeton choisi par son propriétaire.',
+  accessToken: 'Jeton d’accès',
+  accessEnter: 'Entrer',
+  accessWrong: 'Jeton incorrect',
+  accessWaiting: 'Trop de tentatives : réessayez dans {minutes} min',
+  accessLock: 'Verrouiller ce navigateur',
+
   // Create panel
   promptLabel: 'Prompt',
   promptPlaceholder: 'Une théière en céramique émaillée bleu nuit, lumière de studio',

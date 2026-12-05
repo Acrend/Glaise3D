@@ -1,7 +1,17 @@
 import createClient from 'openapi-fetch';
 import type { LibraryView } from '../library/creations';
+import { access } from '../state/access.svelte';
 import type { paths } from './schema';
-import type { Creation, Job, MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from './types';
+import type {
+  AccessState,
+  Creation,
+  Job,
+  MemoryNeed,
+  Step,
+  SystemInfo,
+  TaskInfo,
+  WorkerInfo
+} from './types';
 
 // The interface is served by the control plane (or proxied to it in development),
 // so every request is same-origin.
@@ -9,24 +19,35 @@ const client = createClient<paths>({ baseUrl: '' });
 
 /** Prefix of the files the control plane serves from its data directory. */
 const FILES_PREFIX = '/api/v1/files/';
+/** The routes of the access gate, served without a session. */
+const ACCESS_URL = '/api/v1/access';
+/** How long the control plane counts a wrong token: the wait when it does not say. */
+const ATTEMPT_WINDOW_SECONDS = 600;
 
 /** A request the control plane refused, or that never reached it. */
 export class ApiRequestError extends Error {}
 
 /** Turns an openapi-fetch result into its data, or throws an error that people can read. */
 async function unwrap<T>(
-  request: Promise<{ data?: T; error?: unknown }>,
+  request: Promise<{ data?: T; error?: unknown; response?: Response }>,
   fallbackMessage: string
 ): Promise<T> {
-  let result: { data?: T; error?: unknown };
+  let result: { data?: T; error?: unknown; response?: Response };
   try {
     result = await request;
   } catch {
     throw new ApiRequestError(fallbackMessage);
   }
-  if (result.data === undefined)
+  if (result.data === undefined) {
+    noticeLostSession(result.response?.status, result.error);
     throw new ApiRequestError(errorMessage(result.error) ?? fallbackMessage);
+  }
   return result.data;
+}
+
+/** A refusal for want of a session means this browser must give the token again. */
+function noticeLostSession(status: number | undefined, body: unknown) {
+  if (status === 401 && errorCode(body) === 'unauthorized') access.lock();
 }
 
 /** Reads `error.message` from an `ApiError` body, whatever else the body holds. */
@@ -35,6 +56,78 @@ export function errorMessage(body: unknown): string | undefined {
   const { error } = body;
   if (typeof error !== 'object' || error === null || !('message' in error)) return undefined;
   return typeof error.message === 'string' ? error.message : undefined;
+}
+
+/** Reads `error.code` from an `ApiError` body. */
+function errorCode(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
+  const { error } = body;
+  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
+  return typeof error.code === 'string' ? error.code : undefined;
+}
+
+/** The seconds a `Retry-After` header asks to wait; the whole window when it says nothing usable. */
+export function retryAfterSeconds(header: string | null): number {
+  const seconds = Number(header);
+  return header !== null && Number.isInteger(seconds) && seconds > 0
+    ? seconds
+    : ATTEMPT_WINDOW_SECONDS;
+}
+
+/** What giving the token came to. */
+export type Entry =
+  { outcome: 'granted' } | { outcome: 'wrong' } | { outcome: 'waiting'; seconds: number };
+
+/** A plain `fetch` that turns a network failure into an error people can read. */
+async function send(url: string, init: RequestInit, fallbackMessage: string): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiRequestError(fallbackMessage);
+  }
+}
+
+/** The body of an answer, if it is JSON; a proxy in between could answer anything. */
+function bodyOf(response: Response): Promise<unknown> {
+  return response.json().catch(() => undefined);
+}
+
+// The three routes of the gate use a plain `fetch`: their answers say what they mean through the
+// status and its headers (204, 401, `Retry-After`), not through a typed body.
+
+/** Whether a token is required, and whether this browser has a session. */
+async function accessState(fallbackMessage: string): Promise<AccessState> {
+  const response = await send(ACCESS_URL, {}, fallbackMessage);
+  const body = await bodyOf(response);
+  if (!response.ok || typeof body !== 'object' || body === null || !('required' in body))
+    throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+  return body as AccessState;
+}
+
+/** Gives the access token. The session it opens is a cookie the browser keeps by itself. */
+async function enter(token: string, fallbackMessage: string): Promise<Entry> {
+  const response = await send(
+    ACCESS_URL,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token })
+    },
+    fallbackMessage
+  );
+  if (response.ok) return { outcome: 'granted' };
+  if (response.status === 429)
+    return { outcome: 'waiting', seconds: retryAfterSeconds(response.headers.get('retry-after')) };
+  const body = await bodyOf(response);
+  if (response.status === 401 && errorCode(body) === 'unauthorized') return { outcome: 'wrong' };
+  throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+}
+
+/** Ends the session of this browser. Only the control plane can forget its cookie. */
+async function leave(fallbackMessage: string): Promise<void> {
+  const response = await send(ACCESS_URL, { method: 'DELETE' }, fallbackMessage);
+  if (!response.ok)
+    throw new ApiRequestError(errorMessage(await bodyOf(response)) ?? fallbackMessage);
 }
 
 /** URL of a file produced by a job; `path` is an artefact path, relative to the data directory. */
@@ -59,13 +152,20 @@ async function importImage(file: File, fallbackMessage: string): Promise<Job> {
   } catch {
     throw new ApiRequestError(fallbackMessage);
   }
-  // The body is JSON for a job and for an `ApiError`; a proxy in between could answer anything.
-  const body: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+  // The body is JSON for a job and for an `ApiError`.
+  const body = await bodyOf(response);
+  if (!response.ok) {
+    noticeLostSession(response.status, body);
+    throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+  }
   return body as Job;
 }
 
 export const api = {
+  access: accessState,
+  enter,
+  leave,
+
   system: (failure: string) => unwrap<SystemInfo>(client.GET('/api/v1/system'), failure),
 
   chooseBudget: (budget: MemoryNeed | null, failure: string) =>

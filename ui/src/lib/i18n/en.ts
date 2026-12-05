@@ -309,6 +309,14 @@ export const en = {
   versionLabel: 'Version {version}',
   connectionLost: 'Connection to the server lost. Trying again…',
 
+  // Access gate, when the studio is opened to another machine
+  accessPrompt: 'This studio asks for the token its owner chose.',
+  accessToken: 'Access token',
+  accessEnter: 'Enter',
+  accessWrong: 'Wrong token',
+  accessWaiting: 'Too many attempts: try again in {minutes} minutes',
+  accessLock: 'Lock this browser',
+
   // Create panel
   promptLabel: 'Prompt',
   promptPlaceholder: 'A glazed ceramic teapot in deep blue, studio light',

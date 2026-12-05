@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { api } from '../api/client';
   import { LANGUAGES } from '../i18n';
+  import { access } from '../state/access.svelte';
+  import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { theme, THEMES } from '../state/theme.svelte';
 
@@ -11,6 +14,17 @@
 
   function outside(event: MouseEvent) {
     if (open && event.target instanceof Node && !picker.contains(event.target)) open = false;
+  }
+
+  // Only the control plane can forget the session: the cookie is out of reach of the page.
+  async function lock() {
+    open = false;
+    try {
+      await api.leave(t('errorLoad'));
+      access.lock();
+    } catch (error) {
+      jobs.fail(error, t('errorLoad'));
+    }
   }
 
   function escape(event: KeyboardEvent) {
@@ -65,5 +79,8 @@
         <span>{t(`theme${label}`)}<small>{t(`tone${label}`)}</small></span>
       </button>
     {/each}
+    {#if access.required}
+      <button type="button" class="lock-opt" onclick={lock}>{t('accessLock')}</button>
+    {/if}
   </div>
 </div>

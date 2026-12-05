@@ -421,6 +421,19 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+.lock-opt {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 9px 10px;
+  border-radius: calc(10px * var(--r));
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
+}
+.lock-opt:hover {
+  border-color: var(--line-strong);
+}
 
 .brand-mark rect {
   stroke: none;
