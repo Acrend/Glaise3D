@@ -45,6 +45,17 @@ def rasterise_uv(uv: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> 
     return face_map, _winner_weights(corners, face_map)
 
 
+def rasterise_mask(xy: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> Any:
+    """The silhouette of a projected mesh. Depth and triangle order do not affect coverage."""
+    import torch
+
+    corners = xy.double()[faces.long()] * size
+    mask = torch.zeros(size * size, dtype=torch.bool, device=xy.device)
+    for _, pixels, _ in _covering_pairs(corners, size, max_pairs):
+        mask.index_fill_(0, pixels, True)
+    return mask.reshape(size, size)
+
+
 # The depths of a view are told apart on this many levels between the nearest and the farthest
 # vertex: a millionth of the depth of the model, far finer than a pixel.
 DEPTH_LEVELS = 1 << 30

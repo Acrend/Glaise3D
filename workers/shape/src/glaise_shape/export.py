@@ -3,19 +3,16 @@
 TRELLIS.2 gives a raw mesh of several million triangles and a sparse volume of colours and
 material values around it. An export:
 
-1. rebuilds the surface as one clean skin and reduces it to the number of triangles asked for;
+1. rebuilds the surface as one clean skin and reduces it towards the requested triangle count;
 2. unfolds it into a UV layout;
-3. paints the textures: for each texel, the point of the raw surface it stands for, and the value
-   of the volume there;
-4. writes the file.
+3. paints the textures from the raw surface's material volume and the intermediate mesh's normals;
+4. straightens the model and writes the file.
 
 The mesh work runs on the GPU with CuMesh (MIT), the volume is read with FlexGEMM (MIT), and the
 texels are found by `rasterise.py`. TRELLIS.2's own export does the same with nvdiffrast, which
 may not be used commercially (ADR 0017).
 
-Settings that the prototype measured are kept, each with its reason beside it. Its other
-refinements (hidden walls removed, normal map, the source picture projected onto the texture) are
-not ported yet: see the roadmap.
+Settings that the prototype measured are kept, each with its reason beside it.
 """
 
 from __future__ import annotations
@@ -26,8 +23,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import glb, views
+from . import glb, normal_map, views
+from .decimate import decimate
 from .rasterise import interpolate, rasterise_uv, spread
+from .straighten import straighten_mesh
 
 # stage (a machine name), label (for people), fraction of the export done
 Report = Callable[[str, str, float], None]
@@ -37,6 +36,8 @@ Report = Callable[[str, str, float], None]
 class Preset:
     faces: int  # triangles in the file
     texture_size: int  # side of the square textures, in texels
+    normal_map: bool = True
+    straighten: bool = True
 
 
 # The prototype compared the first two on screen and found them indistinguishable at normal
@@ -45,6 +46,8 @@ PRESETS = {
     "all_round": Preset(faces=500_000, texture_size=4096),
     "game": Preset(faces=60_000, texture_size=2048),
 }
+# The prototype needed a separate quadric reducer for budgets below the game preset.
+LOW_POLY_LIMIT = PRESETS["game"].faces
 
 # TRELLIS.2 works in a cube of side 1 centred on the origin.
 CUBE_LOW, CUBE_HIGH = -0.5, 0.5
@@ -108,7 +111,7 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
 
     # One closed skin, rebuilt on the grid of the generation: the raw mesh has open sheets and
     # inner walls that neither a UV layout nor a renderer handle well.
-    centre = torch.zeros(3, device="cuda")
+    centre = raw_vertices.new_zeros(3)
     remesh_grid = min(grid_size, REMESH_GRID_LIMIT)
     work = cumesh.CuMesh()
     work.init(
@@ -123,21 +126,46 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
             bvh=raw_surface,
         )
     )
-    stats: dict[str, Any] = {"raw_face_count": int(raw_faces.shape[0])}
+    stats: dict[str, Any] = {
+        "raw_face_count": int(raw_faces.shape[0]),
+        "requested_face_count": preset.faces,
+    }
 
     report("meshing", "Reducing the mesh", 0.2)
     torch.cuda.empty_cache()
     work.simplify(max(preset.faces * 3, INTERMEDIATE_FACES))
     _clean(work)
-    work.simplify(preset.faces)
-    _clean(work)
+    reference = None
+    if preset.normal_map:
+        # The raw mesh has voxel facets. The cleaned intermediate retains the detail without them.
+        ref_vertices, ref_faces = work.read()
+        reference = normal_map.Reference(
+            faces=ref_faces,
+            normals=vertex_normals(ref_vertices, ref_faces),
+            surface=cumesh.cuBVH(ref_vertices, ref_faces),
+        )
+
+    low_poly = preset.faces < LOW_POLY_LIMIT
+    if low_poly:
+        work.simplify(max(150_000, 10 * preset.faces))
+        _clean(work)
+        points, triangles, overlap = decimate(*work.read(), preset.faces)
+        stats["decimation_silhouette_iou"] = round(overlap, 3)
+        # Start a new CuMesh so the previous geometry's adjacency cannot be reused.
+        work = cumesh.CuMesh()
+        work.init(points, triangles)
+        del points, triangles
+    else:
+        work.simplify(preset.faces)
+        _clean(work)
     work.remove_unreferenced_vertices()
 
     report("unwrapping", "Unfolding the surface", 0.4)
     torch.cuda.empty_cache()
     real_vertices, real_faces = work.read()
     del work
-    smoothed = smooth(real_vertices, real_faces, UV_SMOOTHING_PASSES)
+    # Smoothing a sparse mesh moves its vertices far enough to distort the layout.
+    smoothed = real_vertices if low_poly else smooth(real_vertices, real_faces, UV_SMOOTHING_PASSES)
     layout = cumesh.CuMesh()
     layout.init(smoothed, real_faces)
     unfolded, faces, uvs = layout.uv_unwrap(compute_charts_kwargs=dict(UV_CHARTS))
@@ -156,6 +184,12 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
     size = preset.texture_size
     face_map, weight_map = rasterise_uv(uvs, faces, size)
     covered = face_map >= 0
+    normal_png = None
+    if reference is not None:
+        pixels = normal_map.bake(reference, vertices, faces, normals, uvs, face_map, weight_map)
+        normal_png = _rgb_png(pixels)
+        del reference, ref_vertices, ref_faces, pixels
+        torch.cuda.empty_cache()
     # Each texel stands for a point of the reduced mesh. The volume is exact on the raw surface
     # only, so the colour is read at the nearest point of the raw mesh.
     on_reduced = interpolate(vertices, faces, face_map, weight_map)
@@ -166,7 +200,7 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
     values = _sample_volume(mesh, grid_size, on_raw)
     del on_reduced, nearest_face, nearest_weights, on_raw, face_map, weight_map
 
-    painted = torch.zeros((size, size, values.shape[1]), device="cuda")
+    painted = torch.zeros((size, size, values.shape[1]), device=values.device)
     painted[covered] = values.float()
     painted = spread(painted.clamp(0, 1), covered, texels=max(4, size // 128))
     layout = mesh.layout
@@ -180,18 +214,30 @@ def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exp
     # so it is left at "none").
     packed = torch.cat([torch.ones_like(roughness), roughness, metallic], dim=-1)
     positions, normals = _to_gltf_axes(vertices), _to_gltf_axes(normals)
+    positions_np, normals_np = positions.cpu().numpy(), normals.cpu().numpy()
+    faces_np = faces.cpu().numpy()
+    yaw = 0.0
+    if preset.straighten:
+        positions_np, normals_np, yaw = straighten_mesh(positions_np, normals_np, faces_np)
+        # Use the same placement and orientation for the review board as for the GLB.
+        positions = torch.from_numpy(positions_np).to(positions.device)
+        normals = torch.from_numpy(normals_np).to(normals.device)
     model = glb.Model(
-        positions=positions.cpu().numpy(),
-        normals=normals.cpu().numpy(),
+        positions=positions_np,
+        normals=normals_np,
         uvs=uvs.cpu().numpy(),
-        triangles=faces.cpu().numpy(),
+        triangles=faces_np,
         base_colour_png=_png(base_colour),
         metallic_roughness_png=_png(packed),
         # The remeshed surface is closed and consistently oriented: back faces are never seen.
         double_sided=False,
+        normal_png=normal_png,
     )
     stats.update(
-        face_count=int(faces.shape[0]), vertex_count=int(vertices.shape[0]), texture_size=size
+        face_count=int(faces.shape[0]),
+        vertex_count=int(vertices.shape[0]),
+        texture_size=size,
+        yaw_degrees=round(math.degrees(yaw), 1),
     )
     # The board is drawn from the very data of the file: what it shows is what was written.
     board = views.board(positions, normals, uvs, faces, base_colour)
@@ -304,9 +350,12 @@ def _to_gltf_axes(vectors: Any) -> Any:
 
 def _png(image: Any) -> bytes:
     """[H, W, 3] floats in 0..1 to the bytes of a PNG file."""
+    return _rgb_png((image.clamp(0, 1) * 255).round().byte().cpu().numpy())
+
+
+def _rgb_png(pixels: Any) -> bytes:
     from PIL import Image
 
-    pixels = (image.clamp(0, 1) * 255).round().byte().cpu().numpy()
     buffer = io.BytesIO()
     Image.fromarray(pixels, "RGB").save(buffer, format="PNG")
     return buffer.getvalue()

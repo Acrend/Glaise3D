@@ -46,6 +46,7 @@ class Model:
     metallic_roughness_png: bytes
     double_sided: bool = True
     generator: str = "Glaise3D"
+    normal_png: bytes | None = None  # linear RGB in tangent space
 
 
 def encode(model: Model) -> bytes:
@@ -101,6 +102,12 @@ def encode(model: Model) -> bytes:
         {"bufferView": add_view(model.base_colour_png), "mimeType": "image/png"},
         {"bufferView": add_view(model.metallic_roughness_png), "mimeType": "image/png"},
     ]
+    textures = [{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}]
+    normal_texture = {}
+    if model.normal_png is not None:
+        normal_texture = {"normalTexture": {"index": len(textures)}}
+        textures.append({"source": len(images), "sampler": 0})
+        images.append({"bufferView": add_view(model.normal_png), "mimeType": "image/png"})
 
     # Each chunk is padded to a multiple of four bytes: the binary one with zeros.
     binary.extend(b"\x00" * (-len(binary) % 4))
@@ -130,9 +137,10 @@ def encode(model: Model) -> bytes:
                     "roughnessFactor": 1.0,
                 },
                 "doubleSided": model.double_sided,
+                **normal_texture,
             }
         ],
-        "textures": [{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}],
+        "textures": textures,
         # The charts of the UV layout never wrap around the image.
         "samplers": [
             {

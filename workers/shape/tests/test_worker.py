@@ -26,7 +26,9 @@ def fake_export(monkeypatch):
         calls.append({"mesh": mesh, "grid_size": grid_size, "preset": preset})
         report("meshing", "Rebuilding the surface", 0.0)
         report("writing", "Writing the file", 1.0)
-        return Exported(glb=b"glb", views=b"png", facts={"face_count": 1})
+        return Exported(
+            glb=b"glb", views=b"png", facts={"face_count": 1, "requested_face_count": preset.faces}
+        )
 
     monkeypatch.setattr(worker_module, "export_glb", export_glb)
     return calls
@@ -82,6 +84,22 @@ def test_the_export_parameters_schema():
 
 def test_every_preset_the_schema_offers_exists():
     assert set(json_schema(GenerateParams)["properties"]["preset"]["enum"]) == set(PRESETS)
+
+
+@pytest.mark.parametrize("params, source", [(GenerateParams, "image"), (ExportParams, "latent")])
+def test_export_options_are_typed_and_bounded(params, source):
+    properties = json_schema(params)["properties"]
+    assert properties["faces"]["type"] == ["integer", "null"]
+    assert (properties["faces"]["minimum"], properties["faces"]["maximum"]) == (2_000, 500_000)
+    for bad in (1_999, 500_001, 2_000.5, True):
+        with pytest.raises(InvalidParams, match="`faces`"):
+            parse(params, {source: "input", "faces": bad})
+    for boundary in (2_000, 500_000):
+        assert parse(params, {source: "input", "faces": boundary}).faces == boundary
+    for option in ("normal_map", "straighten"):
+        assert properties[option] == {"type": "boolean", "default": True}
+        with pytest.raises(InvalidParams, match=option):
+            parse(params, {source: "input", option: "false"})
 
 
 @pytest.mark.parametrize(
@@ -218,6 +236,7 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
         "resolution": 512,
         "preset": "game",
         "source_image": "jobs/in/photo.png",
+        "requested_face_count": 60_000,
         "face_count": 1,
     }
     assert fake_export[0]["preset"] == PRESETS["game"] and fake_export[0]["grid_size"] == 512
@@ -225,6 +244,17 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
     fractions = [p.fraction for p in seen]
     assert fractions == sorted(fractions) and fractions[-1] == 1.0
     assert backend.released == 1
+
+
+def test_generate_applies_export_overrides_to_its_preset(worker, tmp_path, fake_export):
+    result, _, _ = generate(
+        worker, tmp_path, faces=3_000, preset="game", normal_map=False, straighten=False
+    )
+    settings = fake_export[0]["preset"]
+    assert (settings.faces, settings.texture_size) == (3_000, 2_048)
+    assert not settings.normal_map and not settings.straighten
+    assert result.metadata["requested_face_count"] == 3_000
+    assert result.metadata["face_count"] == 1
 
 
 def test_a_cancellation_raised_while_sampling_propagates_and_the_backend_is_released(
@@ -298,6 +328,7 @@ def test_export_again_decodes_the_saved_latent_with_the_new_preset(
         "resolution": 1536,
         "preset": "game",
         "source_latent": name,
+        "requested_face_count": 60_000,
         "face_count": 1,
     }
     assert backend.decoded[0].grid_size == 1536
@@ -305,6 +336,25 @@ def test_export_again_decodes_the_saved_latent_with_the_new_preset(
     assert backend.released == 1
     fractions = [p.fraction for p in seen]
     assert fractions == sorted(fractions) and fractions[-1] == 1.0
+
+
+def test_reexport_applies_overrides_to_the_new_preset(worker, tmp_path, fake_export):
+    job, _ = make_job(tmp_path)
+    values = parse(
+        ExportParams,
+        {
+            "latent": saved_latent(tmp_path),
+            "faces": 5_000,
+            "normal_map": False,
+            "straighten": False,
+        },
+    )
+    result = worker.export(values, job)
+    settings = fake_export[0]["preset"]
+    assert (settings.faces, settings.texture_size) == (5_000, 4_096)
+    assert not settings.normal_map and not settings.straighten
+    assert result.metadata["requested_face_count"] == 5_000
+    assert result.metadata["face_count"] == 1
 
 
 def test_export_refuses_a_path_outside_and_a_missing_file(worker, backend, tmp_path):

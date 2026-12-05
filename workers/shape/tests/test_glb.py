@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import struct
 
 import numpy as np
+from PIL import Image
 
 from glaise_shape import glb
 
@@ -124,6 +127,29 @@ def test_the_images_are_stored_unchanged_and_referenced_by_the_material():
     textures = document["textures"]
     assert textures[material["baseColorTexture"]["index"]]["source"] == 0
     assert textures[material["metallicRoughnessTexture"]["index"]]["source"] == 1
+
+
+def test_no_normal_texture_preserves_the_original_glb_bytes():
+    baseline = "86467f1be4c75185c69a047a62f020529c2a4dc93eed0a649253a53bd8b347b2"
+    assert hashlib.sha256(glb.encode(model(normal_png=None))).hexdigest() == baseline
+
+
+def test_the_normal_texture_adds_one_image_and_retains_all_geometry_accessors():
+    png = io.BytesIO()
+    Image.new("RGB", (1, 1), (128, 128, 255)).save(png, "PNG")
+    document, binary = parse(glb.encode(model(normal_png=png.getvalue())))
+    original, _ = parse(glb.encode(model()))
+    assert len(document["images"]) == len(document["textures"]) == 3
+    texture = document["materials"][0]["normalTexture"]["index"]
+    image = document["images"][document["textures"][texture]["source"]]
+    assert image["mimeType"] == "image/png"
+    data = view_bytes(document, binary, image["bufferView"])
+    with Image.open(io.BytesIO(data)) as decoded:
+        assert decoded.getpixel((0, 0)) == (128, 128, 255)
+    assert document["accessors"] == original["accessors"]
+    assert document["meshes"] == original["meshes"]
+    assert document["bufferViews"][:-1] == original["bufferViews"]
+    assert document["buffers"] == [{"byteLength": len(binary)}]
 
 
 def test_double_sided_follows_the_model():

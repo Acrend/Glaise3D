@@ -6,6 +6,10 @@ Two tasks share one model:
 - `shape.export` exports a model that was generated before, with other settings, from its saved
   latent: seconds of decoding instead of a new generation.
 
+Both tasks take an optional `faces` budget from 2,000 to 500,000, with the selected preset's
+texture size. `normal_map` and `straighten` are on by default and can each be turned off.
+Results report `requested_face_count`, the achieved `face_count` and the applied `yaw_degrees`.
+
 Memory life cycle (the SDK calls these, the control plane decides when):
 
     disk --load--> RAM --load--> GPU --park--> RAM --load--> GPU ... --unload--> nothing
@@ -22,7 +26,7 @@ from __future__ import annotations
 import gc
 import logging
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
@@ -35,6 +39,11 @@ log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
 SEED = {"minimum": 0, "maximum": 4294967295}
+FACES = {
+    "minimum": 2_000,
+    "maximum": 500_000,
+    "description": "Target triangle count. Defaults to the preset's count.",
+}
 
 # The share of a generation's progress bar each part takes: (start, end).
 PREPARING = (0.0, 0.05)
@@ -60,6 +69,9 @@ class GenerateParams:
             "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K."
         },
     )
+    faces: int | None = field(default=None, metadata=FACES)
+    normal_map: bool = True
+    straighten: bool = True
 
 
 @dataclass
@@ -73,6 +85,9 @@ class ExportParams:
         }
     )
     preset: Literal["all_round", "game"] = "all_round"
+    faces: int | None = field(default=None, metadata=FACES)
+    normal_map: bool = True
+    straighten: bool = True
 
 
 class SamplingProgress:
@@ -221,7 +236,7 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=DECODING[1])
             latent_path = job.output_dir / "latent.npz"
             latent.save(latent_path)
-            files, facts = self._export(mesh, latent.grid_size, params.preset, job, EXPORTING)
+            files, facts = self._export(mesh, latent.grid_size, params, job, EXPORTING)
             del mesh
         finally:
             self.backend.release()
@@ -248,7 +263,7 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=0.0)
             latent = Latent.load(source)
             mesh = self.backend.decode(self._pipe, latent)
-            files, facts = self._export(mesh, latent.grid_size, params.preset, job, (0.3, 1.0))
+            files, facts = self._export(mesh, latent.grid_size, params, job, (0.3, 1.0))
             del mesh
         finally:
             self.backend.release()
@@ -263,7 +278,12 @@ class ShapeWorker(Worker):
         )
 
     def _export(
-        self, mesh: Any, grid_size: int, preset: str, job: Job, span: tuple[float, float]
+        self,
+        mesh: Any,
+        grid_size: int,
+        params: GenerateParams | ExportParams,
+        job: Job,
+        span: tuple[float, float],
     ) -> tuple[list[Any], dict[str, Any]]:
         """Write `model.glb` and the board of its views, `views.png`, in the job's folder.
 
@@ -274,7 +294,14 @@ class ShapeWorker(Worker):
         def report(stage: str, label: str, fraction: float) -> None:
             job.progress(stage, label, fraction=_within(span, fraction))
 
-        exported = export_glb(mesh, grid_size, PRESETS[preset], report)
+        preset = PRESETS[params.preset]
+        settings = replace(
+            preset,
+            faces=preset.faces if params.faces is None else params.faces,
+            normal_map=params.normal_map,
+            straighten=params.straighten,
+        )
+        exported = export_glb(mesh, grid_size, settings, report)
         model_path = job.output_dir / "model.glb"
         model_path.write_bytes(exported.glb)
         views_path = job.output_dir / "views.png"

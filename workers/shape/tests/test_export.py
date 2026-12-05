@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import io
 import math
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import torch
 from PIL import Image
+from test_glb import parse
+from test_normal_map import QuadSurface
 
 from glaise_shape import export
 from glaise_shape.export import PRESETS, _png, _to_gltf_axes, smooth
@@ -130,3 +134,83 @@ def test_presets_are_sane():
     assert PRESETS["all_round"].faces < export.INTERMEDIATE_FACES  # reduced in two steps
     with pytest.raises(AttributeError):
         PRESETS["game"].faces = 1  # frozen
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_export_writes_actual_counts_and_the_optional_bake_and_yaw(monkeypatch, enabled):
+    vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32)
+    budgets, surfaces = [], []
+
+    class Mesh:
+        def init(self, points, triangles):
+            self.points, self.triangles = points, triangles
+
+        def read(self):
+            return self.points, self.triangles
+
+        def simplify(self, target):
+            budgets.append(target)
+
+        def fill_holes(self, **_):
+            pass
+
+        def remove_duplicate_faces(self):
+            pass
+
+        def repair_non_manifold_edges(self):
+            pass
+
+        def remove_small_connected_components(self, _):
+            pass
+
+        def remove_unreferenced_vertices(self):
+            pass
+
+        def uv_unwrap(self, **_):
+            return self.points, self.triangles, vertices[:, :2].contiguous()
+
+    def surface(*_):
+        result = QuadSurface()
+        surfaces.append(result)
+        return result
+
+    def reduce(points, triangles, target):
+        assert target == 2_000
+        return points, triangles, 0.96
+
+    def straighten(points, normals, triangles):
+        assert enabled
+        return points + np.array([3, 0, 0], dtype=points.dtype), normals, math.radians(12.25)
+
+    def board(points, *_):
+        assert float(points[:, 0].min()) == (3.0 if enabled else 0.0)
+        return b"preview"
+
+    mesh_library = SimpleNamespace(
+        CuMesh=Mesh,
+        cuBVH=surface,
+        remeshing=SimpleNamespace(remesh_narrow_band_dc=lambda *geometry, **_: geometry),
+    )
+    monkeypatch.setitem(sys.modules, "cumesh", mesh_library)
+    monkeypatch.setattr(torch.Tensor, "cuda", lambda tensor: tensor)
+    monkeypatch.setattr(export, "decimate", reduce)
+    monkeypatch.setattr(export, "_sample_volume", lambda _, __, points: torch.ones(len(points), 5))
+    monkeypatch.setattr(export, "straighten_mesh", straighten)
+    monkeypatch.setattr(export.views, "board", board)
+    mesh = SimpleNamespace(
+        vertices=vertices,
+        faces=faces,
+        layout={"base_color": slice(3), "metallic": slice(3, 4), "roughness": slice(4, 5)},
+    )
+    settings = export.Preset(faces=2_000, texture_size=4, normal_map=enabled, straighten=enabled)
+    result = export.export_glb(mesh, 512, settings, lambda *_: None)
+    document, _ = parse(result.glb)
+    assert budgets == [1_500_000, 150_000]
+    assert len(surfaces) == (2 if enabled else 1) and all(s.batches for s in surfaces)
+    assert ("normalTexture" in document["materials"][0]) == enabled
+    assert result.facts["requested_face_count"] == 2_000
+    assert result.facts["face_count"] == document["accessors"][3]["count"] // 3 == 2
+    assert result.facts["decimation_silhouette_iou"] == 0.96
+    assert result.facts["yaw_degrees"] == (12.2 if enabled else 0.0)
+    assert result.views == b"preview"
