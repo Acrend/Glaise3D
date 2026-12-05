@@ -49,6 +49,21 @@ export const jobs = {
     selectedId = id;
   },
 
+  /** Makes the jobs of a creation known here, wherever they are in time, and selects one. */
+  show(known: readonly Job[], select: string | undefined) {
+    list = known.reduce(applyJob, list);
+    if (select) selectedId = select;
+  },
+
+  /** Forgets jobs that were deleted, here or from another window. */
+  forget(ids: readonly string[]) {
+    const selected = list.find((job) => job.id === selectedId);
+    list = list.filter((job) => !ids.includes(job.id));
+    if (!selected || !ids.includes(selected.id)) return;
+    // What was shown is gone: fall back on what it was made from, when that is still there.
+    selectedId = list.find((job) => job.id === selected.parent)?.id ?? null;
+  },
+
   /** Applies a job that arrived from the event stream. */
   apply(job: Job) {
     list = applyJob(list, job);
@@ -69,6 +84,16 @@ export const jobs = {
   /** Sends a picture file; the job it becomes is selected like a created one. */
   importImage(file: File, failureMessage: string) {
     return adopt(api.importImage(file, failureMessage), failureMessage);
+  },
+
+  /** Deletes a job and everything made from it. */
+  async remove(id: string, failureMessage: string) {
+    failure = null;
+    try {
+      this.forget(await api.deleteJob(id, failureMessage));
+    } catch (error) {
+      fail(error, failureMessage);
+    }
   },
 
   async cancel(id: string, failureMessage: string) {

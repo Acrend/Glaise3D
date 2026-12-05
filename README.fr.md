@@ -18,9 +18,9 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 > **Pré-alpha.** Un prototype fonctionnel existe ; ce dépôt en est la réécriture complète. Ce qui
 > tourne aujourd'hui, sur un GPU NVIDIA, c'est le premier vrai parcours dans le nouveau plan de
 > contrôle et la nouvelle interface : une phrase devient une image (FLUX.2 klein 4B, Apache-2.0)
-> et l'image un modèle 3D texturé (TRELLIS.2, MIT), affiché dans une vue 3D. Le contrôle qualité,
-> la bibliothèque, le rig et l'animation ne sont pas encore réécrits. Sans GPU, toute
-> l'application tourne en **démo** avec des workers simulés.
+> et l'image un modèle 3D texturé (TRELLIS.2, MIT), affiché dans une vue 3D et gardé dans une
+> première bibliothèque. Le contrôle qualité, le rig et l'animation ne sont pas encore réécrits.
+> Sans GPU, toute l'application tourne en **démo** avec des workers simulés.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 

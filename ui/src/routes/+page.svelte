@@ -1,12 +1,15 @@
 <script lang="ts">
   import CreatePanel from '../lib/components/CreatePanel.svelte';
+  import CreationLine from '../lib/components/CreationLine.svelte';
   import Header from '../lib/components/Header.svelte';
   import History from '../lib/components/History.svelte';
   import IdentityCard from '../lib/components/IdentityCard.svelte';
+  import Library from '../lib/components/Library.svelte';
   import Stage from '../lib/components/Stage.svelte';
   import { jobs } from '../lib/state/jobs.svelte';
   import { t } from '../lib/state/language.svelte';
   import { system } from '../lib/state/system.svelte';
+  import { view } from '../lib/state/view.svelte';
 </script>
 
 <Header />
@@ -18,12 +21,16 @@
   <p class="notice alert" role="alert">{jobs.failure}</p>
 {/if}
 
-<!-- Source order is the phone order: create, result, history. Desktop puts them in three columns. -->
-<main class="studio">
-  <div class="column"><CreatePanel /></div>
-  <div class="column"><Stage /><IdentityCard /></div>
-  <div class="column"><History /></div>
-</main>
+{#if view.current === 'library'}
+  <main class="library"><Library /></main>
+{:else}
+  <!-- Source order is the phone order: create, result, history. Desktop puts them in three columns. -->
+  <main class="studio">
+    <div class="column"><CreatePanel /></div>
+    <div class="column"><Stage /><CreationLine /><IdentityCard /></div>
+    <div class="column"><History /></div>
+  </main>
+{/if}
 
 <style>
   .notice {
@@ -43,6 +50,10 @@
     grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr) minmax(16rem, 20rem);
     align-items: start;
     gap: var(--space-4);
+    padding: var(--space-4);
+  }
+
+  .library {
     padding: var(--space-4);
   }
 

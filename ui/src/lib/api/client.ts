@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Job, SystemInfo, TaskInfo } from './types';
+import type { Creation, Job, SystemInfo, TaskInfo } from './types';
 
 // The interface is served by the control plane (or proxied to it in development),
 // so every request is same-origin.
@@ -79,5 +79,19 @@ export const api = {
   importImage,
 
   cancelJob: (id: string, failure: string) =>
-    unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure)
+    unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure),
+
+  /** Deletes a job and every job made from it. Answers the identifiers of what is gone. */
+  deleteJob: async (id: string, failure: string): Promise<string[]> =>
+    (await unwrap(client.DELETE('/api/v1/jobs/{id}', { params: { path: { id } } }), failure)).jobs,
+
+  /** The library, most recently updated first; `search` narrows it to matching first jobs. */
+  creations: async (search: string, failure: string): Promise<Creation[]> => {
+    const query = search.trim() === '' ? {} : { search: search.trim() };
+    return (await unwrap(client.GET('/api/v1/creations', { params: { query } }), failure))
+      .creations;
+  },
+
+  creation: (id: string, failure: string) =>
+    unwrap<Creation>(client.GET('/api/v1/creations/{id}', { params: { path: { id } } }), failure)
 };

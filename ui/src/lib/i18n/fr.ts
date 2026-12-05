@@ -129,6 +129,36 @@ export const fr: Messages = {
   unitMebibyte: 'Mio',
   unitGibibyte: 'Gio',
 
+  // Screens
+  navLabel: 'Écrans',
+  navStudio: 'Atelier',
+  navLibrary: 'Bibliothèque',
+
+  // Library
+  libraryTitle: 'Bibliothèque',
+  librarySearchLabel: 'Rechercher',
+  librarySearchPlaceholder: 'Un mot du prompt ou du nom du fichier',
+  libraryLoading: 'Chargement de la bibliothèque…',
+  libraryEmpty: 'Rien pour l’instant. Ce que vous créez dans l’atelier est gardé ici.',
+  libraryNoMatch: 'Rien ne correspond à cette recherche.',
+  libraryCount: 'Créations affichées : {count}',
+  libraryNoPicture: 'Pas encore d’image',
+  libraryModels: 'Modèles 3D : {count}',
+  libraryWorking: 'En cours : {count}',
+
+  // The line of a creation, and deleting from it
+  lineTitle: 'Dans cette création',
+  variantShape: 'Résolution {resolution}, réglage {preset}',
+  variantResolution: 'Résolution {resolution}',
+  variantPreset: 'Réglage {preset}',
+  deleteAction: 'Supprimer',
+  deleteAtWork:
+    'Un travail de cette création est encore en cours : annulez-le ou attendez avant de supprimer.',
+  deleteQuestion: 'Supprimer ce résultat et ses fichiers ?',
+  deleteAlso: 'Résultats faits à partir de lui qui seront supprimés aussi : {count}.',
+  deleteKeep: 'Garder',
+  deleteConfirm: 'Supprimer définitivement',
+
   // History
   historyTitle: 'Historique',
   historyEmpty: 'Aucun travail pour le moment.',
@@ -150,5 +180,6 @@ export const fr: Messages = {
   errorLoad: 'Impossible de charger les données du serveur.',
   errorCreate: 'Impossible de créer le travail.',
   errorImport: 'Impossible d’envoyer l’image.',
-  errorCancel: 'Impossible d’annuler le travail.'
+  errorCancel: 'Impossible d’annuler le travail.',
+  errorDelete: 'Impossible de supprimer ce résultat.'
 };

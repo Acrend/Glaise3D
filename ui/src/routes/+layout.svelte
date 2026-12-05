@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { language, t } from '../lib/state/language.svelte';
   import { startLive } from '../lib/state/live';
+  import { view } from '../lib/state/view.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -13,7 +14,14 @@
     document.documentElement.lang = language.current;
   });
 
-  onMount(startLive);
+  onMount(() => {
+    const stopLive = startLive();
+    const stopView = view.start();
+    return () => {
+      stopLive();
+      stopView();
+    };
+  });
 </script>
 
 <svelte:head>

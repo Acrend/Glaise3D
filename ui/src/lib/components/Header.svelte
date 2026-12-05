@@ -3,6 +3,7 @@
   import { t } from '../state/language.svelte';
   import DemoBadge from './DemoBadge.svelte';
   import LanguageSwitch from './LanguageSwitch.svelte';
+  import ViewSwitch from './ViewSwitch.svelte';
   import WorkerPill from './WorkerPill.svelte';
 </script>
 
@@ -14,6 +15,8 @@
       <DemoBadge />
     {/if}
   </div>
+
+  <ViewSwitch />
 
   <ul class="workers" aria-label={t('workersLabel')}>
     {#each system.workers as worker (worker.name)}
@@ -73,8 +76,8 @@
     white-space: nowrap;
   }
 
-  /* On a phone the header is two rows: logo and language switch, then the worker pills.
-     `.end` dissolves so its children can be placed as items of the header itself. */
+  /* On a phone the header is three rows: logo and language switch, the screens, then the
+     worker pills. `.end` dissolves so its children can be placed as items of the header itself. */
   @media (max-width: 40rem) {
     .brand {
       order: 1;
@@ -89,13 +92,18 @@
       margin-left: auto;
     }
 
-    .workers {
+    .header > :global(.views) {
       order: 3;
       flex-basis: 100%;
     }
 
-    .version {
+    .workers {
       order: 4;
+      flex-basis: 100%;
+    }
+
+    .version {
+      order: 5;
     }
   }
 

@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 
 export type Artefact = Schemas['Artefact'];
 export type CommercialUse = Schemas['CommercialUse'];
+export type Creation = Schemas['Creation'];
 export type Job = Schemas['Job'];
 export type JobState = Schemas['JobState'];
 export type Licence = Schemas['Licence'];

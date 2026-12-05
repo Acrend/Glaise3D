@@ -125,6 +125,35 @@ export const en = {
   unitMebibyte: 'MiB',
   unitGibibyte: 'GiB',
 
+  // Screens
+  navLabel: 'Screens',
+  navStudio: 'Studio',
+  navLibrary: 'Library',
+
+  // Library
+  libraryTitle: 'Library',
+  librarySearchLabel: 'Search',
+  librarySearchPlaceholder: 'A word of the prompt or of the file name',
+  libraryLoading: 'Loading the library…',
+  libraryEmpty: 'Nothing here yet. What you make in the studio is kept here.',
+  libraryNoMatch: 'Nothing matches this search.',
+  libraryCount: 'Creations shown: {count}',
+  libraryNoPicture: 'No picture yet',
+  libraryModels: '3D models: {count}',
+  libraryWorking: 'In progress: {count}',
+
+  // The line of a creation, and deleting from it
+  lineTitle: 'In this creation',
+  variantShape: 'Resolution {resolution}, {preset} setting',
+  variantResolution: 'Resolution {resolution}',
+  variantPreset: '{preset} setting',
+  deleteAction: 'Delete',
+  deleteAtWork: 'Something of this creation is still at work: cancel it or wait before deleting.',
+  deleteQuestion: 'Delete this result and its files?',
+  deleteAlso: 'Results made from it that will be deleted too: {count}.',
+  deleteKeep: 'Keep',
+  deleteConfirm: 'Delete for good',
+
   // History
   historyTitle: 'History',
   historyEmpty: 'No job yet.',
@@ -146,7 +175,8 @@ export const en = {
   errorLoad: 'Could not load the data from the server.',
   errorCreate: 'Could not create the job.',
   errorImport: 'Could not send the picture.',
-  errorCancel: 'Could not cancel the job.'
+  errorCancel: 'Could not cancel the job.',
+  errorDelete: 'Could not delete this result.'
 };
 
 export type Messages = typeof en;

@@ -22,6 +22,10 @@ display modes). A picture can be brought instead of generated, and a model can b
 again with another preset. What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and
 its extensions are compiled when the image is built instead of being downloaded as wheels.
 
+A first part of 0.4.0 exists too: a library that gathers each picture with the models and exports
+made from it, with a text search and deletion. Filters, sorting and quality review do not exist
+yet.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, automated releases | The site is live and a release is cut by the pipeline alone |

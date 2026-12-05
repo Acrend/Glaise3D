@@ -11,6 +11,7 @@ export function parseStreamEvent(data: string): StreamEvent | null {
     if (typeof value !== 'object' || value === null || !('type' in value)) return null;
     if (value.type === 'job' && 'job' in value) return value as StreamEvent;
     if (value.type === 'workers' && 'workers' in value) return value as StreamEvent;
+    if (value.type === 'deleted' && 'jobs' in value) return value as StreamEvent;
     return null;
   } catch {
     return null;
@@ -23,6 +24,8 @@ export interface EventHandlers {
   onLost: () => void;
   onJob: (job: Job) => void;
   onWorkers: (workers: WorkerInfo[]) => void;
+  /** Jobs were deleted, here or from another window. */
+  onDeleted: (jobs: string[]) => void;
 }
 
 /** Opens the event stream and keeps it open. Returns a function that closes it. */
@@ -31,11 +34,12 @@ export function openEventStream(handlers: EventHandlers): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
-  const listen = (name: 'job' | 'workers') =>
+  const listen = (name: 'job' | 'workers' | 'deleted') =>
     source?.addEventListener(name, (message) => {
       const event = parseStreamEvent((message as MessageEvent<string>).data);
       if (event?.type === 'job') handlers.onJob(event.job);
       if (event?.type === 'workers') handlers.onWorkers(event.workers);
+      if (event?.type === 'deleted') handlers.onDeleted(event.jobs);
     });
 
   const connect = () => {
@@ -52,6 +56,7 @@ export function openEventStream(handlers: EventHandlers): () => void {
     });
     listen('job');
     listen('workers');
+    listen('deleted');
   };
 
   connect();

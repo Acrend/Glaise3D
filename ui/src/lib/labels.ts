@@ -40,16 +40,35 @@ export function taskLabel(task: string): string {
   return key ? t(key) : task;
 }
 
+/** The short name of the export preset a job asked for, when it names one we know. */
+function presetName(job: Job): string | null {
+  const { preset } = job.params as { preset?: unknown };
+  return preset === 'all_round' || preset === 'game' ? t(PRESET_NAMES[preset]) : null;
+}
+
+/**
+ * What tells the 3D jobs of one creation apart, shown in its line: their settings. Null for a
+ * job that has none worth showing (a picture is alone at the top of its line).
+ */
+export function variantLabel(job: Job): string | null {
+  const preset = presetName(job);
+  if (job.task === EXPORT_TASK) return preset ? t('variantPreset', { preset }) : null;
+  if (job.task !== SHAPE_TASK) return null;
+  const { resolution } = job.params as { resolution?: unknown };
+  if (typeof resolution !== 'number') return preset ? t('variantPreset', { preset }) : null;
+  return preset
+    ? t('variantShape', { resolution, preset })
+    : t('variantResolution', { resolution });
+}
+
 /**
  * One line that tells jobs of the same task apart: the prompt, the name of an imported file, or
  * for a 3D model the prompt (or file name) of its image.
  */
 export function jobSummary(job: Job, jobs: readonly Job[]): string {
   if (job.task === EXPORT_TASK) {
-    const { preset } = job.params as { preset?: unknown };
-    return preset === 'all_round' || preset === 'game'
-      ? t('historyExported', { preset: t(PRESET_NAMES[preset]) })
-      : t('historyExportedPlain');
+    const preset = presetName(job);
+    return preset ? t('historyExported', { preset }) : t('historyExportedPlain');
   }
   const own = jobPrompt(job);
   if (own) return own;

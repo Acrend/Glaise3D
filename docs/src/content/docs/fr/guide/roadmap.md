@@ -23,6 +23,10 @@ d'en générer une, et exporter à nouveau un modèle avec un autre préréglage
 au 0.3.0 : le worker 3D n'a tourné que sur une RTX 5090, et ses extensions sont compilées à la
 construction de l'image au lieu d'être téléchargées sous forme de wheels.
 
+Une première partie du 0.4.0 existe aussi : une bibliothèque qui regroupe chaque image avec les
+modèles et les exports qui en sont tirés, avec une recherche par texte et la suppression. Les
+filtres, les tris et le contrôle qualité n'existent pas encore.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |
