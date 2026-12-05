@@ -198,6 +198,10 @@ def ensure(job: Job, repos: Sequence[Repo], hub: Hub | None = None) -> list[Path
     share of the expected bytes that are on disk, over all the incomplete repositories, measured
     about once a second. A cancellation is honoured between files: a file that has started is
     finished (it is kept, and the next attempt resumes after it).
+
+    Repositories that a person may have to unlock (those with an `access_url`) are fetched
+    first: the Hub lists the files of a gated repository to anyone and only refuses to hand them
+    over, so the refusal must come before gigabytes of the others, not after.
     """
     found = {repo.id: find_local(repo) for repo in repos}
     incomplete = [repo for repo in repos if found[repo.id] is None]
@@ -210,6 +214,7 @@ def ensure(job: Job, repos: Sequence[Repo], hub: Hub | None = None) -> list[Path
             pending.append(_Pending(repo, listing.revision, select_files(repo, listing.files)))
             job.check()
         expected = sum(p.expected() for p in pending) or 1
+        pending.sort(key=lambda p: p.repo.access_url is None)  # stable: gated ones first
 
         def report() -> None:
             done = sum(p.on_disk() for p in pending)

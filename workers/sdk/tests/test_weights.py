@@ -331,6 +331,28 @@ def test_a_gated_repository_without_a_page_points_to_its_hub_page(fake_hub_libra
         raise fake_hub_library("403")
 
 
+def test_a_gated_repository_is_asked_for_before_the_others(tmp_path):
+    gated = Repo("o/second", revision="rev2", access_url="https://example.org/o/second")
+
+    class Refusing(FakeHub):
+        def download(self, repo, name, revision):
+            if repo.access_url:
+                raise ModelUnavailable("ask for access first")
+            super().download(repo, name, revision)
+
+    hub = Refusing()
+    with pytest.raises(ModelUnavailable, match="ask for access first"):
+        weights.ensure(make_job(tmp_path)[0], [FIRST, gated], hub)
+    # The refusal came before a single byte of the open repository was fetched.
+    assert hub.downloaded == []
+
+    # Once access is given, the folders still come back in the order they were asked for.
+    open_hub = FakeHub()
+    folders = weights.ensure(make_job(tmp_path)[0], [FIRST, gated], open_hub)
+    assert open_hub.downloaded[0][0] == "o/second"
+    assert folders == [weights.snapshot_dir(FIRST, "rev1"), weights.snapshot_dir(gated, "rev2")]
+
+
 def test_other_errors_pass_through_the_explanation(fake_hub_library):
     with pytest.raises(ConnectionError), weights._explained(Repo("meta/dino")):
         raise ConnectionError("offline")
