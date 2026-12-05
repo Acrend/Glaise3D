@@ -31,6 +31,9 @@ export const en = {
   seedLabel: 'Seed (optional)',
   seedHint: 'Leave empty for a random seed, or enter a whole number from 0 to 4294967295.',
   seedInvalid: 'The seed must be a whole number from 0 to 4294967295.',
+  countLabel: 'Number of images',
+  countHint:
+    'Several images of one prompt, to keep the best. With a seed they take the seeds that follow it.',
   generateImage: 'Generate image',
   promptRequired: 'Write a prompt to generate an image.',
   importLegend: 'Or bring your own picture',
@@ -60,6 +63,7 @@ export const en = {
   importedAlt: 'Imported picture: {name}',
   importedAltPlain: 'Imported picture',
   makeModel: 'Make 3D model',
+  reuseSettings: 'Use these settings again',
   resolutionLabel: 'Resolution',
   presetLabel: 'Export',
   presetAllRound: 'All-round: 500k triangles, 4K textures',

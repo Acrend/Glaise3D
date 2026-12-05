@@ -41,6 +41,52 @@ export function imageParams(
   return { prompt: prompt.trim(), ...IMAGE_SIZES[size], ...(seed === undefined ? {} : { seed }) };
 }
 
+/** How many images one click may ask for: several let a person keep the best before going 3D. */
+export const BATCH_SIZES = [1, 2, 4] as const;
+export type BatchSize = (typeof BATCH_SIZES)[number];
+
+/**
+ * The parameters of `count` images of one prompt. Without a seed each image gets a random one.
+ * With a seed they get that seed and the ones after it: the first is the image the seed alone
+ * gives, and the whole batch can be made again.
+ */
+export function imageBatch(
+  prompt: string,
+  size: ImageSize,
+  seed: number | undefined,
+  count: BatchSize
+): Record<string, unknown>[] {
+  return Array.from({ length: count }, (_, index) =>
+    imageParams(prompt, size, seed === undefined ? undefined : (seed + index) % (MAX_SEED + 1))
+  );
+}
+
+/** What the form of the Create panel holds. */
+export interface ImageDraft {
+  prompt: string;
+  size: ImageSize;
+  seedText: string;
+}
+
+export const EMPTY_DRAFT: ImageDraft = { prompt: '', size: 'square', seedText: '' };
+
+/**
+ * The form that would make an image again, read from its job: its prompt, its size, and the
+ * seed the worker reports (a job queued without a seed was given one).
+ */
+export function draftOf(params: unknown, metadata: unknown): ImageDraft {
+  const asked = (params ?? {}) as { prompt?: unknown; width?: unknown; height?: unknown };
+  const used = (metadata ?? {}) as { seed?: unknown };
+  const sizes = Object.entries(IMAGE_SIZES) as [ImageSize, { width: number; height: number }][];
+  const size = sizes.find(([, s]) => s.width === asked.width && s.height === asked.height)?.[0];
+  const seed = used.seed ?? (params as { seed?: unknown } | null)?.seed;
+  return {
+    prompt: typeof asked.prompt === 'string' ? asked.prompt : '',
+    size: size ?? EMPTY_DRAFT.size,
+    seedText: typeof seed === 'number' && Number.isInteger(seed) ? String(seed) : ''
+  };
+}
+
 /**
  * How heavy the exported file is: `all_round` keeps the detail (500,000 triangles, 4K textures),
  * `game` is light enough for a real-time engine (60,000 triangles, 2K textures).

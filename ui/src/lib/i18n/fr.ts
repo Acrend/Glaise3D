@@ -31,6 +31,9 @@ export const fr: Messages = {
   seedLabel: 'Graine (facultatif)',
   seedHint: 'Laisser vide pour une graine aléatoire, ou saisir un nombre entier de 0 à 4294967295.',
   seedInvalid: 'La graine doit être un nombre entier de 0 à 4294967295.',
+  countLabel: 'Nombre d’images',
+  countHint:
+    'Plusieurs images d’un même prompt, pour garder la meilleure. Avec une graine, elles prennent les graines suivantes.',
   generateImage: 'Générer l’image',
   promptRequired: 'Saisissez un prompt pour générer une image.',
   importLegend: 'Ou apportez votre propre image',
@@ -62,6 +65,7 @@ export const fr: Messages = {
   imageAltPlain: 'Image générée',
   importedAlt: 'Image importée : {name}',
   importedAltPlain: 'Image importée',
+  reuseSettings: 'Reprendre ces réglages',
   makeModel: 'Créer le modèle 3D',
   resolutionLabel: 'Résolution',
   presetLabel: 'Export',

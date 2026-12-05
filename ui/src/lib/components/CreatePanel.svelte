@@ -1,12 +1,15 @@
 <script lang="ts">
   import {
+    BATCH_SIZES,
     IMAGE_SIZES,
     IMAGE_TASK,
     PICTURE_ACCEPT,
-    imageParams,
+    imageBatch,
     parseSeed,
+    type BatchSize,
     type ImageSize
   } from '../jobs/params';
+  import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -19,20 +22,19 @@
   } as const satisfies Record<ImageSize, MessageKey>;
   const SIZES = Object.keys(IMAGE_SIZES) as ImageSize[];
 
-  let prompt = $state('');
-  let size = $state<ImageSize>('square');
-  let seedText = $state('');
+  // The prompt, the size and the seed live in `imageDraft`: a finished image can fill them.
+  let count = $state<BatchSize>(1);
   let sending = $state(false);
   // The picture being sent, to name it while it travels, and whether a file is over the panel.
   let importing = $state<string | null>(null);
   let dragging = $state(false);
 
-  const seed = $derived(parseSeed(seedText));
+  const seed = $derived(parseSeed(imageDraft.seedText));
   // The reason why the button is disabled, shown under it instead of leaving the user guessing.
   const blocker = $derived(
     !system.offers(IMAGE_TASK)
       ? t('noWorkerForTask')
-      : prompt.trim() === ''
+      : imageDraft.prompt.trim() === ''
         ? t('promptRequired')
         : null
   );
@@ -41,7 +43,8 @@
     event.preventDefault();
     if (blocker || seed === 'invalid' || sending) return;
     sending = true;
-    await jobs.create(IMAGE_TASK, imageParams(prompt, size, seed.seed), t('errorCreate'));
+    const batch = imageBatch(imageDraft.prompt, imageDraft.size, seed.seed, count);
+    await jobs.createMany(IMAGE_TASK, batch, t('errorCreate'));
     sending = false;
   }
 
@@ -92,15 +95,18 @@
   <form class="form" onsubmit={submit}>
     <div>
       <label for="prompt">{t('promptLabel')}</label>
-      <textarea id="prompt" bind:value={prompt} placeholder={t('promptPlaceholder')} rows="4"
-      ></textarea>
+      <textarea
+        id="prompt"
+        bind:value={imageDraft.prompt}
+        placeholder={t('promptPlaceholder')}
+        rows="4"></textarea>
     </div>
 
     <fieldset class="sizes">
       <legend>{t('sizeLegend')}</legend>
       {#each SIZES as option (option)}
         <label class="choice">
-          <input type="radio" name="size" value={option} bind:group={size} />
+          <input type="radio" name="size" value={option} bind:group={imageDraft.size} />
           {t(SIZE_LABELS[option])}
         </label>
       {/each}
@@ -112,13 +118,23 @@
         id="seed"
         type="text"
         inputmode="numeric"
-        bind:value={seedText}
+        bind:value={imageDraft.seedText}
         aria-invalid={seed === 'invalid'}
         aria-describedby="seed-help"
       />
       <p id="seed-help" class={seed === 'invalid' ? 'error-text' : 'hint'}>
         {seed === 'invalid' ? t('seedInvalid') : t('seedHint')}
       </p>
+    </div>
+
+    <div>
+      <label for="count">{t('countLabel')}</label>
+      <select id="count" class="count" bind:value={count} aria-describedby="count-help">
+        {#each BATCH_SIZES as option (option)}
+          <option value={option}>{option}</option>
+        {/each}
+      </select>
+      <p id="count-help" class="hint">{t('countHint')}</p>
     </div>
 
     <div>
@@ -194,6 +210,11 @@
 
   .sizes {
     border: 0;
+  }
+
+  .count {
+    width: auto;
+    min-width: 5rem;
   }
 
   .choice {

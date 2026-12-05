@@ -3,15 +3,18 @@
   import type { Job } from '../api/types';
   import { imageOf, jobFileName, jobPrompt } from '../jobs/inspect';
   import {
+    IMAGE_TASK,
     IMPORT_TASK,
     PRESETS,
     RESOLUTIONS,
     SHAPE_TASK,
+    draftOf,
     shapeParams,
     type Preset,
     type Resolution
   } from '../jobs/params';
   import { PRESET_LABELS } from '../labels';
+  import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -35,6 +38,13 @@
         : t('imageAltPlain')
   );
   const offered = $derived(system.offers(SHAPE_TASK));
+
+  /** Puts what made this image back in the Create panel, ready to be changed and run again. */
+  function reuse() {
+    imageDraft.fill(draftOf(job.params, job.result?.metadata));
+    // The panel may be far above on a phone: going to its first field shows where it went.
+    document.getElementById('prompt')?.focus();
+  }
 
   async function makeModel(event: SubmitEvent) {
     event.preventDefault();
@@ -75,6 +85,13 @@
     </button>
   </form>
   <p id="make-blocker" class="hint">{offered ? '' : t('noWorkerForModel')}</p>
+
+  <!-- Only for an image a model made: a brought picture has no settings to take up again. -->
+  {#if job.task === IMAGE_TASK}
+    <div>
+      <button class="button" type="button" onclick={reuse}>{t('reuseSettings')}</button>
+    </div>
+  {/if}
 {/if}
 
 <style>

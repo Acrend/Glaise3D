@@ -1,5 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { exportParams, imageParams, otherPreset, parseSeed, shapeParams } from './params';
+import {
+  EMPTY_DRAFT,
+  MAX_SEED,
+  draftOf,
+  exportParams,
+  imageBatch,
+  imageParams,
+  otherPreset,
+  parseSeed,
+  shapeParams
+} from './params';
+
+describe('imageBatch', () => {
+  it('asks for one image like `imageParams`', () => {
+    expect(imageBatch(' a teapot ', 'square', 7, 1)).toEqual([
+      imageParams('a teapot', 'square', 7)
+    ]);
+  });
+
+  it('gives the images of a batch the seeds that follow the first', () => {
+    const seeds = imageBatch('a teapot', 'portrait', 7, 4).map((params) => params.seed);
+    expect(seeds).toEqual([7, 8, 9, 10]);
+  });
+
+  it('wraps around the largest seed', () => {
+    const seeds = imageBatch('a teapot', 'square', MAX_SEED, 2).map((params) => params.seed);
+    expect(seeds).toEqual([MAX_SEED, 0]);
+  });
+
+  it('leaves every seed to chance when none is given', () => {
+    const batch = imageBatch('a teapot', 'square', undefined, 2);
+    expect(batch).toHaveLength(2);
+    expect(batch.every((params) => !('seed' in params))).toBe(true);
+  });
+});
+
+describe('draftOf', () => {
+  it('reads the form that would make an image again', () => {
+    const params = imageParams('a teapot', 'landscape');
+    expect(draftOf(params, { seed: 42 })).toEqual({
+      prompt: 'a teapot',
+      size: 'landscape',
+      seedText: '42'
+    });
+  });
+
+  it('falls back on the seed that was asked for, then on none', () => {
+    expect(draftOf(imageParams('a teapot', 'square', 5), {}).seedText).toBe('5');
+    expect(draftOf(imageParams('a teapot', 'square'), undefined).seedText).toBe('');
+  });
+
+  it('keeps the default size for one the form does not offer', () => {
+    expect(draftOf({ prompt: 'x', width: 640, height: 480 }, {}).size).toBe('square');
+    expect(draftOf(null, null)).toEqual(EMPTY_DRAFT);
+  });
+});
 
 describe('parseSeed', () => {
   it('treats an empty field as no seed', () => {

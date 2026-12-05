@@ -81,6 +81,27 @@ export const jobs = {
     return adopt(api.createJob(task, params, failureMessage), failureMessage);
   },
 
+  /**
+   * Creates several jobs of one task, in order, and selects the first. Stops at the first
+   * refusal: the jobs already created stay. Returns whether at least one was created.
+   */
+  async createMany(task: string, each: Record<string, unknown>[], failureMessage: string) {
+    failure = null;
+    let first: string | undefined;
+    for (const params of each) {
+      try {
+        const job = await api.createJob(task, params, failureMessage);
+        list = applyJob(list, job);
+        first ??= job.id;
+      } catch (error) {
+        fail(error, failureMessage);
+        break;
+      }
+    }
+    if (first) selectedId = first;
+    return first !== undefined;
+  },
+
   /** Sends a picture file; the job it becomes is selected like a created one. */
   importImage(file: File, failureMessage: string) {
     return adopt(api.importImage(file, failureMessage), failureMessage);

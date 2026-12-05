@@ -54,6 +54,43 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   expect(errors).toEqual([]);
 });
 
+test('several images are made at once, and one gives its settings back', async ({ page, request }, testInfo) => {
+  const prompt = `A batch teapot, ${testInfo.project.name} ${Date.now()}`;
+  const stage = page.getByRole('region', { name: 'Result' });
+  const landscape = page.getByLabel('Landscape, 1216 × 832');
+
+  await page.goto('/');
+  await page.getByLabel('Prompt').fill(prompt);
+  await landscape.check();
+  await page.getByLabel('Seed (optional)').fill('41');
+  await page.getByLabel('Number of images').selectOption('2');
+  await screenshot(page, testInfo, '26-batch');
+  await page.getByRole('button', { name: 'Generate image' }).click();
+
+  // Two jobs, with the seed that was given and the one after it.
+  await expect
+    .poll(async () => {
+      const { jobs } = await (await request.get('/api/v1/jobs?limit=50')).json();
+      return jobs
+        .filter((job: { params: { prompt?: string } }) => job.params.prompt === prompt)
+        .map((job: { params: { seed?: number } }) => job.params.seed)
+        .sort();
+    })
+    .toEqual([41, 42]);
+  // The first of the batch is the one shown.
+  await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
+
+  // The form is changed, then the image gives back what made it.
+  await page.getByLabel('Prompt').fill('something else');
+  await page.getByLabel('Seed (optional)').fill('');
+  await page.getByLabel('Square, 1024 × 1024').check();
+  await stage.getByRole('button', { name: 'Use these settings again' }).click();
+  await expect(page.getByLabel('Prompt')).toHaveValue(prompt);
+  await expect(page.getByLabel('Prompt')).toBeFocused();
+  await expect(landscape).toBeChecked();
+  await expect(page.getByLabel('Seed (optional)')).toHaveValue('41');
+});
+
 test('a running job can be cancelled', async ({ page }, testInfo) => {
   const stage = page.getByRole('region', { name: 'Result' });
   await page.goto('/');
