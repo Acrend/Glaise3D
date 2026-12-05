@@ -148,7 +148,9 @@ separately; the face and the hands get the full detail. Choose a set of **Parts*
 - **Body and head**: two parts, the head keeps its hair and whatever it wears. The safest.
 - **Mannequin in 3 parts**: body, bald head and hair done separately. Suited to a bare head: a
   hat or helmet would be lost.
-- **Seven parts**: head, hair, torso, legs, arm, hand, foot. More detail, more placement.
+- **Seven parts**: head, hair, torso, legs, arm, hand, foot. More detail, more placement: the
+  head, the hair, the torso and the legs are stacked by usual proportions, and the arms, hands
+  and feet are set beside the character for you to place in the editor.
 
 You can **Add a part…** (a clothing item or an accessory, which you name in **Designation**,
 for example "the red hooded cape"), **Remove this part**, or **Redo** one. **Also make the 3D

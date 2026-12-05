@@ -155,7 +155,9 @@ séparément ; le visage et les mains ont toute la finesse. Choisissez un jeu de
 - **Mannequin en 3 pièces** : corps, tête chauve et cheveux à part. Pour une tête nue : chapeau
   ou casque seraient perdus.
 - **Sept pièces** : tête, cheveux, torse, jambes, bras, main, pied. Plus de détail, plus de
-  placement.
+  placement : la tête, les cheveux, le torse et les jambes sont empilés selon les proportions
+  usuelles, et les bras, les mains et les pieds sont posés à côté du personnage pour que vous
+  les placiez dans l'éditeur.
 
 Vous pouvez **Ajouter une pièce…** (un vêtement ou un accessoire, que vous nommez dans
 **Désignation**, par exemple « la cape rouge à capuche »), **Retirer cette pièce**, ou **Refaire**
