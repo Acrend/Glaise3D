@@ -435,9 +435,6 @@
   border-color: var(--line-strong);
 }
 
-.brand-mark rect {
-  stroke: none;
-}
 .brand {
   flex: none;
 }

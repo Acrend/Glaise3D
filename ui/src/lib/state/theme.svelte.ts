@@ -1,3 +1,5 @@
+import { paintTabIcon } from '../brand';
+
 export const THEMES = [
   ['atelier', 'Atelier'],
   ['encre', 'Encre'],
@@ -19,6 +21,9 @@ const root = document.documentElement;
 const initial = THEMES.find(([id]) => id === root.dataset.theme)?.[0] ?? 'atelier';
 let current = $state<Theme>(initial);
 
+// The icon of the tab follows the palette from the first frame, once the styles apply.
+requestAnimationFrame(() => paintTabIcon());
+
 export const theme = {
   get current() {
     return current;
@@ -26,6 +31,7 @@ export const theme = {
   set(next: Theme) {
     current = next;
     root.dataset.theme = next;
+    paintTabIcon();
     try {
       localStorage.setItem('glaise3d.theme', next);
     } catch {
