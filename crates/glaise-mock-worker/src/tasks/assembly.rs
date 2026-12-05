@@ -203,12 +203,12 @@ impl MergeParams {
     pub fn write(&self, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         // One simulated model stands for the merged character; it depends on what was merged.
         let models: String = self.pieces.iter().map(|piece| piece.model.as_str()).collect();
-        let (model, _views, mut metadata) =
+        let (model, views, mut metadata) =
             shape::write_vase(default_seed(&models), dir, output_dir)?;
         metadata.insert("pieces".into(), json!(self.pieces.len()));
         metadata.insert("atlas".into(), json!(self.atlas));
         metadata.insert("source_image".into(), json!(self.master));
-        Ok(Output { artefacts: vec![model], metadata })
+        Ok(Output { artefacts: vec![model, views], metadata })
     }
 }
 
@@ -357,10 +357,11 @@ mod tests {
         let out = dir.path().join("jobs/c");
         std::fs::create_dir_all(&out).unwrap();
         let written = params.write(&out, Path::new("jobs/c")).unwrap();
-        assert_eq!(written.artefacts.len(), 1);
-        assert_eq!(written.artefacts[0].role, "model");
+        let roles: Vec<&str> = written.artefacts.iter().map(|a| a.role.as_str()).collect();
+        assert_eq!(roles, ["model", "views"]);
         assert_eq!(written.metadata["pieces"], 2);
         assert!(out.join("model.glb").is_file());
+        assert!(out.join("views.svg").is_file());
     }
 
     #[test]

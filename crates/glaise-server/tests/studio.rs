@@ -751,7 +751,16 @@ async fn the_pieces_of_a_character_are_placed_then_merged_into_a_model_of_its_cr
         (merge.creation.as_str(), merge.parent.as_deref()),
         (&*master.id, Some(&*master.id))
     );
-    assert_eq!(merge.result.as_ref().expect("a result").artefacts[0].role, "model");
+    // Beside the model, a board of its views, so that it can be seen and reviewed.
+    let roles: Vec<&str> = merge
+        .result
+        .as_ref()
+        .expect("a result")
+        .artefacts
+        .iter()
+        .map(|artefact| artefact.role.as_str())
+        .collect();
+    assert_eq!(roles, ["model", "views"]);
     assert_eq!(studio.creations("").await.len(), 3);
 }
 
