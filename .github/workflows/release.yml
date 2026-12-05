@@ -37,5 +37,16 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Jobs that build and attach release artefacts (container images, installers) will go here,
-  # guarded by:  if: needs.release-please.outputs.release_created == 'true'
+  # The images are built from the tagged commit, only when this run has just created a release.
+  # `tag_name` is empty otherwise. The called workflow gets the permissions of this job.
+  images:
+    name: images
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    permissions:
+      contents: read
+      packages: write # push the images to ghcr.io
+    # actionlint only accepts this form for a workflow of the same repository, not `$/...`.
+    uses: ./.github/workflows/images.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

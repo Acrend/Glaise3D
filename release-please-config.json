@@ -53,6 +53,16 @@
           "section": "Chores",
           "hidden": true
         }
+      ],
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "compose.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "compose.gpu.yaml"
+        }
       ]
     }
   }
