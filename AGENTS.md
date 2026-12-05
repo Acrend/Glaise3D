@@ -47,6 +47,7 @@ picture, its 3D model, its rig and its clips. The interface follows the layout o
 | `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by a vision model in llama.cpp; its unit tests need no GPU |
 | `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens, run as a child process in its own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`); its unit tests need no GPU |
+| `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |

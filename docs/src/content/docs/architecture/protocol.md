@@ -139,6 +139,15 @@ path of a GLB model and writes the artefacts `rig` (the model with a skeleton an
 and `fbx`; `animation.generate` takes the path of a rig and a sentence, and writes `animation`
 (the rig with one clip) and `fbx`.
 
+The assembly worker has no model; its two tasks run on the CPU lane. `assembly.place` takes the
+picture of a character (`master`, and optionally its cutout `master_cutout` and a one-block model
+`block`) and the GLB of each of its pieces with their role, and writes `placement` (a JSON file:
+per piece a position, a rotation, a scale, a 4x4 matrix row by row and a note, plus a mirrored
+twin for an arm, a hand or a foot, and what was measured). `assembly.merge` takes 2 to 12 GLB
+files, each with an optional 4x4 matrix, and writes `model`: one GLB with one mesh, one material
+and one texture atlas. A parameter can hold a list of objects; a path inside them is checked
+like any other.
+
 ## Changing a contract
 
 1. Edit the types in `crates/glaise-protocol`.

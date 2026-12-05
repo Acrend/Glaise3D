@@ -131,6 +131,52 @@ def test_unsupported_types_are_refused_when_the_schema_is_built():
         json_schema(dict)
 
 
+@dataclass
+class Piece:
+    model: str = field(metadata={"description": "Path of a model"})
+    weight: float = field(default=1.0, metadata={"minimum": 0})
+
+
+@dataclass
+class Pieces:
+    pieces: list[Piece] = field(metadata={"min_length": 1, "max_length": 3})
+
+
+def test_a_list_of_objects_is_described_and_checked_like_the_top_level():
+    assert json_schema(Pieces)["properties"]["pieces"] == {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "model": {"type": "string", "description": "Path of a model"},
+                "weight": {"type": "number", "minimum": 0, "default": 1.0},
+            },
+            "additionalProperties": False,
+            "required": ["model"],
+        },
+        "minItems": 1,
+        "maxItems": 3,
+    }
+    got = parse(Pieces, {"pieces": [{"model": "a.glb"}, {"model": "b.glb", "weight": 2}]})
+    assert got == Pieces([Piece("a.glb"), Piece("b.glb", 2.0)])
+
+
+@pytest.mark.parametrize(
+    ("data", "field_name"),
+    [
+        ({"pieces": ["a.glb"]}, "pieces[0]"),  # not an object
+        ({"pieces": [{}]}, "pieces[0].model"),  # missing required
+        ({"pieces": [{"model": "a", "oops": 1}]}, "pieces[0].oops"),  # unknown key
+        ({"pieces": [{"model": "a"}, {"model": "b", "weight": -1}]}, "pieces[1].weight"),
+        ({"pieces": []}, "pieces"),
+    ],
+)
+def test_every_rejection_inside_a_list_of_objects_names_the_field(data, field_name):
+    with pytest.raises(InvalidParams) as raised:
+        parse(Pieces, data)
+    assert f"`{field_name}`" in str(raised.value)
+
+
 def test_multiple_of_is_declared_in_the_schema_and_checked():
     assert json_schema(Everything)["properties"]["tile"] == {
         "type": "integer",

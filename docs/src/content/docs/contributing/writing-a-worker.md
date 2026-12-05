@@ -26,7 +26,8 @@ class GenerateParams:
     seed: int | None = field(default=None, metadata={"minimum": 0, "maximum": 4294967295})
 ```
 
-Supported types: `str`, `int`, `float`, `bool`, `Literal[...]`, `X | None` and `list[X]` of those.
+Supported types: `str`, `int`, `float`, `bool`, `Literal[...]`, `X | None`, `list[X]` of those, and
+another dataclass, checked the same way (a list of objects is `list[Piece]`).
 Metadata keys: `description`, `minimum`, `maximum`, `multiple_of`, `min_length`, `max_length`. A
 field without a default is required. Anything else needs a decision record first.
 

@@ -2,7 +2,8 @@
 
 Both come from one small tree of "nodes" built from the field's type, so the schema the control
 plane reads and the checks the SDK makes cannot drift apart. Supported types: `str`, `int`,
-`float`, `bool`, `Literal[...]`, `X | None` (or `Optional[X]`) and `list[X]` of those.
+`float`, `bool`, `Literal[...]`, `X | None` (or `Optional[X]`), `list[X]` of those, and another
+dataclass, checked the same way (for a list of objects such as `list[Piece]`).
 """
 
 from __future__ import annotations
@@ -141,7 +142,59 @@ class _Nullable:
         return None if value is None else self.inner.check(value, where)
 
 
-_Node = _Scalar | _Choice | _ListOf | _Nullable
+@dataclass
+class _Object:
+    """A dataclass: the parameters themselves, or an object nested in them."""
+
+    cls: type
+
+    def schema(self) -> dict[str, Any]:
+        properties: dict[str, Any] = {}
+        fields = _fields(self.cls)
+        for f, node in fields:
+            schema = node.schema()
+            if "description" in f.metadata:
+                schema["description"] = f.metadata["description"]
+            # A default of None means "not given", which the schema says by not requiring it.
+            if _has_default(f) and _default(f) is not None:
+                schema["default"] = _default(f)
+            properties[f.name] = schema
+        required = [f.name for f, _ in fields if not _has_default(f)]
+        schema = {
+            "type": "object",
+            "properties": properties,
+            "additionalProperties": False,
+        }
+        if required:
+            schema["required"] = required
+        return schema
+
+    def check(self, value: Any, where: str) -> Any:
+        """`where` is empty for the parameters themselves, so that their fields keep plain names."""
+        if not isinstance(value, dict):
+            raise InvalidParams(f"`{where or 'params'}` must be an object, got {_describe(value)}")
+        fields = _fields(self.cls)
+        known = {f.name for f, _ in fields}
+        for key in value:
+            if key not in known:
+                raise InvalidParams(f"`{_inside(where, key)}` is not a parameter of this task")
+        values = {}
+        for f, node in fields:
+            if f.name in value:
+                values[f.name] = node.check(value[f.name], _inside(where, f.name))
+            elif not _has_default(f):
+                raise InvalidParams(f"`{_inside(where, f.name)}` is required")
+        try:
+            return self.cls(**values)
+        except (TypeError, ValueError) as error:  # a `__post_init__` may check across fields
+            raise InvalidParams(str(error)) from error
+
+
+def _inside(where: str, name: str) -> str:
+    return f"{where}.{name}" if where else name
+
+
+_Node = _Scalar | _Choice | _ListOf | _Nullable | _Object
 
 
 def _check_size(where: str, size: int, low: int | None, high: int | None, unit: str) -> None:
@@ -168,6 +221,8 @@ def _node(tp: Any, meta: dict[str, Any], where: str) -> _Node:
         return _ListOf(
             _node(args[0], item_meta, where), meta.get("min_length"), meta.get("max_length")
         )
+    elif isinstance(tp, type) and dataclasses.is_dataclass(tp):
+        return _Object(tp)
     elif tp in _JSON_NAMES:
         keys = (*_SCALAR_KEYWORDS, *_SIZE_KEYWORDS)
         return _Scalar(tp, **{k: meta[k] for k in keys if k in meta})
@@ -197,45 +252,13 @@ def _default(f: dataclasses.Field) -> Any:
 
 def json_schema(cls: type) -> dict[str, Any]:
     """The JSON Schema the control plane receives in the manifest for this parameter class."""
-    properties: dict[str, Any] = {}
-    for f, node in _fields(cls):
-        schema = node.schema()
-        if "description" in f.metadata:
-            schema["description"] = f.metadata["description"]
-        # A default of None means "not given", which the schema already says by not requiring it.
-        if _has_default(f) and _default(f) is not None:
-            schema["default"] = _default(f)
-        properties[f.name] = schema
-    required = [f.name for f, _ in _fields(cls) if not _has_default(f)]
-    schema = {
-        "type": "object",
-        "properties": properties,
-        "additionalProperties": False,
-    }
-    if required:
-        schema["required"] = required
-    return schema
+    return _Object(cls).schema()
 
 
 def parse(cls: type, data: Any) -> Any:
     """Check `data` against the parameter class and return an instance of it.
 
-    Raises `InvalidParams` with a message that names the field.
+    Raises `InvalidParams` with a message that names the field (`pieces[0].model` inside a list
+    of objects).
     """
-    if not isinstance(data, dict):
-        raise InvalidParams(f"`params` must be an object, got {_describe(data)}")
-    fields = _fields(cls)
-    known = {f.name for f, _ in fields}
-    for key in data:
-        if key not in known:
-            raise InvalidParams(f"`{key}` is not a parameter of this task")
-    values = {}
-    for f, node in fields:
-        if f.name in data:
-            values[f.name] = node.check(data[f.name], f.name)
-        elif not _has_default(f):
-            raise InvalidParams(f"`{f.name}` is required")
-    try:
-        return cls(**values)
-    except (TypeError, ValueError) as error:  # a `__post_init__` may check across fields
-        raise InvalidParams(str(error)) from error
+    return _Object(cls).check(data, "")

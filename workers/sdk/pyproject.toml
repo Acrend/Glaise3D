@@ -45,4 +45,5 @@ known-first-party = [
   "glaise_judge",
   "glaise_rig",
   "glaise_animation",
+  "glaise_assembly",
 ]

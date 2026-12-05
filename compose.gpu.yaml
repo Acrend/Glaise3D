@@ -4,7 +4,7 @@
 #
 # It replaces the simulated workers by the real ones: `image` (FLUX.2 klein 4B), `shape`
 # (TRELLIS.2 4B), `judge` (Qwen3.5 9B in llama.cpp), `rig` (SkinTokens) and `animation`
-# (UniMate). The first image downloads about 16 GB of model files into the `models` volume, the
+# (UniMate), and adds `assembly`, which places and merges the pieces of a character on the CPU. The first image downloads about 16 GB of model files into the `models` volume, the
 # first 3D model about 16 GB more, the first review about 10 GB and the first rig about 2 GB;
 # later starts reuse them. UniMate (about 2 GB) forbids commercial use: it is downloaded only
 # when the user agrees to it in the interface. The first build compiles TRELLIS.2's CUDA
@@ -41,7 +41,7 @@ services:
   glaise:
     # The control plane detects a budget from the GPU and host RAM when the limits are unset.
     environment:
-      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
       GLAISE_VRAM_BUDGET_MB:
       GLAISE_RAM_BUDGET_MB:
 
@@ -98,6 +98,26 @@ services:
       context: .
       dockerfile: docker/workers/animation.Dockerfile
     environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+  # No model and no GPU: it only places and merges pieces, on the CPU. It exists only here, not
+  # in the demo of compose.yaml, which has no simulated version of it.
+  assembly:
+    image: glaise3d-worker-assembly:local
+    build:
+      context: .
+      dockerfile: docker/workers/assembly.Dockerfile
+    restart: unless-stopped
+    # The same confinement as the other containers (compose.yaml).
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    volumes:
+      - data:/data
+    environment:
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 

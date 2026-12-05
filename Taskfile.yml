@@ -34,6 +34,9 @@ vars:
   # The animation worker's unit tests, in the same way. It reads GLB files with the rig
   # worker's code, found through `pythonpath` like the SDK.
   UV_ANIMATION: python uv run --project workers/animation --locked --python 3.11 --only-group test
+  # The assembly worker's unit tests, in the same way: its `test` group is pytest, numpy, pillow
+  # and trimesh, everything the worker itself needs (it has no model).
+  UV_ASSEMBLY: python uv run --project workers/assembly --locked --python 3.12 --only-group test
   # Oldest and newest Python the SDK supports (ADR 0016); the newest must exist in the uv image.
   PY_VERSIONS: "3.10 3.15"
 
@@ -193,6 +196,7 @@ tasks:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-judge {{.UV_JUDGE}} pytest -c workers/judge/pyproject.toml workers/judge/tests {{.CLI_ARGS}}"
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-rig {{.UV_RIG}} pytest -c workers/rig/pyproject.toml workers/rig/tests {{.CLI_ARGS}}"
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-animation {{.UV_ANIMATION}} pytest -c workers/animation/pyproject.toml workers/animation/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-assembly {{.UV_ASSEMBLY}} pytest -c workers/assembly/pyproject.toml workers/assembly/tests {{.CLI_ARGS}}"
 
   test:ui:
     desc: Unit tests of the interface (Vitest)
