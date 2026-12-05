@@ -30,6 +30,8 @@ export function findArtefact(job: Job, role: string, mediaPrefix: string): Artef
 
 export const imageOf = (job: Job) => findArtefact(job, 'image', 'image/');
 export const modelOf = (job: Job) => findArtefact(job, 'model', 'model/');
+/** The board that shows a 3D model from several sides. No fallback: a model job has other pictures. */
+export const viewsOf = (job: Job) => artefactsOf(job).find((artefact) => artefact.role === 'views');
 
 /**
  * The path of the latent a 3D model can be exported from again: the latent artefact that a
@@ -51,6 +53,29 @@ export function sourceJobOf(job: Job, jobs: readonly Job[]): Job | undefined {
   const { image } = job.params as { image?: unknown };
   if (typeof image !== 'string') return undefined;
   return jobs.find((candidate) => imageOf(candidate)?.path === image);
+}
+
+/**
+ * The picture a 3D model was made from, with what that picture was asked to show when a prompt
+ * made it. An export names a latent, not a picture: the answer is then read from the generation
+ * it descends from. Null when no job up the line among `jobs` names a picture.
+ */
+export function referenceOf(
+  job: Job,
+  jobs: readonly Job[]
+): { image: string; request: string | null } | null {
+  let current: Job | undefined = job;
+  // A line is a few jobs long; the bound only guards against a loop in bad data.
+  for (let depth = 0; current && depth < 16; depth++) {
+    const { image } = current.params as { image?: unknown };
+    if (typeof image === 'string') {
+      const source = sourceJobOf(current, jobs);
+      return { image, request: source ? jobPrompt(source) : null };
+    }
+    const parent: string | null | undefined = current.parent;
+    current = parent ? jobs.find((candidate) => candidate.id === parent) : undefined;
+  }
+  return null;
 }
 
 /** The model a job used, read from its worker's manifest: `task.model` then `models[]`. */

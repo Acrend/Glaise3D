@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from glaise_judge.criteria import (
     IMAGE_CRITERIA,
+    MODEL_CRITERIA,
     answer_schema,
     criteria_for,
     image_prompt,
+    model_criteria_for,
+    model_prompt,
     system_prompt,
 )
 
@@ -48,3 +51,25 @@ def test_without_a_request_the_model_is_not_asked_about_fidelity():
 def test_the_model_is_told_which_language_to_write_in():
     assert system_prompt("fr").endswith("in French.")
     assert system_prompt("en").endswith("in English.")
+
+
+def test_a_model_has_its_own_criteria_with_the_same_total_weight():
+    assert sum(c.weight for c in MODEL_CRITERIA) == sum(c.weight for c in IMAGE_CRITERIA) == 12
+    assert [c.key for c in model_criteria_for(reference=False)] == [
+        "geometry",
+        "all_sides",
+        "anatomy",
+        "textures",
+    ]
+    assert model_criteria_for(reference=True) == MODEL_CRITERIA
+
+
+def test_the_question_about_a_model_names_the_pictures_in_the_order_they_are_sent():
+    with_picture = model_prompt("a blue teapot", reference=True)
+    assert "The first picture is the reference. The second is a board" in with_picture
+    assert "compare the front view with the reference picture" in with_picture
+    assert "- fidelity: " in with_picture
+    alone = model_prompt(None, reference=False)
+    assert "reference" not in alone and "- fidelity: " not in alone
+    assert "Description of the object" not in alone
+    assert "- geometry: " in alone

@@ -1,7 +1,8 @@
 // Reading the quality review a job carries. A review advises: these functions only read it,
 // nothing here hides or sorts a result because of its mark.
 import type { CriterionMark, Defect, Job, Review, Severity } from '../api/types';
-import { REVIEW_TASK } from './params';
+import { viewsOf } from './inspect';
+import { MODEL_REVIEW_TASK, REVIEW_TASK } from './params';
 
 /** The key of the review in the metadata of a result, as the protocol names it. */
 const REVIEW_KEY = 'review';
@@ -51,15 +52,27 @@ export function verdictOf(score: number): Verdict {
   return score >= 75 ? 'good' : score >= 50 ? 'fair' : 'poor';
 }
 
-/** The path of the picture a review job was asked to judge. */
+/**
+ * The path of what a review job was asked to judge: a picture, or the board of views of a 3D
+ * model.
+ */
 export function reviewedPath(job: Job): string | null {
-  const { image } = job.params as { image?: unknown };
-  return job.task === REVIEW_TASK && typeof image === 'string' ? image : null;
+  const { image, board } = job.params as { image?: unknown; board?: unknown };
+  if (job.task === REVIEW_TASK && typeof image === 'string') return image;
+  if (job.task === MODEL_REVIEW_TASK && typeof board === 'string') return board;
+  return null;
+}
+
+/** The job of the 3D model a review job judged, when it is among `jobs`. */
+export function reviewedModelOf(job: Job, jobs: readonly Job[]): Job | undefined {
+  if (job.task !== MODEL_REVIEW_TASK) return undefined;
+  const board = reviewedPath(job);
+  return jobs.find((candidate) => board !== null && viewsOf(candidate)?.path === board);
 }
 
 /**
- * The latest finished review of the picture at `path` among `jobs` (in any order), with the
- * job that carries it.
+ * The latest finished review of the picture, or of the board of views, at `path` among `jobs`
+ * (in any order), with the job that carries it.
  */
 export function latestReview(
   jobs: readonly Job[],

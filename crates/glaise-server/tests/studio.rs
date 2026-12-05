@@ -296,6 +296,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
         [
             ("image", "image.generate"),
             ("judge", "image.review"),
+            ("judge", "model.review"),
             ("shape", "shape.export"),
             ("shape", "shape.generate")
         ]
@@ -627,6 +628,56 @@ async fn a_review_of_a_picture_joins_its_creation_and_carries_its_marks() {
     let (status, deleted) = studio.delete(&image.id).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(deleted["jobs"], json!([image.id, review.id]));
+}
+
+#[tokio::test]
+async fn a_review_of_a_model_hangs_under_the_model_and_is_not_the_mark_of_the_picture() {
+    let studio = Studio::start(FAST, None).await;
+    let image = studio.create("image.generate", image_params()).await;
+    let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
+    let picture = image.result.as_ref().expect("a result").artefacts[0].path.clone();
+    let model = studio.create("shape.generate", json!({ "image": picture })).await;
+    let model = studio.wait_for_state(&model.id, JobState::Succeeded).await;
+
+    // Every model comes with the board of its views.
+    let files = &model.result.as_ref().expect("a result").artefacts;
+    let board = files.iter().find(|file| file.role == "views").expect("a board of views");
+    assert_eq!(studio.get(&format!("/api/v1/files/{}", board.path)).await.status(), StatusCode::OK);
+
+    // The review names the board and the picture: it descends from the model, not the picture.
+    let params = json!({ "board": board.path, "reference": picture, "language": "en" });
+    let review = studio.create("model.review", params).await;
+    assert_eq!(
+        (review.parent.as_deref(), review.creation.as_str()),
+        (Some(&*model.id), &*image.id)
+    );
+    let review = studio.wait_for_state(&review.id, JobState::Succeeded).await;
+    let result = review.result.expect("a result");
+    assert!(result.artefacts.is_empty());
+    let opinion: Review =
+        serde_json::from_value(result.metadata[REVIEW_KEY].clone()).expect("a review");
+    let keys: Vec<&str> = opinion.criteria.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(keys, ["geometry", "all_sides", "anatomy", "fidelity", "textures"]);
+    assert_eq!(opinion.score, glaise_core::review::score(&opinion.criteria, &opinion.defects));
+
+    // The mark of a creation in the library stays the one of its picture: a creation whose
+    // picture was reviewed comes before this one, whose model alone was.
+    let other = studio.create("image.generate", image_params()).await;
+    let other = studio.wait_for_state(&other.id, JobState::Succeeded).await;
+    let other_picture = &other.result.as_ref().expect("a result").artefacts[0].path;
+    let other_review = studio.create("image.review", json!({ "image": other_picture })).await;
+    studio.wait_for_state(&other_review.id, JobState::Succeeded).await;
+    let model_again = studio.create("shape.generate", json!({ "image": picture })).await;
+    studio.wait_for_state(&model_again.id, JobState::Succeeded).await;
+    let by_mark: Vec<String> =
+        studio.creations("?sort=mark").await.into_iter().map(|c| c.id).collect();
+    assert_eq!(by_mark, [other.id.clone(), image.id.clone()]);
+
+    // The review goes away with the model it judged; the picture stays.
+    let (status, deleted) = studio.delete(&model.id).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(deleted["jobs"], json!([model.id, review.id]));
+    assert_eq!(studio.creations("").await.len(), 2);
 }
 
 #[tokio::test]

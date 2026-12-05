@@ -11,7 +11,7 @@ from PIL import Image
 
 import glaise_shape.worker as worker_module
 from glaise_shape.backend import Latent
-from glaise_shape.export import PRESETS
+from glaise_shape.export import PRESETS, Exported
 from glaise_shape.worker import MODEL_ID, ExportParams, GenerateParams, SamplingProgress
 from glaise_worker import Cancelled, InvalidParams
 from glaise_worker.params import json_schema, parse
@@ -26,7 +26,7 @@ def fake_export(monkeypatch):
         calls.append({"mesh": mesh, "grid_size": grid_size, "preset": preset})
         report("meshing", "Rebuilding the surface", 0.0)
         report("writing", "Writing the file", 1.0)
-        return b"glb", {"face_count": 1}
+        return Exported(glb=b"glb", views=b"png", facts={"face_count": 1})
 
     monkeypatch.setattr(worker_module, "export_glb", export_glb)
     return calls
@@ -202,11 +202,13 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
     result, _job, seen = generate(worker, tmp_path, seed=5, resolution=512, preset="game")
     assert [(a.role, a.media_type) for a in result.artefacts] == [
         ("model", "model/gltf-binary"),
+        ("views", "image/png"),
         ("latent", "application/octet-stream"),
         ("input", "image/png"),
     ]
     paths = {a.role: tmp_path / a.path for a in result.artefacts}
     assert paths["model"].read_bytes() == b"glb"
+    assert paths["views"].read_bytes() == b"png"
     assert Latent.load(paths["latent"]).grid_size == 512
     with Image.open(paths["input"]) as prepared:
         assert prepared.mode == "RGB" and prepared.width == prepared.height
@@ -287,7 +289,10 @@ def test_export_again_decodes_the_saved_latent_with_the_new_preset(
     job, seen = make_job(tmp_path)
     worker.load(worker.models[0], job)
     result = worker.export(parse(ExportParams, {"latent": name, "preset": "game"}), job)
-    assert [(a.role, a.media_type) for a in result.artefacts] == [("model", "model/gltf-binary")]
+    assert [(a.role, a.media_type) for a in result.artefacts] == [
+        ("model", "model/gltf-binary"),
+        ("views", "image/png"),
+    ]
     assert (tmp_path / result.artefacts[0].path).read_bytes() == b"glb"
     assert result.metadata == {
         "resolution": 1536,

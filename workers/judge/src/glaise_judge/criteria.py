@@ -1,4 +1,4 @@
-"""What the judge looks for in a picture, and how it is asked.
+"""What the judge looks for in a picture or in a 3D model, and how it is asked.
 
 The criteria, their weights and the wording of the marking scale come from the prototype, where
 they were tuned on real results. They are written in English; the model is told in which language
@@ -56,6 +56,51 @@ IMAGE_CRITERIA = (
 )
 
 
+# A 3D model is judged on the board of its views (see the shape worker's `views.py`): six views
+# with its colours, then the same six in plain clay.
+MODEL_CRITERIA = (
+    Criterion(
+        "geometry",
+        3,
+        "On the clay views: no holes, no floating pieces, no fused or bumpy surfaces, no broken "
+        "thin parts; a full volume, not a flattened one.",
+    ),
+    Criterion(
+        "all_sides",
+        3,
+        "The back and the sides are plausible: no face or pattern copied onto the back, no "
+        "hollow or flat back, no details of the front stuck onto the sides.",
+    ),
+    Criterion(
+        "anatomy",
+        2,
+        "For a character, an animal or a creature: the right number of limbs, fingers and eyes "
+        "from every side; nothing doubled, nothing missing. Its mark is null when the model "
+        "shows no living being and no character.",
+    ),
+    Criterion(
+        "fidelity",
+        2,
+        "The front view of the model matches the reference picture: outline, proportions, "
+        "parts that are there.",
+    ),
+    Criterion(
+        "textures",
+        2,
+        "On the coloured views: faithful colours, no visible seams, smears, empty or stretched "
+        "areas, no blurred details on the back.",
+    ),
+)
+
+
+def model_criteria_for(reference: bool) -> tuple[Criterion, ...]:
+    """The criteria the model is asked about for a 3D model, shown with its picture or not.
+
+    Without the picture the model was made from, there is nothing to be faithful to.
+    """
+    return tuple(c for c in MODEL_CRITERIA if reference or c.key != "fidelity")
+
+
 def criteria_for(request: str | None) -> tuple[Criterion, ...]:
     """The criteria the model is asked about for this picture.
 
@@ -84,23 +129,53 @@ def image_prompt(request: str | None) -> str:
         lines.append(f'Description that was asked for: "{request}"')
     else:
         lines.append("No description was given with it.")
+    return "\n".join([*lines, *_form(criteria_for(request))])
+
+
+def model_prompt(request: str | None, reference: bool) -> str:
+    """The question about a 3D model. With `reference`, the first picture sent is the picture
+    the model was made from and the second is the board; without, the board comes alone."""
+    if reference:
+        lines = [
+            "Here is a 3D model generated from a reference picture. The first picture is the "
+            "reference. The second is a board that shows the model from six sides, each view "
+            "with its name in the corner: first with its colours (two rows of three views), "
+            "then in grey clay to judge the shape (two more rows)."
+        ]
+    else:
+        lines = [
+            "Here is a generated 3D model, on a board that shows it from six sides, each view "
+            "with its name in the corner: first with its colours (two rows of three views), "
+            "then in grey clay to judge the shape (two more rows)."
+        ]
     lines.append(
+        "Look at the views one by one, the back and the sides in particular"
+        + (", and compare the front view with the reference picture." if reference else ".")
+    )
+    if request:
+        lines.append(f'Description of the object: "{request}"')
+    return "\n".join([*lines, *_form(model_criteria_for(reference))])
+
+
+def _form(criteria: tuple[Criterion, ...]) -> list[str]:
+    """How to fill the answer in: the same form whatever is judged."""
+    lines = [
         '\nStart with "description": what you see, counting limbs, fingers and eyes if there '
         "are any."
-    )
+    ]
     lines.append(
         'Then mark each criterion from 0 to 10 in "mark", with what you observed in "finding". '
         'Where a criterion says that its mark is null, "mark" is the JSON value null, not a '
         "number: a criterion that does not apply must not count as a perfect one."
     )
-    lines.extend(f"- {c.key}: {c.what}" for c in criteria_for(request))
+    lines.extend(f"- {c.key}: {c.what}" for c in criteria)
     lines.append(
         '\nIn "defects", list each defect you found with its severity: blocking (makes the '
         "result unusable), major (seen at first glance), minor (a detail). An empty list when "
         "everything is right."
     )
     lines.append('"summary": one sentence of verdict.')
-    return "\n".join(lines)
+    return lines
 
 
 def answer_schema(criteria: tuple[Criterion, ...]) -> dict[str, Any]:

@@ -220,14 +220,14 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=DECODING[1])
             latent_path = job.output_dir / "latent.npz"
             latent.save(latent_path)
-            model_path, facts = self._export(mesh, latent.grid_size, params.preset, job, EXPORTING)
+            files, facts = self._export(mesh, latent.grid_size, params.preset, job, EXPORTING)
             del mesh
         finally:
             self.backend.release()
 
         return job.result(
             artefacts=[
-                job.artefact("model", model_path, "model/gltf-binary"),
+                *files,
                 job.artefact("latent", latent_path, "application/octet-stream"),
                 job.artefact("input", prepared_path, "image/png"),
             ],
@@ -247,12 +247,12 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=0.0)
             latent = Latent.load(source)
             mesh = self.backend.decode(self._pipe, latent)
-            model_path, facts = self._export(mesh, latent.grid_size, params.preset, job, (0.3, 1.0))
+            files, facts = self._export(mesh, latent.grid_size, params.preset, job, (0.3, 1.0))
             del mesh
         finally:
             self.backend.release()
         return job.result(
-            artefacts=[job.artefact("model", model_path, "model/gltf-binary")],
+            artefacts=files,
             metadata={
                 "resolution": latent.grid_size,
                 "preset": params.preset,
@@ -263,16 +263,26 @@ class ShapeWorker(Worker):
 
     def _export(
         self, mesh: Any, grid_size: int, preset: str, job: Job, span: tuple[float, float]
-    ) -> tuple[Any, dict[str, Any]]:
-        """Write `model.glb` in the job's folder. Cancellation is honoured between two stages."""
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """Write `model.glb` and the board of its views, `views.png`, in the job's folder.
+
+        Returns the two artefacts and the facts of the export. Cancellation is honoured between
+        two stages.
+        """
 
         def report(stage: str, label: str, fraction: float) -> None:
             job.progress(stage, label, fraction=_within(span, fraction))
 
-        data, facts = export_glb(mesh, grid_size, PRESETS[preset], report)
-        path = job.output_dir / "model.glb"
-        path.write_bytes(data)
-        return path, facts
+        exported = export_glb(mesh, grid_size, PRESETS[preset], report)
+        model_path = job.output_dir / "model.glb"
+        model_path.write_bytes(exported.glb)
+        views_path = job.output_dir / "views.png"
+        views_path.write_bytes(exported.views)
+        files = [
+            job.artefact("model", model_path, "model/gltf-binary"),
+            job.artefact("views", views_path, "image/png"),
+        ]
+        return files, exported.facts
 
 
 def _within(span: tuple[float, float], fraction: float) -> float:

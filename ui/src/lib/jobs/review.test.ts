@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Job, Review } from '../api/types';
-import { bySeverity, latestReview, reviewOf, reviewedPath, verdictOf } from './review';
+import {
+  bySeverity,
+  latestReview,
+  reviewOf,
+  reviewedModelOf,
+  reviewedPath,
+  verdictOf
+} from './review';
 
 const REVIEW: Review = {
   score: 78,
@@ -97,5 +104,32 @@ describe('bySeverity', () => {
       { severity: 'major', description: 'd' }
     ]);
     expect(sorted.map((defect) => defect.description)).toEqual(['b', 'd', 'a', 'c']);
+  });
+});
+
+describe('the review of a 3D model', () => {
+  const board = { role: 'views', path: 'jobs/model/views.png', media_type: 'image/png', bytes: 1 };
+  const model = job('model', {
+    task: 'shape.generate',
+    params: { image: 'jobs/picture/image.png' },
+    result: { artefacts: [board], metadata: {} }
+  });
+  const review = job('model-review', {
+    task: 'model.review',
+    params: { board: board.path, reference: 'jobs/picture/image.png' },
+    parent: 'model'
+  });
+
+  it('is about the board of views, not about the picture it was compared with', () => {
+    expect(reviewedPath(review)).toBe(board.path);
+    expect(latestReview([review, job('a')], board.path)?.job.id).toBe('model-review');
+    // The picture keeps its own reviews: the review of the model is not one of them.
+    expect(latestReview([review], 'jobs/picture/image.png')).toBeNull();
+  });
+
+  it('leads back to the job of the model', () => {
+    expect(reviewedModelOf(review, [job('a'), model])).toBe(model);
+    expect(reviewedModelOf(review, [job('a')])).toBeUndefined();
+    expect(reviewedModelOf(job('a'), [model])).toBeUndefined();
   });
 });

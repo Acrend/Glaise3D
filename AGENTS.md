@@ -11,13 +11,13 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: first real path, from a prompt to a 3D model (towards v0.3.0).** The control
+**Current phase: first real path, from a prompt to a 3D model (towards v0.5.0).** The control
 plane and the first screen of the interface exist and run without a GPU against simulated workers.
 Three real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B), the shape
-worker (TRELLIS.2 4B) and the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures. A
-first library exists (creations, search, filters, deletion). The review of 3D models, rig and
-animation do not exist yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before
-assuming a component exists.
+worker (TRELLIS.2 4B) and the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures and
+3D models. A first library exists (creations, search, filters, deletion). Rig and animation do not
+exist yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component
+exists.
 
 ## Map
 
@@ -41,7 +41,7 @@ assuming a component exists.
 | `workers/sdk/` | The Python worker SDK (`glaise_worker`): standard library only, implements worker protocol v1 |
 | `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B; its unit tests need no GPU |
 | `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2; its unit tests need no GPU |
-| `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture by a vision model in llama.cpp; its unit tests need no GPU |
+| `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by a vision model in llama.cpp; its unit tests need no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |

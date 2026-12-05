@@ -29,8 +29,10 @@ suppression. Plusieurs images d'un même prompt se génèrent en un clic, et un 
 relit une image à la demande : un modèle de vision local (Qwen3.5 9B, via llama.cpp) la note
 critère par critère et liste ses défauts. La note s'affiche avec l'image et dans la bibliothèque,
 qu'on peut lire meilleure note d'abord et où un clic fait relire les images affichées qui n'ont
-pas encore de note (douze au plus). Une note ne cache jamais rien. Ce qui manque encore au
-0.4.0 : la relecture des modèles 3D, qui demande des vues du modèle sous plusieurs angles.
+pas encore de note (douze au plus). Un modèle 3D se relit aussi : chaque export s'accompagne
+d'une planche de six vues du modèle, en couleurs puis en argile, affichée sous le modèle et lue
+par le même modèle de vision. Une note ne cache jamais rien. Ce que le 0.4.0 laisse de côté pour
+l'instant : un second avis par un autre modèle de vision, et les duels entre deux résultats.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

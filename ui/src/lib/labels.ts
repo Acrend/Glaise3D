@@ -2,8 +2,15 @@
 // the stage and the identity card all need them.
 import type { Job, JobState, Severity } from './api/types';
 import { jobFileName, jobPrompt, sourceJobOf } from './jobs/inspect';
-import { EXPORT_TASK, IMPORT_TASK, REVIEW_TASK, SHAPE_TASK, type Preset } from './jobs/params';
-import { reviewOf, type Verdict } from './jobs/review';
+import {
+  EXPORT_TASK,
+  IMPORT_TASK,
+  MODEL_REVIEW_TASK,
+  REVIEW_TASKS,
+  SHAPE_TASK,
+  type Preset
+} from './jobs/params';
+import { reviewOf, reviewedModelOf, type Verdict } from './jobs/review';
 import type { MessageKey } from './i18n';
 import { t } from './state/language.svelte';
 
@@ -21,7 +28,8 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'image.import': 'taskImageImport',
   'shape.generate': 'taskShapeGenerate',
   'shape.export': 'taskShapeExport',
-  'image.review': 'taskImageReview'
+  'image.review': 'taskImageReview',
+  'model.review': 'taskModelReview'
 };
 
 /** The criteria of a review that have a name here; another one is shown by its key. */
@@ -30,7 +38,10 @@ const CRITERION_KEYS: Record<string, MessageKey> = {
   structure: 'criterionStructure',
   cleanliness: 'criterionCleanliness',
   fidelity: 'criterionFidelity',
-  ready_for_3d: 'criterionReadyFor3d'
+  ready_for_3d: 'criterionReadyFor3d',
+  geometry: 'criterionGeometry',
+  all_sides: 'criterionAllSides',
+  textures: 'criterionTextures'
 };
 
 const SEVERITY_KEYS = {
@@ -45,7 +56,12 @@ const VERDICT_KEYS = {
   poor: 'verdictPoor'
 } as const satisfies Record<Verdict, MessageKey>;
 
-export function criterionLabel(key: string): string {
+/**
+ * The name of a criterion. `ofModel` says the review is about a 3D model: its fidelity is to the
+ * picture it was made from, not to a request.
+ */
+export function criterionLabel(key: string, ofModel = false): string {
+  if (ofModel && key === 'fidelity') return t('criterionFidelityToPicture');
   const message = CRITERION_KEYS[key];
   return message ? t(message) : key;
 }
@@ -83,7 +99,7 @@ function presetName(job: Job): string | null {
  * of its line).
  */
 export function variantLabel(job: Job): string | null {
-  if (job.task === REVIEW_TASK) {
+  if (REVIEW_TASKS.includes(job.task)) {
     const review = reviewOf(job);
     return review ? t('reviewScore', { score: review.score }) : null;
   }
@@ -108,6 +124,11 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
   }
   const own = jobPrompt(job);
   if (own) return own;
+  if (job.task === MODEL_REVIEW_TASK) {
+    // Named like the model it judged, when that model is among the loaded jobs.
+    const model = reviewedModelOf(job, jobs);
+    return model ? jobSummary(model, jobs) : t('historyOfModel');
+  }
   if (job.task === IMPORT_TASK) return jobFileName(job) ?? t('historyNoFileName');
   const source = sourceJobOf(job, jobs);
   if (source) {

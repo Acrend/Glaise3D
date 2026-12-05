@@ -14,7 +14,7 @@ from fractions import Fraction
 import pytest
 import torch
 
-from glaise_shape.rasterise import interpolate, rasterise_uv, spread
+from glaise_shape.rasterise import interpolate, rasterise_uv, rasterise_view, spread
 
 
 def reference(uv: list[tuple[float, float]], faces: list[tuple[int, int, int]], size: int):
@@ -299,3 +299,65 @@ def test_spread_works_for_one_channel_and_for_four():
         result = spread(texture, covered, texels=4)
         assert result.shape == (4, 4, channels)
         assert torch.allclose(result, torch.full((4, 4, channels), 0.25))
+
+
+# ─── With a camera: the nearest triangle wins ────────────────────────────────────────────────────
+
+
+def view(xy, depth, faces, size, **options):
+    return rasterise_view(
+        torch.tensor(xy, dtype=torch.float32),
+        torch.tensor(depth, dtype=torch.float32),
+        torch.tensor(faces, dtype=torch.long).reshape(-1, 3),
+        size,
+        **options,
+    )
+
+
+SQUARE = [(0, 0), (1, 0), (1, 1), (0, 1)]
+
+
+def test_the_nearer_of_two_overlapping_triangles_is_drawn_whatever_their_order():
+    # Two squares over the whole picture, one behind the other.
+    xy = SQUARE + SQUARE
+    depth = [5.0] * 4 + [2.0] * 4
+    far, near = [(0, 1, 2), (0, 2, 3)], [(4, 5, 6), (4, 6, 7)]
+    face_map, weights = view(xy, depth, far + near, 8)
+    assert set(face_map.unique().tolist()) == {2, 3}
+    face_map, _ = view(xy, depth, near + far, 8)
+    assert set(face_map.unique().tolist()) == {0, 1}
+    assert torch.allclose(weights.sum(dim=-1), torch.ones(8, 8))
+
+
+def test_depth_is_compared_pixel_by_pixel_where_two_triangles_cross():
+    # A square that leans away to the right and one that leans away to the left cross in the
+    # middle: each is in front on its own half.
+    xy = SQUARE + SQUARE
+    depth = [0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0]
+    faces = [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]
+    face_map, _ = view(xy, depth, faces, 8)
+    assert bool((face_map[:, :4] <= 1).all())
+    assert bool((face_map[:, 4:] >= 2).all())
+
+
+def test_a_view_agrees_with_the_texture_rasteriser_on_what_is_covered():
+    generator = random.Random(7)
+    xy = [(generator.random(), generator.random()) for _ in range(30)]
+    faces = [tuple(generator.sample(range(30), 3)) for _ in range(12)]
+    depth = [generator.random() for _ in range(30)]
+    face_map, weights = view(xy, depth, faces, 24, max_pairs=50)
+    flat, _ = run(xy, faces, 24)
+    assert ((face_map >= 0) == (flat >= 0)).all()
+    # Every drawn pixel is at least as near as any other triangle that covers its centre.
+    corner_depth = torch.tensor(depth)[torch.tensor(faces)]
+    drawn = (weights * corner_depth[face_map.clamp(min=0)]).sum(dim=-1)
+    for index in range(len(faces)):
+        alone, alone_weights = view(xy, depth, [faces[index]], 24)
+        there = alone >= 0
+        other = (alone_weights * corner_depth[index]).sum(dim=-1)
+        assert bool((drawn[there] <= other[there] + 1e-5).all())
+
+
+def test_a_view_of_nothing_is_empty():
+    face_map, weights = view([(2, 2), (3, 2), (2, 3)], [1.0, 1.0, 1.0], [(0, 1, 2)], 4)
+    assert bool((face_map == -1).all()) and bool((weights == 0).all())

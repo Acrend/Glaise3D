@@ -27,9 +27,11 @@ it, with a text search, filters, a choice of order and deletion. Several picture
 are generated in one click, and a third real worker reviews a picture on request: a local vision
 model (Qwen3.5 9B, through llama.cpp) marks it criterion by criterion and lists its defects. The
 mark is shown with the picture and in the library, which can be read best mark first and where
-one click reviews the pictures shown that have no mark yet (twelve at most). A mark never hides
-anything. What 0.4.0 still lacks: the review of 3D models, which needs pictures of the model
-from several sides.
+one click reviews the pictures shown that have no mark yet (twelve at most). A 3D model is
+reviewed too: every export comes with a board of six views of the model, with its colours and in
+clay, shown under the model and read by the same vision model. A mark never hides anything.
+What 0.4.0 leaves out for now: a second opinion from another vision model, and duels between two
+results.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

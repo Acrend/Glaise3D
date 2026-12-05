@@ -17,14 +17,22 @@ MAX_SIDE = 1024
 BACKDROP = (235, 235, 235)
 
 
-def as_jpeg(path: Path, max_side: int = MAX_SIDE) -> bytes:
-    """The picture as an opaque JPEG whose longest side is at most `max_side`."""
+# A board of views holds twelve small pictures: reduced like one picture, each view would keep
+# too little to show a seam or a missing finger.
+BOARD_MAX_SIDE = 2048
+
+
+def as_jpeg(path: Path, max_side: int = MAX_SIDE, name: str = "image") -> bytes:
+    """The picture as an opaque JPEG whose longest side is at most `max_side`.
+
+    `name` is the parameter the path came from, for the message of a refusal.
+    """
     try:
         with Image.open(path) as opened:
             picture = opened.convert("RGBA") if _has_alpha(opened) else opened.convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise InvalidParams(
-            f"`image`: `{path.name}` is not a picture this worker can read"
+            f"`{name}`: `{path.name}` is not a picture this worker can read"
         ) from error
     if picture.mode == "RGBA":
         flat = Image.new("RGB", picture.size, BACKDROP)

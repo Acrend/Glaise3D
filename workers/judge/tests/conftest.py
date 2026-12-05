@@ -29,6 +29,21 @@ GOOD_ANSWER: dict[str, Any] = {
 }
 
 
+# What it answers for a clean 3D model of an object, shown with its reference picture.
+GOOD_MODEL_ANSWER: dict[str, Any] = {
+    "description": "A blue teapot seen from six sides.",
+    "criteria": {
+        "geometry": {"finding": "A full volume, the handle is whole.", "mark": 8},
+        "all_sides": {"finding": "The back is plausible.", "mark": 9},
+        "anatomy": {"finding": "No living being.", "mark": None},
+        "fidelity": {"finding": "The front view matches the picture.", "mark": 9},
+        "textures": {"finding": "A slight smear under the spout.", "mark": 7},
+    },
+    "defects": [{"severity": "minor", "description": "A slight smear under the spout."}],
+    "summary": "A clean model.",
+}
+
+
 class FakeServer:
     """Stands for llama.cpp's server: records what it is asked and answers with `answer`."""
 
@@ -79,3 +94,12 @@ def teapot(tmp_path: Path) -> str:
     folder.mkdir(parents=True)
     Image.new("RGB", (64, 48), (30, 60, 200)).save(folder / "image.png")
     return "jobs/picture/image.png"
+
+
+@pytest.fixture
+def board(tmp_path: Path) -> str:
+    """A board of views as a model job leaves it; returns its path as a parameter names it."""
+    folder = tmp_path / "jobs" / "model"
+    folder.mkdir(parents=True)
+    Image.new("RGB", (300, 400), (235, 235, 235)).save(folder / "views.png")
+    return "jobs/model/views.png"

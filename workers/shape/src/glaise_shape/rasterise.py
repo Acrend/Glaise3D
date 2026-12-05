@@ -1,11 +1,12 @@
-"""Drawing a mesh into its own texture: which triangle covers each texel, and where.
+"""Drawing a mesh into its own texture, or as a camera sees it: which triangle covers each texel.
 
 Baking a texture needs one thing from a rasteriser: for every texel of the UV layout, the triangle
 that covers it and the position of the texel's centre inside that triangle. TRELLIS.2 asks
 nvdiffrast for it, whose licence forbids commercial use. In UV space the problem is much simpler
 than drawing a scene: there is no camera and no depth, because the charts of a UV layout do not
 overlap. So it is done here with PyTorch alone, on whatever device the tensors live on (the GPU in
-the worker, the CPU in the unit tests).
+the worker, the CPU in the unit tests). A picture of the model for the review (`views.py`) needs
+one thing more, the triangle nearest to the camera where several overlap: `rasterise_view`.
 
 Conventions: `uv` is in [0, 1]; texel (row, column) has its centre at
 u = (column + 0.5) / size, v = (row + 0.5) / size. Row 0 is v = 0, which is also where glTF puts
@@ -35,10 +36,60 @@ def rasterise_uv(uv: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> 
     """
     import torch
 
-    device = uv.device
     faces = faces.long()
     corners = uv.double()[faces] * size  # [F, 3, 2] in texel units: x is the column, y the row
+    face_map = torch.full((size * size,), -1, dtype=torch.long, device=uv.device)
+    for triangle, texel, _ in _covering_pairs(corners, size, max_pairs):
+        face_map.scatter_reduce_(0, texel, triangle, reduce="amax", include_self=True)
+    face_map = face_map.reshape(size, size)
+    return face_map, _winner_weights(corners, face_map)
 
+
+# The depths of a view are told apart on this many levels between the nearest and the farthest
+# vertex: a millionth of the depth of the model, far finer than a pixel.
+DEPTH_LEVELS = 1 << 30
+
+
+def rasterise_view(
+    xy: Any, depth: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS
+) -> tuple[Any, Any]:
+    """Return `(face, weights)` for a square picture of `size` pixels, nearest triangle first.
+
+    The same as `rasterise_uv` for a mesh seen from a camera: `xy` is [V, 2], the place of each
+    vertex in the picture, in [0, 1] (x to the right, y downwards; what falls outside is not
+    drawn), and `depth` is [V], how far each vertex is from the camera. Where several triangles
+    cover a pixel, the one that is nearest at the centre of the pixel wins; at equal depth the
+    lower index wins.
+    """
+    import torch
+
+    faces = faces.long()
+    corners = xy.double()[faces] * size
+    nearest, farthest = depth.min().double(), depth.max().double()
+    levels = (depth.double() - nearest) / (farthest - nearest).clamp(min=1e-12) * (DEPTH_LEVELS - 1)
+    corner_levels = levels[faces]  # [F, 3]
+
+    # One number per candidate holds the depth and the triangle, depth first: the smallest of
+    # them at a pixel is the nearest triangle, found in one pass and whatever the writing order.
+    nothing = torch.iinfo(torch.long).max
+    best = torch.full((size * size,), nothing, dtype=torch.long, device=xy.device)
+    for triangle, pixel, weights in _covering_pairs(corners, size, max_pairs):
+        level = (weights.clamp(min=0) * corner_levels[triangle]).sum(dim=1).round().long()
+        best.scatter_reduce_(0, pixel, (level << 32) | triangle, reduce="amin", include_self=True)
+    face_map = torch.where(best == nothing, torch.full_like(best, -1), best & 0xFFFFFFFF)
+    face_map = face_map.reshape(size, size)
+    return face_map, _winner_weights(corners, face_map)
+
+
+def _covering_pairs(corners: Any, size: int, max_pairs: int) -> Any:
+    """Yield `(triangle, texel, weights)`: every texel whose centre lies inside a triangle.
+
+    `corners` is [F, 3, 2] in texel units. The pairs come in batches of `max_pairs` candidates
+    at most: `triangle` and `texel` (row * size + column) are [N], `weights` [N, 3].
+    """
+    import torch
+
+    device = corners.device
     # The texels whose centres can lie inside each triangle: its bounding box, clipped.
     low = torch.ceil(corners.min(dim=1).values - 0.5).clamp(min=0).long()
     high = torch.floor(corners.max(dim=1).values - 0.5).clamp(max=size - 1).long()
@@ -46,12 +97,9 @@ def rasterise_uv(uv: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> 
     count = width * (high[:, 1] - low[:, 1] + 1).clamp(min=0)
 
     # Triangles with no area have no inside, and would divide by zero below.
-    edge_a = corners[:, 1] - corners[:, 0]
-    edge_b = corners[:, 2] - corners[:, 0]
-    area = edge_a[:, 0] * edge_b[:, 1] - edge_a[:, 1] * edge_b[:, 0]
+    area = _signed_area(corners)
     count = torch.where(area.abs() > 1e-12, count, torch.zeros_like(count))
 
-    face_map = torch.full((size * size,), -1, dtype=torch.long, device=device)
     drawable = torch.nonzero(count > 0).squeeze(1)
     ends = torch.cumsum(count[drawable], dim=0)
     start = 0
@@ -75,18 +123,28 @@ def rasterise_uv(uv: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> 
 
         weights = _weights(corners[triangle], area[triangle], column, row)
         inside = (weights >= -WEIGHT_TOLERANCE).all(dim=1)
-        texel = (row * size + column)[inside]
-        face_map.scatter_reduce_(0, texel, triangle[inside], reduce="amax", include_self=True)
+        yield triangle[inside], (row * size + column)[inside], weights[inside]
 
-    face_map = face_map.reshape(size, size)
-    # The weights are computed again from the winning triangle, so they always belong to it.
+
+def _winner_weights(corners: Any, face_map: Any) -> Any:
+    """The weights of each drawn texel, computed again from the triangle that won it."""
+    import torch
+
+    size = face_map.shape[0]
     covered = torch.nonzero(face_map >= 0)
     winner = face_map[covered[:, 0], covered[:, 1]]
-    weight_map = torch.zeros((size, size, 3), dtype=torch.float32, device=device)
-    exact = _weights(corners[winner], area[winner], covered[:, 1], covered[:, 0])
+    weight_map = torch.zeros((size, size, 3), dtype=torch.float32, device=face_map.device)
+    exact = _weights(corners[winner], _signed_area(corners[winner]), covered[:, 1], covered[:, 0])
     exact = exact.clamp(min=0)  # a centre on an edge may come out as minus almost nothing
     weight_map[covered[:, 0], covered[:, 1]] = exact.float()
-    return face_map, weight_map
+    return weight_map
+
+
+def _signed_area(corners: Any) -> Any:
+    """Twice the signed area of each triangle of `corners` ([N, 3, 2])."""
+    edge_a = corners[:, 1] - corners[:, 0]
+    edge_b = corners[:, 2] - corners[:, 0]
+    return edge_a[:, 0] * edge_b[:, 1] - edge_a[:, 1] * edge_b[:, 0]
 
 
 def _weights(corners: Any, area: Any, column: Any, row: Any) -> Any:

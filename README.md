@@ -18,9 +18,9 @@ quality review by local vision models, rigging and animation, and nothing leaves
 > today, on an NVIDIA GPU, is the first real path through the new control plane and interface: a
 > prompt becomes an image (FLUX.2 klein 4B, Apache-2.0) and the image a textured 3D model
 > (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library; a local vision model
-> (Qwen3.5 9B, Apache-2.0) reviews a picture on request. The review of 3D models, rig and
-> animation are not rewritten yet. Without a GPU the whole application runs as a **demo** of
-> simulated workers.
+> (Qwen3.5 9B, Apache-2.0) reviews a picture or a 3D model on request. Rig and animation are
+> not rewritten yet. Without a GPU the whole application runs as a **demo** of simulated
+> workers.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
 

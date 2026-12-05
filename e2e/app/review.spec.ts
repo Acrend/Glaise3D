@@ -104,3 +104,64 @@ test('a picture is reviewed, and its mark follows it into the library', async ({
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);
 });
+
+test('a 3D model shows its six sides and is reviewed on them', async ({ page }, testInfo) => {
+  const errors = watchForErrors(page);
+  const prompt = `A reviewed vase, ${testInfo.project.name} ${Date.now()}`;
+  const stage = page.getByRole('region', { name: 'Result' });
+  const line = page.getByRole('region', { name: 'In this creation' });
+
+  await page.goto('/');
+  await page.getByLabel('Prompt').fill(prompt);
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  // The model comes with the board of its views, and the offer to have it reviewed.
+  const board = stage.getByRole('img', { name: /The 3D model from six sides/ });
+  await board.scrollIntoViewIfNeeded();
+  await expect(board).toBeVisible();
+  await expect.poll(() => board.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await screenshot(page, testInfo, '29-model-review-1-views');
+  await stage.getByRole('button', { name: 'Review this 3D model' }).click();
+
+  // The review is the selected job, with the criteria of a model.
+  await expect(stage.getByText('3D model review')).toBeVisible();
+  await expect(stage.getByText('Overall mark')).toBeVisible();
+  for (const criterion of [
+    'Geometry',
+    'Consistency from every side',
+    'Anatomy',
+    'Fidelity to the picture',
+    'Textures',
+  ]) {
+    await expect(stage.getByText(criterion, { exact: true })).toBeVisible();
+  }
+  await expect(stage.getByRole('img', { name: 'The views of the 3D model that were reviewed' })).toBeVisible();
+  await expect(line.getByRole('button', { name: /3D model review \d+ \/ 100/ })).toBeVisible();
+  await screenshot(page, testInfo, '29-model-review-2-done');
+  await expectNoHorizontalScroll(page);
+
+  // Back on the model, its mark is recalled; the picture has none: it was not reviewed.
+  await stage.getByRole('button', { name: 'Back to the 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  await expect(stage.getByText(/Latest review: \d+ \/ 100/)).toBeVisible();
+  await expect(stage.getByRole('button', { name: 'Review it again' })).toBeVisible();
+  await page.goto('/#library');
+  const library = page.getByRole('region', { name: 'Library' });
+  await library.getByLabel('Search').fill(prompt);
+  const card = library.getByRole('listitem').first();
+  await expect(card).toContainText('3D models: 1');
+  await expect(card).not.toContainText(/Mark: \d+/);
+
+  await page.getByRole('button', { name: 'Français' }).click();
+  await page.getByRole('region', { name: 'Bibliothèque' }).getByRole('listitem').first().getByRole('button').click();
+  const result = page.getByRole('region', { name: 'Résultat' });
+  await expect(result.getByRole('heading', { name: 'Sous six angles' })).toBeVisible();
+  await result.getByRole('button', { name: 'Lire la relecture' }).click();
+  await expect(result.getByText('Cohérence sous tous les angles')).toBeVisible();
+  await screenshot(page, testInfo, '29-model-review-3-french');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});

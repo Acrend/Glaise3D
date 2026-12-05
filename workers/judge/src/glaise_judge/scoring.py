@@ -47,19 +47,22 @@ def _mark(value: Any) -> int | None:
 
 
 def review_from(
-    answer: dict[str, Any], language: str, asked: tuple[Criterion, ...] = IMAGE_CRITERIA
+    answer: dict[str, Any],
+    language: str,
+    asked: tuple[Criterion, ...] = IMAGE_CRITERIA,
+    every: tuple[Criterion, ...] = IMAGE_CRITERIA,
 ) -> Review:
     """Read the model's answer leniently: what is missing or malformed is left out, not fatal.
 
     The answer is constrained to a schema when the model writes it, so this mostly guards
-    against a model or a server that does not honour the constraint. Every criterion of a
-    picture is in the review; one the model was not `asked` about has no mark (it did not
-    apply), whatever the answer says.
+    against a model or a server that does not honour the constraint. `every` criterion of what
+    is judged (a picture, a 3D model) is in the review; one the model was not `asked` about has
+    no mark (it did not apply), whatever the answer says.
     """
     given = answer.get("criteria")
     given = given if isinstance(given, dict) else {}
     marks = []
-    for criterion in IMAGE_CRITERIA:
+    for criterion in every:
         one = given.get(criterion.key) if criterion in asked else None
         one = one if isinstance(one, dict) else {}
         marks.append(

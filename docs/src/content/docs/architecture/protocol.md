@@ -88,6 +88,12 @@ the weighted mean of the marks, capped at 65 by a major defect and at 35 by a bl
 review advises: the control plane reads it for one thing only, to put the best marks first when
 a person asks for that order of the library, and nothing is hidden or refused because of it.
 
+A 3D model is reviewed on pictures of it
+([ADR 0020](../decisions/0020-the-maker-of-a-model-draws-its-views.md)). Every export writes,
+beside the model, an artefact of role `views`: one PNG board that shows the model from six sides
+with its colours, then in plain clay. The task `model.review` names a board, optionally the
+picture the model was made from, and answers with a `Review` on the criteria of a model.
+
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.
 

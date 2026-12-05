@@ -5,9 +5,9 @@ from __future__ import annotations
 import threading
 
 import pytest
-from conftest import GOOD_ANSWER, FakeServer, make_job
+from conftest import GOOD_ANSWER, GOOD_MODEL_ANSWER, FakeServer, make_job
 
-from glaise_judge.worker import MODEL_ID, JudgeWorker, ReviewParams
+from glaise_judge.worker import MODEL_ID, JudgeWorker, ModelReviewParams, ReviewParams
 from glaise_worker import Cancelled, InvalidParams
 from glaise_worker.params import json_schema, parse
 
@@ -27,9 +27,9 @@ def test_the_schema_asks_only_for_the_picture():
         parse(ReviewParams, {"image": "jobs/x/image.png", "language": "de"})
 
 
-def test_the_worker_offers_one_task_on_one_model_that_allows_commercial_use(worker):
-    [spec] = worker.tasks()
-    assert (spec.name, spec.model, spec.lane) == ("image.review", MODEL_ID, "gpu")
+def test_the_worker_offers_two_tasks_on_one_model_that_allows_commercial_use(worker):
+    specs = sorted((spec.name, spec.model, spec.lane) for spec in worker.tasks())
+    assert specs == [("image.review", MODEL_ID, "gpu"), ("model.review", MODEL_ID, "gpu")]
     [model] = worker.models
     assert (model.licence.name, model.licence.commercial_use) == ("Apache-2.0", "allowed")
     assert model.parked_ram_mb == 0  # nothing is kept when the model leaves the GPU
@@ -126,3 +126,68 @@ def test_a_cancellation_while_the_model_writes_stops_the_job(worker, server, tmp
     cancel.set()
     with pytest.raises(Cancelled):
         worker.review(parse(ReviewParams, {"image": teapot}), job)
+
+
+# ─── The review of a 3D model ────────────────────────────────────────────────────────────────────
+
+
+def review_model(tmp_path, board, **params):
+    server = FakeServer(GOOD_MODEL_ANSWER)
+    files = (tmp_path / "model.gguf", tmp_path / "mmproj.gguf")
+    worker = JudgeWorker(server=server, find_weights=lambda _job: files)
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    values = parse(ModelReviewParams, {"board": board, **params})
+    return worker.review_model(values, job), server
+
+
+def test_the_board_comes_first_among_the_names_of_the_parameters():
+    # The control plane hangs a job under the first of its parameters, in the order of their
+    # names, that names a file of a job: the review of a model must hang under the model.
+    schema = json_schema(ModelReviewParams)
+    assert schema["required"] == ["board"]
+    paths = [name for name in sorted(schema["properties"]) if name in ("board", "reference")]
+    assert paths == ["board", "reference"]
+
+
+def test_a_model_is_judged_on_its_board_beside_its_reference_picture(tmp_path, board, teapot):
+    result, server = review_model(tmp_path, board, reference=teapot, request="a blue teapot")
+    assert result.artefacts == []
+    assert result.metadata["source_board"] == board
+    assert result.metadata["source_image"] == teapot
+    opinion = result.metadata["review"]
+    assert [c["key"] for c in opinion["criteria"]] == [
+        "geometry",
+        "all_sides",
+        "anatomy",
+        "fidelity",
+        "textures",
+    ]
+    # (8*3 + 9*3 + 9*2 + 7*2) / 10 = 8.3
+    assert opinion["score"] == 83
+    [body] = server.bodies
+    reference_part, board_part, text_part = body["messages"][1]["content"]
+    assert reference_part["type"] == board_part["type"] == "image_url"
+    assert "The first picture is the reference" in text_part["text"]
+    assert 'Description of the object: "a blue teapot"' in text_part["text"]
+    form = body["response_format"]["json_schema"]["schema"]["properties"]["criteria"]
+    assert form["required"] == ["geometry", "all_sides", "anatomy", "fidelity", "textures"]
+
+
+def test_a_model_without_its_picture_is_not_asked_about_fidelity(tmp_path, board):
+    result, server = review_model(tmp_path, board)
+    [body] = server.bodies
+    board_part, text_part = body["messages"][1]["content"]
+    assert board_part["type"] == "image_url"
+    assert "reference" not in text_part["text"]
+    form = body["response_format"]["json_schema"]["schema"]["properties"]["criteria"]
+    assert "fidelity" not in form["required"]
+    opinion = result.metadata["review"]
+    assert [c["mark"] for c in opinion["criteria"]] == [8, 9, None, None, 7]
+    assert "source_image" not in result.metadata
+
+
+def test_a_board_that_is_not_a_picture_is_refused_by_its_name(tmp_path, board):
+    (tmp_path / board).write_text("not a picture")
+    with pytest.raises(InvalidParams, match="`board`"):
+        review_model(tmp_path, board)

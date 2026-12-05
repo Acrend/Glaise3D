@@ -1,7 +1,8 @@
 """The judge worker: a local vision model looks at a picture and marks it.
 
-One model (Qwen3.5 9B, Apache-2.0), one task for now: the review of a picture before it becomes
-a 3D model. The model runs in llama.cpp's server, a child process (see `llama.py`).
+One model (Qwen3.5 9B, Apache-2.0), two tasks: the review of a picture before it becomes a 3D
+model, and the review of a 3D model on the board of its views. The model runs in llama.cpp's
+server, a child process (see `llama.py`).
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -42,6 +43,27 @@ class ReviewParams:
     request: str | None = field(
         default=None,
         metadata={"description": "What the picture was asked to show, when a prompt made it"},
+    )
+    language: Literal["en", "fr"] = field(
+        default="en", metadata={"description": "Language the review is written in"}
+    )
+
+
+@dataclass
+class ModelReviewParams:
+    # The names matter beyond this worker: a job descends from the first of its parameters, in
+    # the order of their names, that names a file of a job. `board` comes before `reference`,
+    # so the review of a model hangs under the model, not under the picture.
+    board: str = field(
+        metadata={"description": "Path of the board of views of the model, in the data directory"}
+    )
+    reference: str | None = field(
+        default=None,
+        metadata={"description": "Path of the picture the model was made from, when it is known"},
+    )
+    request: str | None = field(
+        default=None,
+        metadata={"description": "What the model was asked to show, when a prompt started it"},
     )
     language: Literal["en", "fr"] = field(
         default="en", metadata={"description": "Language the review is written in"}
@@ -91,7 +113,7 @@ class JudgeWorker(Worker):
     def unload(self) -> None:
         self.server.stop()
 
-    # ─── The task ───────────────────────────────────────────────────────────────────────────────
+    # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
 
     @task("image.review", title="Review a picture, criterion by criterion", model=MODEL_ID)
     def review(self, params: ReviewParams, job: Job) -> Result:
@@ -102,19 +124,46 @@ class JudgeWorker(Worker):
 
         job.progress("judging", "The model is looking at the picture", fraction=0.2)
         asked = criteria.criteria_for(request)
-        answer = self.server.chat(_chat_body(jpeg, request, params.language), job.check)
+        body = _chat_body([jpeg], criteria.image_prompt(request), asked, params.language)
+        answer = self.server.chat(body, job.check)
         review = scoring.review_from(_answer_json(answer), params.language, asked)
         job.progress("judging", "Review written", fraction=1.0)
         return job.result(
             metadata={REVIEW_KEY: dataclasses.asdict(review), "source_image": params.image}
         )
 
+    @task("model.review", title="Review a 3D model on the board of its views", model=MODEL_ID)
+    def review_model(self, params: ModelReviewParams, job: Job) -> Result:
+        board_file = job.input_file(params.board, "board")
+        reference_file = job.input_file(params.reference, "reference") if params.reference else None
+        job.progress("looking", "Preparing the views", fraction=0.05)
+        pictures = [picture.as_jpeg(board_file, picture.BOARD_MAX_SIDE, "board")]
+        if reference_file:
+            # The reference first: the question names the pictures in that order.
+            pictures.insert(0, picture.as_jpeg(reference_file, name="reference"))
+        request = params.request.strip() if params.request else None
 
-def _chat_body(jpeg: bytes, request: str | None, language: str) -> dict[str, Any]:
-    content = [
-        {"type": "image_url", "image_url": {"url": picture.data_url(jpeg)}},
-        {"type": "text", "text": criteria.image_prompt(request)},
+        job.progress("judging", "The model is looking at the views", fraction=0.2)
+        asked = criteria.model_criteria_for(reference_file is not None)
+        question = criteria.model_prompt(request, reference_file is not None)
+        answer = self.server.chat(_chat_body(pictures, question, asked, params.language), job.check)
+        review = scoring.review_from(
+            _answer_json(answer), params.language, asked, criteria.MODEL_CRITERIA
+        )
+        job.progress("judging", "Review written", fraction=1.0)
+        metadata = {REVIEW_KEY: dataclasses.asdict(review), "source_board": params.board}
+        if params.reference:
+            metadata["source_image"] = params.reference
+        return job.result(metadata=metadata)
+
+
+def _chat_body(
+    pictures: list[bytes], question: str, asked: tuple[criteria.Criterion, ...], language: str
+) -> dict[str, Any]:
+    content: list[dict[str, Any]] = [
+        {"type": "image_url", "image_url": {"url": picture.data_url(jpeg)}} for jpeg in pictures
     ]
+    content.append({"type": "text", "text": question})
     return {
         "messages": [
             {"role": "system", "content": criteria.system_prompt(language)},
@@ -127,7 +176,7 @@ def _chat_body(jpeg: bytes, request: str | None, language: str) -> dict[str, Any
             "type": "json_schema",
             "json_schema": {
                 "name": "review",
-                "schema": criteria.answer_schema(criteria.criteria_for(request)),
+                "schema": criteria.answer_schema(asked),
             },
         },
         # Qwen thinks aloud before it answers unless told not to; a form needs no such thing.

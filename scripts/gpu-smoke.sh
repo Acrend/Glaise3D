@@ -117,6 +117,17 @@ check(model && model.media_type === "model/gltf-binary", `artefact has role mode
 const latent = second.job.result.artefacts.find((a) => a.role === "latent");
 check(Boolean(latent), "the latent is kept, so that the model can be exported again");
 
+// The board of views that comes with the model: a PNG of three views across and four down.
+const views = second.job.result.artefacts.find((a) => a.role === "views");
+check(views && views.media_type === "image/png", `artefact has role views and type image/png (${views?.bytes} bytes)`);
+const boardFile = await fetch(new URL(`/api/v1/files/${views.path}`, base));
+const board = Buffer.from(await boardFile.arrayBuffer());
+const boardWidth = board.readUInt32BE(16);
+const boardHeight = board.readUInt32BE(20);
+check(boardFile.status === 200 && boardWidth === 1536 && boardHeight === 2048, `the board of views is ${boardWidth}x${boardHeight}`);
+// A board that drew nothing would be one flat colour, which a PNG packs into a few kilobytes.
+check(board.length > 50000, "the board is not an empty picture");
+
 // The GLB opens: header, a JSON chunk that describes one textured mesh, and the size announced.
 const glbFile = await fetch(new URL(`/api/v1/files/${model.path}`, base));
 check(glbFile.status === 200, "the model file is served");
@@ -150,10 +161,24 @@ const marks = review.criteria.map((c) => c.mark);
 check(marks.length === 5 && marks.every((m) => m === null || (Number.isInteger(m) && m >= 0 && m <= 10)), `each of the five criteria has a mark from 0 to 10, or none (${marks.join(", ")})`);
 check(review.summary.length > 0 && fourth.job.result.artefacts.length === 0, "it carries a summary and no file");
 
-// The four jobs form one creation, read back from the library.
+// The model reviewed on the board of its views, beside the picture it was made from.
+const askedModel = await post("/api/v1/jobs", {
+  task: "model.review",
+  params: { board: views.path, reference: artefact.path, request: "a red enamel teapot on a wooden table, studio light" },
+});
+check(askedModel.response.ok, `review job created on the model (HTTP ${askedModel.response.status})`);
+const fifth = await finish(askedModel.body.id, 40 * 60000);
+check(fifth.job.state === "succeeded", `model review job succeeded in ${seconds(fifth.seconds)}${fifth.job.error ? ": " + fifth.job.error.message : ""}`);
+const modelReview = fifth.job.result.metadata.review;
+check(Number.isInteger(modelReview?.score) && modelReview.score >= 0 && modelReview.score <= 100, `the review of the model gives a mark out of 100 (${modelReview?.score})`);
+const modelKeys = modelReview.criteria.map((c) => c.key).join(" ");
+check(modelKeys === "geometry all_sides anatomy fidelity textures", `it marks the criteria of a model (${modelReview.criteria.map((c) => c.mark).join(", ")})`);
+check(fifth.job.parent === second.job.id, "the review of the model says it was made from the model");
+
+// The five jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
 const line = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id].join(" "), "the library holds the image, its model, the export and the review as one creation");
+check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id].join(" "), "the library holds the image, its model, the export and the two reviews as one creation");
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
@@ -169,7 +194,7 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth]]) {
+for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth]]) {
   console.log(`\nmeasures of the ${name} job:`);
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
   console.log(`  wall clock including queue: ${seconds(run.seconds)}`);

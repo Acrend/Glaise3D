@@ -75,12 +75,20 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
         ),
         ProfileKind::Judge => (
             "judge",
-            vec![gpu_task(
-                review::TASK,
-                "Review a picture, criterion by criterion",
-                review::MODEL,
-                review::schema(),
-            )],
+            vec![
+                gpu_task(
+                    review::TASK,
+                    "Review a picture, criterion by criterion",
+                    review::MODEL,
+                    review::schema(),
+                ),
+                gpu_task(
+                    review::MODEL_TASK,
+                    "Review a 3D model on the board of its views",
+                    review::MODEL,
+                    review::model_schema(),
+                ),
+            ],
             judge_model(),
         ),
     };

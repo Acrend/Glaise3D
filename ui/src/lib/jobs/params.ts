@@ -8,6 +8,9 @@ export const IMPORT_TASK = 'image.import';
 export const EXPORT_TASK = 'shape.export';
 /** A vision model looks at a picture and marks it, criterion by criterion. */
 export const REVIEW_TASK = 'image.review';
+export const MODEL_REVIEW_TASK = 'model.review';
+/** The tasks whose result is a review, of a picture or of a 3D model. */
+export const REVIEW_TASKS: readonly string[] = [REVIEW_TASK, MODEL_REVIEW_TASK];
 
 /** Tasks whose result is a picture, and tasks whose result is a 3D model. */
 export const IMAGE_TASKS: readonly string[] = [IMAGE_TASK, IMPORT_TASK];
@@ -129,4 +132,18 @@ export function reviewParams(
   language: string
 ): Record<string, unknown> {
   return { image, language, ...(request ? { request } : {}) };
+}
+
+/**
+ * `board` is the `path` of the views artefact of a 3D model; `reference` the path of the picture
+ * the model was made from and `request` what that picture was asked to show, when they are
+ * known; `language` is the one the review should be written in.
+ */
+export function modelReviewParams(
+  board: string,
+  reference: string | null,
+  request: string | null,
+  language: string
+): Record<string, unknown> {
+  return { board, language, ...(reference ? { reference } : {}), ...(request ? { request } : {}) };
 }

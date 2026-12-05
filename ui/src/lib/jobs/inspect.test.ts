@@ -7,7 +7,9 @@ import {
   latentOf,
   modelOf,
   modelUsedBy,
-  sourceJobOf
+  referenceOf,
+  sourceJobOf,
+  viewsOf
 } from './inspect';
 
 function job(overrides: Partial<Job>): Job {
@@ -57,6 +59,54 @@ describe('artefacts', () => {
 
   it('are absent before the job succeeded', () => {
     expect(imageOf(job({ state: 'running' }))).toBeUndefined();
+  });
+
+  it('give the board of views by its role only', () => {
+    const board = { role: 'views', path: 'jobs/b/views.png', media_type: 'image/png', bytes: 30 };
+    const input = { role: 'input', path: 'jobs/b/input.png', media_type: 'image/png', bytes: 5 };
+    const withBoard = job({ result: { artefacts: [model, board, input], metadata: {} } });
+    expect(viewsOf(withBoard)).toBe(board);
+    // Another picture of a model job is not its board.
+    expect(viewsOf(job({ result: { artefacts: [model, input], metadata: {} } }))).toBeUndefined();
+  });
+});
+
+describe('referenceOf', () => {
+  const picture = job({
+    id: 'picture',
+    params: { prompt: 'a vase' },
+    result: { artefacts: [image], metadata: {} }
+  });
+  const shape = job({
+    id: 'shape',
+    task: 'shape.generate',
+    params: { image: image.path },
+    parent: 'picture'
+  });
+  const exported = job({
+    id: 'export',
+    task: 'shape.export',
+    params: { latent: 'jobs/shape/latent.npz' },
+    parent: 'shape'
+  });
+  const again = job({ ...exported, id: 'again', parent: 'export' });
+
+  it('is the picture a generation names, with its prompt', () => {
+    expect(referenceOf(shape, [picture, shape])).toEqual({ image: image.path, request: 'a vase' });
+  });
+
+  it('is found up the line for an export, and for an export of an export', () => {
+    const all = [picture, shape, exported, again];
+    expect(referenceOf(exported, all)?.image).toBe(image.path);
+    expect(referenceOf(again, all)).toEqual({ image: image.path, request: 'a vase' });
+  });
+
+  it('has no request when the job of the picture is not loaded or has no prompt', () => {
+    expect(referenceOf(shape, [shape])).toEqual({ image: image.path, request: null });
+  });
+
+  it('is unknown when the line is not loaded', () => {
+    expect(referenceOf(exported, [exported])).toBeNull();
   });
 });
 

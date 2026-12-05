@@ -54,6 +54,7 @@ pub enum TaskParams {
     Shape(shape::Params),
     ShapeExport(shape::ExportParams),
     Review(review::Params),
+    ModelReview(review::ModelParams),
 }
 
 impl TaskParams {
@@ -66,6 +67,9 @@ impl TaskParams {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
             }
             review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
+            review::MODEL_TASK => {
+                review::ModelParams::parse(params, data_dir).map(Self::ModelReview)
+            }
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -75,7 +79,7 @@ impl TaskParams {
             Self::Image(_) => image::stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
-            Self::Review(_) => review::stages(),
+            Self::Review(_) | Self::ModelReview(_) => review::stages(),
         }
     }
 
@@ -85,6 +89,7 @@ impl TaskParams {
             Self::Shape(p) => p.simulate_failure,
             Self::ShapeExport(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
+            Self::ModelReview(p) => p.simulate_failure,
         }
     }
 
@@ -97,6 +102,7 @@ impl TaskParams {
             Self::Shape(p) => p.write(&absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),
+            Self::ModelReview(p) => p.write(),
         }
     }
 }

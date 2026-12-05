@@ -26,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import glb
+from . import glb, views
 from .rasterise import interpolate, rasterise_uv, spread
 
 # stage (a machine name), label (for people), fraction of the export done
@@ -72,10 +72,17 @@ UV_CHARTS = {
 }
 
 
-def export_glb(
-    mesh: Any, grid_size: int, preset: Preset, report: Report
-) -> tuple[bytes, dict[str, Any]]:
-    """Return the bytes of the GLB file and a few facts about it.
+@dataclass(frozen=True)
+class Exported:
+    """What an export gives: the GLB file, the board of views of it, and a few facts."""
+
+    glb: bytes
+    views: bytes
+    facts: dict[str, Any]
+
+
+def export_glb(mesh: Any, grid_size: int, preset: Preset, report: Report) -> Exported:
+    """Return the GLB file, the PNG board that shows it from several sides, and facts about it.
 
     `mesh` is what `Trellis2ImageTo3DPipeline.decode_latent` returns for one model: `vertices`,
     `faces`, and the volume as `coords` (voxel indices), `attrs` (values) and `layout` (which
@@ -172,9 +179,10 @@ def export_glb(
     # glTF packs roughness in green and metalness in blue; red is free (often ambient occlusion,
     # so it is left at "none").
     packed = torch.cat([torch.ones_like(roughness), roughness, metallic], dim=-1)
+    positions, normals = _to_gltf_axes(vertices), _to_gltf_axes(normals)
     model = glb.Model(
-        positions=_to_gltf_axes(vertices).cpu().numpy(),
-        normals=_to_gltf_axes(normals).cpu().numpy(),
+        positions=positions.cpu().numpy(),
+        normals=normals.cpu().numpy(),
         uvs=uvs.cpu().numpy(),
         triangles=faces.cpu().numpy(),
         base_colour_png=_png(base_colour),
@@ -185,9 +193,11 @@ def export_glb(
     stats.update(
         face_count=int(faces.shape[0]), vertex_count=int(vertices.shape[0]), texture_size=size
     )
+    # The board is drawn from the very data of the file: what it shows is what was written.
+    board = views.board(positions, normals, uvs, faces, base_colour)
     del painted, base_colour, metallic, roughness, packed, raw_surface
     torch.cuda.empty_cache()
-    return glb.encode(model), stats
+    return Exported(glb=glb.encode(model), views=board, facts=stats)
 
 
 def smooth(

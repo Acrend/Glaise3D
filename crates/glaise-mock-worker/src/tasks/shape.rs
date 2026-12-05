@@ -68,7 +68,7 @@ impl Params {
 
     pub fn write(&self, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         let seed = self.seed.unwrap_or_else(|| default_seed(&self.image));
-        let (model, mut metadata) = write_vase(seed, dir, output_dir)?;
+        let (model, views, mut metadata) = write_vase(seed, dir, output_dir)?;
 
         let latent = serde_json::to_vec(&Latent { seed, resolution: self.resolution })?;
         std::fs::write(dir.join(LATENT_FILE), &latent)?;
@@ -83,7 +83,7 @@ impl Params {
         metadata.insert("resolution".into(), json!(self.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
-        Ok(Output { artefacts: vec![model, latent], metadata })
+        Ok(Output { artefacts: vec![model, views, latent], metadata })
     }
 }
 
@@ -124,20 +124,21 @@ impl ExportParams {
         let stored = std::fs::read(data_dir.join(&self.latent))?;
         let latent: Latent = serde_json::from_slice(&stored)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let (model, mut metadata) = write_vase(latent.seed, dir, output_dir)?;
+        let (model, views, mut metadata) = write_vase(latent.seed, dir, output_dir)?;
         metadata.insert("resolution".into(), json!(latent.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_latent".into(), json!(self.latent));
-        Ok(Output { artefacts: vec![model], metadata })
+        Ok(Output { artefacts: vec![model, views], metadata })
     }
 }
 
-/// Writes `model.glb` for a seed. Returns its artefact and the facts about the mesh.
+/// Writes `model.glb` for a seed and the board of its views, as the real worker does. Returns
+/// the two artefacts and the facts about the mesh.
 fn write_vase(
     seed: u32,
     dir: &Path,
     output_dir: &Path,
-) -> io::Result<(Artefact, Map<String, Value>)> {
+) -> io::Result<(Artefact, Artefact, Map<String, Value>)> {
     let seed_bits = u64::from(seed);
     let mesh = vase(seed_bits);
     let [r, g, b] = hsl_to_rgb(Rng::new(seed_bits).below(360) as f32, 0.6, 0.55);
@@ -150,10 +151,47 @@ fn write_vase(
         media_type: "model/gltf-binary".into(),
         bytes: glb.len() as u64,
     };
+    let board = views_svg([r, g, b]);
+    std::fs::write(dir.join(VIEWS_FILE), &board)?;
+    let views = Artefact {
+        role: "views".into(),
+        path: artefact_path(output_dir, VIEWS_FILE),
+        media_type: "image/svg+xml".into(),
+        bytes: board.len() as u64,
+    };
     let mut metadata = Map::new();
     metadata.insert("vertex_count".into(), json!(mesh.positions.len()));
     metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
-    Ok((artefact, metadata))
+    Ok((artefact, views, metadata))
+}
+
+const VIEWS_FILE: &str = "views.svg";
+/// The views of the real board, in its order: six with the colours, then the same six in clay.
+const VIEW_NAMES: [&str; 6] =
+    ["front", "side", "back", "other side", "front, from above", "back, from above"];
+const VIEW_TILE: usize = 256;
+
+/// A stand-in for the board of views the real worker draws: the same layout (three columns,
+/// the coloured views then the clay ones, each with its name), with one drawn outline of a
+/// vase in every view. It is not a picture of the mesh.
+fn views_svg(colour: [f32; 3]) -> String {
+    let [r, g, b] = colour.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let coloured = format!("#{r:02x}{g:02x}{b:02x}");
+    let (width, height) = (3 * VIEW_TILE, 4 * VIEW_TILE);
+    let mut svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}"><rect width="{width}" height="{height}" fill="#ebebeb"/>"##
+    );
+    for tile in 0..2 * VIEW_NAMES.len() {
+        let (x, y) = (tile % 3 * VIEW_TILE, tile / 3 * VIEW_TILE);
+        let clay = tile >= VIEW_NAMES.len();
+        let name = VIEW_NAMES[tile % VIEW_NAMES.len()];
+        let (fill, suffix) = if clay { ("#b4b4b4", " (clay)") } else { (coloured.as_str(), "") };
+        svg.push_str(&format!(
+            r##"<g transform="translate({x} {y})"><path d="M88 222C56 180 60 124 106 98L106 62L150 62L150 98C196 124 200 180 168 222Z" fill="{fill}"/><text x="10" y="22" font-family="sans-serif" font-size="14" fill="#464646">{name}{suffix}</text></g>"##
+        ));
+    }
+    svg.push_str(r##"<text x="10" y="1016" font-family="sans-serif" font-size="12" fill="#787878">simulated</text></svg>"##);
+    svg
 }
 
 pub fn export_stages() -> Vec<Stage> {

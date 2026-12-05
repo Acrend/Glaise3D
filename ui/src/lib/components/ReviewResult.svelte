@@ -2,7 +2,8 @@
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
   import { sourceJobOf } from '../jobs/inspect';
-  import { bySeverity, reviewOf, reviewedPath, verdictOf } from '../jobs/review';
+  import { MODEL_REVIEW_TASK } from '../jobs/params';
+  import { bySeverity, reviewOf, reviewedModelOf, reviewedPath, verdictOf } from '../jobs/review';
   import { criterionLabel, severityLabel, verdictLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -10,15 +11,22 @@
   let { job }: { job: Job } = $props();
 
   const review = $derived(reviewOf(job));
+  // A review of a 3D model was made on the board of its views; a review of a picture, on it.
+  const ofModel = $derived(job.task === MODEL_REVIEW_TASK);
   const picture = $derived(reviewedPath(job));
-  // The job of the picture, when it is among the loaded ones: the way back to it.
-  const source = $derived(sourceJobOf(job, jobs.list));
+  // The job of what was reviewed, when it is among the loaded ones: the way back to it.
+  const source = $derived(ofModel ? reviewedModelOf(job, jobs.list) : sourceJobOf(job, jobs.list));
   const verdict = $derived(review ? verdictOf(review.score) : null);
 </script>
 
 {#if review && verdict}
   <div class="overview">
-    {#if picture}
+    {#if picture && ofModel}
+      <!-- A board holds twelve views: it opens full size beside the review. -->
+      <a class="board" href={fileUrl(picture)} target="_blank" rel="noreferrer">
+        <img src={fileUrl(picture)} alt={t('reviewBoardAlt')} />
+      </a>
+    {:else if picture}
       <img class="picture" src={fileUrl(picture)} alt={t('reviewPictureAlt')} />
     {/if}
     <div class="verdict">
@@ -35,7 +43,7 @@
       {#if source}
         <div>
           <button class="button" type="button" onclick={() => jobs.select(source.id)}>
-            {t('reviewBackToPicture')}
+            {ofModel ? t('reviewBackToModel') : t('reviewBackToPicture')}
           </button>
         </div>
       {/if}
@@ -65,7 +73,7 @@
         {@const marked = typeof criterion.mark === 'number'}
         <li>
           <div class="criterion">
-            <span class="name">{criterionLabel(criterion.key)}</span>
+            <span class="name">{criterionLabel(criterion.key, ofModel)}</span>
             {#if marked}
               <meter
                 min="0"
@@ -74,7 +82,7 @@
                 high="7.5"
                 optimum="10"
                 value={criterion.mark}
-                aria-label={criterionLabel(criterion.key)}
+                aria-label={criterionLabel(criterion.key, ofModel)}
               ></meter>
               <span class="mark">{t('reviewMark', { mark: criterion.mark ?? 0 })}</span>
             {:else}
@@ -113,6 +121,18 @@
     aspect-ratio: 1;
     object-fit: contain;
     background: var(--surface-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .board {
+    width: 15rem;
+    max-width: 100%;
+  }
+
+  .board img {
+    display: block;
+    width: 100%;
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
