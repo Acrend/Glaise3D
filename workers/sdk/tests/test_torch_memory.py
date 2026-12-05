@@ -33,6 +33,9 @@ class FakeCuda:
     def memory_reserved(self) -> int:
         return 1500 * MIB + 7
 
+    def set_per_process_memory_fraction(self, fraction: float) -> None:
+        self.calls.append(f"cap {fraction:.3f}")
+
     def reset_peak_memory_stats(self) -> None:
         self.calls.append("reset_peak")
 
@@ -72,6 +75,20 @@ def test_with_torch_and_a_gpu_the_figures_are_in_mebibytes(monkeypatch):
     torch_memory.empty_cache()
     torch_memory.reset_peak()
     assert cuda.calls == ["empty_cache", "reset_peak"]
+
+
+def test_the_budget_becomes_a_share_of_the_card_that_pytorch_may_reserve(monkeypatch):
+    cuda = install_torch(monkeypatch, available=True)
+    torch_memory.cap_vram(12000)  # half of the 24000 MiB of the card
+    torch_memory.cap_vram(48000)  # more than the card: the whole card
+    torch_memory.cap_vram(0)
+    torch_memory.cap_vram(None)
+    assert cuda.calls == ["cap 0.500", "cap 1.000", "cap 0.010", "cap 1.000"]
+
+
+def test_capping_before_torch_is_imported_does_nothing(no_torch):
+    torch_memory.cap_vram(12000)
+    assert "torch" not in sys.modules
 
 
 def test_with_torch_but_no_gpu_the_figures_are_zero_and_nothing_is_called(monkeypatch):

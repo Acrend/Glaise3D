@@ -21,7 +21,7 @@ import logging
 import secrets
 from typing import Any, Literal
 
-from glaise_worker import Job, Licence, Model, Result, Worker, task
+from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
 
 from . import picture, prompts, weights
 from .params import CharacterParams, EditParams, GenerateParams, PieceParams, ViewParams
@@ -36,11 +36,28 @@ GUIDANCE = 1.0  # a distilled model has no classifier-free guidance
 VRAM_MARGIN_MB = 5 * 1024
 
 
+# What the largest component needs beside its own weights while it works alone on the GPU.
+TURN_MARGIN_MB = 1536
+
+Placement = Literal["gpu", "offload", "sequential"]
+
+
 def choose_placement(
-    weights_mb: int, usable_vram_mb: int, margin_mb: int = VRAM_MARGIN_MB
-) -> Literal["gpu", "offload"]:
-    """Everything on the GPU when the weights and a margin fit, else components take turns."""
-    return "gpu" if weights_mb + margin_mb <= usable_vram_mb else "offload"
+    weights_mb: int,
+    largest_mb: int,
+    usable_vram_mb: int,
+    margin_mb: int = VRAM_MARGIN_MB,
+    turn_margin_mb: int = TURN_MARGIN_MB,
+) -> Placement:
+    """Where the weights go, from the fastest way that fits to the slowest.
+
+    Everything on the GPU when all the weights and a margin fit. Else the components take turns
+    (`offload`): one at a time on the GPU, which needs room for the largest. Else the layers of
+    a component take turns (`sequential`): it runs on any card, several times slower.
+    """
+    if weights_mb + margin_mb <= usable_vram_mb:
+        return "gpu"
+    return "offload" if largest_mb + turn_margin_mb <= usable_vram_mb else "sequential"
 
 
 class ImageWorker(Worker):
@@ -50,6 +67,11 @@ class ImageWorker(Worker):
     # measured). ram_mb: peak resident memory of the process during the cold load (9500 MiB).
     # parked_ram_mb: what the parked pipeline adds to the process (17280 MiB parked, minus about
     # 2000 MiB that PyTorch and the CUDA context hold anyway).
+    # The reduced need is the slowest placement, the layers taking turns (`sequential`): 2508 MiB
+    # of VRAM and 17.3 GB of RAM measured under a budget of 6700 MiB (scripts/gpu-memory-tiers.sh),
+    # about 5 s a picture instead of 3. Between the two, components take turns (`offload`): 8232
+    # MiB of VRAM, 20.0 GB of RAM, about 7 s. The worker takes the fastest placement that the
+    # budget and the free memory allow; the plan counts the smallest.
     models = [
         Model(
             id=MODEL_ID,
@@ -62,6 +84,8 @@ class ImageWorker(Worker):
             vram_mb=20000,
             ram_mb=10500,
             parked_ram_mb=17000,
+            reduced_vram_mb=3200,
+            reduced_ram_mb=21000,
             repos=(weights.REPO,),
         )
     ]
@@ -84,16 +108,30 @@ class ImageWorker(Worker):
             self._pipe = self.backend.open_pipeline(path)
             job.check()
         job.progress("loading", "Moving the model to the GPU", fraction=0.85)
+        torch_memory.cap_vram(self.vram_budget_mb)
         self._remove_offload_hooks()  # a parked model may have been placed another way
-        weights_mb = _weights_mb(self._pipe)
-        if choose_placement(weights_mb, self._usable_vram_mb()) == "gpu":
+        sizes = _weights_mb(self._pipe)
+        usable = self._usable_vram_mb()
+        placement = choose_placement(sum(sizes), max(sizes, default=0), usable)
+        log.info(
+            "weights: %d MiB in all, %d MiB for the largest part; %d MiB usable: %s",
+            sum(sizes),
+            max(sizes, default=0),
+            usable,
+            placement,
+        )
+        if placement == "gpu":
             self._pipe.to("cuda")
-            self._offloaded = False
-        else:
+        elif placement == "offload":
             self._pipe.enable_model_cpu_offload()
-            self._offloaded = True
+        else:
+            self._pipe.enable_sequential_cpu_offload()
+        self._offloaded = placement != "gpu"
         self._on_gpu = True
         job.progress("loading", "Model ready", fraction=1.0)
+
+    def on_config(self) -> None:
+        torch_memory.cap_vram(self.vram_budget_mb)
 
     def _usable_vram_mb(self) -> int:
         """The smaller of the budget the control plane gave and what the driver reports free."""
@@ -264,12 +302,13 @@ class ImageWorker(Worker):
         )
 
 
-def _weights_mb(pipe: Any) -> int:
-    total = 0
-    for component in pipe.components.values():
-        if hasattr(component, "parameters"):  # the transformer, the text encoder, the VAE
-            total += sum(p.numel() * p.element_size() for p in component.parameters())
-    return total // (1024 * 1024)
+def _weights_mb(pipe: Any) -> list[int]:
+    """The size of each part of the pipeline that holds weights, in MiB."""
+    return [
+        sum(p.numel() * p.element_size() for p in component.parameters()) // (1024 * 1024)
+        for component in pipe.components.values()
+        if hasattr(component, "parameters")  # the transformer, the text encoder, the VAE
+    ]
 
 
 def _take_apart(pipe: Any) -> None:

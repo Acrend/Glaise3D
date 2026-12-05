@@ -111,25 +111,31 @@ def test_a_cancellation_stops_the_run_between_steps(worker, backend, tmp_path):
 
 
 def test_placement_when_it_fits_does_not_fit_or_the_budget_is_smaller():
-    assert choose_placement(weights_mb=8000, usable_vram_mb=24000) == "gpu"
-    assert (
-        choose_placement(weights_mb=8000, usable_vram_mb=13120) == "gpu"
-    )  # exactly weights + 5 GiB
-    assert choose_placement(weights_mb=8000, usable_vram_mb=13119) == "offload"
-    assert choose_placement(weights_mb=16000, usable_vram_mb=12000) == "offload"
+    def place(weights_mb: int, usable_vram_mb: int, largest_mb: int = 6000) -> str:
+        return choose_placement(weights_mb, largest_mb, usable_vram_mb)
+
+    assert place(8000, 24000) == "gpu"
+    assert place(8000, 13120) == "gpu"  # exactly weights + 5 GiB
+    assert place(8000, 13119) == "offload"
+    assert place(16000, 12000) == "offload"
+    # The largest part and its margin no longer fit: its layers take turns.
+    assert place(16000, 7536) == "offload"
+    assert place(16000, 7535) == "sequential"
+    assert place(16000, 0) == "sequential"
 
 
 def test_the_usable_vram_is_the_smaller_of_the_budget_and_the_free_memory(tmp_path):
     for budget, free, expected in [
         (None, 20000, "gpu"),
-        (9000, 20000, "offload"),
-        (20000, 9000, "offload"),
+        (9000, 20000, "sequential"),
+        (20000, 9000, "sequential"),
+        (10000, 20000, "offload"),
     ]:
         backend = FakeBackend(free_vram_mb=free)
         worker = ImageWorker(backend=backend, find_weights=lambda job: tmp_path)
         worker.vram_budget_mb = budget
         worker.load(worker.models[0], make_job(tmp_path)[0])
-        assert backend.pipeline.moves == (["cuda"] if expected == "gpu" else ["offload"])
+        assert backend.pipeline.moves == (["cuda"] if expected == "gpu" else [expected])
 
 
 def test_park_then_load_again_reads_the_disk_once(worker, backend, tmp_path):
@@ -143,7 +149,7 @@ def test_park_then_load_again_reads_the_disk_once(worker, backend, tmp_path):
 
 
 def test_parking_an_offloaded_model_removes_the_hooks_first(tmp_path):
-    backend = FakeBackend(free_vram_mb=9000)
+    backend = FakeBackend(free_vram_mb=10000)
     worker = ImageWorker(backend=backend, find_weights=lambda job: tmp_path)
     worker.load(worker.models[0], make_job(tmp_path)[0])
     worker.park()

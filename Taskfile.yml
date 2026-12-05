@@ -235,6 +235,10 @@ tasks:
     desc: Smoke test of the pieces, the assembly and the memory budget against the running GPU stack (needs a GPU)
     cmds: ["scripts/gpu-smoke-pieces.sh"]
 
+  test:gpu:tiers:
+    desc: Measure what the image and shape models need under smaller VRAM budgets, against the running GPU stack (needs a GPU)
+    cmds: ["scripts/gpu-memory-tiers.sh '{{.CLI_ARGS}}'"]
+
   test:site:
     desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/
     deps: [docs:build]

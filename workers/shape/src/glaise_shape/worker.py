@@ -155,12 +155,14 @@ class SamplingProgress:
 
 class ShapeWorker(Worker):
     name = "shape"
-    # Measured on an RTX 5090 (5 December 2026) for the heaviest job, a 1536 grid exported with
-    # the all-round preset: PyTorch reserves up to 15.6 GB of VRAM while decoding when the card
-    # has room, and the job still succeeds when PyTorch is capped at 15 GB, which is the figure
-    # declared; 34.0 GB of RAM at the peak, 19.6 GB at rest. A 1024 grid succeeds under a cap of
-    # 7.5 GB. The networks live in RAM and visit the GPU in turn, so "parked" is simply the
-    # worker at rest.
+    # Measured on an RTX 5090 (5 December 2026) with scripts/gpu-memory-tiers.sh, PyTorch capped
+    # at the budget. The heaviest job, a 1536 grid exported with the all-round preset, peaks at
+    # 9364 MiB of VRAM under a cap of 10800 MiB and fails for lack of memory under 6700 MiB;
+    # left alone on a large card PyTorch reserves up to 15.6 GB for it, which is cache, not need.
+    # Grids of 512 and 1024 peak at 5314 MiB with either preset: that is the reduced need, and a
+    # 1536 grid asked under it ends with an out-of-memory error of its own. RAM: 37.0 GB at the
+    # peak of a cold start, 19.6 GB at rest. The networks live in RAM and visit the GPU in turn,
+    # so "parked" is simply the worker at rest.
     models = [
         Model(
             id=MODEL_ID,
@@ -173,9 +175,11 @@ class ShapeWorker(Worker):
                 commercial_use="conditional",
                 url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
             ),
-            vram_mb=15000,
-            ram_mb=34500,
+            vram_mb=10500,
+            ram_mb=37500,
             parked_ram_mb=20000,
+            reduced_vram_mb=5800,
+            reduced_ram_mb=37500,
             repos=weights.REPOS,
         )
     ]
@@ -197,8 +201,12 @@ class ShapeWorker(Worker):
             job.progress("loading", "Reading the model into memory", fraction=0.5)
             self._pipe = self.backend.open_pipeline(folders)
             job.check()
+        torch_memory.cap_vram(self.vram_budget_mb)
         self.backend.to_gpu(self._pipe)
         job.progress("loading", "Model ready", fraction=1.0)
+
+    def on_config(self) -> None:
+        torch_memory.cap_vram(self.vram_budget_mb)
 
     def park(self) -> None:
         if self._pipe is not None:

@@ -80,6 +80,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for about twenty minutes, the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
+| `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
 | `task fmt` | Format Rust and interface sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |

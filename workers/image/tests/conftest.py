@@ -54,6 +54,9 @@ class FakePipeline:
     def enable_model_cpu_offload(self) -> None:
         self.moves.append("offload")
 
+    def enable_sequential_cpu_offload(self) -> None:
+        self.moves.append("sequential")
+
     def remove_all_hooks(self) -> None:
         self.hooks_removed += 1
 

@@ -7,8 +7,8 @@ sidebar:
 
 > [!IMPORTANT]
 > Nothing on this page is a promise yet. Every figure was measured on the prototype or on the
-> first workers of the rewrite, on a single machine. No tier below that machine has been tried on
-> real hardware.
+> workers of the rewrite, on a single machine. Smaller cards were imitated on it by a budget;
+> no tier below that machine has been tried on real hardware.
 
 ## What version 1.0 targets
 
@@ -57,14 +57,41 @@ Three things limit how far these results can be trusted:
 - **Emulation is not a real card.** Each worker also holds about 0.5 GB of GPU context that the
   cap ignores.
 
-## What the rewrite has measured so far
+## What the rewrite has measured
 
-Only the first two stages exist in the rewrite, and they were measured on the reference machine
-only. The image model at full precision reserves 18.1 GB of VRAM. For 3D, with PyTorch capped as
-above, a 1024 grid succeeded under 7.5 GB and a 1536 grid under 15 GB (11 GB was not enough). The
-3D worker holds 19.6 GB of RAM at rest and 34 GB at its peak, so RAM, not VRAM, is still what
-keeps 3D out of a 16 GB machine. Details and method are on the
-[performance page](../architecture/performance.md).
+On the reference machine only, on 5 December 2026, with `task test:gpu:tiers`
+(`scripts/gpu-memory-tiers.sh`). A VRAM budget is saved, every model is unloaded, then a
+picture and 3D models are asked for. The image and shape workers make PyTorch refuse to reserve
+more than the budget, so the large card behaves like a smaller one for them. The two budgets
+are what the detection would leave on a 12 GB and on an 8 GB card.
+
+| Job | Budget 10,800 MiB | Budget 6,700 MiB |
+| --- | --- | --- |
+| Picture, 1024 by 1024 | yes: 8.1 GB, 7 s (components take turns) | yes: 2.5 GB, 5 s (layers take turns) |
+| 3D at 512 | yes: 5.3 GB | yes: 3.7 GB |
+| 3D at 1024, either export | yes: 5.1 GB | yes: 5.1 GB |
+| 3D at 1536, either export | yes: 9.4 GB | no: ends with an out-of-memory error |
+
+Without a budget the picture takes 3 s with 18.1 GB reserved. The figures are peaks of VRAM
+reserved by PyTorch.
+
+What these runs do not show:
+
+- **RAM was not capped.** A picture takes 17 to 20 GB of system RAM, a 3D model 21 GB at 512
+  and 33 to 37 GB above. As in the prototype, RAM is what keeps 3D out of a 16 GB machine, and
+  a 32 GB machine is short for 1024 and 1536.
+- **The cap binds PyTorch only.** Each worker also holds a few hundred MiB of GPU context, and
+  libraries outside PyTorch are not counted.
+- **The judge, the rig and the animation were not run under a budget.** They declare 12 GB,
+  4 GB and 2.5 GB of VRAM: under 12 GB the reviews are shown as not fitting, and the rest of
+  the chain is expected to fit.
+- **No real card of 8, 12 or 16 GB has run any of it.**
+
+The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
+placement; the shape model 10.5 GB, or 5.8 GB for grids up to 1024. The planner takes the full
+need when the budget allows and the reduced one otherwise
+([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+Method and earlier figures are on the [performance page](../architecture/performance.md).
 
 ## What stands between the prototype and the minimum tier
 
@@ -80,13 +107,13 @@ known, and they are not where one would guess:
 3. **The local judge does not fit.** The smallest one measured needs 10.3 GB. On a small card
    quality judging has to be switched off or given to a smaller model; that was not measured.
 
-## What the rewrite plans
+## What the rewrite does, and what is left
 
-These are proposals, to be confirmed by measurement in milestone 0.7.0 of the
-[roadmap](roadmap.md).
+The first three points below exist since milestone 0.7.0 of the [roadmap](roadmap.md); the table
+of profiles is still an intent, not something the application selects.
 
-- **Hardware profiles.** At start-up the application reads the GPU, its VRAM and the system RAM,
-  and selects a profile. The user can override it.
+- **A budget read from the machine.** At start-up the application reads the GPU, its VRAM and
+  the system RAM, and derives a budget. The user can override it in the memory panel.
 
   | Profile | Machine | Intent |
   | --- | --- | --- |
@@ -104,5 +131,6 @@ These are proposals, to be confirmed by measurement in milestone 0.7.0 of the
 - **Test small tiers honestly.** Capped runs on the reference machine come first. A tier is called
   supported only after a run on a real card of that size.
 
-If you own an RTX card with 8 to 16 GB and want to help validate a tier once profiles land,
-watch the repository: test instructions will come with milestone 0.7.0.
+If you own an RTX card with 8 to 16 GB and want to help validate a tier: start the real
+workers, run `task test:gpu:tiers` with the budget the memory panel shows as detected, and
+open an issue with its output.

@@ -64,6 +64,24 @@ def empty_cache() -> None:
         torch.cuda.empty_cache()
 
 
+def cap_vram(budget_mb: int | None) -> None:
+    """Make PyTorch refuse to reserve more than `budget_mb` in this process; None lifts the cap.
+
+    The control plane plans with what each model declares. This is the guard behind the plan: a
+    model that takes more than the budget fails with an out-of-memory error of its own instead of
+    taking the memory of another program. It is also how a smaller card is imitated on a larger
+    one, to measure what a model needs there. Like the other figures here it covers PyTorch's
+    own memory only, and it does nothing before torch is imported.
+    """
+    torch = _torch()
+    if torch is None:
+        return
+    _free, total = torch.cuda.mem_get_info()
+    fraction = 1.0 if budget_mb is None else budget_mb * MIB / int(total)
+    # PyTorch wants a share of the card between 0 and 1; a budget of zero still lets it start.
+    torch.cuda.set_per_process_memory_fraction(min(1.0, max(fraction, 0.01)))
+
+
 def reserved_mb() -> int:
     torch = _torch()
     return 0 if torch is None else int(torch.cuda.memory_reserved()) // MIB
