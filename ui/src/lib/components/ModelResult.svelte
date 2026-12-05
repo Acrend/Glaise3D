@@ -16,7 +16,9 @@
     height: 'metaHeight',
     face_count: 'metaFaces',
     vertex_count: 'metaVertices',
-    source_image: 'metaSourceImage'
+    source_image: 'metaSourceImage',
+    preset: 'metaPreset',
+    texture_size: 'metaTextureSize'
   };
 
   let { job }: { job: Job } = $props();

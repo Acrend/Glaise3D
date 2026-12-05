@@ -20,6 +20,8 @@ pub const TASK: &str = "shape.generate";
 pub const MODEL: &str = "trellis-2-4b";
 
 const RESOLUTIONS: [u32; 3] = [512, 1024, 1536];
+/// The export presets of the real worker. The vase is the same for both: only the name is kept.
+const PRESETS: [&str; 2] = ["all_round", "game"];
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,11 +31,17 @@ pub struct Params {
     #[serde(default = "default_resolution")]
     resolution: u32,
     seed: Option<u32>,
+    #[serde(default = "default_preset")]
+    preset: String,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
 fn default_resolution() -> u32 {
     1024
+}
+
+fn default_preset() -> String {
+    PRESETS[0].to_owned()
 }
 
 impl Params {
@@ -44,6 +52,9 @@ impl Params {
                 "`resolution` must be one of 512, 1024, 1536, got {}",
                 params.resolution
             ));
+        }
+        if !PRESETS.contains(&params.preset.as_str()) {
+            return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
         }
         let image = safe_relative(&params.image).map_err(|e| format!("`image`: {e}"))?;
         if !data_dir.join(image).is_file() {
@@ -69,6 +80,7 @@ impl Params {
         let mut metadata = Map::new();
         metadata.insert("seed".into(), json!(seed));
         metadata.insert("resolution".into(), json!(self.resolution));
+        metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
         metadata.insert("vertex_count".into(), json!(mesh.positions.len()));
         metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
@@ -96,6 +108,12 @@ pub fn schema() -> Value {
             },
             "resolution": { "type": "integer", "enum": RESOLUTIONS, "default": 1024 },
             "seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+            "preset": {
+                "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K.",
+                "type": "string",
+                "enum": PRESETS,
+                "default": PRESETS[0]
+            },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -193,5 +211,12 @@ mod tests {
         assert!(Params::parse(&json!({"image": "x.png", "resolution": 100}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "../x.png"}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "definitely-missing.png"}), &dir).is_err());
+    }
+
+    #[test]
+    fn parse_checks_the_preset_before_looking_for_the_image() {
+        let dir = std::env::temp_dir();
+        let refused = Params::parse(&json!({"image": "x.png", "preset": "film"}), &dir);
+        assert!(refused.is_err_and(|message| message.contains("`preset`")));
     }
 }

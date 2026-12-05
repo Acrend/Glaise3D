@@ -34,7 +34,18 @@ export function imageParams(
   return { prompt: prompt.trim(), ...IMAGE_SIZES[size], ...(seed === undefined ? {} : { seed }) };
 }
 
+/**
+ * How heavy the exported file is: `all_round` keeps the detail (500,000 triangles, 4K textures),
+ * `game` is light enough for a real-time engine (60,000 triangles, 2K textures).
+ */
+export const PRESETS = ['all_round', 'game'] as const;
+export type Preset = (typeof PRESETS)[number];
+
 /** `image` is the `path` of an image artefact. */
-export function shapeParams(image: string, resolution: Resolution): Record<string, unknown> {
-  return { image, resolution };
+export function shapeParams(
+  image: string,
+  resolution: Resolution,
+  preset: Preset
+): Record<string, unknown> {
+  return { image, resolution, preset };
 }

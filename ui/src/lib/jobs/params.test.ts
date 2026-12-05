@@ -34,10 +34,11 @@ describe('imageParams', () => {
 });
 
 describe('shapeParams', () => {
-  it('names the source image and the resolution', () => {
-    expect(shapeParams('jobs/1/image.svg', 1024)).toEqual({
+  it('names the source image, the resolution and the export preset', () => {
+    expect(shapeParams('jobs/1/image.svg', 1024, 'game')).toEqual({
       image: 'jobs/1/image.svg',
-      resolution: 1024
+      resolution: 1024,
+      preset: 'game'
     });
   });
 });

@@ -54,6 +54,9 @@ export const en = {
   imageAltPlain: 'Generated image',
   makeModel: 'Make 3D model',
   resolutionLabel: 'Resolution',
+  presetLabel: 'Export',
+  presetAllRound: 'All-round: 500k triangles, 4K textures',
+  presetGame: 'Game: 60k triangles, 2K textures',
   noWorkerForModel: 'No worker offers 3D model generation right now.',
   modelReady: '3D model ready',
   fileSize: 'File size',
@@ -86,6 +89,8 @@ export const en = {
   metaFaces: 'Faces',
   metaVertices: 'Vertices',
   metaSourceImage: 'Source image',
+  metaPreset: 'Export',
+  metaTextureSize: 'Texture size',
 
   // Identity card
   detailsTitle: 'Identity card',

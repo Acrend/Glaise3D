@@ -56,6 +56,9 @@ export const fr: Messages = {
   imageAltPlain: 'Image générée',
   makeModel: 'Créer le modèle 3D',
   resolutionLabel: 'Résolution',
+  presetLabel: 'Export',
+  presetAllRound: 'Polyvalent : 500k triangles, textures 4K',
+  presetGame: 'Jeu : 60k triangles, textures 2K',
   noWorkerForModel: 'Aucun worker ne propose la génération de modèle 3D pour le moment.',
   modelReady: 'Modèle 3D prêt',
   fileSize: 'Taille du fichier',
@@ -88,6 +91,8 @@ export const fr: Messages = {
   metaFaces: 'Faces',
   metaVertices: 'Sommets',
   metaSourceImage: 'Image source',
+  metaPreset: 'Export',
+  metaTextureSize: 'Taille des textures',
 
   // Identity card
   detailsTitle: 'Fiche d’identité',

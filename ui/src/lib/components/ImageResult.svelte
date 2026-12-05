@@ -2,14 +2,28 @@
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
   import { imageOf, jobPrompt } from '../jobs/inspect';
-  import { RESOLUTIONS, SHAPE_TASK, shapeParams, type Resolution } from '../jobs/params';
+  import {
+    PRESETS,
+    RESOLUTIONS,
+    SHAPE_TASK,
+    shapeParams,
+    type Preset,
+    type Resolution
+  } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
+  import type { MessageKey } from '../i18n';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
 
   let { job }: { job: Job } = $props();
 
+  const PRESET_LABELS: Record<Preset, MessageKey> = {
+    all_round: 'presetAllRound',
+    game: 'presetGame'
+  };
+
   let resolution = $state<Resolution>(1024);
+  let preset = $state<Preset>('all_round');
   let sending = $state(false);
 
   const image = $derived(imageOf(job));
@@ -20,7 +34,7 @@
     event.preventDefault();
     if (!image || sending) return;
     sending = true;
-    await jobs.create(SHAPE_TASK, shapeParams(image.path, resolution), t('errorCreate'));
+    await jobs.create(SHAPE_TASK, shapeParams(image.path, resolution, preset), t('errorCreate'));
     sending = false;
   }
 </script>
@@ -38,6 +52,14 @@
       <select id="resolution" bind:value={resolution}>
         {#each RESOLUTIONS as option (option)}
           <option value={option}>{option}</option>
+        {/each}
+      </select>
+    </div>
+    <div>
+      <label for="preset">{t('presetLabel')}</label>
+      <select id="preset" bind:value={preset}>
+        {#each PRESETS as option (option)}
+          <option value={option}>{t(PRESET_LABELS[option])}</option>
         {/each}
       </select>
     </div>
