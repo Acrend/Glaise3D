@@ -336,7 +336,11 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
         offered,
         [
             ("animation", "animation.generate"),
+            ("image", "image.character"),
+            ("image", "image.edit"),
             ("image", "image.generate"),
+            ("image", "image.piece"),
+            ("image", "image.view"),
             ("judge", "image.review"),
             ("judge", "model.review"),
             ("rig", "rig.generate"),
@@ -627,6 +631,60 @@ async fn a_job_belongs_to_the_creation_of_the_job_whose_file_it_was_given() {
         studio.get(&format!("/api/v1/creations/{}", shape.id)).await.status(),
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn a_picture_redrawn_from_another_starts_a_creation_that_outlives_its_source() {
+    let studio = Studio::start(FAST, None).await;
+    let photo = studio.create("image.generate", image_params()).await;
+    let photo = studio.wait_for_state(&photo.id, JobState::Succeeded).await;
+    let source = artefact_path(&photo);
+
+    // The front picture of a character is a new entry of the library that knows its source,
+    // and the back view that comes with it (a step) stays in the creation of the front.
+    let request = json!({
+        "task": "image.character",
+        "params": { "image": source, "subject": "the knight" },
+        "then": [{ "task": "image.view", "params": { "view": "back" }, "param": "image", "role": "image" }]
+    });
+    let response = studio.http.post(studio.url("/api/v1/jobs")).json(&request).send().await;
+    let front: Job = response.expect("request").json().await.expect("a job");
+    assert_eq!((front.parent.as_deref(), front.creation.as_str()), (None, front.id.as_str()));
+    assert_eq!(front.source.as_deref(), Some(photo.id.as_str()));
+    studio.wait_for_state(&front.id, JobState::Succeeded).await;
+    let started = Instant::now();
+    let back = loop {
+        let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", front.id)).await;
+        if let Some(back) = creation.jobs.into_iter().find(|job| job.task == "image.view") {
+            break back;
+        }
+        assert!(started.elapsed() < PATIENCE, "the back view was never created");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert_eq!(back.parent.as_deref(), Some(front.id.as_str()));
+    assert_eq!(back.source, None);
+    studio.wait_for_state(&back.id, JobState::Succeeded).await;
+
+    // An edit and a piece are entries of their own too.
+    let edit = studio.create("image.edit", json!({ "image": source, "instruction": "no helmet" }));
+    let edit = edit.await;
+    let piece = studio.create("image.piece", json!({ "image": source, "role": "head_hair" })).await;
+    for job in [&edit, &piece] {
+        assert_eq!(
+            (job.source.as_deref(), job.creation.as_str()),
+            (Some(photo.id.as_str()), job.id.as_str())
+        );
+        studio.wait_for_state(&job.id, JobState::Succeeded).await;
+    }
+    assert_eq!(studio.creations("").await.len(), 4);
+
+    // Deleting the photograph deletes it alone: what was drawn from it stays.
+    let (status, body) = studio.delete(&photo.id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let deleted: Deleted = serde_json::from_value(body).expect("a deletion");
+    assert_eq!(deleted.jobs, std::slice::from_ref(&photo.id));
+    assert_eq!(studio.creations("").await.len(), 3);
+    assert_eq!(studio.job(&front.id).await.source.as_deref(), Some(photo.id.as_str()));
 }
 
 #[tokio::test]
@@ -1006,7 +1064,7 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
     let replacement = config(ProfileKind::Image);
     tokio::spawn(glaise_mock_worker::serve(listener, replacement, std::future::pending()));
     let started = Instant::now();
-    while studio.tasks_of("judge").await != ["image.generate"] {
+    while studio.tasks_of("judge").await.first().map(String::as_str) != Some("image.generate") {
         assert!(started.elapsed() < PATIENCE, "the new manifest was never read");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }

@@ -78,6 +78,11 @@ pub struct Job {
     /// The creation the job belongs to: the identifier of the first job of its line (its own
     /// when it has no parent).
     pub creation: String,
+    /// For a job that starts a creation from a file of another one (an edited picture, a piece
+    /// of a character): the job that wrote that file. Unlike a parent, the source may be
+    /// deleted without this job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// What the control plane will create when this job succeeds (see [`Step`]). Nothing of it
     /// is created when the job fails or is cancelled.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

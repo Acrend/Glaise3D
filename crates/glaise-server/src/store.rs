@@ -14,7 +14,7 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use glaise_core::lineage;
+use glaise_core::lineage::{self, Link, MadeFrom};
 use glaise_protocol::api::{
     CONTROL_PLANE, Creation, CreationOrder, Job, JobState, MODEL_ROLE, ModelFilter, PictureOrigin,
 };
@@ -62,10 +62,14 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     );
 ",
+    "
+    -- The job of another creation a job was made from (an edited picture, a piece). Absent: none.
+    ALTER TABLE jobs ADD COLUMN source TEXT;
+",
 ];
 
 const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, error, \
-                       created_at, started_at, ended_at, parent, creation, then_steps";
+                       created_at, started_at, ended_at, parent, creation, then_steps, source";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -165,16 +169,18 @@ impl Store {
     }
 
     /// Stores a new job after linking it: if its parameters name a file of a stored job, that
-    /// job becomes its parent and it joins the same creation. Returns the job as stored.
+    /// job becomes its parent and it joins the same creation, or, for a task that
+    /// `starts_creation`, its source (see [`lineage::link`]). Returns the job as stored.
     ///
     /// Looking the parent up and inserting are one step, as deleting a line is one step (see
     /// [`Store::delete_line`]): a job can never be attached to a parent that is being deleted.
-    pub fn insert_linked(&self, mut job: Job, lane: Lane) -> Result<Job> {
+    pub fn insert_linked(&self, mut job: Job, lane: Lane, starts_creation: bool) -> Result<Job> {
         let connection = self.connection();
-        let parent = parent_of(&connection, &job.params)?;
-        job.creation =
-            parent.as_ref().map_or_else(|| job.id.clone(), |parent| parent.creation.clone());
-        job.parent = parent.map(|parent| parent.id);
+        let made_from = parent_of(&connection, &job.params)?;
+        let made_from =
+            made_from.as_ref().map(|from| MadeFrom { job: &from.id, creation: &from.creation });
+        let Link { parent, creation, source } = lineage::link(&job.id, made_from, starts_creation);
+        (job.parent, job.creation, job.source) = (parent, creation, source);
         insert(&connection, &job, lane)?;
         Ok(job)
     }
@@ -379,7 +385,7 @@ fn insert(connection: &Connection, job: &Job, lane: Lane) -> Result<()> {
     connection.execute(
         &format!(
             "INSERT INTO jobs ({COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
         ),
         params![
             job.id,
@@ -397,6 +403,7 @@ fn insert(connection: &Connection, job: &Job, lane: Lane) -> Result<()> {
             job.parent,
             job.creation,
             optional_json(&Some(&job.then).filter(|steps| !steps.is_empty()))?,
+            job.source,
         ],
     )?;
     Ok(())
@@ -450,6 +457,7 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<(Job, Lane)> {
         // Absent only while the store opens, before old jobs are linked.
         creation: row.get::<_, Option<String>>(13)?.unwrap_or_default(),
         then: read_optional_json(row, 14)?.unwrap_or_default(),
+        source: row.get(15)?,
     };
     let lane = decode(3, from_keyword(&row.get::<_, String>(3)?))?;
     Ok((job, lane))
@@ -525,6 +533,7 @@ mod tests {
             ended_at: None,
             parent: None,
             creation: id.to_string(),
+            source: None,
             then: Vec::new(),
         }
     }
@@ -816,14 +825,36 @@ mod tests {
             params: json!({ "latent": "jobs/teapot-model/latent.npz" }),
             ..job("new-export", 60)
         };
-        let stored = store.insert_linked(unlinked, Lane::Gpu).unwrap();
+        let stored = store.insert_linked(unlinked, Lane::Gpu, false).unwrap();
         assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
         assert_eq!(stored.creation, "teapot");
         assert_eq!(store.get("new-export").unwrap(), Some(stored));
 
         // Without a file of a stored job, it starts a creation of its own.
-        let alone = store.insert_linked(job("alone", 70), Lane::Gpu).unwrap();
+        let alone = store.insert_linked(job("alone", 70), Lane::Gpu, false).unwrap();
         assert_eq!((alone.parent, alone.creation.as_str()), (None, "alone"));
+    }
+
+    #[test]
+    fn a_task_that_starts_a_creation_survives_its_source() {
+        let store = Store::in_memory().unwrap();
+        // Finished jobs: one that still waits cannot be deleted.
+        let picture = Job { state: JobState::Succeeded, ..job("picture", 10) };
+        store.insert(&picture, Lane::Gpu).unwrap();
+        let mut edit = Job { state: JobState::Succeeded, ..job("edit", 20) };
+        edit.params = json!({ "image": "jobs/picture/image.png", "instruction": "no hat" });
+        let edit = store.insert_linked(edit, Lane::Gpu, true).unwrap();
+        assert_eq!((edit.parent.as_deref(), edit.creation.as_str()), (None, "edit"));
+        assert_eq!(edit.source.as_deref(), Some("picture"));
+        assert_eq!(store.get("edit").unwrap().unwrap().source.as_deref(), Some("picture"));
+
+        // Two creations in the library, and deleting the first leaves the second.
+        assert_eq!(store.creations(&LibraryQuery::default()).unwrap().len(), 2);
+        let LineDeletion::Deleted(gone) = store.delete_line("picture").unwrap() else {
+            panic!("the picture should be deleted");
+        };
+        assert_eq!(gone, ["picture"]);
+        assert!(store.get("edit").unwrap().is_some());
     }
 
     #[test]

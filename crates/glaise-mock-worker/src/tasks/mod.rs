@@ -5,6 +5,7 @@
 
 pub mod animation;
 pub mod image;
+pub mod redraw;
 pub mod review;
 pub mod rig;
 pub mod shape;
@@ -53,6 +54,7 @@ pub struct Output {
 #[derive(Debug, Clone)]
 pub enum TaskParams {
     Image(image::Params),
+    Redraw(redraw::Params),
     Shape(shape::Params),
     ShapeExport(shape::ExportParams),
     Review(review::Params),
@@ -66,6 +68,9 @@ impl TaskParams {
     pub fn parse(task: &str, params: &Value, data_dir: &Path) -> Result<Self, String> {
         match task {
             image::TASK => image::Params::parse(params).map(Self::Image),
+            redraw::EDIT_TASK | redraw::CHARACTER_TASK | redraw::VIEW_TASK | redraw::PIECE_TASK => {
+                redraw::Params::parse(task, params, data_dir).map(Self::Redraw)
+            }
             shape::TASK => shape::Params::parse(params, data_dir).map(Self::Shape),
             shape::EXPORT_TASK => {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
@@ -82,7 +87,7 @@ impl TaskParams {
 
     pub fn stages(&self) -> Vec<Stage> {
         match self {
-            Self::Image(_) => image::stages(),
+            Self::Image(_) | Self::Redraw(_) => image::stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
             Self::Review(_) | Self::ModelReview(_) => review::stages(),
@@ -102,6 +107,7 @@ impl TaskParams {
     pub fn simulate_failure(&self) -> Option<SimulatedFailure> {
         match self {
             Self::Image(p) => p.simulate_failure,
+            Self::Redraw(p) => p.simulate_failure,
             Self::Shape(p) => p.simulate_failure,
             Self::ShapeExport(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
@@ -117,6 +123,7 @@ impl TaskParams {
         std::fs::create_dir_all(&absolute)?;
         match self {
             Self::Image(p) => p.write(&absolute, output_dir),
+            Self::Redraw(p) => p.write(&absolute, output_dir),
             Self::Shape(p) => p.write(&absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),

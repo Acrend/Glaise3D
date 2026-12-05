@@ -193,7 +193,7 @@ async fn create_job(
     }
     let job = chain::new_job(request.task, request.params, request.then, offer.worker);
     // A job given a file of another job joins the creation of that job: the store links it.
-    let job = app.store.insert_linked(job, offer.task.lane)?;
+    let job = app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?;
     app.announce(Event::Job { job: Box::new(job.clone()) });
     app.wake.notify_one();
     Ok((StatusCode::CREATED, Json(job)))
@@ -431,6 +431,7 @@ async fn import_image(
         ended_at: Some(now),
         parent: None,
         creation: id.clone(),
+        source: None,
         then: Vec::new(),
     };
     // The lane only orders jobs that wait, and this one never does.

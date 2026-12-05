@@ -28,9 +28,71 @@ pub fn source_job<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<&'a s
     values.into_iter().find_map(job_of_path)
 }
 
+/// Where a new job stands among the others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// The job it is made from, when it continues that job's creation.
+    pub parent: Option<String>,
+    /// The creation it belongs to.
+    pub creation: String,
+    /// The job it is made from, when it starts a creation of its own all the same.
+    pub source: Option<String>,
+}
+
+/// A job that was given a file of another job, as the store knows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MadeFrom<'a> {
+    pub job: &'a str,
+    pub creation: &'a str,
+}
+
+/// Links a new job. Given no file of a job, it starts a creation. Given one, it continues the
+/// creation of that job, unless its task `starts_creation`: a picture redrawn from another is
+/// a new entry of the library, and deleting the first must not delete the second.
+pub fn link(id: &str, made_from: Option<MadeFrom<'_>>, starts_creation: bool) -> Link {
+    match made_from {
+        Some(from) if !starts_creation => Link {
+            parent: Some(from.job.to_string()),
+            creation: from.creation.to_string(),
+            source: None,
+        },
+        from => Link {
+            parent: None,
+            creation: id.to_string(),
+            source: from.map(|from| from.job.to_string()),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_job_given_no_file_starts_a_creation() {
+        for starts_creation in [false, true] {
+            let alone = link("new", None, starts_creation);
+            assert_eq!(alone, Link { parent: None, creation: "new".into(), source: None });
+        }
+    }
+
+    #[test]
+    fn a_job_given_a_file_continues_that_creation() {
+        let from = MadeFrom { job: "model", creation: "picture" };
+        let linked = link("rig", Some(from), false);
+        let expected =
+            Link { parent: Some("model".into()), creation: "picture".into(), source: None };
+        assert_eq!(linked, expected);
+    }
+
+    #[test]
+    fn a_task_that_starts_a_creation_keeps_only_a_source() {
+        let from = MadeFrom { job: "picture", creation: "picture" };
+        let linked = link("edit", Some(from), true);
+        let expected =
+            Link { parent: None, creation: "edit".into(), source: Some("picture".into()) };
+        assert_eq!(linked, expected);
+    }
 
     #[test]
     fn a_file_of_a_job_names_that_job() {

@@ -6,7 +6,7 @@ use glaise_protocol::worker::{
     CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
 };
 
-use crate::tasks::{animation, image, review, rig, shape};
+use crate::tasks::{animation, image, redraw, review, rig, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -47,16 +47,54 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
         lane: Lane::Gpu,
         model: Some(model.into()),
         params_schema,
+        starts_creation: false,
     };
     let (name, tasks, model) = match kind {
         ProfileKind::Image => (
             "image",
-            vec![gpu_task(
-                image::TASK,
-                "Generate an image from a text prompt",
-                image::MODEL,
-                image::schema(),
-            )],
+            vec![
+                gpu_task(
+                    image::TASK,
+                    "Generate an image from a text prompt",
+                    image::MODEL,
+                    image::schema(),
+                ),
+                // A picture redrawn from another is a new entry of the library; another view
+                // of a character stays with its front picture.
+                TaskDescriptor {
+                    starts_creation: true,
+                    ..gpu_task(
+                        redraw::EDIT_TASK,
+                        "Edit a picture by an instruction",
+                        image::MODEL,
+                        redraw::schema(redraw::EDIT_TASK),
+                    )
+                },
+                TaskDescriptor {
+                    starts_creation: true,
+                    ..gpu_task(
+                        redraw::CHARACTER_TASK,
+                        "Draw a character from a photograph, front view",
+                        image::MODEL,
+                        redraw::schema(redraw::CHARACTER_TASK),
+                    )
+                },
+                gpu_task(
+                    redraw::VIEW_TASK,
+                    "Draw another view of a character",
+                    image::MODEL,
+                    redraw::schema(redraw::VIEW_TASK),
+                ),
+                TaskDescriptor {
+                    starts_creation: true,
+                    ..gpu_task(
+                        redraw::PIECE_TASK,
+                        "Draw one piece of a character",
+                        image::MODEL,
+                        redraw::schema(redraw::PIECE_TASK),
+                    )
+                },
+            ],
             image_model(),
         ),
         ProfileKind::Shape => (

@@ -29,7 +29,20 @@ pub struct Params {
     #[serde(default = "default_size")]
     height: u32,
     seed: Option<u32>,
+    /// What the real worker adds to the prompt so that the picture suits the 3D step. Accepted
+    /// and reported here, without any effect on the drawing.
+    framing: Option<Framing>,
     pub simulate_failure: Option<SimulatedFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Framing {
+    Auto,
+    Object,
+    Character,
+    Creature,
+    None,
 }
 
 fn default_size() -> u32 {
@@ -66,6 +79,7 @@ impl Params {
         metadata.insert("width".into(), json!(self.width));
         metadata.insert("height".into(), json!(self.height));
         metadata.insert("prompt".into(), json!(self.prompt));
+        metadata.insert("framing".into(), json!(self.framing.unwrap_or(Framing::Auto)));
         Ok(Output { artefacts: vec![artefact], metadata })
     }
 }
@@ -88,6 +102,12 @@ pub fn schema() -> Value {
             "width": { "type": "integer", "minimum": 256, "maximum": 2048, "default": 1024 },
             "height": { "type": "integer", "minimum": 256, "maximum": 2048, "default": 1024 },
             "seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+            "framing": {
+                "description": "How the subject is framed for the 3D step.",
+                "type": "string",
+                "enum": ["auto", "object", "character", "creature", "none"],
+                "default": "auto"
+            },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -119,7 +139,7 @@ fn caption(prompt: &str) -> String {
     if chars.next().is_some() { format!("{head}...") } else { head }
 }
 
-fn render(prompt: &str, width: u32, height: u32, seed: u64) -> String {
+pub(super) fn render(prompt: &str, width: u32, height: u32, seed: u64) -> String {
     let mut rng = Rng::new(seed ^ fnv1a(prompt));
     let hue = rng.below(360);
     let (w, h) = (width as f32, height as f32);
@@ -177,6 +197,8 @@ mod tests {
         assert!(Params::parse(&json!({"prompt": "  "})).is_err());
         assert!(Params::parse(&json!({"prompt": "a", "width": 100})).is_err());
         assert!(Params::parse(&json!({"prompt": "a", "colour": "red"})).is_err());
+        assert!(Params::parse(&json!({"prompt": "a", "framing": "portrait"})).is_err());
+        assert!(Params::parse(&json!({"prompt": "a", "framing": "character"})).is_ok());
         assert!(Params::parse(&json!({"prompt": "a", "simulate_failure": "boom"})).is_err());
         assert!(
             Params::parse(&json!({"prompt": "a", "seed": 3, "simulate_failure": "internal"}))

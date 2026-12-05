@@ -31,6 +31,7 @@ pub(crate) fn new_job(task: String, params: Value, then: Vec<Step>, worker: Stri
         ended_at: None,
         parent: None,
         creation: id,
+        source: None,
         then,
     }
 }
@@ -42,8 +43,8 @@ pub(crate) fn continue_after(app: &App, finished: &Job) -> store::Result<()> {
             (None, Some(offer)) => {
                 let Follower { task, params, then, .. } = follower;
                 // Linked by the file it is given, as a job created by a client would be.
-                app.store
-                    .insert_linked(new_job(task, params, then, offer.worker), offer.task.lane)?
+                let job = new_job(task, params, then, offer.worker);
+                app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?
             }
             (Some(role), _) => {
                 let reason = format!("the job before it gave no file of role {role:?}");

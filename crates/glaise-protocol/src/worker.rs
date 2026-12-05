@@ -75,6 +75,11 @@ pub struct TaskDescriptor {
     /// JSON Schema of the task's parameters.
     #[schema(value_type = Object)]
     pub params_schema: Value,
+    /// True when what the task makes is the start of a creation of its own even though it is
+    /// given a file of another job: a picture redrawn from a picture, a piece of a character.
+    /// Such a job has no parent; it remembers where it comes from as its `source`.
+    #[serde(default)]
+    pub starts_creation: bool,
 }
 
 /// A model a worker can load, with what it costs and what its licence allows.
