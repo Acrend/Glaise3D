@@ -1,7 +1,8 @@
 #!/bin/sh
 # Smoke test of what version 0.6.0 and 0.7.0 added, through the public API of the running GPU
 # stack only: a detected memory budget, a framed character, an edited picture, two pieces with
-# their 3D models (a chosen number of faces, a normal map), their placement and their merge.
+# their 3D models (a chosen number of faces, a normal map), their placement against a model of
+# the whole character, their merge, and the review of the assembled model on its board.
 #
 #   task up:gpu && task test:gpu:pieces          (or: scripts/gpu-smoke-pieces.sh)
 #
@@ -171,6 +172,17 @@ const merge = await run("the merge", {
 check(merge.creation === master.id, "the merged model belongs to the creation of the character");
 const merged = await glb(artefact(merge, "model").path);
 check(merged.whole && (merged.gltf.meshes ?? []).length >= 1, `the merged GLB is served whole (${merge.result.metadata.faces} faces, atlas ${merge.result.metadata.atlas})`);
+
+// 7. The assembled model has a board of its views, and the judge reviews it on that board.
+const board = artefact(merge, "views");
+check(board?.media_type === "image/png" && board.bytes > 10000, `the merged model comes with a board of its views (${board?.bytes} bytes)`);
+const reviewed = await run("the review of the assembled model", {
+  task: "model.review",
+  params: { board: board.path, reference: picture.path, request: "a young knight in plate armour with short red hair" },
+});
+const mark = reviewed.result.metadata.review?.score;
+check(Number.isInteger(mark) && reviewed.parent === merge.id, `the assembled model is reviewed from its board (${mark} out of 100)`);
+console.log(`     ${reviewed.result.metadata.review?.summary}`);
 
 for (const [name, job] of [["character", master], ["edit", edit], ["piece picture", pieces[0].piece], ["piece model", pieces[0].model], ["placement", place], ["merge", merge]]) {
   console.log(`\nmeasures of the ${name} job:`);
