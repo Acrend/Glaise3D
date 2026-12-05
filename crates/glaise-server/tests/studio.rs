@@ -133,6 +133,14 @@ impl Studio {
         self.get_json("/api/v1/system").await
     }
 
+    /// The names of the tasks one worker offers, as `GET /tasks` lists them.
+    async fn tasks_of(&self, worker: &str) -> Vec<String> {
+        let listed: Value = self.get_json("/api/v1/tasks").await;
+        let tasks = listed["tasks"].as_array().expect("a list of tasks");
+        let of_worker = tasks.iter().filter(|task| task["worker"] == worker);
+        of_worker.map(|task| task["task"]["name"].as_str().expect("a name").to_string()).collect()
+    }
+
     /// Creates a job and returns it as the API answers: `queued`.
     async fn create(&self, task: &str, params: Value) -> Job {
         let (status, body) = self.try_create(task, params).await;
@@ -858,6 +866,47 @@ async fn the_event_stream_opens_with_workers_then_follows_a_job_to_its_end() {
 
     assert_eq!(states.first(), Some(&JobState::Queued));
     assert_eq!(states.last(), Some(&JobState::Succeeded));
+}
+
+#[tokio::test]
+async fn a_worker_that_comes_back_changed_is_read_again() {
+    // The judge is started here, so that it can be stopped and replaced on the same address.
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let address = listener.local_addr().expect("worker address");
+    let folder = data_dir.path().to_path_buf();
+    let config = move |profile| WorkerConfig { profile, data_dir: folder.clone(), speed: FAST };
+    let (stop, stopped) = oneshot::channel::<()>();
+    let first =
+        tokio::spawn(glaise_mock_worker::serve(listener, config(ProfileKind::Judge), async {
+            let _ = stopped.await;
+        }));
+    let image_url = start_worker(ProfileKind::Image, &data_dir, FAST).await;
+    let shape_url = start_worker(ProfileKind::Shape, &data_dir, FAST).await;
+    let judge_url = format!("http://{address}");
+    let http = reqwest::Client::new();
+    let mut studio = Studio { image_url, shape_url, judge_url, data_dir, http, plane: None };
+    studio.start_plane(None).await;
+    assert_eq!(studio.tasks_of("judge").await, ["image.review", "model.review"]);
+
+    // It goes away, and the control plane sees it gone.
+    stop.send(()).expect("stop the worker");
+    first.await.expect("worker task").expect("worker stopped cleanly");
+    let started = Instant::now();
+    while studio.system().await.workers.iter().any(|w| w.name == "judge" && w.reachable) {
+        assert!(started.elapsed() < PATIENCE, "the absence was never seen");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Another worker answers at the same address: what it offers replaces what was known.
+    let listener = TcpListener::bind(address).await.expect("bind the same address again");
+    let replacement = config(ProfileKind::Image);
+    tokio::spawn(glaise_mock_worker::serve(listener, replacement, std::future::pending()));
+    let started = Instant::now();
+    while studio.tasks_of("judge").await != ["image.generate"] {
+        assert!(started.elapsed() < PATIENCE, "the new manifest was never read");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 #[tokio::test]

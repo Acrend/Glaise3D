@@ -81,14 +81,18 @@ async fn refresh_workers(app: &App) {
     }
 }
 
-/// The manifest (fetched once) and the current status of a worker.
+/// The manifest and the current status of a worker.
+///
+/// The manifest is asked for at the first contact and again after every absence: a worker that
+/// went away may come back as another version, with other tasks or other memory figures. While
+/// it keeps answering, what it offers cannot change, and one request per turn is enough.
 async fn ask(
     client: &WorkerClient,
     entry: &Entry,
 ) -> Result<(WorkerManifest, WorkerStatus), WorkerError> {
     let manifest = match &entry.manifest {
-        Some(manifest) => manifest.clone(),
-        None => {
+        Some(manifest) if entry.status.is_some() => manifest.clone(),
+        _ => {
             let manifest = client.manifest(&entry.url).await?;
             if manifest.protocol.major != PROTOCOL.major {
                 return Err(WorkerError::Unreachable(format!(
