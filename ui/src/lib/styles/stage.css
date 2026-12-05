@@ -480,7 +480,8 @@
   font-size: 12.5px;
   pointer-events: none;
 }
-.stage-state:has(.succeeded):not(:has(> span:first-child + span)) {
+/* A finished result speaks for itself: its state stays for screen readers only. */
+.stage-state:has(.succeeded) {
   width: 1px;
   height: 1px;
   overflow: hidden;

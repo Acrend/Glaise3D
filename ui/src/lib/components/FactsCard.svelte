@@ -8,6 +8,7 @@
 
   // Facts a worker is known to report. Any other key is shown as it came.
   const FACT_LABELS: Record<string, MessageKey> = {
+    prompt: 'promptLabel',
     seed: 'metaSeed',
     resolution: 'metaResolution',
     width: 'metaWidth',
