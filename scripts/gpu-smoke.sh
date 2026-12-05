@@ -181,8 +181,15 @@ check(modelKeys === "geometry all_sides anatomy fidelity textures", `it marks th
 check(fifth.job.parent === second.job.id, "the review of the model says it was made from the model");
 
 // A skeleton and skin weights for the model: a GLB that carries them, and the same thing as FBX.
-const askedRig = await post("/api/v1/jobs", { task: "rig.generate", params: { model: model.path, tries: 1, seed: 3 } });
-check(askedRig.response.ok, `rig job created on the model (HTTP ${askedRig.response.status})`);
+// The rig carries a step: when it succeeds, the control plane itself asks for a clip of it.
+const movement = { prompt: "sways from side to side", tries: 1, seed: 5 };
+const clipStep = { task: "animation.generate", params: movement, param: "rig", role: "rig" };
+const askedRig = await post("/api/v1/jobs", {
+  task: "rig.generate",
+  params: { model: model.path, tries: 1, seed: 3 },
+  then: [clipStep],
+});
+check(askedRig.response.ok, `rig job created on the model, with a clip to follow (HTTP ${askedRig.response.status})`);
 const sixth = await finish(askedRig.body.id, 40 * 60000);
 check(sixth.job.state === "succeeded", `rig job succeeded in ${seconds(sixth.seconds)}${sixth.job.error ? ": " + sixth.job.error.message : ""}`);
 const rig = sixth.job.result.artefacts.find((a) => a.role === "rig");
@@ -202,18 +209,22 @@ const fbxBytes = Buffer.from(await fbxFile.arrayBuffer());
 check(fbxFile.status === 200 && fbxBytes.subarray(0, 18).toString("latin1") === "Kaydara FBX Binary" && fbxBytes.length === fbx.bytes, `the FBX is served and is a binary FBX (${fbx?.bytes} bytes)`);
 check(sixth.job.parent === second.job.id, "the rig says it was made from the model");
 
-// A clip for the rig, from a sentence. Its model is fetched only when a person agreed: asked
-// without that agreement, the job either finds the files or says they are missing.
+// A clip for the rig, from a sentence: the job the step became. Its model is fetched only when
+// a person agreed: asked without that agreement, the job either finds the files or says they
+// are missing.
 const line = [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
-const movement = { rig: rig.path, prompt: "sways from side to side", tries: 1, seed: 5 };
-const askedClip = await post("/api/v1/jobs", { task: "animation.generate", params: movement });
-check(askedClip.response.ok, `animation job created on the rig (HTTP ${askedClip.response.status})`);
-let seventh = await finish(askedClip.body.id, 40 * 60000);
+const followed = await waitFor("the clip that follows the rig", 60000, async () => {
+  const { body } = await api("/api/v1/jobs");
+  const job = body.jobs.find((candidate) => candidate.parent === sixth.job.id);
+  return { done: Boolean(job), value: job, note: "not created yet" };
+});
+check(followed.task === "animation.generate" && followed.params.rig === rig.path, "the control plane created the clip job and gave it the rig");
+let seventh = await finish(followed.id, 40 * 60000);
 line.push(seventh.job.id);
 if (seventh.job.state !== "succeeded") {
   check(seventh.job.error?.code === "model_missing", `without an agreement the job does not download the model (${seventh.job.error?.code}: ${seventh.job.error?.message})`);
   if (process.env.SMOKE_UNIMATE_DOWNLOAD === "1") {
-    const agreed = await post("/api/v1/jobs", { task: "animation.generate", params: { ...movement, download: true } });
+    const agreed = await post("/api/v1/jobs", { task: "animation.generate", params: { ...movement, rig: rig.path, download: true } });
     seventh = await finish(agreed.body.id, 40 * 60000);
     line.push(seventh.job.id);
   } else {
