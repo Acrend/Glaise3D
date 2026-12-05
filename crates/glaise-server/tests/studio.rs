@@ -118,6 +118,8 @@ impl Studio {
             ram_budget_mb: budget.map(|(_, ram)| ram),
             poll_ms: 20,
             worker_grace_s: 1,
+            access_token: None,
+            published_address: None,
         };
         let app = App::new(config).expect("start the control plane");
         let (stop, stopped) = oneshot::channel();

@@ -11,6 +11,9 @@
 //! | `POST /workers/{name}/unload` | | [`WorkerInfo`] |
 //! | `POST /models/{id}/download` | | 202 [`WorkerInfo`] |
 //! | `DELETE /models/{id}/files` | | [`WorkerInfo`] |
+//! | `GET /access` | | [`AccessState`] |
+//! | `POST /access` | [`AccessRequest`] | 204, and a session cookie when the gate is on |
+//! | `DELETE /access` | | 204 |
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -323,6 +326,29 @@ pub enum Event {
     Workers { workers: Vec<WorkerInfo> },
     /// Jobs were deleted, with their files.
     Deleted { jobs: Vec<String> },
+}
+
+/// Whether this client may use the API. Answer of `GET /api/v1/access`, which needs no session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AccessState {
+    /// True when the control plane asks for the access token: it was started with one.
+    pub required: bool,
+    /// True when this client may use the rest of the API: no token is required, or the request
+    /// carried a live session.
+    pub granted: bool,
+}
+
+/// Body of `POST /api/v1/access`: the token chosen by the owner, given once for a session.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AccessRequest {
+    pub token: String,
+}
+
+// Written by hand so that a request logged by mistake never shows the token.
+impl std::fmt::Debug for AccessRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("AccessRequest").finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

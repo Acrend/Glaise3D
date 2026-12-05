@@ -45,6 +45,18 @@ pub struct ServeConfig {
     /// How long a silent worker is waited for before its running job is declared failed, in seconds.
     #[arg(long, env = "GLAISE_WORKER_GRACE_S", default_value_t = 30)]
     pub worker_grace_s: u64,
+
+    /// The token that opens the application to another machine, sixteen characters at least.
+    /// Without it nothing is asked. Prefer the environment variable: an option shows in the list
+    /// of processes.
+    #[arg(long, env = "GLAISE_ACCESS_TOKEN", hide_env_values = true)]
+    pub access_token: Option<String>,
+
+    /// The address of this machine the application is published on (in a container, the
+    /// address of the host, not `GLAISE_LISTEN`). Glaise refuses to start when other machines
+    /// can reach it and no access token is set.
+    #[arg(long, env = "GLAISE_PUBLISHED_ADDRESS")]
+    pub published_address: Option<String>,
 }
 
 impl ServeConfig {

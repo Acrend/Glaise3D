@@ -11,6 +11,7 @@ use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -35,7 +36,7 @@ use utoipa::{IntoParams, OpenApi};
 use crate::app::App;
 use crate::config::JOBS_DIR;
 use crate::store::{LibraryQuery, LineDeletion, StoreError};
-use crate::{chain, engine, management};
+use crate::{access, chain, engine, management};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
 const MAX_LIST_LIMIT: u32 = 500;
@@ -49,9 +50,12 @@ const MAX_FILE_NAME_CHARS: usize = 200;
     info(
         title = "Glaise3D API",
         version = "1.0",
-        description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand."
+        description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden)."
     ),
     paths(
+        crate::access::access_state,
+        crate::access::enter,
+        crate::access::leave,
         system,
         management::choose_budget,
         management::park,
@@ -96,8 +100,8 @@ pub fn router(app: Arc<App>) -> Router {
             HeaderValue::from_static("nosniff"),
         ));
 
-    let router = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
+    // Everything under /api needs a session when the gate is on, except the routes that give one.
+    let api = Router::new()
         .route(
             "/api/v1/openapi.json",
             get(|| async { ([("content-type", "application/json")], openapi_json()) }),
@@ -126,7 +130,14 @@ pub fn router(app: Arc<App>) -> Router {
             any(|| async {
                 Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such endpoint")
             }),
-        );
+        )
+        .route_layer(from_fn_with_state(app.clone(), access::require_session))
+        .merge(access::routes())
+        // Outside the session check: a write sent by another site is refused, gate on or off.
+        .route_layer(from_fn(access::refuse_other_sites));
+
+    // The interface and the health check hold nothing private: the gate screen needs them.
+    let router = Router::new().route("/healthz", get(|| async { "ok" })).merge(api);
 
     let router = match &app.config.ui_dir {
         // The interface is a single-page application: unknown paths get its entry page.

@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::future::Future;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use glaise_protocol::api::{Event, Job};
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify, broadcast, watch};
 
+use crate::access::Access;
 use crate::config::ServeConfig;
 use crate::memory::Memory;
 use crate::store::{self, Store};
@@ -37,6 +39,8 @@ pub struct App {
     pub turn: Mutex<()>,
     /// The workers that were asked to park or unload their model and have not answered yet.
     pub moving_models: InFlight,
+    /// The access gate: whether a token is required, the sessions it gave.
+    pub access: Access,
     stopping: watch::Sender<bool>,
 }
 
@@ -64,7 +68,14 @@ impl InFlight {
 }
 
 impl App {
+    /// Prepares the control plane. Refuses, with the reason, when the access settings would make
+    /// it reachable from another machine without a token.
     pub fn new(config: ServeConfig) -> anyhow::Result<Arc<Self>> {
+        let gate = glaise_core::access::gate(
+            config.access_token.as_deref(),
+            config.published_address.as_deref(),
+        )
+        .context("the access settings are not safe")?;
         let jobs_dir = config.jobs_dir();
         std::fs::create_dir_all(&jobs_dir)
             .with_context(|| format!("cannot create the data directory {}", jobs_dir.display()))?;
@@ -79,6 +90,7 @@ impl App {
             wake: Notify::new(),
             turn: Mutex::new(()),
             moving_models: InFlight::default(),
+            access: Access::new(gate),
             stopping: watch::channel(false).0,
             store,
             config,
@@ -116,6 +128,8 @@ impl App {
 }
 
 /// Serves the API on `listener` and runs the engine until `shutdown` completes.
+///
+/// Handlers may ask for the address of the connection: the access gate counts wrong tokens by it.
 pub async fn serve(
     app: Arc<App>,
     listener: TcpListener,
@@ -123,7 +137,8 @@ pub async fn serve(
 ) -> anyhow::Result<()> {
     let engine = tokio::spawn(engine::run(app.clone()));
     let router = api::router(app.clone());
-    let served = axum::serve(listener, router)
+    let service = router.into_make_service_with_connect_info::<SocketAddr>();
+    let served = axum::serve(listener, service)
         .with_graceful_shutdown(async move {
             shutdown.await;
             let _ = app.stopping.send(true);

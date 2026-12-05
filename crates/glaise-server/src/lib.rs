@@ -9,10 +9,13 @@
 //! - [`workers`]: what is known of each worker, and the HTTP client that talks to them.
 //! - [`engine`]: the loop that follows running jobs and starts waiting ones.
 //! - [`api`]: the public HTTP API and its OpenAPI document.
+//! - [`access`]: the access gate in front of the API, when the application is opened to another
+//!   machine.
 //! - [`app`]: shared state and start-up.
 //!
 //! The rules themselves (job states, scheduling, memory planning) are in `glaise-core`.
 
+pub mod access;
 pub mod api;
 pub mod app;
 mod chain;

@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+    "/api/v1/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a token is required, and whether this client has a session. Served without one. */
+        get: operations["access_state"];
+        put?: never;
+        /**
+         * Gives the access token once, for a session held in a cookie (`glaise_session`).
+         * @description Five wrong tokens from one address, or thirty from all addresses together, within ten
+         *     minutes, and the next ones are not compared: the answer is 429 with the seconds to wait. A
+         *     session that already exists keeps working meanwhile. When no token is required, the answer
+         *     is 204 and no cookie.
+         */
+        post: operations["enter"];
+        /** Ends the session of this browser. Served without one: ending nothing is not an error. */
+        delete: operations["leave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creations": {
         parameters: {
             query?: never;
@@ -290,6 +315,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Body of `POST /api/v1/access`: the token chosen by the owner, given once for a session. */
+        AccessRequest: {
+            token: string;
+        };
+        /** @description Whether this client may use the API. Answer of `GET /api/v1/access`, which needs no session. */
+        AccessState: {
+            /**
+             * @description True when this client may use the rest of the API: no token is required, or the request
+             *     carried a live session.
+             */
+            granted: boolean;
+            /** @description True when the control plane asks for the access token: it was started with one. */
+            required: boolean;
+        };
         ApiError: {
             error: components["schemas"]["ErrorInfo"];
         };
@@ -374,7 +413,7 @@ export interface components {
             jobs: string[];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_params" | "not_found" | "conflict" | "busy" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "internal";
+        ErrorCode: "invalid_params" | "not_found" | "conflict" | "busy" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "unauthorized" | "forbidden" | "too_many_attempts" | "internal";
         /** @description Why something failed, as a stable code for programs and a message for people. */
         ErrorInfo: {
             code: components["schemas"]["ErrorCode"];
@@ -780,6 +819,89 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    access_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessState"];
+                };
+            };
+        };
+    };
+    enter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The token is right, or none is required */
+            204: {
+                headers: {
+                    /** @description The session, when a token is required: `glaise_session=…; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000` */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many wrong tokens: this one was not compared */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is over */
+            204: {
+                headers: {
+                    /** @description A cookie that expires at once */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_creations: {
         parameters: {
             query?: {

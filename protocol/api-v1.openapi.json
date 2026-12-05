@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Glaise3D API",
-    "description": "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.",
+    "description": "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden).",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -10,6 +10,107 @@
     "version": "1.0"
   },
   "paths": {
+    "/api/v1/access": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Whether a token is required, and whether this client has a session. Served without one.",
+        "operationId": "access_state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Gives the access token once, for a session held in a cookie (`glaise_session`).",
+        "description": "Five wrong tokens from one address, or thirty from all addresses together, within ten\nminutes, and the next ones are not compared: the answer is 429 with the seconds to wait. A\nsession that already exists keeps working meanwhile. When no token is required, the answer\nis 204 and no cookie.",
+        "operationId": "enter",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The token is right, or none is required",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The session, when a token is required: `glaise_session=…; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`"
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong tokens: this one was not compared",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Ends the session of this browser. Served without one: ending nothing is not an error.",
+        "operationId": "leave",
+        "responses": {
+          "204": {
+            "description": "The session is over",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "A cookie that expires at once"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/creations": {
       "get": {
         "tags": [
@@ -803,6 +904,36 @@
   },
   "components": {
     "schemas": {
+      "AccessRequest": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/access`: the token chosen by the owner, given once for a session.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessState": {
+        "type": "object",
+        "description": "Whether this client may use the API. Answer of `GET /api/v1/access`, which needs no session.",
+        "required": [
+          "required",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "description": "True when this client may use the rest of the API: no token is required, or the request\ncarried a live session."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when the control plane asks for the access token: it was started with one."
+          }
+        }
+      },
       "ApiError": {
         "type": "object",
         "required": [
@@ -1034,6 +1165,9 @@
           "model_missing",
           "worker_unavailable",
           "interrupted",
+          "unauthorized",
+          "forbidden",
+          "too_many_attempts",
           "internal"
         ]
       },

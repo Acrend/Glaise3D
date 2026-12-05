@@ -58,6 +58,9 @@ ErrorCode: TypeAlias = Literal[
     'model_missing',
     'worker_unavailable',
     'interrupted',
+    'unauthorized',
+    'forbidden',
+    'too_many_attempts',
     'internal',
 ]
 

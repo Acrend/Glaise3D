@@ -15,7 +15,8 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Run the API server, the job queue and the interface.
-    Serve(ServeConfig),
+    // Boxed: the options are many, and the other command carries none.
+    Serve(Box<ServeConfig>),
     /// Print the OpenAPI document of the public API (committed as protocol/api-v1.openapi.json).
     Openapi,
 }
@@ -34,11 +35,16 @@ async fn main() -> anyhow::Result<()> {
                 .with_max_level(tracing::Level::INFO)
                 .with_ansi(colours)
                 .init();
-            let listener = TcpListener::bind(config.listen).await?;
-            let workers: Vec<&str> =
-                config.workers.iter().map(|worker| worker.name.as_str()).collect();
-            tracing::info!(version = glaise_server::VERSION, listen = %listener.local_addr()?, ?workers, "glaise is starting");
-            app::serve(App::new(config)?, listener, shutdown_signal()).await
+            let workers: Vec<String> =
+                config.workers.iter().map(|worker| worker.name.clone()).collect();
+            // Prepared before listening: settings that would expose the application stop the
+            // start here, before anything can reach it.
+            let listen = config.listen;
+            let app = App::new(*config)?;
+            let listener = TcpListener::bind(listen).await?;
+            let gate = if app.access.required() { "token" } else { "open" };
+            tracing::info!(version = glaise_server::VERSION, listen = %listener.local_addr()?, ?workers, gate, "glaise is starting");
+            app::serve(app, listener, shutdown_signal()).await
         }
     }
 }

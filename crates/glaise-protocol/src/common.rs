@@ -77,6 +77,14 @@ pub enum ErrorCode {
     WorkerUnavailable,
     /// The control plane stopped while the job was running.
     Interrupted,
+    /// The access gate is on and the request carries no live session: send the access token to
+    /// `POST /api/v1/access` first, or the token sent there was wrong.
+    Unauthorized,
+    /// A request that changes something was sent by a page of another site.
+    Forbidden,
+    /// Too many wrong access tokens were sent: the next one is not even compared until the
+    /// time given in `Retry-After` has passed.
+    TooManyAttempts,
     /// Anything else. The message says what.
     Internal,
 }
