@@ -15,7 +15,9 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use glaise_core::lineage;
-use glaise_protocol::api::{Creation, Job, JobState};
+use glaise_protocol::api::{
+    CONTROL_PLANE, Creation, CreationOrder, Job, JobState, MODEL_ROLE, ModelFilter, PictureOrigin,
+};
 use glaise_protocol::common::{Lane, TimestampMs};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -180,19 +182,25 @@ impl Store {
         self.select("WHERE state IN (?1, ?2) ORDER BY created_at, rowid", [queued, running])
     }
 
-    /// The library: the creations that have a picture or may still get one, most recently
-    /// updated first. A first job that failed or was cancelled left nothing to build on: it
-    /// stays in the list of jobs and is not a creation to browse.
-    ///
-    /// With `search`, only the creations whose first job has a text parameter (a prompt, a file
-    /// name) that contains it; letters of the basic alphabet match in either case.
-    pub fn creations(&self, search: Option<&str>, limit: u32) -> Result<Vec<Creation>> {
-        let pattern = search.map(like_pattern);
+    /// The library: the creations that have a picture or may still get one. A first job that
+    /// failed or was cancelled left nothing to build on: it stays in the list of jobs and is
+    /// not a creation to browse. See [`LibraryQuery`] for what narrows and orders the list.
+    pub fn creations(&self, query: &LibraryQuery<'_>) -> Result<Vec<Creation>> {
+        let pattern = query.search.map(like_pattern);
         let alive = [JobState::Queued, JobState::Running, JobState::Succeeded];
         let [queued, running, succeeded] = alive.map(|state| keyword(&state));
+        let brought = query.picture.map(|origin| origin == PictureOrigin::Brought);
+        let with_model = query.models.map(|filter| filter == ModelFilter::With);
+        // Every job of a creation is in its group: the oldest is where it started, the latest
+        // is its last update.
+        let order = match query.order {
+            CreationOrder::Updated => "MAX(created_at) DESC, MAX(rowid) DESC",
+            CreationOrder::Newest => "MIN(created_at) DESC, MIN(rowid) DESC",
+            CreationOrder::Oldest => "MIN(created_at), MIN(rowid)",
+        };
         let ids: Vec<String> = {
             let connection = self.connection();
-            let mut statement = connection.prepare(
+            let mut statement = connection.prepare(&format!(
                 "SELECT creation FROM jobs
                  WHERE creation IN (
                      SELECT origin.id FROM jobs AS origin
@@ -200,15 +208,28 @@ impl Store {
                        AND origin.state IN (?3, ?4, ?5)
                        AND (?1 IS NULL OR EXISTS (
                            SELECT 1 FROM json_each(origin.params) AS member
-                           WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\')))
+                           WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\'))
+                       AND (?6 IS NULL OR (origin.worker = ?7) = ?6)
+                       AND (?8 IS NULL OR ?8 = EXISTS (
+                           SELECT 1 FROM jobs AS made, json_each(made.result, '$.artefacts') AS artefact
+                           WHERE made.creation = origin.id AND made.state = ?5
+                             AND json_extract(artefact.value, '$.role') = ?9)))
                  GROUP BY creation
-                 ORDER BY MAX(created_at) DESC, MAX(rowid) DESC
-                 LIMIT ?2",
-            )?;
-            let rows = statement
-                .query_map(params![pattern, limit, queued?, running?, succeeded?], |row| {
-                    row.get(0)
-                })?;
+                 ORDER BY {order}
+                 LIMIT ?2"
+            ))?;
+            let values = params![
+                pattern,
+                query.limit,
+                queued?,
+                running?,
+                succeeded?,
+                brought,
+                CONTROL_PLANE,
+                with_model,
+                MODEL_ROLE
+            ];
+            let rows = statement.query_map(values, |row| row.get(0))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
         let mut creations = Vec::with_capacity(ids.len());
@@ -253,6 +274,33 @@ impl Store {
 
     fn select(&self, clause: &str, values: impl rusqlite::Params) -> Result<Vec<(Job, Lane)>> {
         select(&self.connection(), clause, values)
+    }
+}
+
+/// What narrows and orders the library. The default is everything, most recently updated first.
+#[derive(Debug, Clone, Copy)]
+pub struct LibraryQuery<'a> {
+    /// Only the creations whose first job has a text parameter (a prompt, a file name) that
+    /// contains this; letters of the basic alphabet match in either case.
+    pub search: Option<&'a str>,
+    /// Only the creations whose picture was generated, or was brought by the user.
+    pub picture: Option<PictureOrigin>,
+    /// Only the creations with a finished 3D model, or without any.
+    pub models: Option<ModelFilter>,
+    pub order: CreationOrder,
+    /// How many creations at most.
+    pub limit: u32,
+}
+
+impl Default for LibraryQuery<'_> {
+    fn default() -> Self {
+        Self {
+            search: None,
+            picture: None,
+            models: None,
+            order: CreationOrder::default(),
+            limit: 100,
+        }
     }
 }
 
@@ -506,10 +554,11 @@ mod tests {
     #[test]
     fn creations_come_most_recently_updated_first() {
         let store = library();
-        let all = store.creations(None, 10).unwrap();
+        let all = store.creations(&LibraryQuery::default()).unwrap();
         // The teapot started first, but its export is the latest thing that happened.
         assert_eq!(all.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["teapot", "cat"]);
-        assert_eq!(store.creations(None, 1).unwrap().len(), 1);
+        let first = LibraryQuery { limit: 1, ..LibraryQuery::default() };
+        assert_eq!(store.creations(&first).unwrap().len(), 1);
     }
 
     #[test]
@@ -525,7 +574,7 @@ mod tests {
             store.insert(&Job { state, ..job(id, 100) }, Lane::Gpu).unwrap();
         }
         let mut listed: Vec<String> =
-            store.creations(None, 10).unwrap().into_iter().map(|c| c.id).collect();
+            store.creations(&LibraryQuery::default()).unwrap().into_iter().map(|c| c.id).collect();
         listed.sort();
         assert_eq!(listed, ["cat", "teapot", "waiting", "working"]);
         // It can still be read by its identifier, and so deleted.
@@ -533,10 +582,72 @@ mod tests {
     }
 
     #[test]
+    fn the_library_is_narrowed_by_where_the_picture_came_from_and_by_its_models() {
+        use glaise_protocol::common::{Artefact, TaskResult};
+        let store = Store::in_memory().unwrap();
+        let done = |job: Job, role: &str| Job {
+            state: JobState::Succeeded,
+            result: Some(TaskResult {
+                artefacts: vec![Artefact {
+                    role: role.to_string(),
+                    path: format!("jobs/{}/file", job.id),
+                    media_type: "application/octet-stream".to_string(),
+                    bytes: 1,
+                }],
+                ..TaskResult::default()
+            }),
+            ..job
+        };
+        // A generated picture with a finished model, a brought picture whose model failed, and
+        // a generated picture with a model still at work.
+        let teapot = done(job("teapot", 10), "image");
+        let brought =
+            Job { worker: CONTROL_PLANE.to_string(), ..done(job("brought", 20), "image") };
+        let cat = Job { params: json!({ "prompt": "a cat" }), ..done(job("cat", 30), "image") };
+        let failed = Job { state: JobState::Failed, ..made_from(&brought, "brought-model", 40) };
+        let stored = [
+            done(made_from(&teapot, "teapot-model", 50), "model"),
+            failed,
+            made_from(&cat, "cat-model", 60),
+            teapot,
+            brought,
+            cat,
+        ];
+        for job in &stored {
+            store.insert(job, Lane::Gpu).unwrap();
+        }
+        let found = |query: LibraryQuery<'_>| -> Vec<String> {
+            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect()
+        };
+        let all = LibraryQuery::default;
+
+        assert_eq!(found(all()), ["cat", "teapot", "brought"]);
+        let picture = |origin| LibraryQuery { picture: Some(origin), ..all() };
+        assert_eq!(found(picture(PictureOrigin::Brought)), ["brought"]);
+        assert_eq!(found(picture(PictureOrigin::Generated)), ["cat", "teapot"]);
+        let models = |filter| LibraryQuery { models: Some(filter), ..all() };
+        assert_eq!(found(models(ModelFilter::With)), ["teapot"]);
+        assert_eq!(found(models(ModelFilter::Without)), ["cat", "brought"]);
+        // Filters add up, with the search too.
+        let both = LibraryQuery {
+            picture: Some(PictureOrigin::Generated),
+            ..models(ModelFilter::Without)
+        };
+        assert_eq!(found(both), ["cat"]);
+        assert_eq!(found(LibraryQuery { search: Some("cat"), ..both }), ["cat"]);
+        assert!(found(LibraryQuery { search: Some("teapot"), ..both }).is_empty());
+
+        let ordered = |order| LibraryQuery { order, ..all() };
+        assert_eq!(found(ordered(CreationOrder::Newest)), ["cat", "brought", "teapot"]);
+        assert_eq!(found(ordered(CreationOrder::Oldest)), ["teapot", "brought", "cat"]);
+    }
+
+    #[test]
     fn the_search_reads_the_texts_of_the_first_job_only() {
         let store = library();
         let found = |text: &str| -> Vec<String> {
-            store.creations(Some(text), 10).unwrap().into_iter().map(|c| c.id).collect()
+            let query = LibraryQuery { search: Some(text), ..LibraryQuery::default() };
+            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect()
         };
         assert_eq!(found("TEAPOT"), ["teapot"], "letters match in either case");
         assert_eq!(found("cat.png"), ["cat"]);

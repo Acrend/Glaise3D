@@ -73,8 +73,10 @@ Every job says what it was made from: `parent` is the job that wrote the file it
 (the picture of a 3D model, the latent of an export), and `creation` is the first job of that
 line. A creation is the set of jobs that share it
 ([ADR 0018](../decisions/0018-a-creation-is-a-line-of-jobs.md)). `GET /creations` lists the
-creations whose first job gave a picture or is still at work; `search` keeps those whose prompt or
-file name contains the text.
+creations whose first job gave a picture or is still at work. Its parameters add up: `search`
+keeps those whose prompt or file name contains the text, `picture` those whose picture was
+`generated` or `brought`, `models` those `with` or `without` a finished 3D model, and `sort`
+orders the list (`updated`, `newest`, `oldest`).
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.

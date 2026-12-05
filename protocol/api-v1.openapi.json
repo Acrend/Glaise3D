@@ -15,7 +15,7 @@
         "tags": [
           "library"
         ],
-        "summary": "The library: every picture with what was made from it, most recently updated first.",
+        "summary": "The library: every picture with what was made from it, most recently updated first unless\n`sort` says otherwise. The filters add up.",
         "description": "A first job that failed or was cancelled gave no picture and is not listed: it stays in the\nlist of jobs.",
         "operationId": "list_creations",
         "parameters": [
@@ -26,6 +26,33 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "picture",
+            "in": "query",
+            "description": "Only the creations whose picture was generated, or was brought by the user.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PictureOrigin"
+            }
+          },
+          {
+            "name": "models",
+            "in": "query",
+            "description": "Only the creations with a finished 3D model, or without any.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ModelFilter"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "The order of the list, `updated` by default.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CreationOrder"
             }
           },
           {
@@ -549,6 +576,15 @@
           }
         }
       },
+      "CreationOrder": {
+        "type": "string",
+        "description": "The order of the library.",
+        "enum": [
+          "updated",
+          "newest",
+          "oldest"
+        ]
+      },
       "Deleted": {
         "type": "object",
         "description": "Answer to a deletion.",
@@ -923,6 +959,14 @@
           }
         }
       },
+      "ModelFilter": {
+        "type": "string",
+        "description": "Whether a creation has a finished 3D model, to narrow the library.",
+        "enum": [
+          "with",
+          "without"
+        ]
+      },
       "ModelStatus": {
         "type": "object",
         "required": [
@@ -940,6 +984,14 @@
             "$ref": "#/components/schemas/Placement"
           }
         }
+      },
+      "PictureOrigin": {
+        "type": "string",
+        "description": "How the picture of a creation came to be, to narrow the library.",
+        "enum": [
+          "generated",
+          "brought"
+        ]
       },
       "Placement": {
         "type": "string",

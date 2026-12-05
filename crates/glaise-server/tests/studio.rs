@@ -583,11 +583,26 @@ async fn the_library_lists_creations_latest_first_and_searches_their_first_job()
     assert!(studio.creations("?search=nothing%20like%20it").await.is_empty());
     assert_eq!(studio.creations("?limit=1").await.len(), 1);
 
+    // Filters narrow it by where the picture came from.
+    assert_eq!(ids(studio.creations("?picture=brought").await), [cat.id.as_str()]);
+    assert_eq!(ids(studio.creations("?picture=generated").await), [teapot.id.as_str()]);
+    assert!(studio.creations("?models=with").await.is_empty());
+
     // Something made from the older creation brings it back to the top.
     let teapot_file = artefact_path(&studio.job(&teapot.id).await);
     let shape = studio.create("shape.generate", json!({ "image": teapot_file })).await;
     studio.wait_for_state(&shape.id, JobState::Succeeded).await;
-    assert_eq!(ids(studio.creations("").await), [teapot.id, cat.id]);
+    assert_eq!(ids(studio.creations("").await), [teapot.id.as_str(), cat.id.as_str()]);
+
+    // And by whether a 3D model was made; the order can follow when creations started instead.
+    assert_eq!(ids(studio.creations("?models=with").await), [teapot.id.as_str()]);
+    assert_eq!(ids(studio.creations("?models=without&picture=brought").await), [cat.id.as_str()]);
+    assert_eq!(ids(studio.creations("?sort=newest").await), [cat.id.as_str(), teapot.id.as_str()]);
+    assert_eq!(ids(studio.creations("?sort=oldest").await), [teapot.id.as_str(), cat.id.as_str()]);
+    assert_eq!(
+        studio.get("/api/v1/creations?sort=sideways").await.status(),
+        StatusCode::BAD_REQUEST
+    );
 }
 
 #[tokio::test]

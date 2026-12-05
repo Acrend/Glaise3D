@@ -19,8 +19,8 @@ use futures_util::stream::{self, Stream, StreamExt};
 use glaise_core::job::JobEvent;
 use glaise_core::picture;
 use glaise_protocol::api::{
-    ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, Deleted, Event, IMPORT_IMAGE_TASK,
-    Job, JobList, JobState, SystemInfo, TaskList,
+    ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, CreationOrder, Deleted, Event,
+    IMPORT_IMAGE_TASK, Job, JobList, JobState, ModelFilter, PictureOrigin, SystemInfo, TaskList,
 };
 use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
 use serde::Deserialize;
@@ -32,7 +32,7 @@ use utoipa::{IntoParams, OpenApi};
 
 use crate::app::App;
 use crate::config::JOBS_DIR;
-use crate::store::{LineDeletion, StoreError};
+use crate::store::{LibraryQuery, LineDeletion, StoreError};
 use crate::{VERSION, engine};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
@@ -61,7 +61,9 @@ const MAX_FILE_NAME_CHARS: usize = 200;
         list_creations,
         get_creation,
         events
-    )
+    ),
+    // Types that only appear in query parameters are not collected from the paths.
+    components(schemas(PictureOrigin, ModelFilter, CreationOrder))
 )]
 pub struct ApiDoc;
 
@@ -260,11 +262,18 @@ async fn delete_job(
 struct CreationsQuery {
     /// Only the creations whose prompt or file name contains this text.
     search: Option<String>,
+    /// Only the creations whose picture was generated, or was brought by the user.
+    picture: Option<PictureOrigin>,
+    /// Only the creations with a finished 3D model, or without any.
+    models: Option<ModelFilter>,
+    /// The order of the list, `updated` by default.
+    sort: Option<CreationOrder>,
     /// How many creations to return, 100 by default and 500 at most.
     limit: Option<u32>,
 }
 
-/// The library: every picture with what was made from it, most recently updated first.
+/// The library: every picture with what was made from it, most recently updated first unless
+/// `sort` says otherwise. The filters add up.
 ///
 /// A first job that failed or was cancelled gave no picture and is not listed: it stays in the
 /// list of jobs.
@@ -273,9 +282,14 @@ async fn list_creations(
     State(app): State<Arc<App>>,
     Query(query): Query<CreationsQuery>,
 ) -> Result<Json<CreationList>, Failure> {
-    let limit = query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT);
-    let search = query.search.as_deref().map(str::trim).filter(|text| !text.is_empty());
-    Ok(Json(CreationList { creations: app.store.creations(search, limit)? }))
+    let wanted = LibraryQuery {
+        search: query.search.as_deref().map(str::trim).filter(|text| !text.is_empty()),
+        picture: query.picture,
+        models: query.models,
+        order: query.sort.unwrap_or_default(),
+        limit: query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT),
+    };
+    Ok(Json(CreationList { creations: app.store.creations(&wanted)? }))
 }
 
 /// One creation, by the identifier of its first job.

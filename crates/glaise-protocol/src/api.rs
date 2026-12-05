@@ -40,6 +40,9 @@ pub const IMPORT_IMAGE_TASK: &str = "image.import";
 /// The `worker` of a job the control plane carried out itself.
 pub const CONTROL_PLANE: &str = "glaise";
 
+/// The role of the artefact that is the 3D model of a result, by convention between workers.
+pub const MODEL_ROLE: &str = "model";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Job {
     pub id: String,
@@ -83,6 +86,37 @@ pub struct Creation {
 pub struct CreationList {
     /// Most recently updated first.
     pub creations: Vec<Creation>,
+}
+
+/// How the picture of a creation came to be, to narrow the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PictureOrigin {
+    /// A model made it from a prompt.
+    Generated,
+    /// The user brought the file.
+    Brought,
+}
+
+/// Whether a creation has a finished 3D model, to narrow the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelFilter {
+    With,
+    Without,
+}
+
+/// The order of the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CreationOrder {
+    /// The creation that got a job most recently first.
+    #[default]
+    Updated,
+    /// The creation that started most recently first.
+    Newest,
+    /// The creation that started first first.
+    Oldest,
 }
 
 /// Answer to a deletion.

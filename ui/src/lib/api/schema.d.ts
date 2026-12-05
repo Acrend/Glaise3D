@@ -12,7 +12,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The library: every picture with what was made from it, most recently updated first.
+         * The library: every picture with what was made from it, most recently updated first unless
+         *     `sort` says otherwise. The filters add up.
          * @description A first job that failed or was cancelled gave no picture and is not listed: it stays in the
          *     list of jobs.
          */
@@ -216,6 +217,11 @@ export interface components {
             /** @description Most recently updated first. */
             creations: components["schemas"]["Creation"][];
         };
+        /**
+         * @description The order of the library.
+         * @enum {string}
+         */
+        CreationOrder: "updated" | "newest" | "oldest";
         /** @description Answer to a deletion. */
         Deleted: {
             /** @description The jobs that no longer exist: the one asked for and every job made from it. */
@@ -334,11 +340,21 @@ export interface components {
             parked_ram_mb: number;
             title: string;
         };
+        /**
+         * @description Whether a creation has a finished 3D model, to narrow the library.
+         * @enum {string}
+         */
+        ModelFilter: "with" | "without";
         ModelStatus: {
             /** @description Identifier of the model in memory; absent when `placement` is `none`. */
             id?: string | null;
             placement: components["schemas"]["Placement"];
         };
+        /**
+         * @description How the picture of a creation came to be, to narrow the library.
+         * @enum {string}
+         */
+        PictureOrigin: "generated" | "brought";
         /**
          * @description Where a worker's model currently is.
          * @enum {string}
@@ -464,6 +480,12 @@ export interface operations {
             query?: {
                 /** @description Only the creations whose prompt or file name contains this text. */
                 search?: string;
+                /** @description Only the creations whose picture was generated, or was brought by the user. */
+                picture?: components["schemas"]["PictureOrigin"];
+                /** @description Only the creations with a finished 3D model, or without any. */
+                models?: components["schemas"]["ModelFilter"];
+                /** @description The order of the list, `updated` by default. */
+                sort?: components["schemas"]["CreationOrder"];
                 /** @description How many creations to return, 100 by default and 500 at most. */
                 limit?: number;
             };

@@ -39,7 +39,10 @@ per kind of thing (creations, generations, exports, rigs). Two facts suggest som
    can be deleted, and is not shown as a creation.
 
 The public API exposes this as `parent` and `creation` on every job, `GET /creations` (with a text
-search over the first job's prompt or file name), `GET /creations/{id}` and `DELETE /jobs/{id}`.
+search over the first job's prompt or file name, filters and an order), `GET /creations/{id}` and
+`DELETE /jobs/{id}`. The filters read what every job already records: a picture was brought when
+the control plane itself is the worker of the first job, and a creation has a 3D model when one
+of its finished jobs has an artefact of role `model`. No task is named there either.
 
 ## Consequences
 
