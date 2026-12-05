@@ -37,6 +37,7 @@ recommendations waiting for their review.
 | [0020](0020-the-maker-of-a-model-draws-its-views.md) | Every export writes a board of six views; the judge reviews a 3D model by reading it | Accepted |
 | [0021](0021-rig-and-animation-workers.md) | Rig and animation are two workers around upstream tools; a non-commercial model is downloaded only when the user agrees | Accepted |
 | [0022](0022-a-chain-is-steps-carried-by-a-job.md) | One request asks for a picture, its model, its rig and its clips: each job carries the steps that follow its success | Accepted |
+| [0023](0023-derived-files-are-built-in-the-interface.md) | OBJ, STL and the one GLB with every clip are built in the browser from the files a worker already wrote | Accepted |
 
 ## The three choices that shape everything else
 

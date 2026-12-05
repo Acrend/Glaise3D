@@ -33,7 +33,7 @@ clay, shown under the model and read by the same vision model. A mark never hide
 What 0.4.0 leaves out for now: a second opinion from another vision model, and duels between two
 results.
 
-0.5.0 is under way. A finished 3D model can be rigged: a fourth real worker runs SkinTokens, draws
+0.5.0 is complete. A finished 3D model can be rigged: a fourth real worker runs SkinTokens, draws
 one to three rigs, smooths their skin weights when measures say it helps, keeps the best, and
 saves it as GLB and FBX. The viewer shows the skeleton. From a rig, a sentence asks for an
 animation clip, which the viewer plays: a fifth real worker runs UniMate, draws one to four
@@ -41,8 +41,17 @@ movements, puts each back on the ground, smooths it, cuts it to its cycle when a
 for, and keeps the one with the fewest measured defects, as GLB and FBX. Its model forbids
 commercial use, so it is downloaded only when the user agrees, on a screen that asks
 ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). The identity card of a result now
-says what may be done with it, from the licences of every model of its line. What 0.5.0 still
-lacks: the set of usual clips in one go, and every clip of a character in one file.
+says what may be done with it, from the licences of every model of its line. One request now
+chains the stages: a picture, then its 3D model, its rig and the five usual clips (idle, walk,
+run, jump, attack), carried out by the control plane even when the page is closed
+([ADR 0022](../decisions/0022-a-chain-is-steps-carried-by-a-job.md)). The clips of a character
+download as one GLB, and a 3D model as OBJ or STL, built in the interface from the files the
+workers wrote ([ADR 0023](../decisions/0023-derived-files-are-built-in-the-interface.md)).
+
+The interface was rebuilt on the layout of the prototype during 0.5.0: a 3D viewer that fills
+the centre and lives for the whole session, a tab per stage of a creation, thumbnails in the
+library and the history, variants and versions beside the model, VRAM and RAM gauges, twelve
+colour themes, and a phone layout.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

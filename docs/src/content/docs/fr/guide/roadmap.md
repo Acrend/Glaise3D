@@ -34,7 +34,7 @@ d'une planche de six vues du modèle, en couleurs puis en argile, affichée sous
 par le même modèle de vision. Une note ne cache jamais rien. Ce que le 0.4.0 laisse de côté pour
 l'instant : un second avis par un autre modèle de vision, et les duels entre deux résultats.
 
-Le 0.5.0 est en cours. Un modèle 3D terminé peut être riggé : un quatrième vrai worker lance
+Le 0.5.0 est terminé. Un modèle 3D terminé peut être riggé : un quatrième vrai worker lance
 SkinTokens, tire un à trois rigs, lisse leurs poids de skinning quand les mesures disent que cela
 aide, garde le meilleur et l'enregistre en GLB et en FBX. La vue 3D montre le squelette. À partir
 d'un rig, une phrase demande un clip d'animation, que la vue 3D joue : un cinquième vrai worker
@@ -43,9 +43,19 @@ quand une boucle est demandée, et garde celui qui a le moins de défauts mesur�
 FBX. Son modèle interdit l'usage commercial : il n'est téléchargé que si l'utilisateur l'accepte,
 sur un écran qui pose la question
 ([ADR 0021](../../decisions/0021-rig-and-animation-workers.md)). La fiche d'identité d'un résultat
-dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée. Ce
-qui manque encore au 0.5.0 : le jeu de clips usuels en une fois, et tous les clips d'un
-personnage dans un seul fichier.
+dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée. Une
+requête chaîne maintenant les étapes : une image, puis son modèle 3D, son rig et les cinq clips
+usuels (attente, marche, course, saut, attaque), menés par le plan de contrôle même quand la page
+est fermée
+([ADR 0022](../../decisions/0022-a-chain-is-steps-carried-by-a-job.md)). Les clips d'un personnage
+se téléchargent en un seul GLB, et un modèle 3D en OBJ ou STL, assemblés dans l'interface à partir
+des fichiers écrits par les workers
+([ADR 0023](../../decisions/0023-derived-files-are-built-in-the-interface.md)).
+
+L'interface a été reconstruite sur la mise en page du prototype pendant le 0.5.0 : une vue 3D qui
+remplit le centre et vit toute la session, un onglet par étape d'une création, des vignettes dans
+la bibliothèque et l'historique, les variantes et les versions à côté du modèle, des jauges de VRAM
+et de RAM, douze thèmes de couleurs, et une mise en page téléphone.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

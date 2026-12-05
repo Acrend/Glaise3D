@@ -25,7 +25,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Fineness of the 3D model: 512, 1024 or 1536 | Done |
 | Choice of the image model, the cut-out model, the rasteriser and the 3D engine | Drop proposed: one free model per step in 1.0 ([ADR 0017](../decisions/0017-shape-worker-of-free-software.md)); the alternatives of the prototype were not free or did not win their duels |
 | A character taken from a photograph (front, back and profile pictures) | 0.6.0 |
-| One switch that chains picture, closed mesh, rig and animations | 0.5.0 |
+| One switch that chains picture, closed mesh, rig and animations | Done: picture, 3D model, rig and the five usual clips in one request. The closed mesh for rigging is the game export for now |
 | Queue with progress, cancellation and clearing | Done |
 
 ## Library and versions
@@ -51,8 +51,8 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Refined or grafted head; back and sides painted again | Drop proposed: kept "on demand" only in the prototype, minutes per model, and they need the duels below |
 | Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Drop proposed, except automatic straightening: 0.6.0 |
 | GLB | Done |
-| OBJ and STL | 0.5.0 |
-| Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | Rigged GLB and FBX, one animation in GLB and FBX: done. Every clip in one GLB: 0.5.0 |
+| OBJ and STL | Done, built in the interface ([ADR 0023](../decisions/0023-derived-files-are-built-in-the-interface.md)) |
+| Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB: done. One FBX per clip |
 
 ## Quality review
 
@@ -69,7 +69,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | --- | --- |
 | Rig by SkinTokens, one to three tries with the best kept, smoothed weights | Done |
 | Rig by UniRig | Drop proposed: SkinTokens scored better on nine models of nine |
-| Clips from a sentence, several tries ranked by measured defects, loop, the full set (idle, walk, run, jump, attack) | Clips from a sentence, one to four tries ranked by measured defects, loop: done. The animation model is not free for commercial use: it is downloaded only when the user agrees. The full set in one go: 0.5.0 |
+| Clips from a sentence, several tries ranked by measured defects, loop, the full set (idle, walk, run, jump, attack) | Clips from a sentence, one to four tries ranked by measured defects, loop: done. The animation model is not free for commercial use: it is downloaded only when the user agrees. The full set in one go: done |
 | Cloth with spring bones | Drop proposed: still "running-in" in the prototype |
 
 ## Pieces and assembly
@@ -84,11 +84,11 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | Memory panel: what is in VRAM, in RAM and on disk; parking or unloading a model | 0.7.0. The control plane already parks and unloads models under a budget |
-| A chip per step that names the model; a window that lists the models with licence, size and state on disk | 0.7.0. The licence of each model is already shown |
+| A chip per step that names the model; a window that lists the models with licence, size and state on disk | The chips: done. The window: 0.7.0. The licence of each model is already shown |
 | Downloading models | Done for real (the prototype's manager was a mock-up); choosing what to download and deleting: 0.7.0 |
-| Licence of every file, rolled up from the tools that made it | 0.5.0, with the first model that forbids commercial use |
-| Twelve palettes and three skins | Drop proposed: one light and one dark theme |
-| Phone layout | 0.8.0 |
+| Licence of every file, rolled up from the tools that made it | Done |
+| Twelve palettes and three skins | The twelve palettes: done. The three skins: drop proposed |
+| Phone layout | Done with the layout of the prototype; not yet tried on a real phone |
 | Gate for access from another machine (one token, attempt limits) | 0.9.x |
 | Viewer: textured, colour, clay, wireframe | Done |
 | Viewer: comparison of two models | 0.8.0 |

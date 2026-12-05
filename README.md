@@ -20,7 +20,8 @@ quality review by local vision models, rigging and animation, and nothing leaves
 > (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library; a local vision model
 > (Qwen3.5 9B, Apache-2.0) reviews a picture or a 3D model on request, and a 3D model gets a
 > skeleton and skin weights (SkinTokens, MIT), then a clip from a sentence (UniMate, CC BY-NC 4.0:
-> no commercial use, downloaded only if you agree), saved as GLB and FBX. Without a GPU the whole
+> no commercial use, downloaded only if you agree), saved as GLB and FBX. One request can chain
+> all of it, from the prompt to a character with its five usual clips. Without a GPU the whole
 > application runs as a **demo** of simulated workers.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)

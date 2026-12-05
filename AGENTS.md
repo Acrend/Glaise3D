@@ -11,15 +11,16 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: from a prompt to an animated 3D model (towards v0.5.0).** The control plane and
-the interface exist and run without a GPU against simulated workers, from the prompt to an
-animated clip. Five real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein
-4B), the shape worker (TRELLIS.2 4B), the judge worker (Qwen3.5 9B in llama.cpp), which reviews
-pictures and 3D models, the rig worker (SkinTokens), which gives a 3D model a skeleton, and the
-animation worker (UniMate), which makes a clip for a rig from a sentence. UniMate forbids
-commercial use: it is downloaded only when the user agrees. A first library exists (creations,
-search, filters, deletion). Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before
-assuming a component exists.
+**Current phase: from a prompt to an animated 3D model (v0.5.0 complete, pieces and assembly
+next).** The control plane and the interface exist and run without a GPU against simulated workers,
+from the prompt to an animated clip. Five real workers exist and need an NVIDIA GPU: the image
+worker (FLUX.2 klein 4B), the shape worker (TRELLIS.2 4B), the judge worker (Qwen3.5 9B in
+llama.cpp), which reviews pictures and 3D models, the rig worker (SkinTokens), which gives a 3D
+model a skeleton, and the animation worker (UniMate), which makes a clip for a rig from a sentence.
+UniMate forbids commercial use: it is downloaded only when the user agrees. One request can chain a
+picture, its 3D model, its rig and its clips. The interface follows the layout of the prototype
+(one viewer in the centre, a tab per stage, a library of thumbnails). Check the
+[roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
 
 ## Map
 

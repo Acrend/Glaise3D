@@ -49,9 +49,9 @@ All paths start with `/api/v1`.
 
 | Operation | Purpose |
 | --- | --- |
-| `GET /system` | Version, mode (`starting` until every worker has answered, `demo` when one fakes its results, `live` otherwise) and the state of each worker |
+| `GET /system` | Version, mode (`starting` until every worker has answered, `demo` when one fakes its results, `live` otherwise), the state of each worker and the memory budget, when one is set |
 | `GET /tasks` | Every task a job can be created for |
-| `POST /jobs` | Queue a job: a task name and its parameters |
+| `POST /jobs` | Queue a job: a task name, its parameters and, optionally, the steps that follow its success |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |
 | `DELETE /jobs/{id}` | Delete a job, every job made from it, and their files |
 | `GET /creations`, `GET /creations/{id}` | The library: each picture with what was made from it, with a text search |
@@ -68,6 +68,11 @@ already `succeeded`, with the picture as its `image` artefact. A file is therefo
 and reused the same way whether a model made it or a person brought it. The control plane names
 the stored file itself, from the format it recognises in the first bytes; the name sent by the
 client is kept as a fact (`params.file_name`) and never used as a path.
+
+A job may be created with steps (`then`): jobs the control plane creates when it succeeds, each
+given one of its files under a parameter the step names. That is how one request asks for a
+picture, then its 3D model, its rig and its clips
+([ADR 0022](../decisions/0022-a-chain-is-steps-carried-by-a-job.md)).
 
 Every job says what it was made from: `parent` is the job that wrote the file its parameters name
 (the picture of a 3D model, the latent of an export), and `creation` is the first job of that
