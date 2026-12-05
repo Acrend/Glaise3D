@@ -13,8 +13,8 @@ avec des résultats simulés ; voyez [Installation](installing.md).
 > Tout ce qui suit existe, mais tout n'est pas aussi solide. La
 > [feuille de route](roadmap.md) et la [page de parité](../../guide/parity.md) disent ce qui est
 > faible. En particulier, les pièces d'un personnage sont dessinées par FLUX.2 klein 4B et n'ont
-> été essayées que sur deux personnages : les cheveux peuvent changer de longueur, et une pièce
-> ratée se refait seule.
+> été essayées que sur six personnages : une chaussure peut prendre la couleur des vêtements, une
+> tête chauve perd sa barbe, et une pièce ratée se refait seule.
 
 ## L'écran
 
@@ -152,8 +152,8 @@ workers ont écrits.
 séparément ; le visage et les mains ont toute la finesse. Choisissez un jeu de **Pièces** :
 
 - **Corps et tête** : deux pièces, la tête garde ses cheveux et ce qu'elle porte. Le plus sûr.
-- **Mannequin en 3 pièces** : corps, tête chauve et cheveux à part. Pour une tête nue : chapeau
-  ou casque seraient perdus.
+- **Mannequin en 3 pièces** : corps, tête chauve et cheveux à part. Pour une tête nue et sans
+  barbe : chapeau, casque ou barbe seraient perdus.
 - **Sept pièces** : tête, cheveux, torse, jambes, bras, main, pied. Plus de détail, plus de
   placement : la tête, les cheveux, le torse et les jambes sont empilés selon les proportions
   usuelles, et les bras, les mains et les pieds sont posés à côté du personnage pour que vous

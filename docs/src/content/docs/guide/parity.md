@@ -76,7 +76,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| Splitting a character into pieces; doing one piece again | Done. The wording of five pieces was redone for FLUX.2 klein 4B, tried on two characters |
+| Splitting a character into pieces; doing one piece again | Done. The wording of five pieces was redone for FLUX.2 klein 4B, tried on six characters; a shoe may take the colour of the clothes and a bald head loses a beard |
 | Assembly: placing, moving, merging into one mesh and one atlas | Done |
 
 ## Memory, models, look, access

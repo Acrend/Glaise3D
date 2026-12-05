@@ -12,8 +12,9 @@ results; see [Installing](installing.md).
 > [!NOTE]
 > Everything here exists, but not everything is equally solid. The
 > [roadmap](roadmap.md) and the [parity page](parity.md) say what is weak. In particular, the
-> pieces of a character are drawn by FLUX.2 klein 4B and were tried on two characters only: the
-> hair may change length, and a piece that comes out wrong can be done again alone.
+> pieces of a character are drawn by FLUX.2 klein 4B and were tried on six characters only: a
+> shoe may take the colour of the clothes, a bald head loses a beard, and a piece that comes out
+> wrong can be done again alone.
 
 ## The screen
 
@@ -146,8 +147,8 @@ OBJ, STL and the combined GLB are built in the interface from the files the work
 separately; the face and the hands get the full detail. Choose a set of **Parts**:
 
 - **Body and head**: two parts, the head keeps its hair and whatever it wears. The safest.
-- **Mannequin in 3 parts**: body, bald head and hair done separately. Suited to a bare head: a
-  hat or helmet would be lost.
+- **Mannequin in 3 parts**: body, bald head and hair done separately. Suited to a bare head
+  without a beard: a hat, a helmet or a beard would be lost.
 - **Seven parts**: head, hair, torso, legs, arm, hand, foot. More detail, more placement: the
   head, the hair, the torso and the legs are stacked by usual proportions, and the arms, hands
   and feet are set beside the character for you to place in the editor.

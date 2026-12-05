@@ -260,9 +260,13 @@ ISOLATE = (
 # prototype worded them. Its texts were tuned on another image model; FLUX.2 klein 4B draws what
 # a text names, even to say it must be kept "if present" or left out: a list of headwear gave
 # every head headphones and horns, and a list of what the legs must not show gave the whole
-# body. Four of them say what to draw and name nothing else. The torso is the exception: a
-# description gave a bust with its head on every wording tried, and what worked on two
-# characters is an instruction, as for an edit: what to remove, then what to keep.
+# body. The head with its hair and the foot say what to draw and name nothing else. The hair,
+# the torso and the legs are worded as an instruction, as for an edit: what to remove or
+# replace, then what to keep. On six characters a description gave a bust with its head for the
+# torso, the same bob wig for every hair, and trousers of the colour of the jacket for the
+# legs; the instruction kept the hairstyle, the torso alone and the legs as they are. No
+# wording tried gave the foot the colours of the shoe every time, and the bald head loses a
+# beard.
 PIECES = {
     "body": (
         "Only the body of the character from the reference image, without its head: everything "
@@ -289,10 +293,10 @@ PIECES = {
     # makes only the front half of the wig. The colour is one the character does not wear, so
     # that the assembly can remove everything of that colour.
     "hair": (
-        "Only the hair of the character from the reference image, as a wig worn on a featureless "
-        "smooth mannequin head and neck. The mannequin is painted in flat solid {key} and has a "
-        "blank surface instead of a face. The wig keeps exactly the hair colour, the length and "
-        "the fringe of the reference image. Front view. " + ISOLATE
+        "Replace the face, the ears and the neck of the character from the reference image with "
+        "a featureless smooth mannequin head painted in flat solid {key}, and remove everything "
+        "below the neck. Keep the hair exactly as it is: the same hairstyle, the same colour, "
+        "the same length. Front view. " + ISOLATE
     ),
     "torso": (
         "Remove the head, the neck, both arms and everything below the belt of the character "
@@ -301,9 +305,10 @@ PIECES = {
         "flat. " + ISOLATE
     ),
     "legs": (
-        "Only the legs of the character from the reference image, as a pair of trousers cut off "
-        "at the belt: from the belt down to the ankles, standing straight, with nothing above "
-        "the belt and nothing below the ankles. Front view. " + ISOLATE
+        "Remove the head, the arms and the whole upper body of the character from the reference "
+        "image, with its clothes, down to the belt. Keep only what is below the belt: its two "
+        "legs exactly as they are, same clothes, same colours, standing straight in the same "
+        "front view. The waist is cut flat. " + ISOLATE
     ),
     "arm": (
         "Only one single right arm of the character from the reference image, from the shoulder "
