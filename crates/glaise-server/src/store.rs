@@ -11,7 +11,7 @@
 //! the first job of its line). The library is read from those two columns: a creation is the
 //! set of jobs that share one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use glaise_core::lineage::{self, Link, MadeFrom};
@@ -25,7 +25,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// Schema changes, in order. Never edit an entry that has shipped: append a new one.
+mod upgrade;
+
+/// Schema changes, in order. Never edit an entry that has shipped: append a new one. Each entry
+/// runs in one transaction and only goes forward (ADR 0028).
 const MIGRATIONS: &[&str] = &[
     "
     CREATE TABLE jobs (
@@ -77,6 +80,16 @@ pub enum StoreError {
     Database(#[from] rusqlite::Error),
     #[error("could not encode a value for storage: {0}")]
     Encoding(#[from] serde_json::Error),
+    #[error(
+        "this library was written by a newer version of Glaise3D (it is at step {found}, this \
+         version knows {known}): install that version or restore a copy"
+    )]
+    Newer { found: u32, known: u32 },
+    #[error(
+        "could not copy the library to {path} before upgrading it: {reason}; \
+         nothing was changed"
+    )]
+    Copy { path: PathBuf, reason: String },
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
@@ -88,6 +101,12 @@ pub struct Store {
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let connection = Connection::open(path)?;
+        // Before anything is written, even the journal mode: a newer library is left as it is,
+        // and an older one is copied first.
+        let applied = upgrade::applied_steps(&connection)?;
+        let known = MIGRATIONS.len() as u32;
+        upgrade::refuse_newer(applied, known)?;
+        upgrade::copy_before_migrating(&connection, path, applied, known)?;
         // Write-ahead logging keeps the file consistent if the process is killed mid-write.
         connection.pragma_update(None, "journal_mode", "WAL")?;
         Self::prepare(connection)
@@ -99,8 +118,7 @@ impl Store {
     }
 
     fn prepare(mut connection: Connection) -> Result<Self> {
-        // SQLite keeps one free integer per file, `user_version`: here, the number of migrations applied.
-        let applied: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        let applied = upgrade::applied_steps(&connection)?;
         for (version, migration) in (1u32..).zip(MIGRATIONS).skip(applied as usize) {
             let transaction = connection.transaction()?;
             transaction.execute_batch(migration)?;
