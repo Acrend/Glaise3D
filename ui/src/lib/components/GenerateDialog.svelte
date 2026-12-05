@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { rigStep, shapeStep } from '../jobs/chain';
+  import { imageOf } from '../jobs/inspect';
+  import { chainSummary } from '../labels';
+  import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
     BATCH_SIZES,
     IMAGE_SIZES,
     IMAGE_TASK,
     PICTURE_ACCEPT,
+    SHAPE_TASK,
     imageBatch,
     parseSeed,
     type BatchSize,
@@ -16,6 +21,8 @@
   import type { MessageKey } from '../i18n';
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import ModelSettings from './ModelSettings.svelte';
+  import RigChainFields from './RigChainFields.svelte';
 
   const SIZE_LABELS = {
     square: 'sizeSquare',
@@ -59,6 +66,18 @@
   let importing = $state<string | null>(null);
   let dragging = $state(false);
 
+  let settings = $state(readChainSettings());
+  const afterShape = $derived(
+    settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
+  );
+  const afterImage = $derived(
+    settings.model ? shapeStep(settings.resolution, settings.preset, afterShape) : []
+  );
+  const summary = $derived(chainSummary(afterImage));
+  const busy = $derived(sending || importing !== null);
+
+  $effect(() => saveChainSettings(settings));
+
   const seed = $derived(parseSeed(imageDraft.seedText));
   // The reason why the button is disabled, shown under it instead of leaving the user guessing.
   const blocker = $derived(
@@ -71,20 +90,35 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (blocker || seed === 'invalid' || sending) return;
+    if (busy || blocker || seed === 'invalid') return;
     sending = true;
     const batch = imageBatch(imageDraft.prompt, imageDraft.size, seed.seed, count);
-    const created = await jobs.createMany(IMAGE_TASK, batch, t('errorCreate'));
+    const created = await jobs.createMany(IMAGE_TASK, batch, t('errorCreate'), true, afterImage);
     if (created.length === batch.length) finish();
     else if (created.length) onCreated();
     sending = false;
   }
 
   async function importPicture(file: File) {
-    if (importing !== null) return;
+    if (busy) return;
     importing = file.name;
-    if (await jobs.importImage(file, t('errorImport'))) finish();
-    importing = null;
+    const [shape] = afterImage;
+    try {
+      const job = await jobs.importImage(file, t('errorImport'));
+      if (!job) return;
+      const image = imageOf(job);
+      if (shape && image) {
+        await jobs.create(
+          SHAPE_TASK,
+          { ...shape.params, image: image.path },
+          t('errorCreate'),
+          shape.then
+        );
+      }
+      finish();
+    } finally {
+      importing = null;
+    }
   }
 
   function finish() {
@@ -141,6 +175,7 @@
         type="button"
         class:on={source === 'text'}
         aria-pressed={source === 'text'}
+        disabled={busy}
         onclick={() => (source = 'text')}
       >
         {t('fromText')}
@@ -149,6 +184,7 @@
         type="button"
         class:on={source === 'image'}
         aria-pressed={source === 'image'}
+        disabled={busy}
         onclick={() => (source = 'image')}
       >
         <Icon name="image" />{t('fromImage')}
@@ -221,7 +257,7 @@
           class="visually-hidden"
           type="file"
           accept={PICTURE_ACCEPT}
-          disabled={importing !== null}
+          disabled={busy}
           aria-describedby="picture-help"
           onchange={pick}
         />
@@ -235,25 +271,52 @@
         </p>
       </fieldset>
     {/if}
+    <fieldset class="block k-3d" disabled={busy} aria-labelledby="chain-title">
+      <div class="block-head">
+        <span class="kind-ico"><Icon name="model" /></span>
+        <h2 id="chain-title">{t('chainTitle')}</h2>
+      </div>
+      <label class="chain-toggle">
+        <input type="checkbox" bind:checked={settings.model} />
+        {t('taskShapeGenerate')}
+      </label>
+      {#if settings.model}
+        <ModelSettings
+          bind:resolution={settings.resolution}
+          bind:preset={settings.preset}
+          forRig={settings.rig}
+          prefix="chain-"
+        />
+        <RigChainFields
+          bind:rig={settings.rig}
+          bind:rigTries={settings.rigTries}
+          bind:clips={settings.clips}
+          bind:clipTries={settings.clipTries}
+        />
+      {/if}
+    </fieldset>
     {#if jobs.failure && dialogOpen}
       <p class="error-text" role="alert">{jobs.failure}</p>
     {/if}
   </div>
 
-  {#if source === 'text'}
+  {#if source === 'text' || summary}
     <div class="panel-foot">
-      <div class="foot-row">
-        <p id="create-blocker" class="hint">{blocker ?? ''}</p>
-        <button
-          form="generate-form"
-          class="btn primary"
-          type="submit"
-          disabled={!!blocker || seed === 'invalid' || sending}
-          aria-describedby="create-blocker"
-        >
-          {t('generateImage')}<Icon name="arrow" />
-        </button>
-      </div>
+      {#if summary}<p class="hint chain-summary" aria-live="polite">{summary}</p>{/if}
+      {#if source === 'text'}
+        <div class="foot-row">
+          <p id="create-blocker" class="hint">{blocker ?? ''}</p>
+          <button
+            form="generate-form"
+            class="btn primary"
+            type="submit"
+            disabled={!!blocker || seed === 'invalid' || busy}
+            aria-describedby="create-blocker"
+          >
+            {t('generateImage')}<Icon name="arrow" />
+          </button>
+        </div>
+      {/if}
     </div>
   {/if}
 </dialog>

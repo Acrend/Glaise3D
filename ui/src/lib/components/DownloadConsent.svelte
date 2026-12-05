@@ -3,7 +3,7 @@
   // on the machine. Downloading is the user's choice and nothing of that choice is remembered:
   // the button sends the same job again with `download`, and the files on disk are the answer.
   import type { Job } from '../api/types';
-  import { paramsWithDownload } from '../jobs/consent';
+  import { paramsWithDownload, refusedClipsOf } from '../jobs/consent';
   import { modelOfTask, modelUsedBy } from '../jobs/inspect';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -16,11 +16,16 @@
 
   const model = $derived(modelUsedBy(job, system.workers) ?? modelOfTask(job.task, system.workers));
 
+  const refused = $derived(refusedClipsOf(job, jobs.list));
+
   async function download() {
-    if (sending) return;
+    if (sending || !refused.length) return;
     sending = true;
-    await jobs.create(job.task, paramsWithDownload(job), t('errorCreate'));
-    sending = false;
+    try {
+      await jobs.createMany(job.task, refused.map(paramsWithDownload), t('errorCreate'));
+    } finally {
+      sending = false;
+    }
   }
 </script>
 
@@ -43,9 +48,16 @@
       </dd>
     </dl>
   {/if}
-  <button class="btn primary" type="button" onclick={download} disabled={sending}>
-    {t('consentAsk')}
-  </button>
+  {#if refused.length}
+    <button class="btn primary" type="button" onclick={download} disabled={sending}>
+      {t('consentAsk')}
+    </button>
+    {#if refused.length > 1}
+      <p class="hint">{t('consentRetryMany', { count: refused.length })}</p>
+    {/if}
+  {:else}
+    <p class="hint">{t('consentAlreadyRetried')}</p>
+  {/if}
 </div>
 
 <style>

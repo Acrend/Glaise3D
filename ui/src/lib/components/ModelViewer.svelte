@@ -237,55 +237,57 @@
           <span class="num" id="rig-time">{formatDuration(seconds * 1000, language.current)}</span>
         </div>
       {/if}
-      <div class="seg tiny" role="group" aria-label={t('viewModeGroup')}>
-        {#each VIEW_MODES as option (option)}
+      <div class="view-tools">
+        <div class="seg tiny" role="group" aria-label={t('viewModeGroup')}>
+          {#each VIEW_MODES as option (option)}
+            <button
+              type="button"
+              class:on={mode === option}
+              aria-pressed={mode === option}
+              disabled={status !== 'ready'}
+              onclick={() => (mode = option)}
+            >
+              {t(MODE_LABELS[option])}
+            </button>
+          {/each}
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        {#if status === 'ready' && content && content.bones > 0}
           <button
             type="button"
-            class:on={mode === option}
-            aria-pressed={mode === option}
-            disabled={status !== 'ready'}
-            onclick={() => (mode = option)}
+            class="tool"
+            class:on={showSkeleton}
+            aria-pressed={showSkeleton}
+            aria-label={t('viewSkeleton')}
+            title={t('viewSkeleton')}
+            onclick={() => (skeleton = !showSkeleton)}
           >
-            {t(MODE_LABELS[option])}
+            <Icon name="rig" />
           </button>
-        {/each}
-      </div>
-      <span class="sep" aria-hidden="true"></span>
-      {#if status === 'ready' && content && content.bones > 0}
+        {/if}
         <button
           type="button"
           class="tool"
-          class:on={showSkeleton}
-          aria-pressed={showSkeleton}
-          aria-label={t('viewSkeleton')}
-          title={t('viewSkeleton')}
-          onclick={() => (skeleton = !showSkeleton)}
+          class:on={grid}
+          aria-pressed={grid}
+          aria-label={t('viewGrid')}
+          title={t('viewGrid')}
+          disabled={status !== 'ready'}
+          onclick={() => (grid = !grid)}
         >
-          <Icon name="rig" />
+          <Icon name="grid" />
         </button>
-      {/if}
-      <button
-        type="button"
-        class="tool"
-        class:on={grid}
-        aria-pressed={grid}
-        aria-label={t('viewGrid')}
-        title={t('viewGrid')}
-        disabled={status !== 'ready'}
-        onclick={() => (grid = !grid)}
-      >
-        <Icon name="grid" />
-      </button>
-      <button
-        type="button"
-        class="tool"
-        disabled={status !== 'ready'}
-        aria-label={t('viewResetView')}
-        title={t('viewResetView')}
-        onclick={reset}
-      >
-        <Icon name="frame" />
-      </button>
+        <button
+          type="button"
+          class="tool"
+          disabled={status !== 'ready'}
+          aria-label={t('viewResetView')}
+          title={t('viewResetView')}
+          onclick={reset}
+        >
+          <Icon name="frame" />
+        </button>
+      </div>
     </div>
   </div>
 

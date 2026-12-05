@@ -423,3 +423,20 @@ ul {
     opacity: 0;
   }
 }
+
+.chain-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.chain-toggle input {
+  flex: none;
+  accent-color: var(--k, var(--accent));
+}
+.chain-fields .field {
+  max-width: 12rem;
+}
+.chain-summary {
+  margin-bottom: 6px;
+}

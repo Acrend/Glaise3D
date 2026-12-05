@@ -1,5 +1,5 @@
 import { api } from '../api/client';
-import type { Job } from '../api/types';
+import type { Job, Step } from '../api/types';
 import { applyJob } from '../jobs/reducer';
 
 let list = $state<Job[]>([]);
@@ -18,10 +18,10 @@ async function adopt(request: Promise<Job>, failureMessage: string) {
     const job = await request;
     list = applyJob(list, job);
     selectedId = job.id;
-    return true;
+    return job;
   } catch (error) {
     fail(error, failureMessage);
-    return false;
+    return undefined;
   }
 }
 
@@ -77,8 +77,13 @@ export const jobs = {
   },
 
   /** Creates a job and selects it. Returns whether it worked; the reason is in `failure`. */
-  create(task: string, params: Record<string, unknown>, failureMessage: string) {
-    return adopt(api.createJob(task, params, failureMessage), failureMessage);
+  async create(
+    task: string,
+    params: Record<string, unknown>,
+    failureMessage: string,
+    then?: Step[]
+  ) {
+    return !!(await adopt(api.createJob(task, params, failureMessage, then), failureMessage));
   },
 
   /**
@@ -89,13 +94,14 @@ export const jobs = {
     task: string,
     each: Record<string, unknown>[],
     failureMessage: string,
-    select = true
+    select = true,
+    then?: Step[]
   ): Promise<Job[]> {
     failure = null;
     const created: Job[] = [];
     for (const params of each) {
       try {
-        const job = await api.createJob(task, params, failureMessage);
+        const job = await api.createJob(task, params, failureMessage, then);
         list = applyJob(list, job);
         created.push(job);
       } catch (error) {

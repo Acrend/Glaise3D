@@ -84,7 +84,10 @@ test('a generated model is shown in the 3D viewer, in each display mode', async 
   }
 
   // The download card keeps working next to the viewer.
+  const formats = stage.getByRole('button', { name: 'Download formats' });
+  await formats.click();
   await expect(stage.getByRole('link', { name: 'Download GLB' })).toBeVisible();
+  await formats.click();
   await viewer.getByRole('button', { name: 'Reset view' }).click();
   await expectDrawn(page, canvas);
 

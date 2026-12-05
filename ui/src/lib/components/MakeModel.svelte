@@ -1,23 +1,22 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
-  import {
-    PRESETS,
-    RESOLUTIONS,
-    SHAPE_TASK,
-    shapeParams,
-    type Preset,
-    type Resolution
-  } from '../jobs/params';
-  import { PRESET_LABELS } from '../labels';
+  import { rigStep } from '../jobs/chain';
+  import { SHAPE_TASK, shapeParams, type Preset, type Resolution } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import ModelSettings from './ModelSettings.svelte';
+  import RigChainFields from './RigChainFields.svelte';
 
   let { job, inModel = false }: { job: Job; inModel?: boolean } = $props();
   let resolution = $state<Resolution>(1024);
   let preset = $state<Preset>('all_round');
   let sending = $state(false);
+  let rig = $state(false);
+  let rigTries = $state(1);
+  let clips = $state(false);
+  let clipTries = $state(1);
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
@@ -26,7 +25,12 @@
     if (!image || !offered || sending) return;
     sending = true;
     try {
-      await jobs.create(SHAPE_TASK, shapeParams(image.path, resolution, preset), t('errorCreate'));
+      await jobs.create(
+        SHAPE_TASK,
+        shapeParams(image.path, resolution, rig ? 'game' : preset),
+        t('errorCreate'),
+        rig ? rigStep(rigTries, clips, clipTries) : undefined
+      );
     } finally {
       sending = false;
     }
@@ -35,22 +39,8 @@
 
 <form class="rig-card" id="make-3d" onsubmit={submit}>
   <h3>{t(inModel ? 'newVariant' : 'makeModel')}</h3>
-  <div class="grid2">
-    <div class="field">
-      <label class="label" for="resolution">{t('resolutionLabel')}</label>
-      <select id="resolution" bind:value={resolution}>
-        {#each RESOLUTIONS as option (option)}<option value={option}>{option}</option>{/each}
-      </select>
-    </div>
-    <div class="field">
-      <label class="label" for="preset">{t('presetLabel')}</label>
-      <select id="preset" bind:value={preset}>
-        {#each PRESETS as option (option)}<option value={option}>
-            {t(PRESET_LABELS[option])}
-          </option>{/each}
-      </select>
-    </div>
-  </div>
+  <ModelSettings bind:resolution bind:preset forRig={rig} />
+  <RigChainFields bind:rig bind:rigTries bind:clips bind:clipTries />
   <button
     class="btn primary"
     type="submit"

@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch';
 import type { LibraryView } from '../library/creations';
 import type { paths } from './schema';
-import type { Creation, Job, SystemInfo, TaskInfo } from './types';
+import type { Creation, Job, Step, SystemInfo, TaskInfo } from './types';
 
 // The interface is served by the control plane (or proxied to it in development),
 // so every request is same-origin.
@@ -74,8 +74,11 @@ export const api = {
   jobs: async (failure: string): Promise<Job[]> =>
     (await unwrap(client.GET('/api/v1/jobs'), failure)).jobs,
 
-  createJob: (task: string, params: Record<string, unknown>, failure: string) =>
-    unwrap<Job>(client.POST('/api/v1/jobs', { body: { task, params } }), failure),
+  createJob: (task: string, params: Record<string, unknown>, failure: string, then?: Step[]) =>
+    unwrap<Job>(
+      client.POST('/api/v1/jobs', { body: { task, params, ...(then?.length && { then }) } }),
+      failure
+    ),
 
   importImage,
 

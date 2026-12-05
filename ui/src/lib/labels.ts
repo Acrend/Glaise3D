@@ -1,6 +1,7 @@
 // Words for the states and tasks of jobs. Kept apart from the components because the history,
 // the stage and the identity card all need them.
-import type { Job, JobState, Severity } from './api/types';
+import type { Job, JobState, Severity, Step } from './api/types';
+import { planSummary } from './jobs/chain';
 import { formatDuration } from './format';
 import { jobFileName, jobPrompt, modelJobAt, sourceJobOf } from './jobs/inspect';
 import {
@@ -160,4 +161,16 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
   // Made from a picture whose job is not among the loaded ones (an old picture, a new review).
   const { image } = job.params as { image?: unknown };
   return typeof image === 'string' ? t('historyFromImagePlain') : t('historyNoPrompt');
+}
+
+/** The localized continuation of a job, shared by the composer and progress displays. */
+export function chainSummary(steps?: Step[]): string | null {
+  const { models, rigs, clips } = planSummary(steps);
+  const items = [];
+  if (models) items.push(t(models === 1 ? 'chainModelOne' : 'chainModelMany', { count: models }));
+  if (rigs) items.push(t(rigs === 1 ? 'chainRigOne' : 'chainRigMany', { count: rigs }));
+  if (clips) items.push(t(clips === 1 ? 'chainClipOne' : 'chainClipMany', { count: clips }));
+  if (!items.length) return null;
+  const list = new Intl.ListFormat(language.current, { type: 'unit' }).format(items);
+  return t('chainSummary', { steps: list });
 }

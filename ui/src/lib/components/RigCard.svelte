@@ -1,16 +1,20 @@
 <script lang="ts">
   // Offered under a 3D model: asks a worker to give it a skeleton. The rig becomes the selected job.
   import type { Job } from '../api/types';
+  import { clipSteps } from '../jobs/chain';
   import { modelOf } from '../jobs/inspect';
   import { RIG_TASK, RIG_TRIES, isHeavyForRig, rigParams } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import ClipChainFields from './ClipChainFields.svelte';
 
   let { job, numbered = false }: { job: Job; numbered?: boolean } = $props();
 
   let tries = $state<number>(1);
   let sending = $state(false);
+  let clips = $state(false);
+  let clipTries = $state(1);
 
   const model = $derived(modelOf(job));
   // A hint, not a block: a heavy model can still be rigged, it just works less well.
@@ -20,7 +24,12 @@
     event.preventDefault();
     if (!model || sending) return;
     sending = true;
-    await jobs.create(RIG_TASK, rigParams(model.path, tries), t('errorCreate'));
+    await jobs.create(
+      RIG_TASK,
+      rigParams(model.path, tries),
+      t('errorCreate'),
+      clips ? clipSteps(clipTries) : undefined
+    );
     sending = false;
   }
 </script>
@@ -46,6 +55,7 @@
       <button class="btn ghost" type="submit" disabled={sending}>{t('rigAsk')}</button>
     </div>
     <p class="hint">{t('triesHint')}</p>
+    <ClipChainFields bind:enabled={clips} bind:tries={clipTries} immediate />
   </form>
 {/if}
 

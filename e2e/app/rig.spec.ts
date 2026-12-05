@@ -100,6 +100,9 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
   await expect
     .poll(() => viewer.locator('.toolbar').evaluate((toolbar) => toolbar.scrollWidth - toolbar.clientWidth))
     .toBeLessThanOrEqual(1);
+  await expect
+    .poll(() => viewer.getByRole('slider').evaluate((slider) => slider.getBoundingClientRect().width))
+    .toBeGreaterThanOrEqual(140);
   await expect(viewer.getByRole('button', { name: 'Pause' })).toBeVisible();
   await viewer.getByRole('button', { name: 'Pause' }).click();
   await expect(viewer.getByRole('button', { name: 'Play' })).toBeVisible();

@@ -178,23 +178,27 @@
   border-radius: calc(14px * var(--r));
   box-shadow: var(--shadow);
 }
-.toolbar > :not(.playback) {
-  flex: none;
+.view-tools {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
 }
 .playback {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1 1 150px;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 .playback .tool {
   flex: none;
 }
 .playback input {
   flex: 1;
-  width: clamp(50px, 12cqw, 240px);
-  min-width: 0;
+  width: clamp(140px, 12cqw, 240px);
+  min-width: 140px;
   accent-color: var(--c-rig);
 }
 #rig-time {
@@ -594,14 +598,6 @@
     }
     .toolbar .seg.tiny button {
       padding: 0 7px;
-    }
-    .playback {
-      flex-basis: 110px;
-    }
-  }
-  @container stage (max-width: 780px) {
-    #toolbar-rig .playback {
-      flex-basis: 100%;
     }
   }
   @container stage (max-width: 690px) {

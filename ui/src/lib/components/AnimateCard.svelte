@@ -1,6 +1,7 @@
 <script lang="ts">
   // Offered under a rig and under a clip: describes a movement and asks for a clip for that rig.
   // After a clip it starts filled with that clip's settings, to try another movement.
+  import { USUAL_CLIPS } from '../jobs/chain';
   import { modelOfTask } from '../jobs/inspect';
   import {
     ANIMATION_TASK,
@@ -36,6 +37,17 @@
     await jobs.create(ANIMATION_TASK, animationParams(rig, prompt, tries, loop), t('errorCreate'));
     sending = false;
   }
+
+  async function animateUsual() {
+    if (sending) return;
+    sending = true;
+    try {
+      const each = USUAL_CLIPS.map((clip) => animationParams(rig, clip.prompt, tries, clip.loop));
+      await jobs.createMany(ANIMATION_TASK, each, t('errorCreate'));
+    } finally {
+      sending = false;
+    }
+  }
 </script>
 
 {#if system.offers(ANIMATION_TASK)}
@@ -70,6 +82,15 @@
         {t('animateAsk')}
       </button>
     </div>
+    <button
+      class="btn ghost"
+      type="button"
+      disabled={sending}
+      onclick={animateUsual}
+      aria-label={t('usualClips')}
+    >
+      {t('usualClips')} <small>{t('usualClipCount', { count: USUAL_CLIPS.length })}</small>
+    </button>
     <p class="hint">{t('triesHint')}</p>
     {#if nonCommercial && model}
       <p class="warning">

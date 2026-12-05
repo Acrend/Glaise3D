@@ -45,10 +45,13 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
   await expect(card.getByText('Commercial use: allowed')).toBeVisible();
+  const formats = stage.getByRole('button', { name: 'Download formats' });
+  await formats.click();
   const download = stage.getByRole('link', { name: 'Download GLB' });
   const file = await request.get((await download.getAttribute('href'))!);
   expect(file.status()).toBe(200);
   expect((await file.body()).subarray(0, 4).toString()).toBe('glTF');
+  await formats.click();
 
   // The budget of the demo does not hold both models on the GPU: the image model was parked.
   await expect(workers.getByRole('listitem').filter({ hasText: 'image' })).toContainText('model in RAM');

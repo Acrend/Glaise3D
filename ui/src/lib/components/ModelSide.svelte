@@ -77,7 +77,7 @@
         </button>
       {/each}
     </div>
-    <ResultDownloads job={model} />
+    <ResultDownloads job={model} picture={line.picture} />
   </section>
 
   <IdentityCard job={jobs.selected ?? model} />

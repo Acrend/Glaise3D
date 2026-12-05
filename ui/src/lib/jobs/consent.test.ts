@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../api/types';
-import { asksForConsent, paramsWithDownload } from './consent';
+import { asksForConsent, paramsWithDownload, refusedClipsOf } from './consent';
 import { animationParams } from './params';
 
 function animation(overrides: Partial<Job>): Job {
@@ -53,5 +53,31 @@ describe('paramsWithDownload', () => {
     const failed = animation({});
     paramsWithDownload(failed);
     expect('download' in (failed.params as object)).toBe(false);
+  });
+});
+
+describe('refusedClipsOf', () => {
+  it('collects only missing-model refusals for the selected rig', () => {
+    const selected = animation({ id: 'a' });
+    const another = animation({
+      id: 'b',
+      params: animationParams('jobs/r/rig.glb', 'jump', 1, false)
+    });
+    const otherRig = animation({
+      id: 'c',
+      params: animationParams('jobs/s/rig.glb', 'jump', 1, false)
+    });
+    const running = animation({ id: 'd', state: 'running' });
+    expect(refusedClipsOf(selected, [otherRig, another, selected, running])).toEqual([
+      selected,
+      another
+    ]);
+  });
+
+  it('does not resubmit a refusal already covered by an accepted retry', () => {
+    const first = animation({ id: 'a' });
+    const second = animation({ id: 'b' });
+    const retry = animation({ id: 'c', state: 'queued', params: paramsWithDownload(first) });
+    expect(refusedClipsOf(second, [retry, second, first])).toEqual([second]);
   });
 });

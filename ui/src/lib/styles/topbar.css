@@ -582,7 +582,7 @@
   .topbar[data-busy='1'] .version {
     display: none;
   }
-  .topbar[data-busy='1'] .activity-text > span {
+  .topbar[data-busy='1'] .activity-text > span:not(.activity-plan) {
     display: none;
   }
 }
@@ -685,4 +685,17 @@
 }
 .activity-text span:empty {
   display: none;
+}
+
+.activity-text.with-plan {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  align-self: center;
+  gap: 0 6px;
+  line-height: 1.15;
+}
+.activity-text.with-plan > .activity-plan {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 10.5px;
 }

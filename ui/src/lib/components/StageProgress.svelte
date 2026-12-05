@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { formatPercent } from '../format';
-  import { taskLabel } from '../labels';
+  import { chainSummary, taskLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
 
   let { job }: { job: Job } = $props();
   let cancelling = $state(false);
+  const summary = $derived(chainSummary(job.then));
   const progress = $derived(job.progress);
 
   async function cancel() {
@@ -18,6 +19,7 @@
 <div class="pending">
   <span class="pending-ring" aria-hidden="true"></span>
   <b>{taskLabel(job.task)}</b>
+  {#if summary}<p class="hint">{summary}</p>{/if}
   {#if job.state === 'queued'}
     <p>{t('queuedExplanation')}</p>
     <div class="bar" role="progressbar" aria-label={t('progressLabel')}></div>
