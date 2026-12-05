@@ -120,11 +120,19 @@ for (const role of ["body", "head_hair"]) {
   pieces.push({ role, piece, model });
 }
 
-// 5. Where the pieces go.
+// 5. Where the pieces go: measured against a light model of the whole character and its cut-out.
+const block = await run("the one-block model of the whole character", {
+  task: "shape.generate",
+  params: { image: picture.path, resolution: 512, preset: "game", seed: 11 },
+});
+check(block.creation === master.id, "the block belongs to the creation of the character");
+check(artefact(block, "cut_out") !== undefined, "the block comes with the cut-out of the character");
 const place = await run("the placement", {
   task: "assembly.place",
   params: {
     master: picture.path,
+    block: artefact(block, "model").path,
+    master_cutout: artefact(block, "cut_out").path,
     pieces: pieces.map(({ role, piece, model }) => ({
       id: piece.id,
       model: artefact(model, "model").path,
@@ -138,6 +146,8 @@ check(place.creation === master.id, "the placement belongs to the creation of th
 const placementFile = await fetch(new URL(`/api/v1/files/${artefact(place, "placement").path}`, base));
 const placement = await placementFile.json();
 check(placement.pieces.length === 2 && placement.pieces.every((p) => p.matrix.length === 16), `two pieces are placed (${placement.fit?.method ?? place.result.metadata.method})`);
+const method = placement.fit?.method ?? place.result.metadata.method;
+check(method === "block" || method === "image", `the head was placed by measuring (${method}), not by usual proportions`);
 for (const placed of placement.pieces) console.log(`     ${placed.role}: position ${placed.position.map((v) => v.toFixed(2))}, scale ${placed.scale.toFixed(2)}, ${placed.note}`);
 
 // 6. One model of them all, in the creation of the character.
