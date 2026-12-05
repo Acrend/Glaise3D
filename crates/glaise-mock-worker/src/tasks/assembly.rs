@@ -58,8 +58,9 @@ struct MergedPiece {
     model: String,
     matrix: Option<Vec<f64>>,
     role: Option<String>,
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Only the real worker cleans the key colour of a hair piece.
     key: Option<String>,
+    cutout: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -186,6 +187,9 @@ impl MergeParams {
         existing("master", &params.master, data_dir)?;
         for piece in &params.pieces {
             existing("pieces.model", &piece.model, data_dir)?;
+            if let Some(cutout) = &piece.cutout {
+                existing("pieces.cutout", cutout, data_dir)?;
+            }
             if let Some(role) = &piece.role {
                 known_role(role)?;
             }
@@ -287,7 +291,8 @@ pub fn merge_schema() -> Value {
                             "maxItems": 16
                         },
                         "role": { "type": "string", "enum": ROLES },
-                        "key": { "type": "string" }
+                        "key": { "type": "string" },
+                        "cutout": path("Path of the picture of the piece without its background.")
                     }
                 }
             },

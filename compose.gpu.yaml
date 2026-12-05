@@ -101,23 +101,17 @@ services:
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 
-  # No model and no GPU: it only places and merges pieces, on the CPU. It exists only here, not
-  # in the demo of compose.yaml, which has no simulated version of it.
+  # No model and no GPU: it only places and merges pieces, on the CPU.
   assembly:
     image: glaise3d-worker-assembly:local
     build:
       context: .
       dockerfile: docker/workers/assembly.Dockerfile
-    restart: unless-stopped
-    # The same confinement as the other containers (compose.yaml).
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    entrypoint: !reset null
+    command: !reset []
     tmpfs:
       - /tmp
-    volumes:
-      - data:/data
-    environment:
+    environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 
