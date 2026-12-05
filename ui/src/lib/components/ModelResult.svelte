@@ -1,9 +1,11 @@
 <script lang="ts">
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
-  import { formatBytes, formatFact } from '../format';
+  import { formatBytes } from '../format';
   import type { MessageKey } from '../i18n';
+  import { factText, shownFacts } from '../jobs/facts';
   import { modelOf } from '../jobs/inspect';
+  import { PRESET_LABELS } from '../labels';
   import { language, t } from '../state/language.svelte';
   import Icon from './Icon.svelte';
   import ExportAgain from './ExportAgain.svelte';
@@ -17,10 +19,8 @@
     height: 'metaHeight',
     face_count: 'metaFaces',
     vertex_count: 'metaVertices',
-    source_image: 'metaSourceImage',
     preset: 'metaPreset',
     texture_size: 'metaTextureSize',
-    source_latent: 'metaSourceLatent',
     raw_face_count: 'metaRawFaces',
     uv_coverage: 'metaUvCoverage'
   };
@@ -28,11 +28,19 @@
   let { job }: { job: Job } = $props();
 
   const model = $derived(modelOf(job));
-  const facts = $derived(Object.entries(job.result?.metadata ?? {}));
+  const facts = $derived(shownFacts(job.result?.metadata));
 
   function factLabel(key: string): string {
     const label = FACT_LABELS[key];
     return label ? t(label) : key;
+  }
+
+  function factValue(key: string, value: unknown): string {
+    // A preset is a keyword of the protocol: show the words the forms use for it.
+    if (key === 'preset' && (value === 'all_round' || value === 'game')) {
+      return t(PRESET_LABELS[value]);
+    }
+    return factText(key, value, language.current);
   }
 </script>
 
@@ -59,7 +67,7 @@
       <dl class="facts">
         {#each facts as [key, value] (key)}
           <dt>{factLabel(key)}</dt>
-          <dd>{formatFact(value)}</dd>
+          <dd>{factValue(key, value)}</dd>
         {/each}
       </dl>
     </div>

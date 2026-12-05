@@ -105,10 +105,8 @@ export const fr: Messages = {
   metaHeight: 'Hauteur',
   metaFaces: 'Faces',
   metaVertices: 'Sommets',
-  metaSourceImage: 'Image source',
   metaPreset: 'Export',
   metaTextureSize: 'Taille des textures',
-  metaSourceLatent: 'Génération source',
   metaRawFaces: 'Faces avant simplification',
   metaUvCoverage: 'Couverture UV',
 

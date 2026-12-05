@@ -101,10 +101,8 @@ export const en = {
   metaHeight: 'Height',
   metaFaces: 'Faces',
   metaVertices: 'Vertices',
-  metaSourceImage: 'Source image',
   metaPreset: 'Export',
   metaTextureSize: 'Texture size',
-  metaSourceLatent: 'Source generation',
   metaRawFaces: 'Faces before simplification',
   metaUvCoverage: 'UV coverage',
 

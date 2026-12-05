@@ -121,8 +121,9 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   await expect(stage.getByRole('region', { name: 'Model viewer' }).locator('canvas')).toBeVisible();
   await expect(stage.getByRole('link', { name: 'Download GLB' })).toBeVisible();
   const facts = stage.getByRole('heading', { name: 'Facts' }).locator('xpath=..');
-  await expect(facts.getByText('Source generation')).toBeVisible();
-  await expect(facts.getByText('game', { exact: true })).toBeVisible();
+  // The preset is told with the words of the form, and the path of the latent is not a fact to read.
+  await expect(facts.getByText('Game: 60k triangles, 2K textures')).toBeVisible();
+  await expect(facts.getByText(/jobs\//)).toHaveCount(0);
   await expect(history.getByRole('button', { name: /3D model export Exported again, game setting/ }).first()).toBeVisible();
   await screenshot(page, testInfo, '09-export-2-done');
 
