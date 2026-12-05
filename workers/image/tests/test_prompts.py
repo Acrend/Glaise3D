@@ -148,6 +148,8 @@ STYLE = (
     "on the background, no text."
 )
 
+# The head with its hair, the hair and the legs are the rewrite's own wording: the prototype's
+# made FLUX.2 klein 4B draw what they listed (see the comment in prompts.py).
 ROLE_TEXTS = {
     "body": (
         "Only the body of the character from the reference image, without its head: "
@@ -158,14 +160,13 @@ ROLE_TEXTS = {
         "head, no face, no hair, nothing above the neck. "
     ),
     "head_hair": (
-        "Only the head and neck of the character from the reference image: same face, same "
-        "eyes, same hairstyle, and everything it wears on its head in the reference (hat, "
-        "hood, helmet, headscarf, horns, headphones) kept exactly. The neck is a bare stump "
-        "of skin cut cleanly at its base: no shoulders, no chest, no shirt, no white collar "
-        "or fabric under the neck (a scarf or hood wrapped around the neck in the reference "
-        "is kept), no base or stand. Strict front view, facing the camera, head straight and "
-        "upright. Isolated single piece, nothing else in the image, centered and filling "
-        "most of the frame with a small margin, clean cut surfaces. "
+        "Only the head and neck of the character from the reference image: same face, "
+        "same eyes, same hairstyle, same ears, wearing on its head only what it wears "
+        "in the reference image. The neck is a bare stump of skin cut cleanly at its "
+        "base, without shoulders and without clothing. Strict front view, facing the "
+        "camera, head straight and upright. Isolated single piece, nothing else in "
+        "the image, centered and filling most of the frame with a small margin, clean "
+        "cut surfaces. "
     ),
     "head": (
         "Only the bald head and neck of the character from the reference image: same face, "
@@ -176,13 +177,12 @@ ROLE_TEXTS = {
         "margin, clean cut surfaces. "
     ),
     "hair": (
-        "Only the hairstyle of the character from the reference image, worn on a featureless "
-        "smooth mannequin head and neck painted in flat solid {cle} colour: the mannequin "
-        "has no face, no eyes, no nose, no mouth, no ears, it is only there to carry the "
-        "hair. Exactly the same hair as the reference: same colour, same length, same fringe "
-        "ending at the same height, same strands. No skin, no shoulders, no clothing. Front "
-        "view. Isolated single piece, nothing else in the image, centered and filling most "
-        "of the frame with a small margin, clean cut surfaces. "
+        "Only the hair of the character from the reference image, as a wig worn on a "
+        "featureless smooth mannequin head and neck. The mannequin is painted in flat "
+        "solid {cle} and has a blank surface instead of a face. The wig keeps exactly "
+        "the hair colour, the length and the fringe of the reference image. Front "
+        "view. Isolated single piece, nothing else in the image, centered and filling "
+        "most of the frame with a small margin, clean cut surfaces. "
     ),
     "torso": (
         "Only the upper torso of the character from the reference image, like a tailor "
@@ -192,11 +192,11 @@ ROLE_TEXTS = {
         "centered and filling most of the frame with a small margin, clean cut surfaces. "
     ),
     "legs": (
-        "Only the lower body of the character from the reference image: the waist, the hips "
-        "and both legs down to the ankles, standing straight, cut cleanly at the waist and "
-        "at the ankles, no torso, no shoes, no feet. Front view. Isolated single piece, "
-        "nothing else in the image, centered and filling most of the frame with a small "
-        "margin, clean cut surfaces. "
+        "Only the legs of the character from the reference image, as a pair of "
+        "trousers cut off at the belt: from the belt down to the ankles, standing "
+        "straight, with nothing above the belt and nothing below the ankles. Front "
+        "view. Isolated single piece, nothing else in the image, centered and filling "
+        "most of the frame with a small margin, clean cut surfaces. "
     ),
     "arm": (
         "Only one single right arm of the character from the reference image, from the "
@@ -230,15 +230,15 @@ ROLE_TEXTS = {
     ),
 }
 HAIR_MAGENTA = (
-    "Only the hairstyle of the character from the reference image, worn on a featureless "
-    "smooth mannequin head and neck painted in flat solid bright magenta colour: the "
-    "mannequin has no face, no eyes, no nose, no mouth, no ears, it is only there to carry "
-    "the hair. Exactly the same hair as the reference: same colour, same length, same fringe "
-    "ending at the same height, same strands. No skin, no shoulders, no clothing. Front "
-    "view. Isolated single piece, nothing else in the image, centered and filling most of "
-    "the frame with a small margin, clean cut surfaces. Same art style, same colours, same "
-    "materials and same proportions as the character in the reference image. Plain light "
-    "grey background, soft even studio lighting, no shadow on the background, no text."
+    "Only the hair of the character from the reference image, as a wig worn on a "
+    "featureless smooth mannequin head and neck. The mannequin is painted in flat "
+    "solid bright magenta and has a blank surface instead of a face. The wig keeps "
+    "exactly the hair colour, the length and the fringe of the reference image. Front "
+    "view. Isolated single piece, nothing else in the image, centered and filling "
+    "most of the frame with a small margin, clean cut surfaces. Same art style, same "
+    "colours, same materials and same proportions as the character in the reference "
+    "image. Plain light grey background, soft even studio lighting, no shadow on the "
+    "background, no text."
 )
 
 GARMENT_CAPE = (

@@ -255,6 +255,12 @@ ISOLATE = (
 )
 # The role texts, each ending in a space before STYLE. {key} is the hair mannequin's colour,
 # {what} the garment or object the user named.
+#
+# The head with its hair, the hair and the legs are not worded as the prototype worded them.
+# Its texts were tuned on another image model; FLUX.2 klein 4B draws what a text names, even
+# to say it must be kept "if present" or left out: a list of headwear gave every head
+# headphones and horns, and a list of what the legs must not show gave the whole body. These
+# three say what to draw and name nothing else.
 PIECES = {
     "body": (
         "Only the body of the character from the reference image, without its head: everything "
@@ -266,11 +272,10 @@ PIECES = {
     ),
     "head_hair": (
         "Only the head and neck of the character from the reference image: same face, same eyes, "
-        "same hairstyle, and everything it wears on its head in the reference (hat, hood, helmet, "
-        "headscarf, horns, headphones) kept exactly. The neck is a bare stump of skin cut cleanly "
-        "at its base: no shoulders, no chest, no shirt, no white collar or fabric under the neck "
-        "(a scarf or hood wrapped around the neck in the reference is kept), no base or stand. "
-        "Strict front view, facing the camera, head straight and upright. " + ISOLATE
+        "same hairstyle, same ears, wearing on its head only what it wears in the reference "
+        "image. The neck is a bare stump of skin cut cleanly at its base, without shoulders and "
+        "without clothing. Strict front view, facing the camera, head straight and upright. "
+        + ISOLATE
     ),
     "head": (
         "Only the bald head and neck of the character from the reference image: same face, same "
@@ -282,11 +287,10 @@ PIECES = {
     # makes only the front half of the wig. The colour is one the character does not wear, so
     # that the assembly can remove everything of that colour.
     "hair": (
-        "Only the hairstyle of the character from the reference image, worn on a featureless "
-        "smooth mannequin head and neck painted in flat solid {key} colour: the mannequin has no "
-        "face, no eyes, no nose, no mouth, no ears, it is only there to carry the hair. Exactly "
-        "the same hair as the reference: same colour, same length, same fringe ending at the same "
-        "height, same strands. No skin, no shoulders, no clothing. Front view. " + ISOLATE
+        "Only the hair of the character from the reference image, as a wig worn on a featureless "
+        "smooth mannequin head and neck. The mannequin is painted in flat solid {key} and has a "
+        "blank surface instead of a face. The wig keeps exactly the hair colour, the length and "
+        "the fringe of the reference image. Front view. " + ISOLATE
     ),
     "torso": (
         "Only the upper torso of the character from the reference image, like a tailor mannequin "
@@ -295,9 +299,9 @@ PIECES = {
         + ISOLATE
     ),
     "legs": (
-        "Only the lower body of the character from the reference image: the waist, the hips and "
-        "both legs down to the ankles, standing straight, cut cleanly at the waist and at the "
-        "ankles, no torso, no shoes, no feet. Front view. " + ISOLATE
+        "Only the legs of the character from the reference image, as a pair of trousers cut off "
+        "at the belt: from the belt down to the ankles, standing straight, with nothing above "
+        "the belt and nothing below the ankles. Front view. " + ISOLATE
     ),
     "arm": (
         "Only one single right arm of the character from the reference image, from the shoulder "
