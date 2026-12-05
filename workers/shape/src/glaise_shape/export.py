@@ -89,16 +89,21 @@ def export_glb(
     # CuMesh allocates GPU memory by itself: it cannot reuse what PyTorch keeps in its cache, and
     # ran out of memory in the prototype while PyTorch held gigabytes it no longer needed.
     torch.cuda.empty_cache()
-    work = cumesh.CuMesh()
-    work.init(mesh.vertices.cuda(), mesh.faces.cuda())
-    work.fill_holes(max_hole_perimeter=HOLE_PERIMETER)
-    raw_vertices, raw_faces = work.read()
+    # A CuMesh object serves one mesh, here and below. Given a second mesh, it keeps what it
+    # worked out about the first (which triangles meet at each vertex) and later reads the new
+    # mesh with it: beyond the end of its memory when the new mesh is the larger one.
+    raw = cumesh.CuMesh()
+    raw.init(mesh.vertices.cuda(), mesh.faces.cuda())
+    raw.fill_holes(max_hole_perimeter=HOLE_PERIMETER)
+    raw_vertices, raw_faces = raw.read()
+    del raw
     raw_surface = cumesh.cuBVH(raw_vertices, raw_faces)  # answers "nearest point of the raw mesh"
 
     # One closed skin, rebuilt on the grid of the generation: the raw mesh has open sheets and
     # inner walls that neither a UV layout nor a renderer handle well.
     centre = torch.zeros(3, device="cuda")
     remesh_grid = min(grid_size, REMESH_GRID_LIMIT)
+    work = cumesh.CuMesh()
     work.init(
         *cumesh.remeshing.remesh_narrow_band_dc(
             raw_vertices,
@@ -124,17 +129,20 @@ def export_glb(
     report("unwrapping", "Unfolding the surface", 0.4)
     torch.cuda.empty_cache()
     real_vertices, real_faces = work.read()
-    work.init(smooth(real_vertices, real_faces, UV_SMOOTHING_PASSES), real_faces)
-    _, faces, uvs, vertex_of = work.uv_unwrap(
-        compute_charts_kwargs=dict(UV_CHARTS), return_vmaps=True
-    )
-    faces, uvs, vertex_of = faces.cuda(), uvs.cuda(), vertex_of.cuda().long()
+    del work
+    smoothed = smooth(real_vertices, real_faces, UV_SMOOTHING_PASSES)
+    layout = cumesh.CuMesh()
+    layout.init(smoothed, real_faces)
+    unfolded, faces, uvs = layout.uv_unwrap(compute_charts_kwargs=dict(UV_CHARTS))
+    del layout
+    faces, uvs = faces.cuda(), uvs.cuda()
     # The layout was cut on the smoothed copy; positions and normals are those of the real mesh.
-    # A vertex on a seam appears once per chart: `vertex_of` says which real vertex each one is.
-    work.init(real_vertices, real_faces)
-    work.compute_vertex_normals()
+    # A vertex on a seam appears once per chart, and the unwrapping first drops the triangles
+    # with no area, which renumbers the vertices: each vertex of the layout is recognised by
+    # where it is on the smoothed copy.
+    vertex_of = rows_in(smoothed, unfolded.cuda())
     vertices = real_vertices[vertex_of].contiguous()
-    normals = work.read_vertex_normals()[vertex_of]
+    normals = vertex_normals(real_vertices, real_faces)[vertex_of]
 
     report("texturing", "Painting the textures", 0.6)
     torch.cuda.empty_cache()
@@ -177,7 +185,7 @@ def export_glb(
     stats.update(
         face_count=int(faces.shape[0]), vertex_count=int(vertices.shape[0]), texture_size=size
     )
-    del painted, base_colour, metallic, roughness, packed, raw_surface, work
+    del painted, base_colour, metallic, roughness, packed, raw_surface
     torch.cuda.empty_cache()
     return glb.encode(model), stats
 
@@ -205,6 +213,51 @@ def smooth(
             )
             vertices = vertices + step * (neighbours / degree - vertices)
     return vertices
+
+
+def vertex_normals(vertices: Any, faces: Any) -> Any:
+    """The unit normal of each vertex: the mean of the normals of its triangles, by their area.
+
+    `vertices` is [V, 3] and `faces` [F, 3]. A vertex that no triangle with an area uses gets
+    (0, 0, 0).
+    """
+    import torch
+    import torch.nn.functional as F
+
+    faces = faces.long()
+    # In double precision: a reduced mesh has slivers whose area single precision rounds to
+    # nothing, and the vertices that only they use would be left without a normal.
+    a, b, c = (vertices.double()[faces[:, corner]] for corner in range(3))
+    # The cross product of two edges points along the normal and is twice the area long, so
+    # summing it weighs each triangle by its area and leaves out those that have none.
+    by_face = torch.linalg.cross(b - a, c - a)
+    summed = torch.zeros((len(vertices), 3), dtype=torch.float64, device=vertices.device)
+    for corner in range(3):
+        summed.index_add_(0, faces[:, corner], by_face)
+    return F.normalize(summed, dim=1, eps=1e-100).to(vertices.dtype)
+
+
+def rows_in(table: Any, wanted: Any) -> Any:
+    """For each row of `wanted`, the index of the row of `table` that holds the same values.
+
+    Both are [N, C] tensors. Where several rows of `table` are equal, the first one is given.
+    A row of `wanted` that `table` does not hold is an error: the caller would otherwise go on
+    with a mesh whose vertices are mixed up.
+    """
+    import torch
+
+    # Equal rows get the same group number, whichever tensor they come from.
+    _, group = torch.unique(torch.cat([table, wanted]), dim=0, return_inverse=True)
+    in_table, in_wanted = group[: len(table)], group[len(table) :]
+    absent = len(table)
+    # There are at most as many groups as rows in all.
+    first = torch.full((len(group),), absent, dtype=torch.long, device=table.device)
+    first.scatter_reduce_(0, in_table, torch.arange(len(table), device=table.device), reduce="amin")
+    found = first[in_wanted]
+    if bool((found == absent).any()):
+        missing = int((found == absent).sum())
+        raise ValueError(f"{missing} of {len(wanted)} rows are not in the table")
+    return found
 
 
 def _clean(work: Any) -> None:
