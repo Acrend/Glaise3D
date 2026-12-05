@@ -345,6 +345,7 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "glaise-core",
  "glaise-protocol",
  "reqwest",
  "serde",

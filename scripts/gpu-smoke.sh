@@ -5,7 +5,7 @@
 #
 # `curl` and `python3` are not guaranteed on a contributor's machine, so the checks run in the
 # `e2e-app` tool container (Node.js), on the network of the application, as `task test:app` does.
-# It prints one line per check, then the measures of the two jobs, and exits non-zero on the
+# It prints one line per check, then the measures of the jobs, and exits non-zero on the
 # first failure. It needs a GPU and downloads the models on first use, so it is not part of CI.
 set -eu
 cd "$(dirname "$0")/.."
@@ -65,17 +65,19 @@ async function finish(id, timeoutMs, onRunning) {
   });
 }
 
-// 1. Both workers announced their tasks.
+// 1. Every worker announced its tasks.
 await waitFor("the workers", 120000, async () => {
   const { body } = await api("/api/v1/system");
   const reachable = body.workers.filter((w) => w.reachable && w.manifest);
-  return { done: reachable.length >= 2, value: body, note: `${reachable.length} of ${body.workers.length} workers reachable` };
+  return { done: reachable.length >= 3, value: body, note: `${reachable.length} of ${body.workers.length} workers reachable` };
 });
 const { body: system } = await api("/api/v1/system");
 const image = system.workers.find((w) => w.name === "image");
 check(image.manifest.simulated === false, "the image worker is the real one (not simulated)");
 const shape = system.workers.find((w) => w.name === "shape");
 check(shape.manifest.simulated === false, "the shape worker is the real one (not simulated)");
+const judge = system.workers.find((w) => w.name === "judge");
+check(judge.manifest.simulated === false, "the judge worker is the real one (not simulated)");
 check(system.mode === "live", `the application says it is ${system.mode}, expected live`);
 
 // 2. An image, seed 7, 1024x1024.
@@ -134,10 +136,24 @@ check(again.response.ok, `export job created on the latent (HTTP ${again.respons
 const third = await finish(again.body.id, 20 * 60000);
 check(third.job.state === "succeeded", `export job succeeded in ${seconds(third.seconds)}${third.job.error ? ": " + third.job.error.message : ""}`);
 
-// The three jobs form one creation, read back from the library.
+// The picture reviewed by the vision model: marks and words, no file.
+const asked = await post("/api/v1/jobs", {
+  task: "image.review",
+  params: { image: artefact.path, request: "a red enamel teapot on a wooden table, studio light" },
+});
+check(asked.response.ok, `review job created on the image (HTTP ${asked.response.status})`);
+const fourth = await finish(asked.body.id, 40 * 60000);
+check(fourth.job.state === "succeeded", `review job succeeded in ${seconds(fourth.seconds)}${fourth.job.error ? ": " + fourth.job.error.message : ""}`);
+const review = fourth.job.result.metadata.review;
+check(Number.isInteger(review?.score) && review.score >= 0 && review.score <= 100, `the review gives a mark out of 100 (${review?.score})`);
+const marks = review.criteria.map((c) => c.mark);
+check(marks.length === 5 && marks.every((m) => m === null || (Number.isInteger(m) && m >= 0 && m <= 10)), `each of the five criteria has a mark from 0 to 10, or none (${marks.join(", ")})`);
+check(review.summary.length > 0 && fourth.job.result.artefacts.length === 0, "it carries a summary and no file");
+
+// The four jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
 const line = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(line === [first.job.id, second.job.id, third.job.id].join(" "), "the library holds the image, its model and the export as one creation");
+check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id].join(" "), "the library holds the image, its model, the export and the review as one creation");
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
@@ -153,7 +169,7 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-for (const [name, run] of [["image", first], ["shape", second], ["export", third]]) {
+for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth]]) {
   console.log(`\nmeasures of the ${name} job:`);
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
   console.log(`  wall clock including queue: ${seconds(run.seconds)}`);

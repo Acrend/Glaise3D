@@ -222,6 +222,28 @@ export interface components {
          * @enum {string}
          */
         CreationOrder: "updated" | "newest" | "oldest";
+        /** @description The mark of one criterion. */
+        CriterionMark: {
+            /** @description What the model observed for this criterion. */
+            finding: string;
+            /** @description Stable name of the criterion, for example `anatomy`. Interfaces translate it. */
+            key: string;
+            /**
+             * Format: int32
+             * @description From 0 to 10. Absent when the criterion does not apply (anatomy of a teapot).
+             */
+            mark?: number | null;
+            /**
+             * Format: int32
+             * @description Share of the criterion in the overall mark, relative to the other weights.
+             */
+            weight: number;
+        };
+        /** @description Something wrong that the model can point at. */
+        Defect: {
+            description: string;
+            severity: components["schemas"]["Severity"];
+        };
         /** @description Answer to a deletion. */
         Deleted: {
             /** @description The jobs that no longer exist: the one asked for and every job made from it. */
@@ -389,6 +411,25 @@ export interface components {
             /** Format: int32 */
             minor: number;
         };
+        /** @description The opinion of a vision model on one result, criterion by criterion. */
+        Review: {
+            criteria: components["schemas"]["CriterionMark"][];
+            defects: components["schemas"]["Defect"][];
+            /** @description What the model says it sees, before it judges. */
+            description: string;
+            /** @description Language of the texts of this review, as a two-letter code (`en`, `fr`). */
+            language: string;
+            /**
+             * Format: int32
+             * @description Overall mark from 0 to 100: the weighted mean of the criteria that apply, capped by the
+             *     worst defect found.
+             */
+            score: number;
+            /** @description One sentence of verdict. */
+            summary: string;
+        };
+        /** @enum {string} */
+        Severity: "blocking" | "major" | "minor";
         SystemInfo: {
             mode: components["schemas"]["Mode"];
             /** @description Version of the control plane, for example `0.1.0`. */

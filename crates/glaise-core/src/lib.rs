@@ -9,9 +9,11 @@
 //! - [`memory`]: which models must leave the GPU or the RAM before another one works.
 //! - [`picture`]: what kind of picture a file brought by a user is.
 //! - [`lineage`]: which job a new job is made from.
+//! - [`review`]: how the marks of a quality review become one mark out of 100.
 
 pub mod job;
 pub mod lineage;
 pub mod memory;
 pub mod picture;
+pub mod review;
 pub mod schedule;

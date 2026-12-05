@@ -33,6 +33,7 @@ recommendations waiting for their review.
 | [0016](0016-worker-sdk-without-dependencies.md) | The Python worker SDK uses the standard library only | Accepted |
 | [0017](0017-shape-worker-of-free-software.md) | The shape worker runs TRELLIS.2 without nvdiffrast, xformers or RMBG-2.0 | Proposed |
 | [0018](0018-a-creation-is-a-line-of-jobs.md) | A creation is a first job with everything made from it; the library is read from the jobs | Proposed |
+| [0019](0019-the-judge-is-a-worker-around-llama-cpp.md) | Quality review is a task; a worker runs a vision model in llama.cpp, and its marks never discard anything | Proposed |
 
 ## The three choices that shape everything else
 

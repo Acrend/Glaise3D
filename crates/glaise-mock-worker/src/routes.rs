@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use glaise_protocol::common::ErrorInfo;
+use glaise_protocol::review::Review;
 use glaise_protocol::worker::{
     Accepted, Ack, ConfigRequest, LoadRequest, RunRequest, WorkerManifest, WorkerStatus, paths,
 };
@@ -24,7 +25,9 @@ type App = State<Arc<Shared>>;
         version = "1.0",
         description = "HTTP and JSON between the control plane and one model worker."
     ),
-    paths(manifest, status, run, load, cancel, park, unload, config)
+    paths(manifest, status, run, load, cancel, park, unload, config),
+    // Carried in the metadata of a result, so no path names it.
+    components(schemas(Review))
 )]
 pub struct ApiDoc;
 

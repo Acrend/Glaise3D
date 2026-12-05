@@ -12,6 +12,7 @@ use glaise_protocol::api::{
     TaskList,
 };
 use glaise_protocol::common::ErrorCode;
+use glaise_protocol::review::{REVIEW_KEY, Review};
 use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerStatus};
 use glaise_server::app::{App, serve};
 use glaise_server::config::{ServeConfig, WorkerAddress};
@@ -37,10 +38,11 @@ struct Plane {
     task: JoinHandle<anyhow::Result<()>>,
 }
 
-/// Two mock workers and, usually, a control plane in front of them.
+/// Three mock workers and, usually, a control plane in front of them.
 struct Studio {
     image_url: String,
     shape_url: String,
+    judge_url: String,
     data_dir: TempDir,
     http: reqwest::Client,
     plane: Option<Plane>,
@@ -60,14 +62,15 @@ impl Studio {
         let data_dir = TempDir::new().expect("temporary data directory");
         let image_url = start_worker(ProfileKind::Image, &data_dir, speed).await;
         let shape_url = start_worker(ProfileKind::Shape, &data_dir, speed).await;
-        let mut studio =
-            Self { image_url, shape_url, data_dir, http: reqwest::Client::new(), plane: None };
+        let judge_url = start_worker(ProfileKind::Judge, &data_dir, speed).await;
+        let http = reqwest::Client::new();
+        let mut studio = Self { image_url, shape_url, judge_url, data_dir, http, plane: None };
         studio.start_plane(budget).await;
         studio
     }
 
     /// Starts a control plane on the data directory and the workers, and waits until it has
-    /// reached both workers (it refuses jobs for tasks it has not heard of yet).
+    /// reached every worker (it refuses jobs for tasks it has not heard of yet).
     async fn start_plane(&mut self, budget: Option<(u32, u32)>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind the control plane");
         let address = listener.local_addr().expect("control plane address");
@@ -75,7 +78,11 @@ impl Studio {
         let config = ServeConfig {
             listen: address,
             data_dir: self.data_dir.path().to_path_buf(),
-            workers: vec![worker("image", &self.image_url), worker("shape", &self.shape_url)],
+            workers: vec![
+                worker("image", &self.image_url),
+                worker("shape", &self.shape_url),
+                worker("judge", &self.judge_url),
+            ],
             ui_dir: None,
             vram_budget_mb: budget.map(|(vram, _)| vram),
             ram_budget_mb: budget.map(|(_, ram)| ram),
@@ -92,7 +99,7 @@ impl Studio {
         let started = Instant::now();
         loop {
             let system = self.system().await;
-            if system.workers.len() == 2 && system.workers.iter().all(|worker| worker.reachable) {
+            if system.workers.len() == 3 && system.workers.iter().all(|worker| worker.reachable) {
                 return;
             }
             assert!(started.elapsed() < PATIENCE, "the workers were never reached: {system:?}");
@@ -252,17 +259,16 @@ fn error_of(job: &Job) -> (ErrorCode, String) {
 }
 
 #[tokio::test]
-async fn the_system_reports_demo_mode_with_both_workers_and_their_tasks() {
+async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
     let studio = Studio::start(FAST, None).await;
 
     let system = studio.system().await;
     assert_eq!(system.mode, Mode::Demo);
-    assert_eq!(system.workers.len(), 2);
-    for (info, name, task) in system
-        .workers
-        .iter()
-        .zip([("image", "image.generate"), ("shape", "shape.generate")])
-        .map(|(info, (name, task))| (info, name, task))
+    let expected =
+        [("image", "image.generate"), ("shape", "shape.generate"), ("judge", "image.review")];
+    assert_eq!(system.workers.len(), expected.len());
+    for (info, name, task) in
+        system.workers.iter().zip(expected).map(|(info, (name, task))| (info, name, task))
     {
         assert_eq!(info.name, name);
         assert!(info.reachable, "{name} should be reachable");
@@ -279,7 +285,12 @@ async fn the_system_reports_demo_mode_with_both_workers_and_their_tasks() {
     offered.sort_unstable();
     assert_eq!(
         offered,
-        [("image", "image.generate"), ("shape", "shape.export"), ("shape", "shape.generate")]
+        [
+            ("image", "image.generate"),
+            ("judge", "image.review"),
+            ("shape", "shape.export"),
+            ("shape", "shape.generate")
+        ]
     );
 }
 
@@ -564,6 +575,40 @@ async fn a_job_belongs_to_the_creation_of_the_job_whose_file_it_was_given() {
         studio.get(&format!("/api/v1/creations/{}", shape.id)).await.status(),
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn a_review_of_a_picture_joins_its_creation_and_carries_its_marks() {
+    let studio = Studio::start(FAST, None).await;
+    let image = studio.create("image.generate", image_params()).await;
+    let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
+    let picture = &image.result.as_ref().expect("a result").artefacts[0].path;
+
+    let params = json!({ "image": picture, "request": "a blue teapot", "language": "fr" });
+    let review = studio.create("image.review", params).await;
+    assert_eq!(review.worker, "judge");
+    assert_eq!(
+        (review.parent.as_deref(), review.creation.as_str()),
+        (Some(&*image.id), &*image.id)
+    );
+    let review = studio.wait_for_state(&review.id, JobState::Succeeded).await;
+
+    // The review is the whole result: marks and words, and no file.
+    let result = review.result.expect("a result");
+    assert!(result.artefacts.is_empty());
+    let opinion: Review =
+        serde_json::from_value(result.metadata[REVIEW_KEY].clone()).expect("a review");
+    assert!(opinion.score <= 100);
+    assert_eq!(opinion.score, glaise_core::review::score(&opinion.criteria, &opinion.defects));
+    assert_eq!(opinion.criteria.len(), 5);
+    assert_eq!(opinion.language, "en", "the simulated judge only writes English, and says so");
+
+    // A review is not a 3D model, and it goes away with the picture it judged.
+    assert_eq!(studio.creations("?models=with").await.len(), 0);
+    assert_eq!(studio.creations("?models=without").await.len(), 1);
+    let (status, deleted) = studio.delete(&image.id).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(deleted["jobs"], json!([image.id, review.id]));
 }
 
 #[tokio::test]

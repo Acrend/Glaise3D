@@ -36,6 +36,14 @@ class ConfigRequest:
     vram_budget_mb: int | None = None
 
 
+@dataclass
+class CriterionMark:
+    finding: str
+    key: str
+    weight: int
+    mark: int | None = None
+
+
 ErrorCode: TypeAlias = Literal[
     'invalid_params',
     'not_found',
@@ -123,6 +131,9 @@ class RunRequest:
     task: str
 
 
+Severity: TypeAlias = Literal['blocking', 'major', 'minor']
+
+
 @dataclass
 class TaskDescriptor:
     lane: Lane
@@ -158,9 +169,25 @@ class WorkerManifest:
 
 
 @dataclass
+class Defect:
+    description: str
+    severity: Severity
+
+
+@dataclass
 class ModelStatus:
     placement: Placement
     id: str | None = None
+
+
+@dataclass
+class Review:
+    criteria: list[CriterionMark]
+    defects: list[Defect]
+    description: str
+    language: str
+    score: int
+    summary: str
 
 
 @dataclass

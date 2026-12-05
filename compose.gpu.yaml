@@ -2,10 +2,11 @@
 #
 #   docker compose -f compose.yaml -f compose.gpu.yaml up --build     (or: task up:gpu)
 #
-# It replaces the two simulated workers by the real ones: `image` (FLUX.2 klein 4B) and `shape`
-# (TRELLIS.2 4B). The first image downloads about 16 GB of model files into the `models` volume
-# and the first 3D model about 16 GB more; later starts reuse them. The first build compiles
-# TRELLIS.2's CUDA extensions, which takes a few minutes.
+# It replaces the simulated workers by the real ones: `image` (FLUX.2 klein 4B), `shape`
+# (TRELLIS.2 4B) and `judge` (Qwen3.5 9B in llama.cpp). The first image downloads about 16 GB of
+# model files into the `models` volume, the first 3D model about 16 GB more and the first review
+# about 10 GB; later starts reuse them. The first build compiles TRELLIS.2's CUDA extensions and
+# llama.cpp, which takes several minutes.
 #
 # Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
 #
@@ -68,6 +69,16 @@ services:
       GLAISE_DATA_DIR: /data
       # Passed through when set on the host; nothing otherwise.
       HF_TOKEN:
+
+  judge:
+    <<: *real-worker
+    image: glaise3d-worker-judge:local
+    build:
+      context: .
+      dockerfile: docker/workers/judge.Dockerfile
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
 
 volumes:
   # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.

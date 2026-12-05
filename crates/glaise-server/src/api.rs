@@ -23,6 +23,7 @@ use glaise_protocol::api::{
     IMPORT_IMAGE_TASK, Job, JobList, JobState, ModelFilter, PictureOrigin, SystemInfo, TaskList,
 };
 use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
+use glaise_protocol::review::Review;
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
 use tower_http::services::{ServeDir, ServeFile};
@@ -63,7 +64,7 @@ const MAX_FILE_NAME_CHARS: usize = 200;
         events
     ),
     // Types that only appear in query parameters are not collected from the paths.
-    components(schemas(PictureOrigin, ModelFilter, CreationOrder))
+    components(schemas(PictureOrigin, ModelFilter, CreationOrder, Review))
 )]
 pub struct ApiDoc;
 

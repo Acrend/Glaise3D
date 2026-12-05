@@ -322,6 +322,56 @@
           }
         }
       },
+      "CriterionMark": {
+        "type": "object",
+        "description": "The mark of one criterion.",
+        "required": [
+          "key",
+          "weight",
+          "finding"
+        ],
+        "properties": {
+          "finding": {
+            "type": "string",
+            "description": "What the model observed for this criterion."
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable name of the criterion, for example `anatomy`. Interfaces translate it."
+          },
+          "mark": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "From 0 to 10. Absent when the criterion does not apply (anatomy of a teapot).",
+            "minimum": 0
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Share of the criterion in the overall mark, relative to the other weights.",
+            "minimum": 0
+          }
+        }
+      },
+      "Defect": {
+        "type": "object",
+        "description": "Something wrong that the model can point at.",
+        "required": [
+          "severity",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          }
+        }
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -581,6 +631,50 @@
           }
         }
       },
+      "Review": {
+        "type": "object",
+        "description": "The opinion of a vision model on one result, criterion by criterion.",
+        "required": [
+          "score",
+          "criteria",
+          "defects",
+          "description",
+          "summary",
+          "language"
+        ],
+        "properties": {
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionMark"
+            }
+          },
+          "defects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Defect"
+            }
+          },
+          "description": {
+            "type": "string",
+            "description": "What the model says it sees, before it judges."
+          },
+          "language": {
+            "type": "string",
+            "description": "Language of the texts of this review, as a two-letter code (`en`, `fr`)."
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Overall mark from 0 to 100: the weighted mean of the criteria that apply, capped by the\nworst defect found.",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string",
+            "description": "One sentence of verdict."
+          }
+        }
+      },
       "RunRequest": {
         "type": "object",
         "required": [
@@ -607,6 +701,14 @@
             "description": "A task name from the worker's manifest."
           }
         }
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "blocking",
+          "major",
+          "minor"
+        ]
       },
       "TaskDescriptor": {
         "type": "object",

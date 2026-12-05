@@ -4,6 +4,7 @@
 //! validation, so a parameter the task does not know is an error, not something ignored.
 
 pub mod image;
+pub mod review;
 pub mod shape;
 
 use std::io;
@@ -52,6 +53,7 @@ pub enum TaskParams {
     Image(image::Params),
     Shape(shape::Params),
     ShapeExport(shape::ExportParams),
+    Review(review::Params),
 }
 
 impl TaskParams {
@@ -63,6 +65,7 @@ impl TaskParams {
             shape::EXPORT_TASK => {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
             }
+            review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -72,6 +75,7 @@ impl TaskParams {
             Self::Image(_) => image::stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
+            Self::Review(_) => review::stages(),
         }
     }
 
@@ -80,6 +84,7 @@ impl TaskParams {
             Self::Image(p) => p.simulate_failure,
             Self::Shape(p) => p.simulate_failure,
             Self::ShapeExport(p) => p.simulate_failure,
+            Self::Review(p) => p.simulate_failure,
         }
     }
 
@@ -91,6 +96,7 @@ impl TaskParams {
             Self::Image(p) => p.write(&absolute, output_dir),
             Self::Shape(p) => p.write(&absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
+            Self::Review(p) => p.write(),
         }
     }
 }

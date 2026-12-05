@@ -78,6 +78,15 @@ keeps those whose prompt or file name contains the text, `picture` those whose p
 `generated` or `brought`, `models` those `with` or `without` a finished 3D model, and `sort`
 orders the list (`updated`, `newest`, `oldest`).
 
+A quality review is a job like the others
+([ADR 0019](../decisions/0019-the-judge-is-a-worker-around-llama-cpp.md)): the task `image.review`
+names a picture, and its result carries no file but a `Review` under `metadata.review`. A
+`Review` has a `score` from 0 to 100, a mark from 0 to 10 and a finding for each criterion (no
+mark when the criterion does not apply), the defects found with their severity (`blocking`,
+`major`, `minor`), a description, a summary and the language they are written in. The score is
+the weighted mean of the marks, capped at 65 by a major defect and at 35 by a blocking one. A
+review advises: nothing in the control plane reads it to hide, order or refuse anything.
+
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.
 
@@ -95,6 +104,7 @@ change: it needs a new version of the paths (`/v2/...`) and a decision record.
 ## The simulated worker
 
 `glaise-mock-worker` implements the worker protocol in full, with simulated durations and small
-real files (an SVG picture, a binary glTF model). It is what the demo runs and what the tests of
+real files (an SVG picture, a binary glTF model) or ready-made answers (three reviews, chosen by
+the path of the picture). It is what the demo runs and what the tests of
 the control plane drive, so the code path that is tested is the one that ships. A real worker
 replaces it by answering the same eight operations.

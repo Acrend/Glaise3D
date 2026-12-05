@@ -1,4 +1,4 @@
-//! The two workers this crate can pretend to be, and the manifest of each.
+//! The three workers this crate can pretend to be, and the manifest of each.
 
 use clap::ValueEnum;
 use glaise_protocol::common::{Lane, MemoryNeed};
@@ -6,7 +6,7 @@ use glaise_protocol::worker::{
     CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
 };
 
-use crate::tasks::{image, shape};
+use crate::tasks::{image, review, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -14,6 +14,8 @@ pub enum ProfileKind {
     Image,
     /// Image to 3D shape, like the real shape worker.
     Shape,
+    /// Quality review of a picture, like the real judge worker.
+    Judge,
 }
 
 /// A profile with its manifest, built once at start-up.
@@ -71,6 +73,16 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
             ],
             shape_model(),
         ),
+        ProfileKind::Judge => (
+            "judge",
+            vec![gpu_task(
+                review::TASK,
+                "Review a picture, criterion by criterion",
+                review::MODEL,
+                review::schema(),
+            )],
+            judge_model(),
+        ),
     };
     WorkerManifest {
         protocol: PROTOCOL,
@@ -105,5 +117,19 @@ fn shape_model() -> ModelDescriptor {
         licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
         memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
         parked_ram_mb: 21_000,
+    }
+}
+
+fn judge_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: review::MODEL.into(),
+        title: "Qwen3.5 9B (simulated)".into(),
+        licence: Licence {
+            name: "Apache-2.0".into(),
+            url: None,
+            commercial_use: CommercialUse::Allowed,
+        },
+        memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
+        parked_ram_mb: 0,
     }
 }

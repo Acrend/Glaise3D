@@ -12,7 +12,7 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
-  await expect(workers.getByRole('listitem')).toHaveCount(2);
+  await expect(workers.getByRole('listitem')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
   await screenshot(page, testInfo, '01-studio');
 
