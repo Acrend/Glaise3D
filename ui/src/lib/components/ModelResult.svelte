@@ -6,6 +6,7 @@
   import { modelOf } from '../jobs/inspect';
   import { language, t } from '../state/language.svelte';
   import Icon from './Icon.svelte';
+  import ModelViewer from './ModelViewer.svelte';
 
   // Facts a worker is known to report. Any other key is shown as it came.
   const FACT_LABELS: Record<string, MessageKey> = {
@@ -30,6 +31,8 @@
 </script>
 
 {#if model}
+  <ModelViewer url={fileUrl(model.path)} />
+
   <div class="card">
     <h3>{t('modelReady')}</h3>
     <dl class="facts">

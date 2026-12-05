@@ -64,6 +64,20 @@ export const en = {
   interruptedText: 'The server stopped while this job was running.',
   noErrorDetails: 'The server gave no details.',
 
+  // 3D viewer
+  viewerTitle: 'Model viewer',
+  viewerLabel: '3D view of the model. Drag to rotate, scroll to zoom.',
+  viewerLoading: 'Loading the model…',
+  viewerNoWebgl: 'This browser cannot show 3D. You can still download the model.',
+  viewerLoadFailed: 'The model could not be displayed. You can still download it.',
+  viewerHelp: 'Drag to rotate, scroll to zoom, right-click or Shift and drag to move.',
+  viewModeGroup: 'Display mode',
+  viewModeTextured: 'Textured',
+  viewModeColour: 'Colour',
+  viewModeClay: 'Clay',
+  viewModeWireframe: 'Wireframe',
+  viewResetView: 'Reset view',
+
   // Facts recorded with a result (`result.metadata`); other keys are shown as received
   metaSeed: 'Seed',
   metaResolution: 'Resolution',
