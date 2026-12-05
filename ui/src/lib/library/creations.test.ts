@@ -14,7 +14,8 @@ import {
   matchesSearch,
   originOf,
   removeJobsFromCreations,
-  summaryOf
+  summaryOf,
+  unreviewed
 } from './creations';
 
 const picture = { role: 'image', path: 'jobs/x/image.png', media_type: 'image/png', bytes: 10 };
@@ -250,6 +251,28 @@ describe('what a creation shows', () => {
       'dog',
       'owl'
     ]);
+  });
+
+  it('lists the pictures that still wait for a review, as many as one click may ask', () => {
+    const reviewed = creation(teapot, reviewOf(teapot, 'r1', 50, 80));
+    const asked = creation(
+      job('dog', 60, { params: { prompt: 'a dog' } }),
+      madeFrom(job('dog', 60), 'dog-review', 70, {
+        task: 'image.review',
+        params: { image: picture.path },
+        state: 'running',
+        result: null
+      })
+    );
+    const waiting = creation(job('owl', 80, { params: { prompt: ' an owl ' } }));
+    const brought = creation(job('file', 90, { task: 'image.import' }));
+    const noPicture = creation(job('slow', 95, { state: 'running', result: null }));
+    const all = [reviewed, asked, waiting, brought, noPicture];
+    expect(unreviewed(all)).toEqual([
+      { image: picture.path, request: 'an owl' },
+      { image: picture.path, request: null }
+    ]);
+    expect(unreviewed(all, 1)).toHaveLength(1);
   });
 
   it('carries the mark of the latest review of its picture', () => {

@@ -82,24 +82,29 @@ export const jobs = {
   },
 
   /**
-   * Creates several jobs of one task, in order, and selects the first. Stops at the first
-   * refusal: the jobs already created stay. Returns whether at least one was created.
+   * Creates several jobs of one task, in order, and selects the first unless told not to.
+   * Stops at the first refusal: the jobs already created stay. Returns the jobs created.
    */
-  async createMany(task: string, each: Record<string, unknown>[], failureMessage: string) {
+  async createMany(
+    task: string,
+    each: Record<string, unknown>[],
+    failureMessage: string,
+    select = true
+  ): Promise<Job[]> {
     failure = null;
-    let first: string | undefined;
+    const created: Job[] = [];
     for (const params of each) {
       try {
         const job = await api.createJob(task, params, failureMessage);
         list = applyJob(list, job);
-        first ??= job.id;
+        created.push(job);
       } catch (error) {
         fail(error, failureMessage);
         break;
       }
     }
-    if (first) selectedId = first;
-    return first !== undefined;
+    if (select && created[0]) selectedId = created[0].id;
+    return created;
   },
 
   /** Sends a picture file; the job it becomes is selected like a created one. */

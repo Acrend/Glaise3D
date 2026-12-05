@@ -26,9 +26,10 @@ Most of 0.4.0 exists too. A library gathers each picture with the models and exp
 it, with a text search, filters, a choice of order and deletion. Several pictures of one prompt
 are generated in one click, and a third real worker reviews a picture on request: a local vision
 model (Qwen3.5 9B, through llama.cpp) marks it criterion by criterion and lists its defects. The
-mark is shown with the picture and in the library, which can be read best mark first, and never
-hides anything. What 0.4.0 still lacks: the review of 3D models (it needs pictures of the model
-from several sides) and reviewing a whole batch at once.
+mark is shown with the picture and in the library, which can be read best mark first and where
+one click reviews the pictures shown that have no mark yet (twelve at most). A mark never hides
+anything. What 0.4.0 still lacks: the review of 3D models, which needs pictures of the model
+from several sides.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

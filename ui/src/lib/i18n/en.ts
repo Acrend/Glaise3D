@@ -186,6 +186,7 @@ export const en = {
   libraryModels: '3D models: {count}',
   libraryWorking: 'In progress: {count}',
   libraryScore: 'Mark: {score} / 100',
+  libraryReview: 'Review the pictures without a mark ({count})',
 
   // The line of a creation, and deleting from it
   lineTitle: 'In this creation',

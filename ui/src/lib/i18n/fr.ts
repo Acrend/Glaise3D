@@ -190,6 +190,7 @@ export const fr: Messages = {
   libraryModels: 'Modèles 3D : {count}',
   libraryWorking: 'En cours : {count}',
   libraryScore: 'Note : {score} / 100',
+  libraryReview: 'Faire relire les images sans note ({count})',
 
   // The line of a creation, and deleting from it
   lineTitle: 'Dans cette création',

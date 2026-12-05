@@ -9,10 +9,10 @@ import type {
   ModelFilter,
   PictureOrigin
 } from '../api/types';
-import { artefactsOf, imageOf, modelOf } from '../jobs/inspect';
+import { artefactsOf, imageOf, jobPrompt, modelOf } from '../jobs/inspect';
 import { IMPORT_TASK } from '../jobs/params';
 import { applyJob, hasEnded } from '../jobs/reducer';
-import { latestReview } from '../jobs/review';
+import { latestReview, reviewedPath } from '../jobs/review';
 
 /**
  * What the library is asked to show: a search, two filters that add up, and an order. It is
@@ -182,6 +182,37 @@ export function summaryOf(creation: Creation): CreationSummary {
     working: creation.jobs.filter((job) => !hasEnded(job.state)).length,
     score: scoreOf(creation)
   };
+}
+
+/** How many reviews one click may ask for: a click must not fill the queue for minutes. */
+export const REVIEW_BATCH = 12;
+
+/** A picture to review: its path, and what it was asked to show when a prompt made it. */
+export interface PictureToReview {
+  image: string;
+  request: string | null;
+}
+
+/**
+ * The pictures of `creations` that have no mark and no review on its way, in the order they are
+ * shown, `limit` at most.
+ */
+export function unreviewed(
+  creations: readonly Creation[],
+  limit = REVIEW_BATCH
+): PictureToReview[] {
+  const pictures: PictureToReview[] = [];
+  for (const creation of creations) {
+    if (pictures.length >= limit) break;
+    const cover = coverOf(creation);
+    const origin = originOf(creation);
+    if (!cover || !origin || summaryOf(creation).score !== null) continue;
+    const onItsWay = creation.jobs.some(
+      (job) => reviewedPath(job) === cover.path && !hasEnded(job.state)
+    );
+    if (!onItsWay) pictures.push({ image: cover.path, request: jobPrompt(origin) });
+  }
+  return pictures;
 }
 
 /**

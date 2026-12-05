@@ -2,6 +2,7 @@
   import { fileUrl } from '../api/client';
   import type { Creation } from '../api/types';
   import { formatRelativeTime } from '../format';
+  import { REVIEW_TASK, reviewParams } from '../jobs/params';
   import { jobSummary } from '../labels';
   import type { MessageKey } from '../i18n';
   import {
@@ -10,11 +11,13 @@
     jobToOpen,
     originOf,
     summaryOf,
+    unreviewed,
     type LibraryView
   } from '../library/creations';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { library } from '../state/library.svelte';
+  import { system } from '../state/system.svelte';
   import { view } from '../state/view.svelte';
 
   /** How long the hand must rest before a search is sent: one request per word, not per letter. */
@@ -64,6 +67,21 @@
     const timer = setInterval(() => (now = Date.now()), 30_000);
     return () => clearInterval(timer);
   });
+
+  // The pictures shown that have no mark yet, when a judge is there to review them.
+  const waiting = $derived(system.offers(REVIEW_TASK) ? unreviewed(library.creations) : []);
+  let asking = $state(false);
+
+  /** Queues a review of each of those pictures; their marks arrive on the cards one by one. */
+  async function reviewWaiting() {
+    if (asking) return;
+    asking = true;
+    const each = waiting.map((one) => reviewParams(one.image, one.request, language.current));
+    const created = await jobs.createMany(REVIEW_TASK, each, t('errorCreate'), false);
+    // Shown at once as "in progress", without waiting for the event stream to say so.
+    for (const job of created) library.apply(job, t('errorLoad'));
+    asking = false;
+  }
 
   /** Shows a creation in the studio, on its most interesting job. */
   function open(creation: Creation) {
@@ -128,6 +146,14 @@
       {t('libraryCount', { count: library.creations.length })}
     {/if}
   </p>
+
+  {#if waiting.length > 0}
+    <div>
+      <button class="button" type="button" onclick={reviewWaiting} disabled={asking}>
+        {t('libraryReview', { count: waiting.length })}
+      </button>
+    </div>
+  {/if}
 
   {#if library.creations.length > 0}
     <ul class="grid">

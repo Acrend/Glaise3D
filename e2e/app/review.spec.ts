@@ -1,7 +1,45 @@
 // Quality review: a simulated judge marks a picture, and the mark follows the picture around.
 // Named screenshots go to data/shots/app/<project>/.
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { expectNoHorizontalScroll, screenshot, watchForErrors } from './helpers';
+
+/** Queues a picture through the API and waits for it: faster than the screens for a set-up. */
+async function picture(request: APIRequestContext, prompt: string) {
+  const created = await (
+    await request.post('/api/v1/jobs', { data: { task: 'image.generate', params: { prompt } } })
+  ).json();
+  await expect
+    .poll(async () => (await (await request.get(`/api/v1/jobs/${created.id}`)).json()).state)
+    .toBe('succeeded');
+}
+
+test('the pictures of a batch are reviewed in one click from the library', async ({ page, request }, testInfo) => {
+  const errors = watchForErrors(page);
+  const mark = `batch${testInfo.project.name}${Date.now()}`;
+  await picture(request, `A first kettle ${mark}`);
+  await picture(request, `A second kettle ${mark}`);
+
+  await page.goto('/#library');
+  const library = page.getByRole('region', { name: 'Library' });
+  await library.getByLabel('Search').fill(mark);
+  await expect(library.getByText('Creations shown: 2')).toBeVisible();
+  const cards = library.getByRole('listitem');
+  await expect(cards.filter({ hasText: /Mark: \d+ \/ 100/ })).toHaveCount(0);
+
+  // One click asks for the two reviews; the offer leaves, the marks arrive on the cards.
+  const offer = library.getByRole('button', { name: 'Review the pictures without a mark (2)' });
+  await screenshot(page, testInfo, '28-review-batch-1-offer');
+  await offer.click();
+  await expect(offer).toHaveCount(0);
+  await expect(cards.filter({ hasText: /Mark: \d+ \/ 100/ })).toHaveCount(2);
+  await expect(library.getByRole('button', { name: /Review the pictures without a mark/ })).toHaveCount(0);
+  await library.getByLabel('Order').selectOption({ label: 'Best mark first' });
+  await expect(library.getByText('Creations shown: 2')).toBeVisible();
+  await screenshot(page, testInfo, '28-review-batch-2-marked');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});
 
 test('a picture is reviewed, and its mark follows it into the library', async ({ page }, testInfo) => {
   const errors = watchForErrors(page);

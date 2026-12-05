@@ -28,9 +28,9 @@ exports qui en sont tirés, avec une recherche par texte, des filtres, le choix 
 suppression. Plusieurs images d'un même prompt se génèrent en un clic, et un troisième vrai worker
 relit une image à la demande : un modèle de vision local (Qwen3.5 9B, via llama.cpp) la note
 critère par critère et liste ses défauts. La note s'affiche avec l'image et dans la bibliothèque,
-qu'on peut lire meilleure note d'abord, et ne cache jamais rien. Ce qui manque encore au 0.4.0 :
-la relecture des modèles 3D (il faut des vues du modèle sous plusieurs angles) et la relecture
-d'un lot entier d'un coup.
+qu'on peut lire meilleure note d'abord et où un clic fait relire les images affichées qui n'ont
+pas encore de note (douze au plus). Une note ne cache jamais rien. Ce qui manque encore au
+0.4.0 : la relecture des modèles 3D, qui demande des vues du modèle sous plusieurs angles.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
