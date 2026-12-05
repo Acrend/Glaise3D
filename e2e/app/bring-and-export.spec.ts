@@ -1,32 +1,8 @@
 // Two more ways through the studio: bringing a picture instead of generating one, and exporting
 // a finished 3D model again with another preset. Named screenshots go to data/shots/app/<project>/.
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-
-const shotsDir = fileURLToPath(new URL('../../data/shots/app/', import.meta.url));
-
-async function screenshot(page: Page, testInfo: TestInfo, name: string) {
-  const directory = join(shotsDir, testInfo.project.name);
-  mkdirSync(directory, { recursive: true });
-  // The history grows with every test run: keep the top of the page, where this test looks.
-  const { width } = page.viewportSize()!;
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.screenshot({
-    path: join(directory, `${name}.png`),
-    fullPage: true,
-    clip: { x: 0, y: 0, width, height: Math.min(height, 2400) },
-  });
-}
-
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, 'the page must not scroll sideways').toBeLessThanOrEqual(0);
-}
+import { expect, test } from '@playwright/test';
+import { expectNoHorizontalScroll, screenshot } from './helpers';
 
 /** CRC-32 of a PNG chunk, written out so that the test needs no library. */
 function crc32(bytes: Buffer): number {

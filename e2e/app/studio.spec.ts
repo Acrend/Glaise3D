@@ -1,35 +1,8 @@
 // The application in demo mode, as a visitor uses it: from a prompt to an image to a 3D model.
 // Named screenshots go to data/shots/app/<project>/; CI uploads them with every run as the
 // visual evidence for a change to the interface.
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-
-const shotsDir = fileURLToPath(new URL('../../data/shots/app/', import.meta.url));
-
-async function screenshot(page: Page, testInfo: TestInfo, name: string) {
-  const directory = join(shotsDir, testInfo.project.name);
-  mkdirSync(directory, { recursive: true });
-  await page.screenshot({ path: join(directory, `${name}.png`), fullPage: true });
-}
-
-/** Fails the test at its end if the page logged an error or threw. */
-function watchForErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  page.on('pageerror', (error) => errors.push(String(error)));
-  return errors;
-}
-
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, 'the page must not scroll sideways').toBeLessThanOrEqual(0);
-}
+import { expect, test } from '@playwright/test';
+import { expectNoHorizontalScroll, screenshot, watchForErrors } from './helpers';
 
 test('a prompt becomes an image, then a 3D model', async ({ page, request }, testInfo) => {
   const errors = watchForErrors(page);
