@@ -115,7 +115,8 @@ for (const role of ["body", "head_hair"]) {
   const file = await glb(artefact(model, "model").path);
   check(file.whole, "its GLB is served whole");
   check(file.gltf.materials?.[0]?.normalTexture !== undefined, "its material has a normal map");
-  console.log(`     yaw ${facts.yaw_degrees}, reprojection ${JSON.stringify(facts.reprojection ?? null)}`);
+  check(typeof facts.reprojection?.accepted === "boolean", `the projection of the picture says what it did: ${JSON.stringify(facts.reprojection)}`);
+  console.log(`     yaw ${facts.yaw_degrees}`);
   pieces.push({ role, piece, model });
 }
 
@@ -128,7 +129,7 @@ const place = await run("the placement", {
       id: piece.id,
       model: artefact(model, "model").path,
       role,
-      ...(artefact(model, "input") ? { cutout: artefact(model, "input").path } : {}),
+      ...(artefact(model, "cut_out") ? { cutout: artefact(model, "cut_out").path } : {}),
       ...(piece.result.metadata.key ? { key: piece.result.metadata.key } : {}),
     })),
   },
@@ -151,7 +152,7 @@ const merge = await run("the merge", {
         model: artefact(model, "model").path,
         matrix: placed.matrix,
         role,
-        ...(artefact(model, "input") ? { cutout: artefact(model, "input").path } : {}),
+        ...(artefact(model, "cut_out") ? { cutout: artefact(model, "cut_out").path } : {}),
         ...(piece.result.metadata.key ? { key: piece.result.metadata.key } : {}),
       };
     }),
