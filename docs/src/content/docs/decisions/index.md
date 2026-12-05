@@ -41,6 +41,7 @@ recommendations waiting for their review.
 | [0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md) | Without a setting the memory budget is detected from the machine; memory and model files are steered through the public API | Accepted |
 | [0025](0025-a-creation-drawn-from-another-keeps-a-source.md) | A picture drawn from another is a creation of its own that keeps its source; pieces are placed and merged by a CPU worker without a model | Accepted |
 | [0026](0026-a-prototype-library-is-imported-as-finished-jobs.md) | The items of a prototype library become finished jobs with the names of the real tasks, their files copied | Accepted |
+| [0027](0027-one-token-opens-the-application-to-another-machine.md) | The control plane asks for one token when reached from another machine, limits wrong tries and refuses to start reachable without one | Accepted |
 
 ## The three choices that shape everything else
 
