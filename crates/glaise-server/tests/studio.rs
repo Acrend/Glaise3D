@@ -49,6 +49,7 @@ struct Studio {
     judge_url: String,
     rig_url: String,
     animation_url: String,
+    assembly_url: String,
     data_dir: TempDir,
     http: reqwest::Client,
     plane: Option<Plane>,
@@ -76,10 +77,20 @@ impl Studio {
         let judge_url = start_worker(ProfileKind::Judge, &data_dir, speed).await;
         let rig_url = start_worker(ProfileKind::Rig, &data_dir, speed).await;
         let animation_url = start_worker(ProfileKind::Animation, &data_dir, speed).await;
+        let assembly_url = start_worker(ProfileKind::Assembly, &data_dir, speed).await;
         let http = reqwest::Client::new();
         let plane = None;
-        let mut studio =
-            Self { image_url, shape_url, judge_url, rig_url, animation_url, data_dir, http, plane };
+        let mut studio = Self {
+            image_url,
+            shape_url,
+            judge_url,
+            rig_url,
+            animation_url,
+            assembly_url,
+            data_dir,
+            http,
+            plane,
+        };
         studio.start_plane(budget).await;
         studio
     }
@@ -99,6 +110,7 @@ impl Studio {
                 worker("judge", &self.judge_url),
                 worker("rig", &self.rig_url),
                 worker("animation", &self.animation_url),
+                worker("assembly", &self.assembly_url),
             ],
             ui_dir: None,
             prototype_library: None,
@@ -117,7 +129,7 @@ impl Studio {
         let started = Instant::now();
         loop {
             let system = self.system().await;
-            if system.workers.len() == 5 && system.workers.iter().all(|worker| worker.reachable) {
+            if system.workers.len() == 6 && system.workers.iter().all(|worker| worker.reachable) {
                 return;
             }
             assert!(started.elapsed() < PATIENCE, "the workers were never reached: {system:?}");
@@ -315,6 +327,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
         ("judge", "image.review"),
         ("rig", "rig.generate"),
         ("animation", "animation.generate"),
+        ("assembly", "assembly.place"),
     ];
     assert_eq!(system.workers.len(), expected.len());
     for (info, name, task) in
@@ -337,6 +350,8 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
         offered,
         [
             ("animation", "animation.generate"),
+            ("assembly", "assembly.merge"),
+            ("assembly", "assembly.place"),
             ("image", "image.character"),
             ("image", "image.edit"),
             ("image", "image.generate"),
@@ -686,6 +701,58 @@ async fn a_picture_redrawn_from_another_starts_a_creation_that_outlives_its_sour
     assert_eq!(deleted.jobs, std::slice::from_ref(&photo.id));
     assert_eq!(studio.creations("").await.len(), 3);
     assert_eq!(studio.job(&front.id).await.source.as_deref(), Some(photo.id.as_str()));
+}
+
+#[tokio::test]
+async fn the_pieces_of_a_character_are_placed_then_merged_into_a_model_of_its_creation() {
+    let studio = Studio::start(FAST, None).await;
+    let master = studio.create("image.generate", image_params()).await;
+    let master = studio.wait_for_state(&master.id, JobState::Succeeded).await;
+    let picture = artefact_path(&master);
+
+    // Two pieces, each an entry of its own with its 3D model.
+    let mut pieces = Vec::new();
+    for role in ["body", "arm"] {
+        let piece = studio.create("image.piece", json!({ "image": picture, "role": role })).await;
+        let piece = studio.wait_for_state(&piece.id, JobState::Succeeded).await;
+        let model = studio.create("shape.generate", json!({ "image": artefact_path(&piece) }));
+        let model = studio.wait_for_state(&model.await.id, JobState::Succeeded).await;
+        assert_eq!(model.creation, piece.id);
+        pieces.push((role, artefact_path(&model)));
+    }
+
+    // Placing needs no model: it runs on the CPU lane, and answers with one file.
+    let asked: Vec<Value> = pieces
+        .iter()
+        .map(|(role, model)| json!({ "id": role, "model": model, "role": role }))
+        .collect();
+    let place = studio.create("assembly.place", json!({ "master": picture, "pieces": asked }));
+    let place = studio.wait_for_state(&place.await.id, JobState::Succeeded).await;
+    assert_eq!(place.creation, master.id);
+    let placement = &place.result.as_ref().expect("a result").artefacts[0];
+    assert_eq!(placement.role, "placement");
+    let response = studio.get(&format!("/api/v1/files/{}", placement.path)).await;
+    let placed: Value = response.json().await.expect("a placement");
+    let placed = placed["pieces"].as_array().expect("pieces");
+    assert_eq!(placed.len(), 3, "the arm comes twice, the second mirrored");
+
+    // The merged model is a 3D model of the creation of the whole character.
+    let merged: Vec<Value> = placed
+        .iter()
+        .map(|piece| {
+            let role = piece["role"].as_str().expect("a role");
+            let model = &pieces.iter().find(|(name, _)| *name == role).expect("a piece").1;
+            json!({ "model": model, "role": role, "matrix": piece["matrix"] })
+        })
+        .collect();
+    let merge = studio.create("assembly.merge", json!({ "master": picture, "pieces": merged }));
+    let merge = studio.wait_for_state(&merge.await.id, JobState::Succeeded).await;
+    assert_eq!(
+        (merge.creation.as_str(), merge.parent.as_deref()),
+        (&*master.id, Some(&*master.id))
+    );
+    assert_eq!(merge.result.as_ref().expect("a result").artefacts[0].role, "model");
+    assert_eq!(studio.creations("").await.len(), 3);
 }
 
 #[tokio::test]
@@ -1044,10 +1111,20 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
     let judge_url = format!("http://{address}");
     let rig_url = start_worker(ProfileKind::Rig, &data_dir, FAST).await;
     let animation_url = start_worker(ProfileKind::Animation, &data_dir, FAST).await;
+    let assembly_url = start_worker(ProfileKind::Assembly, &data_dir, FAST).await;
     let http = reqwest::Client::new();
     let plane = None;
-    let mut studio =
-        Studio { image_url, shape_url, judge_url, rig_url, animation_url, data_dir, http, plane };
+    let mut studio = Studio {
+        image_url,
+        shape_url,
+        judge_url,
+        rig_url,
+        animation_url,
+        assembly_url,
+        data_dir,
+        http,
+        plane,
+    };
     studio.start_plane(None).await;
     assert_eq!(studio.tasks_of("judge").await, ["image.review", "model.review"]);
 
