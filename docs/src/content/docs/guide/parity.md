@@ -89,6 +89,6 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Licence of every file, rolled up from the tools that made it | Done |
 | Twelve palettes and three skins | The twelve palettes: done. The three skins: drop proposed |
 | Phone layout | Done with the layout of the prototype; not yet tried on a real phone |
-| Gate for access from another machine (one token, attempt limits) | 0.9.x |
+| Gate for access from another machine (one token, attempt limits) | Done, in the control plane itself ([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)) |
 | Viewer: textured, colour, clay, wireframe | Done |
 | Viewer: comparison of two models | Done |

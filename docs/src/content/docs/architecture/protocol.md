@@ -55,6 +55,9 @@ All paths start with `/api/v1`.
 
 | Operation | Purpose |
 | --- | --- |
+| `GET /access` | Whether a token is required, and whether this client has a session |
+| `POST /access` | Give the access token once: answers 204 with a session cookie (none when no token is required) |
+| `DELETE /access` | End the session of this client |
 | `GET /system` | Version, mode, workers, detected hardware, and the active budget and its origin |
 | `PUT /system/budget` | Save a RAM and VRAM budget or clear the saved choice with `{"budget":null}` |
 | `POST /workers/{name}/park`, `POST /workers/{name}/unload` | Move an idle worker's model and return its updated status |
@@ -70,6 +73,20 @@ All paths start with `/api/v1`.
 | `GET /imports/prototype`, `POST /imports/prototype` | Whether a library of the prototype is there with how many of its items are already here, and the import of its next items |
 | `GET /events` | Live updates as server-sent events (`job`, `workers`, `deleted`) |
 | `GET /files/jobs/...` | The files a job produced |
+
+When the control plane was started with an access token
+([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)), the three
+`/access` routes are the only ones under `/api/v1` served without a session: everything else,
+files, events and `openapi.json` included, answers 401 (`unauthorized`). The interface itself and
+`/healthz` stay open: they hold nothing private, and the screen that asks for the token needs
+them. The right token gives a cookie, `glaise_session` (`HttpOnly`, `SameSite=Strict`, thirty
+days, `Secure` when a proxy says the request came over HTTPS), that holds a random session
+identifier. Sessions live in the memory of the control plane, sixty-four at most. Five wrong
+tokens from one address (the address of the connection, never a forwarded header), or thirty
+from all addresses together, within ten minutes, and the next tokens are not compared: the
+answer is 429 (`too_many_attempts`) with `Retry-After`, while sessions that already exist keep
+working. Gate on or off, a request that is not a plain read (`GET`, `HEAD`, `OPTIONS`) and whose
+`Origin` names another host than its `Host` answers 403 (`forbidden`).
 
 System mode is `starting` until every worker has answered, `demo` when one fakes its results,
 and `live` otherwise.
@@ -155,8 +172,10 @@ with its colours, then in plain clay. The task `model.review` names a board, opt
 picture the model was made from, and answers with a `Review` on the criteria of a model.
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`, `busy`,
-`out_of_memory`, `model_missing`, `worker_unavailable`, `interrupted`, `internal`) and a `message`
-for people.
+`out_of_memory`, `model_missing`, `worker_unavailable`, `interrupted`, `unauthorized`,
+`forbidden`, `too_many_attempts`, `internal`) and a `message` for people. `unauthorized`,
+`forbidden` and `too_many_attempts` come from the access gate: only the control plane answers
+them.
 
 `model_missing` is how a model asks before it is downloaded
 ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). A task whose model forbids

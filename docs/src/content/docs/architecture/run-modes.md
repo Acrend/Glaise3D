@@ -57,7 +57,8 @@ docker compose up
 - Images come from the GitHub Container Registry, tagged with the release version.
 - Model weights download on first use into a folder you choose, with progress in the interface.
 - A demo variant starts the interface with mock workers on a machine without a GPU.
-- The application listens on `localhost` only. Remote access is an explicit, documented opt-in.
+- The application listens on `localhost` only. Remote access is an explicit, documented opt-in
+  (see below).
 
 Building locally stays possible for people who prefer not to pull images, and that build does not
 need the developer tooling (see the next section).
@@ -101,6 +102,38 @@ Container Registry: `ghcr.io/acrend/glaise3d` (control plane, interface and simu
 and `ghcr.io/acrend/glaise3d-worker-<name>` for the image, shape, judge, rig, animation and
 assembly workers. Each is tagged `X.Y.Z`, `X.Y` and `latest`. The `Images` workflow can also be
 run by hand from the Actions tab with a tag, to publish the images of an existing release again.
+
+### Opening it to another machine
+
+To use the application from a phone or a laptop while the GPU machine sits in another room, set
+two settings in the `.env` file beside `compose.yaml`:
+
+```sh
+GLAISE_BIND=0.0.0.0
+GLAISE_ACCESS_TOKEN=paste-the-token-here
+```
+
+`GLAISE_BIND` is the address of this machine the port is opened on: `0.0.0.0` for every network
+it is on, or one address of it. `GLAISE_ACCESS_TOKEN` is a token you choose, sixteen characters at
+least; `openssl rand -hex 24` makes a good one. Then open `http://<this machine>:7900` on the
+other device and give the token once: the browser keeps a session for thirty days, until the
+control plane restarts, or until "Lock this browser" in the menu of the palette ends it.
+
+The control plane refuses to start when `GLAISE_BIND` is not a loopback address and no token is
+set, or when the token is too short, and says why
+([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)).
+
+> [!CAUTION]
+> Plain HTTP is not encrypted: the token and the session travel in clear text. That is
+> acceptable on a home network you trust, and nowhere else. To reach the application from the
+> internet or from a network you do not control, put something that encrypts in front of it: a
+> VPN such as WireGuard or Tailscale (keep `GLAISE_BIND` on the address of the VPN), or a reverse
+> proxy with TLS that sets `X-Forwarded-Proto: https`, so the session cookie is marked `Secure`.
+> The proxy must pass on the `Host` header the browser sent (Caddy and Traefik do; with nginx,
+> `proxy_set_header Host $host;`): the control plane refuses a write whose `Origin` names
+> another host.
+> Behind a proxy every client shows the address of the proxy: five wrong tokens then keep
+> everyone who is not yet in waiting for up to ten minutes.
 
 ### Bringing a library of the prototype
 
