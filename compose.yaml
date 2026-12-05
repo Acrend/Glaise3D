@@ -1,11 +1,16 @@
 # Glaise3D, the plain way: `docker compose up`, then open http://localhost:7900
 #
-# This file is enough on its own. It starts the demo: the real control plane and interface, with
-# simulated workers, so no GPU and no model download are needed. Real workers join it as they are
-# rewritten (see the roadmap in the documentation); with an NVIDIA GPU, add compose.gpu.yaml to
-# swap the simulated image worker for the real one.
+# This file is enough on its own. It pulls the released image from the GitHub Container Registry
+# and starts the demo: the real control plane and interface, with simulated workers, so no GPU and
+# no model download are needed. With an NVIDIA GPU, add compose.gpu.yaml to swap the simulated
+# workers for the real ones.
+#
+# To build from the sources instead, add the overlay that holds the build:
+#   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
 #
 # Settings (in the environment or in a `.env` file beside this one):
+#   GLAISE_VERSION         the release to run, the one this file belongs to by default
+#   GLAISE_REGISTRY        where the images come from, ghcr.io/acrend by default
 #   GLAISE_PORT            port on this machine, 7900 by default
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
@@ -16,10 +21,8 @@
 name: glaise3d
 
 x-app: &app
-  image: glaise3d:local
-  build:
-    context: .
-    dockerfile: docker/glaise.Dockerfile
+  # Release Please keeps the version after `:-` in step with the release (the marker below).
+  image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d:${GLAISE_VERSION:-0.0.0} # x-release-please-version
   restart: unless-stopped
   # The containers need nothing beyond their own files and the data volume.
   read_only: true

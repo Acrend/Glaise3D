@@ -13,7 +13,12 @@ env:
   HOST_GID: { sh: id -g }
 
 vars:
+  # What runs (released images) and what builds (the same files with the build overlays).
+  # `down` and the `up:release` tasks use the first two; every task that builds uses the others.
+  DEMO: docker compose -f compose.yaml
   GPU: docker compose -f compose.yaml -f compose.gpu.yaml
+  DEMO_SRC: docker compose -f compose.yaml -f compose.build.yaml
+  GPU_SRC: docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml -f compose.gpu.build.yaml
   DC: docker compose -f compose.dev.yaml
   RUN: docker compose -f compose.dev.yaml run --rm
   # uv in the `python` container: locked versions, only the dependency group a task needs, and one
@@ -56,11 +61,19 @@ tasks:
   # ─── Application ─────────────────────────────────────────────────────────
   up:
     desc: Build and start the application in demo mode on http://localhost:7900 (no GPU needed)
-    cmds: ["docker compose up --build --detach"]
+    cmds: ["{{.DEMO_SRC}} up --build --detach"]
 
   up:gpu:
     desc: Build and start the application with the real workers (NVIDIA GPU; the first jobs download about 44 GB)
-    cmds: ["{{.GPU}} up --build --detach"]
+    cmds: ["{{.GPU_SRC}} up --build --detach"]
+
+  up:release:
+    desc: Pull and start the released images in demo mode, without building (to try a release candidate)
+    cmds: ["{{.DEMO}} up --pull always --detach"]
+
+  up:release:gpu:
+    desc: Pull and start the released images with the real workers, without building (NVIDIA GPU)
+    cmds: ["{{.GPU}} up --pull always --detach"]
 
   down:
     desc: Stop the application, in demo or GPU mode (its data volume and the downloaded models are kept)
@@ -210,7 +223,7 @@ tasks:
       # Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
       # A data volume of their own: what the tests make must not fill the library of the person
       # who runs them. `task up` afterwards goes back to the real one.
-      - GLAISE_MOCK_SPEED=0.2 GLAISE_DATA_VOLUME=glaise3d_test_data docker compose up --build --detach
+      - GLAISE_MOCK_SPEED=0.2 GLAISE_DATA_VOLUME=glaise3d_test_data {{.DEMO_SRC}} up --build --detach
       - mkdir -p data/shots/app data/playwright
       - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
 

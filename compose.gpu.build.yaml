@@ -1,0 +1,38 @@
+# Builds the six worker images from the sources instead of pulling the released ones. It goes with
+# compose.gpu.yaml and with compose.build.yaml, in this order:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
+#
+# Nothing else lives here. Local names keep a build from taking the place of a released image.
+services:
+  image:
+    image: glaise3d-worker-image:local
+    build:
+      context: .
+      dockerfile: docker/workers/image.Dockerfile
+  shape:
+    image: glaise3d-worker-shape:local
+    build:
+      context: .
+      dockerfile: docker/workers/shape.Dockerfile
+  judge:
+    image: glaise3d-worker-judge:local
+    build:
+      context: .
+      dockerfile: docker/workers/judge.Dockerfile
+  rig:
+    image: glaise3d-worker-rig:local
+    build:
+      context: .
+      dockerfile: docker/workers/rig.Dockerfile
+  animation:
+    image: glaise3d-worker-animation:local
+    build:
+      context: .
+      dockerfile: docker/workers/animation.Dockerfile
+  assembly:
+    image: glaise3d-worker-assembly:local
+    build:
+      context: .
+      dockerfile: docker/workers/assembly.Dockerfile
