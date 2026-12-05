@@ -226,7 +226,9 @@ impl Store {
     /// The library: the creations that have a picture or may still get one. A first job that
     /// failed or was cancelled left nothing to build on: it stays in the list of jobs and is
     /// not a creation to browse. See [`LibraryQuery`] for what narrows and orders the list.
-    pub fn creations(&self, query: &LibraryQuery<'_>) -> Result<Vec<Creation>> {
+    /// The creations a query lets through, `limit` of them from `offset` on, with how many
+    /// there are in all.
+    pub fn creations(&self, query: &LibraryQuery<'_>) -> Result<(Vec<Creation>, u32)> {
         let pattern = query.search.map(like_pattern);
         let alive = [JobState::Queued, JobState::Running, JobState::Succeeded];
         let [queued, running, succeeded] = alive.map(|state| keyword(&state));
@@ -251,47 +253,70 @@ impl Store {
                  {latest_first}"
             ),
         };
-        let ids: Vec<String> = {
+        // The first jobs the filters let through. `?2` and `?11` are the page, used by the
+        // list only.
+        let origins = "SELECT origin.id FROM jobs AS origin
+                       WHERE origin.id = origin.creation
+                         AND origin.state IN (?3, ?4, ?5)
+                         AND (?1 IS NULL OR EXISTS (
+                             SELECT 1 FROM json_each(origin.params) AS member
+                             WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\'))
+                         AND (?6 IS NULL OR (origin.worker = ?7) = ?6)
+                         AND (?10 IS NULL OR origin.source = ?10)
+                         AND (?8 IS NULL OR ?8 = EXISTS (
+                             SELECT 1 FROM jobs AS made, json_each(made.result, '$.artefacts') AS artefact
+                             WHERE made.creation = origin.id AND made.state = ?5
+                               AND json_extract(artefact.value, '$.role') = ?9))";
+        let (ids, total): (Vec<String>, u32) = {
             let connection = self.connection();
-            let mut statement = connection.prepare(&format!(
-                "SELECT creation FROM jobs
-                 WHERE creation IN (
-                     SELECT origin.id FROM jobs AS origin
-                     WHERE origin.id = origin.creation
-                       AND origin.state IN (?3, ?4, ?5)
-                       AND (?1 IS NULL OR EXISTS (
-                           SELECT 1 FROM json_each(origin.params) AS member
-                           WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\'))
-                       AND (?6 IS NULL OR (origin.worker = ?7) = ?6)
-                       AND (?10 IS NULL OR origin.source = ?10)
-                       AND (?8 IS NULL OR ?8 = EXISTS (
-                           SELECT 1 FROM jobs AS made, json_each(made.result, '$.artefacts') AS artefact
-                           WHERE made.creation = origin.id AND made.state = ?5
-                             AND json_extract(artefact.value, '$.role') = ?9)))
-                 GROUP BY creation
-                 ORDER BY {order}
-                 LIMIT ?2"
-            ))?;
-            let values = params![
+            let (queued, running, succeeded) = (queued?, running?, succeeded?);
+            let filters = params![
                 pattern,
                 query.limit,
-                queued?,
-                running?,
-                succeeded?,
+                queued,
+                running,
+                succeeded,
                 brought,
                 CONTROL_PLANE,
                 with_model,
                 MODEL_ROLE,
                 query.source
             ];
-            let rows = statement.query_map(values, |row| row.get(0))?;
-            rows.collect::<rusqlite::Result<_>>()?
+            // The count does not use `?2`: SQLite numbers its parameters up to the largest
+            // one written, so the same values are bound.
+            let total = connection.query_row(
+                &format!("SELECT COUNT(*) FROM ({origins})"),
+                filters,
+                |row| row.get(0),
+            )?;
+            let mut statement = connection.prepare(&format!(
+                "SELECT creation FROM jobs
+                 WHERE creation IN ({origins})
+                 GROUP BY creation
+                 ORDER BY {order}
+                 LIMIT ?2 OFFSET ?11"
+            ))?;
+            let page = params![
+                pattern,
+                query.limit,
+                queued,
+                running,
+                succeeded,
+                brought,
+                CONTROL_PLANE,
+                with_model,
+                MODEL_ROLE,
+                query.source,
+                query.offset
+            ];
+            let rows = statement.query_map(page, |row| row.get(0))?;
+            (rows.collect::<rusqlite::Result<_>>()?, total)
         };
         let mut creations = Vec::with_capacity(ids.len());
         for id in ids {
             creations.extend(self.creation(&id)?);
         }
-        Ok(creations)
+        Ok((creations, total))
     }
 
     /// One creation, by the identifier of its first job.
@@ -360,6 +385,8 @@ pub struct LibraryQuery<'a> {
     pub order: CreationOrder,
     /// How many creations at most.
     pub limit: u32,
+    /// How many creations to pass over first, in the order asked for.
+    pub offset: u32,
 }
 
 impl Default for LibraryQuery<'_> {
@@ -371,6 +398,7 @@ impl Default for LibraryQuery<'_> {
             source: None,
             order: CreationOrder::default(),
             limit: 100,
+            offset: 0,
         }
     }
 }
@@ -627,6 +655,30 @@ mod tests {
     }
 
     #[test]
+    fn a_long_library_is_read_page_by_page_and_says_how_long_it_is() {
+        let store = library();
+        let (all, total) = store.creations(&LibraryQuery::default()).unwrap();
+        assert_eq!(total as usize, all.len());
+        assert!(all.len() >= 2, "the fixture has several creations");
+
+        let page = |offset| LibraryQuery { limit: 1, offset, ..LibraryQuery::default() };
+        let (first, counted) = store.creations(&page(0)).unwrap();
+        assert_eq!((ids_of(&first), counted), (vec![all[0].id.clone()], total));
+        let (second, _) = store.creations(&page(1)).unwrap();
+        assert_eq!(ids_of(&second), [all[1].id.clone()]);
+        let (past_the_end, counted) = store.creations(&page(total)).unwrap();
+        assert_eq!((past_the_end.len(), counted), (0, total));
+
+        // The total follows the filters, not the page.
+        let none = LibraryQuery { search: Some("no such thing"), ..LibraryQuery::default() };
+        assert_eq!(store.creations(&none).unwrap(), (vec![], 0));
+    }
+
+    fn ids_of(creations: &[Creation]) -> Vec<String> {
+        creations.iter().map(|creation| creation.id.clone()).collect()
+    }
+
+    #[test]
     fn a_creation_gathers_the_jobs_made_from_one_picture_oldest_first() {
         let store = library();
         let teapot = store.creation("teapot").unwrap().expect("a creation");
@@ -639,11 +691,11 @@ mod tests {
     #[test]
     fn creations_come_most_recently_updated_first() {
         let store = library();
-        let all = store.creations(&LibraryQuery::default()).unwrap();
+        let all = store.creations(&LibraryQuery::default()).unwrap().0;
         // The teapot started first, but its export is the latest thing that happened.
         assert_eq!(all.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["teapot", "cat"]);
         let first = LibraryQuery { limit: 1, ..LibraryQuery::default() };
-        assert_eq!(store.creations(&first).unwrap().len(), 1);
+        assert_eq!(store.creations(&first).unwrap().0.len(), 1);
     }
 
     #[test]
@@ -658,8 +710,13 @@ mod tests {
         ] {
             store.insert(&Job { state, ..job(id, 100) }, Lane::Gpu).unwrap();
         }
-        let mut listed: Vec<String> =
-            store.creations(&LibraryQuery::default()).unwrap().into_iter().map(|c| c.id).collect();
+        let mut listed: Vec<String> = store
+            .creations(&LibraryQuery::default())
+            .unwrap()
+            .0
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
         listed.sort();
         assert_eq!(listed, ["cat", "teapot", "waiting", "working"]);
         // It can still be read by its identifier, and so deleted.
@@ -702,7 +759,7 @@ mod tests {
             store.insert(job, Lane::Gpu).unwrap();
         }
         let found = |query: LibraryQuery<'_>| -> Vec<String> {
-            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect()
+            store.creations(&query).unwrap().0.into_iter().map(|c| c.id).collect()
         };
         let all = LibraryQuery::default;
 
@@ -766,7 +823,7 @@ mod tests {
         }
         let query = LibraryQuery { order: CreationOrder::Mark, ..LibraryQuery::default() };
         let found: Vec<String> =
-            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect();
+            store.creations(&query).unwrap().0.into_iter().map(|c| c.id).collect();
         // Marked ones first, best first; then the others, latest activity first.
         assert_eq!(found, ["good", "fair", "unread", "late"]);
     }
@@ -776,7 +833,7 @@ mod tests {
         let store = library();
         let found = |text: &str| -> Vec<String> {
             let query = LibraryQuery { search: Some(text), ..LibraryQuery::default() };
-            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect()
+            store.creations(&query).unwrap().0.into_iter().map(|c| c.id).collect()
         };
         assert_eq!(found("TEAPOT"), ["teapot"], "letters match in either case");
         assert_eq!(found("cat.png"), ["cat"]);
@@ -867,10 +924,10 @@ mod tests {
         assert_eq!(store.get("edit").unwrap().unwrap().source.as_deref(), Some("picture"));
 
         // Two creations in the library, and deleting the first leaves the second.
-        assert_eq!(store.creations(&LibraryQuery::default()).unwrap().len(), 2);
+        assert_eq!(store.creations(&LibraryQuery::default()).unwrap().0.len(), 2);
         let drawn_from = |source| {
             let query = LibraryQuery { source: Some(source), ..LibraryQuery::default() };
-            let found = store.creations(&query).unwrap();
+            let found = store.creations(&query).unwrap().0;
             found.into_iter().map(|creation| creation.id).collect::<Vec<_>>()
         };
         assert_eq!(drawn_from("picture"), ["edit"]);

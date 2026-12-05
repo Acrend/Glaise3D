@@ -74,6 +74,17 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many creations to pass over first: the next page of a long library.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -926,7 +937,13 @@
             "items": {
               "$ref": "#/components/schemas/Creation"
             },
-            "description": "Most recently updated first."
+            "description": "Most recently updated first, unless another order was asked for."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many creations the filters let through in all: the list holds `limit` of them at\nmost, from `offset` on.",
+            "minimum": 0
           }
         }
       },

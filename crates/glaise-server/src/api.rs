@@ -277,6 +277,8 @@ struct CreationsQuery {
     sort: Option<CreationOrder>,
     /// How many creations to return, 100 by default and 500 at most.
     limit: Option<u32>,
+    /// How many creations to pass over first: the next page of a long library.
+    offset: Option<u32>,
 }
 
 /// The library: every picture with what was made from it, most recently updated first unless
@@ -296,8 +298,10 @@ async fn list_creations(
         source: query.source.as_deref(),
         order: query.sort.unwrap_or_default(),
         limit: query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT),
+        offset: query.offset.unwrap_or(0),
     };
-    Ok(Json(CreationList { creations: app.store.creations(&wanted)? }))
+    let (creations, total) = app.store.creations(&wanted)?;
+    Ok(Json(CreationList { creations, total }))
 }
 
 /// One creation, by the identifier of its first job.

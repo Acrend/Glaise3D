@@ -332,8 +332,14 @@ export interface components {
             updated_at: components["schemas"]["TimestampMs"];
         };
         CreationList: {
-            /** @description Most recently updated first. */
+            /** @description Most recently updated first, unless another order was asked for. */
             creations: components["schemas"]["Creation"][];
+            /**
+             * Format: int32
+             * @description How many creations the filters let through in all: the list holds `limit` of them at
+             *     most, from `offset` on.
+             */
+            total?: number;
         };
         /**
          * @description The order of the library.
@@ -789,6 +795,8 @@ export interface operations {
                 sort?: components["schemas"]["CreationOrder"];
                 /** @description How many creations to return, 100 by default and 500 at most. */
                 limit?: number;
+                /** @description How many creations to pass over first: the next page of a long library. */
+                offset?: number;
             };
             header?: never;
             path?: never;

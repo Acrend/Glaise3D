@@ -124,8 +124,12 @@ pub struct Creation {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct CreationList {
-    /// Most recently updated first.
+    /// Most recently updated first, unless another order was asked for.
     pub creations: Vec<Creation>,
+    /// How many creations the filters let through in all: the list holds `limit` of them at
+    /// most, from `offset` on.
+    #[serde(default)]
+    pub total: u32,
 }
 
 /// How the picture of a creation came to be, to narrow the library.
