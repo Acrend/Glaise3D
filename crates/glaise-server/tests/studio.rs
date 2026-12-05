@@ -38,11 +38,13 @@ struct Plane {
     task: JoinHandle<anyhow::Result<()>>,
 }
 
-/// Three mock workers and, usually, a control plane in front of them.
+/// The mock workers and, usually, a control plane in front of them.
 struct Studio {
     image_url: String,
     shape_url: String,
     judge_url: String,
+    rig_url: String,
+    animation_url: String,
     data_dir: TempDir,
     http: reqwest::Client,
     plane: Option<Plane>,
@@ -63,8 +65,12 @@ impl Studio {
         let image_url = start_worker(ProfileKind::Image, &data_dir, speed).await;
         let shape_url = start_worker(ProfileKind::Shape, &data_dir, speed).await;
         let judge_url = start_worker(ProfileKind::Judge, &data_dir, speed).await;
+        let rig_url = start_worker(ProfileKind::Rig, &data_dir, speed).await;
+        let animation_url = start_worker(ProfileKind::Animation, &data_dir, speed).await;
         let http = reqwest::Client::new();
-        let mut studio = Self { image_url, shape_url, judge_url, data_dir, http, plane: None };
+        let plane = None;
+        let mut studio =
+            Self { image_url, shape_url, judge_url, rig_url, animation_url, data_dir, http, plane };
         studio.start_plane(budget).await;
         studio
     }
@@ -82,6 +88,8 @@ impl Studio {
                 worker("image", &self.image_url),
                 worker("shape", &self.shape_url),
                 worker("judge", &self.judge_url),
+                worker("rig", &self.rig_url),
+                worker("animation", &self.animation_url),
             ],
             ui_dir: None,
             vram_budget_mb: budget.map(|(vram, _)| vram),
@@ -99,7 +107,7 @@ impl Studio {
         let started = Instant::now();
         loop {
             let system = self.system().await;
-            if system.workers.len() == 3 && system.workers.iter().all(|worker| worker.reachable) {
+            if system.workers.len() == 5 && system.workers.iter().all(|worker| worker.reachable) {
                 return;
             }
             assert!(started.elapsed() < PATIENCE, "the workers were never reached: {system:?}");
@@ -272,8 +280,13 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
 
     let system = studio.system().await;
     assert_eq!(system.mode, Mode::Demo);
-    let expected =
-        [("image", "image.generate"), ("shape", "shape.generate"), ("judge", "image.review")];
+    let expected = [
+        ("image", "image.generate"),
+        ("shape", "shape.generate"),
+        ("judge", "image.review"),
+        ("rig", "rig.generate"),
+        ("animation", "animation.generate"),
+    ];
     assert_eq!(system.workers.len(), expected.len());
     for (info, name, task) in
         system.workers.iter().zip(expected).map(|(info, (name, task))| (info, name, task))
@@ -294,9 +307,11 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
     assert_eq!(
         offered,
         [
+            ("animation", "animation.generate"),
             ("image", "image.generate"),
             ("judge", "image.review"),
             ("judge", "model.review"),
+            ("rig", "rig.generate"),
             ("shape", "shape.export"),
             ("shape", "shape.generate")
         ]
@@ -935,8 +950,12 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
     let image_url = start_worker(ProfileKind::Image, &data_dir, FAST).await;
     let shape_url = start_worker(ProfileKind::Shape, &data_dir, FAST).await;
     let judge_url = format!("http://{address}");
+    let rig_url = start_worker(ProfileKind::Rig, &data_dir, FAST).await;
+    let animation_url = start_worker(ProfileKind::Animation, &data_dir, FAST).await;
     let http = reqwest::Client::new();
-    let mut studio = Studio { image_url, shape_url, judge_url, data_dir, http, plane: None };
+    let plane = None;
+    let mut studio =
+        Studio { image_url, shape_url, judge_url, rig_url, animation_url, data_dir, http, plane };
     studio.start_plane(None).await;
     assert_eq!(studio.tasks_of("judge").await, ["image.review", "model.review"]);
 
@@ -1010,4 +1029,154 @@ async fn a_job_its_worker_has_forgotten_is_interrupted() {
     assert_eq!(done.state, JobState::Interrupted, "{done:#?}");
     assert_eq!(error_of(&done).0, ErrorCode::Interrupted);
     assert!(done.result.is_none());
+}
+
+/// A model of a picture, then a rig of that model. Returns the image, shape and rig jobs.
+async fn run_to_rig(studio: &Studio) -> [Job; 3] {
+    let (image, shape) = studio.run_chain().await;
+    let artefacts = &shape.result.as_ref().expect("a result").artefacts;
+    let model = artefacts.iter().find(|a| a.role == "model").expect("a model artefact");
+    let rig = studio.create("rig.generate", json!({ "model": model.path, "tries": 1 })).await;
+    let rig = studio.wait_for_state(&rig.id, JobState::Succeeded).await;
+    [image, shape, rig]
+}
+
+fn animation_params(rig_path: &str, download: bool) -> Value {
+    json!({
+        "rig": rig_path,
+        "prompt": "a slow turntable",
+        "tries": 1,
+        "loop": false,
+        "download": download,
+    })
+}
+
+#[tokio::test]
+async fn a_rig_hangs_under_its_model_and_a_clip_under_its_rig() {
+    let studio = Studio::start(FAST, None).await;
+    let (image, shape) = studio.run_chain().await;
+    let artefacts = &shape.result.as_ref().expect("a result").artefacts;
+    let model = artefacts.iter().find(|a| a.role == "model").expect("a model artefact");
+
+    // The rig takes the model of the shape job and gives a GLB and an FBX.
+    let rig = studio.create("rig.generate", json!({ "model": model.path, "tries": 1 })).await;
+    assert_eq!(rig.worker, "rig");
+    assert_eq!(rig.parent.as_deref(), Some(shape.id.as_str()));
+    assert_eq!(rig.creation.as_str(), image.id.as_str());
+    let rig = studio.wait_for_state(&rig.id, JobState::Succeeded).await;
+    let rig_result = rig.result.expect("a result");
+    let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
+    assert_eq!(rig_file.media_type, "model/gltf-binary");
+    let fbx_file = rig_result.artefacts.iter().find(|a| a.role == "fbx").expect("an FBX artefact");
+    assert_eq!(fbx_file.media_type, "application/octet-stream");
+
+    // An animation with `download` joins the same creation, under the rig job.
+    let clip = studio.create("animation.generate", animation_params(&rig_file.path, true)).await;
+    assert_eq!(clip.worker, "animation");
+    assert_eq!(clip.parent.as_deref(), Some(rig.id.as_str()));
+    assert_eq!(clip.creation.as_str(), image.id.as_str());
+    let clip = studio.wait_for_state(&clip.id, JobState::Succeeded).await;
+    let clip_result = clip.result.expect("a result");
+    let clip_file = clip_result
+        .artefacts
+        .iter()
+        .find(|a| a.role == "animation")
+        .expect("an animation artefact");
+    assert_eq!(clip_file.media_type, "model/gltf-binary");
+    let clip_fbx = clip_result.artefacts.iter().find(|a| a.role == "fbx").expect("an FBX artefact");
+    assert_eq!(clip_fbx.media_type, "application/octet-stream");
+
+    // The library holds the four jobs in order: picture, model, rig, clip.
+    let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", image.id)).await;
+    let ids: Vec<&str> = creation.jobs.iter().map(|job| job.id.as_str()).collect();
+    assert_eq!(ids, [image.id.as_str(), shape.id.as_str(), rig.id.as_str(), clip.id.as_str()]);
+}
+
+#[tokio::test]
+async fn an_animation_waits_for_the_users_word_before_it_downloads() {
+    let studio = Studio::start(FAST, None).await;
+    let [_image, _shape, rig] = run_to_rig(&studio).await;
+    let rig_result = rig.result.as_ref().expect("a result");
+    let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
+
+    // Without `download`, the job fails because the model is not on disk yet.
+    let first = studio.create("animation.generate", animation_params(&rig_file.path, false)).await;
+    let failed = studio.wait_for_state(&first.id, JobState::Failed).await;
+    let (code, _) = error_of(&failed);
+    assert_eq!(code, ErrorCode::ModelMissing);
+    assert!(failed.result.is_none());
+
+    // With `download`, the same parameters succeed.
+    let second = studio.create("animation.generate", animation_params(&rig_file.path, true)).await;
+    let done = studio.wait_for_state(&second.id, JobState::Succeeded).await;
+    assert!(done.result.is_some());
+
+    // After that, a job without `download` succeeds too.
+    let third = studio.create("animation.generate", animation_params(&rig_file.path, false)).await;
+    let again = studio.wait_for_state(&third.id, JobState::Succeeded).await;
+    assert!(again.result.is_some());
+
+    // The failed job stays in the creation like any other job.
+    let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", rig.creation)).await;
+    let ids: Vec<&str> = creation.jobs.iter().map(|job| job.id.as_str()).collect();
+    assert!(ids.contains(&failed.id.as_str()), "the failed job should be in the creation");
+    assert!(ids.contains(&second.id.as_str()));
+    assert!(ids.contains(&third.id.as_str()));
+}
+
+#[tokio::test]
+async fn the_rig_and_fbx_files_are_served_by_the_control_plane() {
+    let studio = Studio::start(FAST, None).await;
+    let [_image, _shape, rig] = run_to_rig(&studio).await;
+    let rig_result = rig.result.expect("a result");
+    let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
+    let fbx_file = rig_result.artefacts.iter().find(|a| a.role == "fbx").expect("an FBX artefact");
+
+    let response = studio.get(&format!("/api/v1/files/{}", rig_file.path)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.bytes().await.expect("a body");
+    assert!(body.starts_with(b"glTF"), "not a GLB: {:?}", &body[..body.len().min(8)]);
+
+    let response = studio.get(&format!("/api/v1/files/{}", fbx_file.path)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.bytes().await.expect("a body");
+    assert!(body.starts_with(b"; FBX"), "not an FBX: {:?}", &body[..body.len().min(8)]);
+}
+
+#[tokio::test]
+async fn a_rig_or_a_clip_with_bad_parameters_fails_with_invalid_params() {
+    let studio = Studio::start(FAST, None).await;
+    let [_image, _shape, rig] = run_to_rig(&studio).await;
+    let rig_result = rig.result.expect("a result");
+    let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
+
+    // The control plane does not open the files a job names: the worker refuses, and the job
+    // that was created fails with what it said.
+    let (status, body) = studio
+        .try_create("rig.generate", json!({ "model": "jobs/no-such-file.glb", "tries": 1 }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "the job is created: {body}");
+    let job: Job = serde_json::from_value(body).expect("a job");
+    let failed = studio.wait_for_state(&job.id, JobState::Failed).await;
+    let (code, _) = error_of(&failed);
+    assert_eq!(code, ErrorCode::InvalidParams);
+
+    // An animation with an empty prompt.
+    let (status, body) = studio
+        .try_create(
+            "animation.generate",
+            json!({
+                "rig": rig_file.path,
+                "prompt": "",
+                "tries": 1,
+                "loop": false,
+                "download": true,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "the job is created: {body}");
+    let job: Job = serde_json::from_value(body).expect("a job");
+    let failed = studio.wait_for_state(&job.id, JobState::Failed).await;
+    let (code, _) = error_of(&failed);
+    assert_eq!(code, ErrorCode::InvalidParams);
 }

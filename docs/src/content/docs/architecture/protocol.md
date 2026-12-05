@@ -124,7 +124,8 @@ change: it needs a new version of the paths (`/v2/...`) and a decision record.
 ## The simulated worker
 
 `glaise-mock-worker` implements the worker protocol in full, with simulated durations and small
-real files (an SVG picture, a binary glTF model) or ready-made answers (three reviews, chosen by
-the path of the picture). It is what the demo runs and what the tests of
-the control plane drive, so the code path that is tested is the one that ships. A real worker
-replaces it by answering the same eight operations.
+real files (an SVG picture, a binary glTF model, the same model with a chain of bones and a clip
+that rocks them) or ready-made answers (three reviews, chosen by the path of the picture). Its
+animation profile asks before its pretended download, as the real worker does. It is what the
+demo runs and what the tests of the control plane drive, so the code path that is tested is the
+one that ships. A real worker replaces it by answering the same eight operations.

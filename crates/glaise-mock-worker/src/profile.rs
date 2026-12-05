@@ -1,4 +1,4 @@
-//! The three workers this crate can pretend to be, and the manifest of each.
+//! The workers this crate can pretend to be, and the manifest of each.
 
 use clap::ValueEnum;
 use glaise_protocol::common::{Lane, MemoryNeed};
@@ -6,7 +6,7 @@ use glaise_protocol::worker::{
     CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
 };
 
-use crate::tasks::{image, review, shape};
+use crate::tasks::{animation, image, review, rig, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -16,6 +16,10 @@ pub enum ProfileKind {
     Shape,
     /// Quality review of a picture, like the real judge worker.
     Judge,
+    /// Skeleton and skin weights for a 3D model, like the real rig worker.
+    Rig,
+    /// A clip for a rigged model from a sentence, like the real animation worker.
+    Animation,
 }
 
 /// A profile with its manifest, built once at start-up.
@@ -91,6 +95,26 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
             ],
             judge_model(),
         ),
+        ProfileKind::Rig => (
+            "rig",
+            vec![gpu_task(
+                rig::TASK,
+                "Give a 3D model a skeleton and skin weights",
+                rig::MODEL,
+                rig::schema(),
+            )],
+            rig_model(),
+        ),
+        ProfileKind::Animation => (
+            "animation",
+            vec![gpu_task(
+                animation::TASK,
+                "Animate a rigged model from a sentence",
+                animation::MODEL,
+                animation::schema(),
+            )],
+            animation_model(),
+        ),
     };
     WorkerManifest {
         protocol: PROTOCOL,
@@ -138,6 +162,30 @@ fn judge_model() -> ModelDescriptor {
             commercial_use: CommercialUse::Allowed,
         },
         memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
+        parked_ram_mb: 0,
+    }
+}
+
+fn rig_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: rig::MODEL.into(),
+        title: "SkinTokens (simulated)".into(),
+        licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
+        memory: MemoryNeed { vram_mb: 9_000, ram_mb: 12_000 },
+        parked_ram_mb: 0,
+    }
+}
+
+fn animation_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: animation::MODEL.into(),
+        title: "UniMate (simulated)".into(),
+        licence: Licence {
+            name: "CC BY-NC 4.0".into(),
+            url: Some("https://creativecommons.org/licenses/by-nc/4.0/".into()),
+            commercial_use: CommercialUse::Forbidden,
+        },
+        memory: MemoryNeed { vram_mb: 8_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
     }
 }

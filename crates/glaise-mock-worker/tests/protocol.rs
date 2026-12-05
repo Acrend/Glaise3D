@@ -277,3 +277,268 @@ async fn shape_needs_an_existing_image() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], "invalid_params");
 }
+
+/// A square column of 8 vertices and 12 triangles between y = 0 and y = 2.
+fn column() -> glaise_mock_worker::glb::Mesh {
+    use glaise_mock_worker::glb::Mesh;
+    let positions = vec![
+        [-1.0, 0.0, -1.0],
+        [1.0, 0.0, -1.0],
+        [1.0, 0.0, 1.0],
+        [-1.0, 0.0, 1.0],
+        [-1.0, 2.0, -1.0],
+        [1.0, 2.0, -1.0],
+        [1.0, 2.0, 1.0],
+        [-1.0, 2.0, 1.0],
+    ];
+    let normals = vec![[0.0, 1.0, 0.0]; 8];
+    // Two triangles per face, wound outward.
+    let indices = vec![
+        0, 2, 1, 0, 3, 2, // bottom
+        4, 5, 6, 4, 6, 7, // top
+        0, 1, 5, 0, 5, 4, // front
+        1, 2, 6, 1, 6, 5, // right
+        2, 3, 7, 2, 7, 6, // back
+        3, 0, 4, 3, 4, 7, // left
+    ];
+    Mesh { positions, normals, indices }
+}
+
+const COLOUR: [f32; 4] = [0.8, 0.2, 0.2, 1.0];
+
+/// Write a plain model GLB into the data directory and return its relative path.
+fn write_model(worker: &TestWorker, name: &str) -> String {
+    let mesh = column();
+    let bytes = glaise_mock_worker::glb::encode(&mesh, COLOUR);
+    std::fs::write(worker.dir.path().join(name), &bytes).expect("model file");
+    name.to_string()
+}
+
+/// Write a rigged GLB (the column with a skeleton) into the data directory and return its path.
+fn write_rigged(worker: &TestWorker, name: &str) -> String {
+    let mesh = column();
+    let rig = glaise_mock_worker::rigged::rig_for(&mesh);
+    let bytes = glaise_mock_worker::rigged::encode(&mesh, COLOUR, &rig, None);
+    std::fs::write(worker.dir.path().join(name), &bytes).expect("rig file");
+    name.to_string()
+}
+
+/// Read the JSON chunk of a GLB held in memory.
+fn glb_json(glb: &[u8]) -> Value {
+    let json_len = u32::from_le_bytes(glb[12..16].try_into().expect("json length")) as usize;
+    serde_json::from_slice(&glb[20..20 + json_len]).expect("JSON chunk")
+}
+
+#[tokio::test]
+async fn rig_and_animation_manifests_deserialise_and_speak_protocol_one() {
+    use glaise_protocol::worker::CommercialUse;
+    for (profile, name, task, model, commercial_use) in [
+        (ProfileKind::Rig, "rig", "rig.generate", "skintokens", CommercialUse::Allowed),
+        (
+            ProfileKind::Animation,
+            "animation",
+            "animation.generate",
+            "unimate",
+            CommercialUse::Forbidden,
+        ),
+    ] {
+        let worker = start(profile, FAST).await;
+        let response =
+            worker.http.get(format!("{}/v1/manifest", worker.base)).send().await.expect("request");
+        let manifest: WorkerManifest = response.json().await.expect("manifest");
+        assert_eq!(manifest.protocol.major, 1);
+        assert_eq!(manifest.name, name);
+        assert!(manifest.simulated);
+        assert_eq!(manifest.tasks.len(), 1, "one task only");
+        assert_eq!(manifest.tasks[0].name, task);
+        assert_eq!(manifest.tasks[0].model.as_deref(), Some(model));
+        assert_eq!(manifest.models[0].id, model);
+        assert_eq!(manifest.models[0].licence.commercial_use, commercial_use);
+    }
+}
+
+#[tokio::test]
+async fn rig_run_writes_glb_with_skin_and_fbx() {
+    let worker = start(ProfileKind::Rig, FAST).await;
+    let model_path = write_model(&worker, "column.glb");
+
+    let (status, _) = worker
+        .run("r1", "rig.generate", json!({ "model": model_path, "tries": 2, "seed": 42 }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+
+    let result = job.result.expect("a result");
+    assert_eq!(result.artefacts.len(), 2);
+
+    // First artefact: rig.glb
+    let glb_art = &result.artefacts[0];
+    assert_eq!(glb_art.role, "rig");
+    assert_eq!(glb_art.media_type, "model/gltf-binary");
+    let glb_bytes = std::fs::read(worker.dir.path().join(&glb_art.path)).expect("rig.glb");
+    assert_eq!(glb_bytes.len() as u64, glb_art.bytes);
+
+    // Second artefact: rig.fbx
+    let fbx_art = &result.artefacts[1];
+    assert_eq!(fbx_art.role, "fbx");
+    assert_eq!(fbx_art.media_type, "application/octet-stream");
+    let fbx_bytes = std::fs::read(worker.dir.path().join(&fbx_art.path)).expect("rig.fbx");
+    assert_eq!(fbx_bytes.len() as u64, fbx_art.bytes);
+
+    // The rig holds the mesh of the model, untouched.
+    let (mesh, colour) = glaise_mock_worker::rigged::decode(&glb_bytes).expect("a readable GLB");
+    let model = column();
+    assert_eq!(mesh.positions, model.positions);
+    assert_eq!(mesh.normals, model.normals);
+    assert_eq!(mesh.indices, model.indices);
+    assert_eq!(colour, COLOUR);
+    let doc = glb_json(&glb_bytes);
+
+    // One skin with BONE_COUNT joints, no animation key.
+    let skins = doc["skins"].as_array().expect("skins array");
+    assert_eq!(skins.len(), 1);
+    let joints = skins[0]["joints"].as_array().expect("joints");
+    assert_eq!(joints.len(), glaise_mock_worker::rigged::BONE_COUNT);
+    assert!(doc.get("animations").is_none(), "no animations on a rig");
+
+    // Metadata.
+    let meta = &result.metadata;
+    assert_eq!(meta["bone_count"], glaise_mock_worker::rigged::BONE_COUNT);
+    assert_eq!(meta["tries"], 2);
+    assert_eq!(meta["seed"], 42);
+    assert_eq!(meta["source_model"], model_path);
+}
+
+#[tokio::test]
+async fn rig_fbx_starts_with_fbx_header() {
+    let worker = start(ProfileKind::Rig, FAST).await;
+    let model_path = write_model(&worker, "col.glb");
+
+    worker.run("r1", "rig.generate", json!({ "model": model_path })).await;
+    let (job, _) = worker.wait().await;
+    let result = job.result.expect("a result");
+    let fbx_path = worker.dir.path().join(&result.artefacts[1].path);
+    let text = std::fs::read_to_string(fbx_path).expect("fbx file");
+    assert!(text.starts_with("; FBX 7.4.0 project file"), "unexpected FBX header");
+}
+
+#[tokio::test]
+async fn bad_rig_params_are_refused() {
+    let worker = start(ProfileKind::Rig, FAST).await;
+    let model_path = write_model(&worker, "m.glb");
+
+    for (label, params) in [
+        ("tries 0", json!({ "model": model_path, "tries": 0 })),
+        ("tries 4", json!({ "model": model_path, "tries": 4 })),
+        ("missing model file", json!({ "model": "no/such/file.glb" })),
+        ("path with ..", json!({ "model": "../escape.glb" })),
+        ("unknown param", json!({ "model": model_path, "oops": 1 })),
+        ("no model", json!({ "tries": 1 })),
+    ] {
+        let (status, body) = worker.run("j", "rig.generate", params).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{label}");
+        let error: ErrorInfo = serde_json::from_value(body).expect("ErrorInfo");
+        assert_eq!(error.code, ErrorCode::InvalidParams, "{label}");
+    }
+    assert!(!worker.status().await.busy);
+}
+
+#[tokio::test]
+async fn animation_needs_download_before_it_succeeds() {
+    let worker = start(ProfileKind::Animation, FAST).await;
+    let rig_path = write_rigged(&worker, "rigged.glb");
+
+    // First run without download: accepted (HTTP 200) but the job fails with ModelMissing.
+    let (status, _) = worker
+        .run("a1", "animation.generate", json!({ "rig": rig_path, "prompt": "walk forward" }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Failed);
+    assert_eq!(job.error.expect("an error").code, ErrorCode::ModelMissing);
+    assert!(job.result.is_none());
+    // Model stays unloaded.
+    assert_eq!(worker.status().await.model.placement, Placement::None);
+
+    // Second run with download: succeeds.
+    let (status, _) = worker
+        .run(
+            "a2",
+            "animation.generate",
+            json!({ "rig": rig_path, "prompt": "walk forward", "download": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+    let result = job.result.expect("a result");
+    assert_eq!(result.artefacts.len(), 2);
+    assert_eq!(result.artefacts[0].role, "animation");
+    assert_eq!(result.artefacts[0].media_type, "model/gltf-binary");
+    assert_eq!(result.artefacts[1].role, "fbx");
+    assert_eq!(result.artefacts[1].media_type, "application/octet-stream");
+
+    // The GLB has exactly one animation entry with BONE_COUNT channels.
+    let glb_bytes =
+        std::fs::read(worker.dir.path().join(&result.artefacts[0].path)).expect("animation.glb");
+    let doc = glb_json(&glb_bytes);
+    let anims = doc["animations"].as_array().expect("animations");
+    assert_eq!(anims.len(), 1);
+    let channels = anims[0]["channels"].as_array().expect("channels");
+    assert_eq!(channels.len(), glaise_mock_worker::rigged::BONE_COUNT);
+
+    // Metadata.
+    let meta = &result.metadata;
+    assert_eq!(meta["duration_s"], 2.0);
+    assert_eq!(meta["bone_count"], glaise_mock_worker::rigged::BONE_COUNT);
+    assert_eq!(meta["loop"], false);
+    assert_eq!(meta["source_rig"], rig_path);
+
+    // Third run without download now succeeds because the model was downloaded.
+    let (status, _) = worker
+        .run("a3", "animation.generate", json!({ "rig": rig_path, "prompt": "wave hello" }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+    // Files are there.
+    let r = job.result.expect("a result");
+    assert!(worker.dir.path().join(&r.artefacts[0].path).exists());
+    assert!(worker.dir.path().join(&r.artefacts[1].path).exists());
+}
+
+#[tokio::test]
+async fn bad_animation_params_are_refused() {
+    let worker = start(ProfileKind::Animation, FAST).await;
+    let rig_path = write_rigged(&worker, "r.glb");
+
+    for (label, params) in [
+        ("empty prompt", json!({ "rig": rig_path, "prompt": "" })),
+        ("spaces only", json!({ "rig": rig_path, "prompt": "   " })),
+        ("501 chars", json!({ "rig": rig_path, "prompt": "x".repeat(501) })),
+        ("tries 5", json!({ "rig": rig_path, "prompt": "go", "tries": 5 })),
+        ("missing rig", json!({ "rig": "no/rig.glb", "prompt": "go" })),
+    ] {
+        let (status, body) = worker.run("j", "animation.generate", params).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{label}");
+        let error: ErrorInfo = serde_json::from_value(body).expect("ErrorInfo");
+        assert_eq!(error.code, ErrorCode::InvalidParams, "{label}");
+    }
+    assert!(!worker.status().await.busy);
+}
+
+#[tokio::test]
+async fn rig_run_can_be_cancelled() {
+    let worker = start(ProfileKind::Rig, SLOW).await;
+    let model_path = write_model(&worker, "slow_col.glb");
+
+    worker.run("r1", "rig.generate", json!({ "model": model_path })).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(worker.post("/v1/cancel", json!({})).await.0, StatusCode::OK);
+
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Cancelled);
+    assert!(job.result.is_none());
+    assert!(!worker.status().await.busy);
+}

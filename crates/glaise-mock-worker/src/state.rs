@@ -100,13 +100,21 @@ impl Shared {
             .map_err(|e| ApiError::invalid_params(format!("`output_dir`: {e}")))?;
         let params = TaskParams::parse(&request.task, &request.params, &self.data_dir)
             .map_err(ApiError::invalid_params)?;
+        let refusal = params.refusal(&self.data_dir);
 
         let mut stages = Vec::new();
         {
             let mut inner = self.lock();
-            stages.extend(loading_stage(inner.placement));
-            stages.extend(params.stages());
+            // A refused job loads nothing: it is accepted, then fails at once.
+            if refusal.is_none() {
+                stages.extend(loading_stage(inner.placement));
+                stages.extend(params.stages());
+            }
             self.begin(&mut inner, &request.job_id, WorkerJobKind::Run, &stages)?;
+        }
+        if let Some(error) = refusal {
+            self.finish(Err(Stop::Failed(error)));
+            return Ok(Accepted { job_id: request.job_id });
         }
         let job = self.clone();
         tokio::spawn(async move {

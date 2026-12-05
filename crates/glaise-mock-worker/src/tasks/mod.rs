@@ -3,14 +3,16 @@
 //! A task is described by its typed parameters: parsing the JSON into them is the whole
 //! validation, so a parameter the task does not know is an error, not something ignored.
 
+pub mod animation;
 pub mod image;
 pub mod review;
+pub mod rig;
 pub mod shape;
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use glaise_protocol::common::{Artefact, ErrorCode};
+use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -55,6 +57,8 @@ pub enum TaskParams {
     ShapeExport(shape::ExportParams),
     Review(review::Params),
     ModelReview(review::ModelParams),
+    Rig(rig::Params),
+    Animation(animation::Params),
 }
 
 impl TaskParams {
@@ -70,6 +74,8 @@ impl TaskParams {
             review::MODEL_TASK => {
                 review::ModelParams::parse(params, data_dir).map(Self::ModelReview)
             }
+            rig::TASK => rig::Params::parse(params, data_dir).map(Self::Rig),
+            animation::TASK => animation::Params::parse(params, data_dir).map(Self::Animation),
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -80,6 +86,16 @@ impl TaskParams {
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
             Self::Review(_) | Self::ModelReview(_) => review::stages(),
+            Self::Rig(p) => p.stages(),
+            Self::Animation(p) => p.stages(),
+        }
+    }
+
+    /// A reason not to start the job at all, which the worker reports as its failure.
+    pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
+        match self {
+            Self::Animation(p) => p.refusal(data_dir),
+            _ => None,
         }
     }
 
@@ -90,6 +106,8 @@ impl TaskParams {
             Self::ShapeExport(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
             Self::ModelReview(p) => p.simulate_failure,
+            Self::Rig(p) => p.simulate_failure,
+            Self::Animation(p) => p.simulate_failure,
         }
     }
 
@@ -103,6 +121,8 @@ impl TaskParams {
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),
             Self::ModelReview(p) => p.write(),
+            Self::Rig(p) => p.write(data_dir, &absolute, output_dir),
+            Self::Animation(p) => p.write(data_dir, &absolute, output_dir),
         }
     }
 }

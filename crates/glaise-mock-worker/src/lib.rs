@@ -9,10 +9,14 @@
 //! - [`routes`]: the HTTP handlers and the OpenAPI document.
 //! - [`tasks`]: what each task simulates and writes.
 //! - [`glb`]: a hand-written binary glTF encoder.
+//! - [`fbx`]: a stand-in for the FBX file of a rig or of a clip.
+//! - [`rigged`]: the same file with a simulated skeleton and a simulated clip.
 
 mod error;
+pub mod fbx;
 pub mod glb;
 pub mod profile;
+pub mod rigged;
 pub mod routes;
 pub mod state;
 pub mod tasks;

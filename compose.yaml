@@ -44,7 +44,7 @@ services:
       # Local only. Glaise3D has no accounts yet: do not expose it to a network you do not trust.
       - "127.0.0.1:${GLAISE_PORT:-7900}:8080"
     environment:
-      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000
       # Smaller than the two simulated models together, so that the demo shows a model being
       # parked in RAM when the other one needs the GPU.
       GLAISE_VRAM_BUDGET_MB: ${GLAISE_VRAM_BUDGET_MB:-16000}
@@ -70,6 +70,18 @@ services:
     environment:
       <<: *mock-env
       GLAISE_WORKER_PROFILE: judge
+
+  rig:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: rig
+
+  animation:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: animation
 
 volumes:
   # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
