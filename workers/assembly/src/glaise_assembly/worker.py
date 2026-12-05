@@ -177,13 +177,17 @@ class AssemblyWorker(Worker):
             )
         job.progress("merging", "Reading the pieces", fraction=0.05)
         out = job.output_dir / "model.glb"
+        views = job.output_dir / "views.png"
         try:
-            merged = merging.merge(pieces, out, params.atlas, job.check)
+            merged = merging.merge(pieces, out, params.atlas, job.check, views)
         except merging.NoMesh as error:
             raise InvalidParams(str(error)) from error
         job.progress("merging", "Model written", fraction=1.0)
         return job.result(
-            artefacts=[job.artefact("model", out, "model/gltf-binary")],
+            artefacts=[
+                job.artefact("model", out, "model/gltf-binary"),
+                job.artefact("views", views, "image/png"),
+            ],
             metadata={
                 "faces": merged["faces"],
                 "vertices": merged["vertices"],

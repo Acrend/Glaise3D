@@ -114,7 +114,9 @@ def test_merge_writes_one_model(worker, files, data_dir):
     )
     job, _ = make_job(data_dir, "merge")
     result = worker.merge(params, job)
-    [artefact] = result.artefacts
+    artefact, views = result.artefacts
+    assert (views.role, views.media_type) == ("views", "image/png")
+    assert views.path == "jobs/merge/views.png"
     assert (artefact.role, artefact.media_type, artefact.path) == (
         "model",
         "model/gltf-binary",

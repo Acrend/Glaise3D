@@ -28,6 +28,7 @@ from . import atlas as atlases
 from .colours import hsv, hue_distance, vertex_colours
 from .keycolour import faces_to_keep, from_mannequin, palette, without_reflection
 from .neck import neck_landmarks
+from .views import board
 
 # A keyed piece is cleaned only when more than this many faces stay.
 KEYED_MINIMUM = 100
@@ -178,8 +179,11 @@ def merge(
     out: Path,
     atlas: int = 4096,
     check: Callable[[], None] = lambda: None,
+    views_out: Path | None = None,
 ) -> dict[str, Any]:
-    """Write the pieces into one GLB at `out`; returns what it holds."""
+    """Write the pieces into one GLB at `out`; returns what it holds.
+
+    With `views_out`, also write the board of views of the merged model there (a PNG)."""
     parts: list[dict[str, Any]] = []
     meshes = []
     for piece in pieces:
@@ -209,6 +213,12 @@ def merge(
         visual=trimesh.visual.TextureVisuals(uv=np.concatenate(uvs), material=material),
     )
     mesh.export(out)
+    if views_out is not None:
+        check()
+        # trimesh holds v upwards (OpenGL); the board reads the texture as glTF does, v downwards.
+        uv = mesh.visual.uv * np.array([1.0, -1.0]) + np.array([0.0, 1.0])
+        texture = np.asarray(sheets["baseColorTexture"].convert("RGB"))
+        views_out.write_bytes(board(mesh.vertices, mesh.vertex_normals, uv, mesh.faces, texture))
     return {
         "faces": len(mesh.faces),
         "vertices": len(mesh.vertices),
