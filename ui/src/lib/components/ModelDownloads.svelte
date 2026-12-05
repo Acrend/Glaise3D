@@ -72,6 +72,11 @@
 </div>
 
 <style>
+  /* A primary button grows along its row; here the row is a column, and it must keep its height. */
+  .field > .btn {
+    flex: none;
+  }
+
   .download-formats {
     display: flex;
     flex-wrap: wrap;

@@ -39,6 +39,7 @@ import {
   clampPixelRatio,
   clipPlanes,
   clipSampleTimes,
+  followFrame,
   frameDelta,
   frameDistance,
   usableRadius,
@@ -223,10 +224,11 @@ export class ModelViewer {
     );
     const gridScale = usableRadius(sphere.radius) * 1.4;
     this.grid.scale.setScalar(gridScale);
+    const previous = this.frame;
     this.frame = { center: sphere.center, radius: usableRadius(sphere.radius) };
     this.applyMode();
     if (reframe) this.resetView();
-    else this.requestRender();
+    else this.followView(previous);
     return { bones: bones.size, clip: clip ? { duration: clip.duration } : null };
   }
 
@@ -326,13 +328,30 @@ export class ModelViewer {
   resetView(): void {
     const { center, radius } = this.frame;
     const distance = frameDistance(radius, FIELD_OF_VIEW, this.frameAspect);
+    this.placeCamera(VIEW_DIRECTION.clone().multiplyScalar(distance).add(center), center);
+  }
+
+  /** Keeps the angle and the zoom the user chose when another file of the creation comes. */
+  private followView(previous: { center: Vector3; radius: number }): void {
+    const view = followFrame(
+      { center: previous.center.toArray(), radius: previous.radius },
+      { center: this.frame.center.toArray(), radius: this.frame.radius },
+      this.camera.position.toArray(),
+      this.controls.target.toArray()
+    );
+    this.placeCamera(new Vector3(...view.position), new Vector3(...view.target));
+  }
+
+  private placeCamera(position: Vector3, target: Vector3): void {
+    const { radius } = this.frame;
+    const distance = frameDistance(radius, FIELD_OF_VIEW, this.frameAspect);
     const limits = zoomLimits(radius, distance);
     const planes = clipPlanes(radius, limits.farthest);
     this.camera.near = planes.near;
     this.camera.far = planes.far;
-    this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(distance).add(center);
+    this.camera.position.copy(position);
     this.camera.updateProjectionMatrix();
-    this.controls.target.copy(center);
+    this.controls.target.copy(target);
     this.controls.minDistance = limits.closest;
     this.controls.maxDistance = limits.farthest;
     this.controls.update();

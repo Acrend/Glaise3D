@@ -7,6 +7,7 @@ import {
   clipSampleTimes,
   clipPlanes,
   frameDelta,
+  followFrame,
   frameDistance,
   startsPlaying,
   usableRadius,
@@ -29,6 +30,27 @@ describe('frameDistance', () => {
 
   it('does not change once the canvas is wider than tall', () => {
     expect(frameDistance(1, 50, 2)).toBeCloseTo(frameDistance(1, 50, 3), 6);
+  });
+});
+
+describe('followFrame', () => {
+  const position = [3, 2, 4] as const;
+  const target = [0, 1, 0] as const;
+
+  it('leaves the camera alone when the new model sits where the old one was', () => {
+    const frame = { center: [0, 1, 0] as const, radius: 2 };
+    expect(followFrame(frame, frame, position, target)).toEqual({ position, target });
+  });
+
+  it('moves and scales the view with a model that is elsewhere and larger', () => {
+    const view = followFrame(
+      { center: [0, 1, 0], radius: 2 },
+      { center: [10, 0, -5], radius: 6 },
+      position,
+      target
+    );
+    expect(view.target).toEqual([10, 0, -5]);
+    expect(view.position).toEqual([19, 3, 7]);
   });
 });
 

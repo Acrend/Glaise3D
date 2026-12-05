@@ -40,6 +40,35 @@ export function frameDistance(radius: number, verticalFovDegrees: number, aspect
   return (radius * FRAME_MARGIN) / Math.sin(narrowest);
 }
 
+export type Point = readonly [number, number, number];
+
+/** What the camera frames: the sphere around a model, or around the room its clip takes. */
+export interface Frame {
+  center: Point;
+  radius: number;
+}
+
+/**
+ * Where the camera and the point it looks at go when a model replaces another of the same
+ * creation: the same view of the new model. The files of one creation share neither origin nor
+ * size (a rig is not where its model was, a clip that walks takes more room than one that
+ * waits), so a camera left where it was would look beside the model or see it small.
+ */
+export function followFrame(
+  from: Frame,
+  to: Frame,
+  position: Point,
+  target: Point
+): { position: Point; target: Point } {
+  const scale = to.radius / from.radius;
+  const moved = (point: Point): Point => [
+    to.center[0] + (point[0] - from.center[0]) * scale,
+    to.center[1] + (point[1] - from.center[1]) * scale,
+    to.center[2] + (point[2] - from.center[2]) * scale
+  ];
+  return { position: moved(position), target: moved(target) };
+}
+
 /** How close to its target and how far from it the camera may go, from the framing distance. */
 export function zoomLimits(
   radius: number,
