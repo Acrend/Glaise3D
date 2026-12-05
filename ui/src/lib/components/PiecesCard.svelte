@@ -2,7 +2,7 @@
   import type { Job } from '../api/types';
   import { ASSEMBLY_LIMIT, hasPieceModel, piecesOf, readyPieces } from '../assembly/pieces';
   import { derivedCreations } from '../jobs/derived-pictures';
-  import { IMAGE_PIECE_TASK } from '../jobs/params';
+  import { IMAGE_PIECE_TASK, SHAPE_TASK } from '../jobs/params';
   import { PIECE_LABELS, jobSummary } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -28,6 +28,15 @@
   }
   const blocked = $derived(system.overBudget(IMAGE_PIECE_TASK));
   let open = $state(false);
+  // A 3D model of the whole character, made or on its way.
+  const needsBlock = $derived(
+    !jobs.list.some(
+      (job) =>
+        job.creation === master.creation &&
+        job.task === SHAPE_TASK &&
+        ['queued', 'running', 'succeeded'].includes(job.state)
+    )
+  );
 </script>
 
 {#if system.offers(IMAGE_PIECE_TASK) || pieces.length}
@@ -81,6 +90,7 @@
 
 {#if open}<PiecesDialog
     {image}
+    {needsBlock}
     title={jobSummary(master, jobs.list)}
     close={() => (open = false)}
   />{/if}

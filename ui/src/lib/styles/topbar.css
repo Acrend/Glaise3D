@@ -540,6 +540,14 @@
     text-overflow: ellipsis;
   }
 }
+/* Five named chips and the gauges need about 660px. With less the chips keep their icon and
+   their dot; the name stays in the tooltip and for screen readers. Without this the chips,
+   which are aligned to the right, spill over the buttons on their left. */
+@container sys (max-width: 670px) {
+  .sys .chip .chip-kind {
+    display: none;
+  }
+}
 @container sys (max-width: 939px) {
   .meters {
     gap: 10px;

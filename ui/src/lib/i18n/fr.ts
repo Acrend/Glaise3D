@@ -109,6 +109,8 @@ export const fr: Messages = {
   pieceRedo: 'Refaire',
   pieceRedoLabel: 'Refaire {role}',
   pieceMake3d: 'Faire aussi les modèles 3D',
+  pieceBlockHint:
+    'Un modèle 3D léger du personnage entier est fait aussi : les pièces sont placées d’après lui.',
   pieceCount: '{count} pièces sélectionnées',
   pieceSelectHint: 'Choisis au moins une pièce et nomme chaque vêtement ou accessoire.',
   piecePictureState: 'Image · {state}',

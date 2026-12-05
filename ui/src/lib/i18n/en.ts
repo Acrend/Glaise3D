@@ -107,6 +107,8 @@ export const en = {
   pieceRedo: 'Redo',
   pieceRedoLabel: 'Redo {role}',
   pieceMake3d: 'Also make the 3D models',
+  pieceBlockHint:
+    'A light 3D model of the whole character is made too: the parts are placed against it.',
   pieceCount: '{count} parts selected',
   pieceSelectHint: 'Choose at least one piece and name each clothing item or accessory.',
   piecePictureState: 'Image · {state}',

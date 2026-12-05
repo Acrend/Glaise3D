@@ -148,7 +148,7 @@
   {#if failure}<p class="error-text" role="alert">{failure}</p>{/if}
   <h3 class="workers-title">{t('workersLabel')}</h3>
   <ul class="memory-workers" aria-label={t('workersLabel')}>
-    {#each system.workers as worker (worker.name)}
+    {#each system.workers.filter((worker) => worker.manifest?.models.length !== 0) as worker (worker.name)}
       {@const status = worker.status}
       {@const model = worker.manifest?.models.find((model) => model.id === status?.model.id)}
       {@const title = model?.title ?? status?.model.id ?? worker.manifest?.models[0]?.title}

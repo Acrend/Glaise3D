@@ -9,7 +9,7 @@
   } from '../jobs/derived-pictures';
   import { shapeStep } from '../jobs/chain';
   import { modelFields, modelOptionsParams, validModelOptions } from '../jobs/model-settings';
-  import { IMAGE_PIECE_TASK, SHAPE_TASK } from '../jobs/params';
+  import { IMAGE_PIECE_TASK, SHAPE_TASK, shapeParams } from '../jobs/params';
   import { PIECE_LABELS } from '../labels';
   import { readChainSettings } from '../state/chain-settings';
   import { jobs } from '../state/jobs.svelte';
@@ -19,7 +19,18 @@
   import ModelSettings from './ModelSettings.svelte';
   import StudioDialog from './StudioDialog.svelte';
 
-  let { image, title, close }: { image: string; title: string; close: () => void } = $props();
+  let {
+    image,
+    title,
+    needsBlock,
+    close
+  }: {
+    image: string;
+    title: string;
+    /** True when the whole character has no 3D model yet: the placement measures against one. */
+    needsBlock: boolean;
+    close: () => void;
+  } = $props();
   const formId = $props.id();
 
   let nextId = 0;
@@ -81,6 +92,11 @@
       ...(prompt.trim() && { prompt: prompt.trim() })
     }));
     const created = await jobs.createMany(IMAGE_PIECE_TASK, inputs, t('errorCreate'), false, steps);
+    if (withModel && needsBlock && created.length === inputs.length) {
+      // The whole character in one light block: the assembly places the pieces against it.
+      const block = shapeParams(image, settings.resolution, 'game');
+      await jobs.createMany(SHAPE_TASK, [block], t('errorCreate'), false);
+    }
     sending = false;
     if (created.length === inputs.length) close();
     else {
@@ -167,6 +183,7 @@
         <input type="checkbox" bind:checked={withModel} />
         {t('pieceMake3d')}
       </label>
+      {#if withModel && needsBlock}<p class="hint">{t('pieceBlockHint')}</p>{/if}
       {#if withModel}
         <ModelSettings
           bind:resolution={settings.resolution}
