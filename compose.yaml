@@ -67,4 +67,6 @@ services:
 
 volumes:
   # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
+  # The name can be changed so that the browser tests write somewhere else than a person's library.
   data:
+    name: ${GLAISE_DATA_VOLUME:-glaise3d_data}

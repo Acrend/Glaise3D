@@ -193,7 +193,9 @@ tasks:
     deps: [deps]
     cmds:
       # Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
-      - GLAISE_MOCK_SPEED=0.2 docker compose up --build --detach
+      # A data volume of their own: what the tests make must not fill the library of the person
+      # who runs them. `task up` afterwards goes back to the real one.
+      - GLAISE_MOCK_SPEED=0.2 GLAISE_DATA_VOLUME=glaise3d_test_data docker compose up --build --detach
       - mkdir -p data/shots/app data/playwright
       - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
 
