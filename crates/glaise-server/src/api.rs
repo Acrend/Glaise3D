@@ -19,8 +19,8 @@ use futures_util::stream::{self, Stream, StreamExt};
 use glaise_core::job::JobEvent;
 use glaise_core::picture;
 use glaise_protocol::api::{
-    ApiError, CONTROL_PLANE, CreateJob, Event, IMPORT_IMAGE_TASK, Job, JobList, JobState,
-    SystemInfo, TaskList,
+    ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, Deleted, Event, IMPORT_IMAGE_TASK,
+    Job, JobList, JobState, SystemInfo, TaskList,
 };
 use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
 use serde::Deserialize;
@@ -32,7 +32,7 @@ use utoipa::{IntoParams, OpenApi};
 
 use crate::app::App;
 use crate::config::JOBS_DIR;
-use crate::store::StoreError;
+use crate::store::{LineDeletion, StoreError};
 use crate::{VERSION, engine};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
@@ -49,7 +49,19 @@ const MAX_FILE_NAME_CHARS: usize = 200;
         version = "1.0",
         description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand."
     ),
-    paths(system, tasks, list_jobs, create_job, get_job, cancel_job, import_image, events)
+    paths(
+        system,
+        tasks,
+        list_jobs,
+        create_job,
+        get_job,
+        delete_job,
+        cancel_job,
+        import_image,
+        list_creations,
+        get_creation,
+        events
+    )
 )]
 pub struct ApiDoc;
 
@@ -82,7 +94,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/v1/system", get(system))
         .route("/api/v1/tasks", get(tasks))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
-        .route("/api/v1/jobs/{id}", get(get_job))
+        .route("/api/v1/jobs/{id}", get(get_job).delete(delete_job))
+        .route("/api/v1/creations", get(list_creations))
+        .route("/api/v1/creations/{id}", get(get_creation))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
         .route(
             "/api/v1/imports/image",
@@ -160,9 +174,10 @@ async fn create_job(
             "params must be an object",
         ));
     }
+    // Version 7 identifiers sort by creation time, which keeps files and logs in order.
+    let id = uuid::Uuid::now_v7().simple().to_string();
     let job = Job {
-        // Version 7 identifiers sort by creation time, which keeps files and logs in order.
-        id: uuid::Uuid::now_v7().simple().to_string(),
+        id: id.clone(),
         task: request.task,
         params: request.params,
         state: JobState::Queued,
@@ -173,8 +188,11 @@ async fn create_job(
         created_at: TimestampMs::now(),
         started_at: None,
         ended_at: None,
+        parent: None,
+        creation: id,
     };
-    app.store.insert(&job, offer.task.lane)?;
+    // A job given a file of another job joins the creation of that job: the store links it.
+    let job = app.store.insert_linked(job, offer.task.lane)?;
     app.announce(Event::Job { job: Box::new(job.clone()) });
     app.wake.notify_one();
     Ok((StatusCode::CREATED, Json(job)))
@@ -189,6 +207,90 @@ async fn get_job(
     Path(id): Path<String>,
 ) -> Result<Json<Job>, Failure> {
     Ok(Json(find(&app, &id)?))
+}
+
+/// Deletes a job, every job made from it, and their files. Deleting the first job of a
+/// creation deletes the creation.
+///
+/// Refused while one of those jobs is queued or running: cancel it first.
+#[utoipa::path(
+    delete, path = "/api/v1/jobs/{id}", tag = "jobs", params(("id" = String, Path, description = "Job identifier")),
+    responses(
+        (status = 200, body = Deleted),
+        (status = 404, body = ApiError),
+        (status = 409, body = ApiError, description = "A job of the line is queued or running")
+    )
+)]
+async fn delete_job(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Deleted>, Failure> {
+    // The records go first, in one step of the store: a folder that could not be removed is only
+    // lost space, while a record without its files would be a result that cannot be opened.
+    let jobs = match app.store.delete_line(&id)? {
+        LineDeletion::Deleted(jobs) => jobs,
+        LineDeletion::Missing => {
+            return Err(Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such job"));
+        }
+        LineDeletion::AtWork => {
+            return Err(Failure::new(
+                StatusCode::CONFLICT,
+                ErrorCode::Conflict,
+                "this job or one made from it is queued or running: cancel it first",
+            ));
+        }
+    };
+    for job in &jobs {
+        let folder = app.config.jobs_dir().join(job);
+        match tokio::fs::remove_dir_all(&folder).await {
+            Ok(()) => {}
+            // A job that failed before writing anything has no folder.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(%error, folder = %folder.display(), "could not remove the files of a deleted job");
+            }
+        }
+    }
+    app.announce(Event::Deleted { jobs: jobs.clone() });
+    Ok(Json(Deleted { jobs }))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CreationsQuery {
+    /// Only the creations whose prompt or file name contains this text.
+    search: Option<String>,
+    /// How many creations to return, 100 by default and 500 at most.
+    limit: Option<u32>,
+}
+
+/// The library: every picture with what was made from it, most recently updated first.
+///
+/// A first job that failed or was cancelled gave no picture and is not listed: it stays in the
+/// list of jobs.
+#[utoipa::path(get, path = "/api/v1/creations", tag = "library", params(CreationsQuery), responses((status = 200, body = CreationList)))]
+async fn list_creations(
+    State(app): State<Arc<App>>,
+    Query(query): Query<CreationsQuery>,
+) -> Result<Json<CreationList>, Failure> {
+    let limit = query.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT);
+    let search = query.search.as_deref().map(str::trim).filter(|text| !text.is_empty());
+    Ok(Json(CreationList { creations: app.store.creations(search, limit)? }))
+}
+
+/// One creation, by the identifier of its first job.
+#[utoipa::path(
+    get, path = "/api/v1/creations/{id}", tag = "library", params(("id" = String, Path, description = "Identifier of the creation: the one of its first job")),
+    responses((status = 200, body = Creation), (status = 404, body = ApiError))
+)]
+async fn get_creation(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Creation>, Failure> {
+    app.store
+        .creation(&id)?
+        .map(Json)
+        .ok_or_else(|| Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such creation"))
 }
 
 /// Cancels a job. A queued job is cancelled at once; a running one at its worker's next
@@ -314,6 +416,8 @@ async fn import_image(
         created_at: now,
         started_at: Some(now),
         ended_at: Some(now),
+        parent: None,
+        creation: id.clone(),
     };
     // The lane only orders jobs that wait, and this one never does.
     app.store.insert(&job, Lane::Cpu)?;
@@ -349,6 +453,7 @@ fn server_sent(event: &Event) -> SseEvent {
     let name = match event {
         Event::Job { .. } => "job",
         Event::Workers { .. } => "workers",
+        Event::Deleted { .. } => "deleted",
     };
     SseEvent::default().event(name).json_data(event).unwrap_or_default()
 }

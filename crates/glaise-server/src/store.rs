@@ -6,11 +6,16 @@
 //!
 //! Queries are short and the queue is small, so calls are made directly from async code behind a
 //! mutex instead of going through a thread pool: simpler to read, and never slow enough to matter.
+//!
+//! A job knows the job it was made from (`parent`) and the creation it belongs to (`creation`,
+//! the first job of its line). The library is read from those two columns: a creation is the
+//! set of jobs that share one.
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use glaise_protocol::api::{Job, JobState};
+use glaise_core::lineage;
+use glaise_protocol::api::{Creation, Job, JobState};
 use glaise_protocol::common::{Lane, TimestampMs};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -18,7 +23,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Schema changes, in order. Never edit an entry that has shipped: append a new one.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE jobs (
         id          TEXT PRIMARY KEY,
         task        TEXT NOT NULL,
@@ -35,10 +41,18 @@ const MIGRATIONS: &[&str] = &["
     );
     CREATE INDEX jobs_by_state ON jobs (state);
     CREATE INDEX jobs_by_creation ON jobs (created_at);
-"];
+",
+    "
+    -- Lineage. Jobs stored before these columns existed are linked when the store opens.
+    ALTER TABLE jobs ADD COLUMN parent TEXT;
+    ALTER TABLE jobs ADD COLUMN creation TEXT;
+    CREATE INDEX jobs_by_parent ON jobs (parent);
+    CREATE INDEX jobs_of_creation ON jobs (creation);
+",
+];
 
 const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, error, \
-                       created_at, started_at, ended_at";
+                       created_at, started_at, ended_at, parent, creation";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -76,7 +90,31 @@ impl Store {
             transaction.pragma_update(None, "user_version", version)?;
             transaction.commit()?;
         }
-        Ok(Self { connection: Mutex::new(connection) })
+        let store = Self { connection: Mutex::new(connection) };
+        store.link_unlinked_jobs()?;
+        Ok(store)
+    }
+
+    /// Gives a parent and a creation to the jobs that were stored before lineage existed.
+    /// Oldest first, so that a parent is always linked before the jobs made from it.
+    fn link_unlinked_jobs(&self) -> Result<()> {
+        let connection = self.connection();
+        let unlinked =
+            select(&connection, "WHERE creation IS NULL ORDER BY created_at, rowid", [])?;
+        for (job, _lane) in unlinked {
+            let parent = parent_of(&connection, &job.params)?;
+            let creation = parent.as_ref().map_or(job.id.clone(), |parent| parent.creation.clone());
+            connection.execute(
+                "UPDATE jobs SET parent = ?2, creation = ?3 WHERE id = ?1",
+                params![job.id, parent.map(|parent| parent.id), creation],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The stored job whose file these parameters name, if any (see [`lineage`]).
+    pub fn parent_of(&self, job_params: &serde_json::Value) -> Result<Option<Job>> {
+        parent_of(&self.connection(), job_params)
     }
 
     fn connection(&self) -> MutexGuard<'_, Connection> {
@@ -84,25 +122,24 @@ impl Store {
         self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Stores a job as it is given, lineage included.
     pub fn insert(&self, job: &Job, lane: Lane) -> Result<()> {
-        self.connection().execute(
-            &format!("INSERT INTO jobs ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"),
-            params![
-                job.id,
-                job.task,
-                job.worker,
-                keyword(&lane)?,
-                serde_json::to_string(&job.params)?,
-                keyword(&job.state)?,
-                optional_json(&job.progress)?,
-                optional_json(&job.result)?,
-                optional_json(&job.error)?,
-                job.created_at.0,
-                job.started_at.map(|at| at.0),
-                job.ended_at.map(|at| at.0),
-            ],
-        )?;
-        Ok(())
+        insert(&self.connection(), job, lane)
+    }
+
+    /// Stores a new job after linking it: if its parameters name a file of a stored job, that
+    /// job becomes its parent and it joins the same creation. Returns the job as stored.
+    ///
+    /// Looking the parent up and inserting are one step, as deleting a line is one step (see
+    /// [`Store::delete_line`]): a job can never be attached to a parent that is being deleted.
+    pub fn insert_linked(&self, mut job: Job, lane: Lane) -> Result<Job> {
+        let connection = self.connection();
+        let parent = parent_of(&connection, &job.params)?;
+        job.creation =
+            parent.as_ref().map_or_else(|| job.id.clone(), |parent| parent.creation.clone());
+        job.parent = parent.map(|parent| parent.id);
+        insert(&connection, &job, lane)?;
+        Ok(job)
     }
 
     /// Writes back everything that can change after creation.
@@ -143,12 +180,160 @@ impl Store {
         self.select("WHERE state IN (?1, ?2) ORDER BY created_at, rowid", [queued, running])
     }
 
-    fn select(&self, clause: &str, values: impl rusqlite::Params) -> Result<Vec<(Job, Lane)>> {
-        let connection = self.connection();
-        let mut statement = connection.prepare(&format!("SELECT {COLUMNS} FROM jobs {clause}"))?;
-        let rows = statement.query_map(values, read_job)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    /// The library: the creations that have a picture or may still get one, most recently
+    /// updated first. A first job that failed or was cancelled left nothing to build on: it
+    /// stays in the list of jobs and is not a creation to browse.
+    ///
+    /// With `search`, only the creations whose first job has a text parameter (a prompt, a file
+    /// name) that contains it; letters of the basic alphabet match in either case.
+    pub fn creations(&self, search: Option<&str>, limit: u32) -> Result<Vec<Creation>> {
+        let pattern = search.map(like_pattern);
+        let alive = [JobState::Queued, JobState::Running, JobState::Succeeded];
+        let [queued, running, succeeded] = alive.map(|state| keyword(&state));
+        let ids: Vec<String> = {
+            let connection = self.connection();
+            let mut statement = connection.prepare(
+                "SELECT creation FROM jobs
+                 WHERE creation IN (
+                     SELECT origin.id FROM jobs AS origin
+                     WHERE origin.id = origin.creation
+                       AND origin.state IN (?3, ?4, ?5)
+                       AND (?1 IS NULL OR EXISTS (
+                           SELECT 1 FROM json_each(origin.params) AS member
+                           WHERE member.type = 'text' AND member.value LIKE ?1 ESCAPE '\\')))
+                 GROUP BY creation
+                 ORDER BY MAX(created_at) DESC, MAX(rowid) DESC
+                 LIMIT ?2",
+            )?;
+            let rows = statement
+                .query_map(params![pattern, limit, queued?, running?, succeeded?], |row| {
+                    row.get(0)
+                })?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut creations = Vec::with_capacity(ids.len());
+        for id in ids {
+            creations.extend(self.creation(&id)?);
+        }
+        Ok(creations)
     }
+
+    /// One creation, by the identifier of its first job.
+    pub fn creation(&self, id: &str) -> Result<Option<Creation>> {
+        let rows = self.select("WHERE creation = ?1 ORDER BY created_at, rowid", [id])?;
+        let jobs: Vec<Job> = rows.into_iter().map(|(job, _lane)| job).collect();
+        let updated_at = jobs.iter().map(|job| job.created_at).max();
+        Ok(updated_at.map(|updated_at| Creation { id: id.to_string(), jobs, updated_at }))
+    }
+
+    /// A job and every job made from it, directly or not, oldest first. Empty when the job
+    /// does not exist.
+    pub fn line_from(&self, id: &str) -> Result<Vec<Job>> {
+        line_from(&self.connection(), id)
+    }
+
+    /// Forgets a job and every job made from it, unless one of them is still queued or running.
+    /// Their files are the caller's business.
+    pub fn delete_line(&self, id: &str) -> Result<LineDeletion> {
+        let mut connection = self.connection();
+        let line = line_from(&connection, id)?;
+        if line.is_empty() {
+            return Ok(LineDeletion::Missing);
+        }
+        if line.iter().any(|job| !job.state.is_final()) {
+            return Ok(LineDeletion::AtWork);
+        }
+        let transaction = connection.transaction()?;
+        for job in &line {
+            transaction.execute("DELETE FROM jobs WHERE id = ?1", [&job.id])?;
+        }
+        transaction.commit()?;
+        Ok(LineDeletion::Deleted(line.into_iter().map(|job| job.id).collect()))
+    }
+
+    fn select(&self, clause: &str, values: impl rusqlite::Params) -> Result<Vec<(Job, Lane)>> {
+        select(&self.connection(), clause, values)
+    }
+}
+
+/// What became of a request to delete a job and what was made from it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LineDeletion {
+    /// The job does not exist.
+    Missing,
+    /// A job of the line is queued or running: nothing was deleted.
+    AtWork,
+    /// The identifiers of the deleted jobs, oldest first.
+    Deleted(Vec<String>),
+}
+
+// The functions below work on a connection that the caller holds, so that a method of the store
+// can chain several of them as one step.
+
+fn select(
+    connection: &Connection,
+    clause: &str,
+    values: impl rusqlite::Params,
+) -> Result<Vec<(Job, Lane)>> {
+    let mut statement = connection.prepare(&format!("SELECT {COLUMNS} FROM jobs {clause}"))?;
+    let rows = statement.query_map(values, read_job)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+fn insert(connection: &Connection, job: &Job, lane: Lane) -> Result<()> {
+    connection.execute(
+        &format!(
+            "INSERT INTO jobs ({COLUMNS})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+        ),
+        params![
+            job.id,
+            job.task,
+            job.worker,
+            keyword(&lane)?,
+            serde_json::to_string(&job.params)?,
+            keyword(&job.state)?,
+            optional_json(&job.progress)?,
+            optional_json(&job.result)?,
+            optional_json(&job.error)?,
+            job.created_at.0,
+            job.started_at.map(|at| at.0),
+            job.ended_at.map(|at| at.0),
+            job.parent,
+            job.creation,
+        ],
+    )?;
+    Ok(())
+}
+
+fn parent_of(connection: &Connection, job_params: &serde_json::Value) -> Result<Option<Job>> {
+    let mut texts: Vec<(&String, &str)> = job_params
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| Some((name, value.as_str()?)))
+        .collect();
+    // In the order of their names: the answer must not depend on how a client wrote its request.
+    texts.sort_unstable();
+    let Some(id) = lineage::source_job(texts.into_iter().map(|(_name, text)| text)) else {
+        return Ok(None);
+    };
+    Ok(select(connection, "WHERE id = ?1", [id])?.into_iter().next().map(|(job, _lane)| job))
+}
+
+fn line_from(connection: &Connection, id: &str) -> Result<Vec<Job>> {
+    let rows = select(
+        connection,
+        "WHERE id IN (
+             WITH RECURSIVE line(id) AS (
+                 SELECT id FROM jobs WHERE id = ?1
+                 UNION
+                 SELECT jobs.id FROM jobs JOIN line ON jobs.parent = line.id)
+             SELECT id FROM line)
+         ORDER BY created_at, rowid",
+        [id],
+    )?;
+    Ok(rows.into_iter().map(|(job, _lane)| job).collect())
 }
 
 /// Reads one row, in the order of [`COLUMNS`].
@@ -165,9 +350,26 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<(Job, Lane)> {
         created_at: TimestampMs(row.get(9)?),
         started_at: row.get::<_, Option<i64>>(10)?.map(TimestampMs),
         ended_at: row.get::<_, Option<i64>>(11)?.map(TimestampMs),
+        parent: row.get(12)?,
+        // Absent only while the store opens, before old jobs are linked.
+        creation: row.get::<_, Option<String>>(13)?.unwrap_or_default(),
     };
     let lane = decode(3, from_keyword(&row.get::<_, String>(3)?))?;
     Ok((job, lane))
+}
+
+/// A `LIKE` pattern that finds `text` anywhere, with its own `%`, `_` and `\` taken literally.
+fn like_pattern(text: &str) -> String {
+    let mut pattern = String::with_capacity(text.len() + 2);
+    pattern.push('%');
+    for character in text.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
 }
 
 fn read_optional_json<T: DeserializeOwned>(
@@ -223,7 +425,24 @@ mod tests {
             created_at: TimestampMs(created_at),
             started_at: None,
             ended_at: None,
+            parent: None,
+            creation: id.to_string(),
         }
+    }
+
+    /// A job made from a file of `parent`, in the same creation.
+    fn made_from(parent: &Job, id: &str, created_at: i64) -> Job {
+        Job {
+            task: "shape.generate".to_string(),
+            params: json!({ "image": format!("jobs/{}/image.png", parent.id) }),
+            parent: Some(parent.id.clone()),
+            creation: parent.creation.clone(),
+            ..job(id, created_at)
+        }
+    }
+
+    fn ids(jobs: &[Job]) -> Vec<&str> {
+        jobs.iter().map(|job| job.id.as_str()).collect()
     }
 
     #[test]
@@ -259,6 +478,173 @@ mod tests {
         assert_eq!(queue, ["early", "late"]);
         let recent: Vec<String> = store.recent(2).unwrap().into_iter().map(|job| job.id).collect();
         assert_eq!(recent, ["late", "done"]);
+    }
+
+    /// Two creations: a teapot with a model and an export of it, then a cat with nothing yet.
+    fn library() -> Store {
+        let store = Store::in_memory().unwrap();
+        let teapot = job("teapot", 10);
+        let model = made_from(&teapot, "teapot-model", 20);
+        let export = made_from(&model, "teapot-export", 40);
+        let cat = Job { params: json!({ "file_name": "My 100%_cat.PNG" }), ..job("cat", 30) };
+        for stored in [&teapot, &model, &cat, &export] {
+            store.insert(stored, Lane::Gpu).unwrap();
+        }
+        store
+    }
+
+    #[test]
+    fn a_creation_gathers_the_jobs_made_from_one_picture_oldest_first() {
+        let store = library();
+        let teapot = store.creation("teapot").unwrap().expect("a creation");
+        assert_eq!(ids(&teapot.jobs), ["teapot", "teapot-model", "teapot-export"]);
+        assert_eq!(teapot.updated_at, TimestampMs(40));
+        assert_eq!(store.creation("teapot-model").unwrap(), None, "only a first job names one");
+        assert_eq!(store.creation("missing").unwrap(), None);
+    }
+
+    #[test]
+    fn creations_come_most_recently_updated_first() {
+        let store = library();
+        let all = store.creations(None, 10).unwrap();
+        // The teapot started first, but its export is the latest thing that happened.
+        assert_eq!(all.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["teapot", "cat"]);
+        assert_eq!(store.creations(None, 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_first_job_that_gave_nothing_is_not_a_creation_to_browse() {
+        let store = library();
+        for (id, state) in [
+            ("failed", JobState::Failed),
+            ("cancelled", JobState::Cancelled),
+            ("interrupted", JobState::Interrupted),
+            ("waiting", JobState::Queued),
+            ("working", JobState::Running),
+        ] {
+            store.insert(&Job { state, ..job(id, 100) }, Lane::Gpu).unwrap();
+        }
+        let mut listed: Vec<String> =
+            store.creations(None, 10).unwrap().into_iter().map(|c| c.id).collect();
+        listed.sort();
+        assert_eq!(listed, ["cat", "teapot", "waiting", "working"]);
+        // It can still be read by its identifier, and so deleted.
+        assert!(store.creation("failed").unwrap().is_some());
+    }
+
+    #[test]
+    fn the_search_reads_the_texts_of_the_first_job_only() {
+        let store = library();
+        let found = |text: &str| -> Vec<String> {
+            store.creations(Some(text), 10).unwrap().into_iter().map(|c| c.id).collect()
+        };
+        assert_eq!(found("TEAPOT"), ["teapot"], "letters match in either case");
+        assert_eq!(found("cat.png"), ["cat"]);
+        assert!(found("prompt").is_empty(), "the name of a parameter is not its text");
+        assert!(found("jobs/teapot").is_empty(), "what a later job says is not searched");
+        // `%` and `_` are ordinary characters of a file name, not wildcards.
+        assert_eq!(found("100%_cat"), ["cat"]);
+        assert!(found("100%xcat").is_empty());
+        assert!(found("M_ 100").is_empty());
+    }
+
+    #[test]
+    fn the_line_from_a_job_is_that_job_and_what_was_made_from_it() {
+        let store = library();
+        assert_eq!(
+            ids(&store.line_from("teapot-model").unwrap()),
+            ["teapot-model", "teapot-export"]
+        );
+        assert_eq!(
+            ids(&store.line_from("teapot").unwrap()),
+            ["teapot", "teapot-model", "teapot-export"]
+        );
+        assert!(store.line_from("missing").unwrap().is_empty());
+    }
+
+    /// `library()` with every job finished, as deleting asks.
+    fn finished_library() -> Store {
+        let store = library();
+        store.connection().execute("UPDATE jobs SET state = 'succeeded'", []).unwrap();
+        store
+    }
+
+    #[test]
+    fn deleting_a_line_leaves_the_rest_of_its_creation() {
+        let store = finished_library();
+        let deleted = store.delete_line("teapot-model").unwrap();
+        let gone = ["teapot-model".to_string(), "teapot-export".to_string()];
+        assert_eq!(deleted, LineDeletion::Deleted(gone.to_vec()));
+        let teapot = store.creation("teapot").unwrap().expect("a creation");
+        assert_eq!(ids(&teapot.jobs), ["teapot"]);
+        assert_eq!(store.get("teapot-export").unwrap(), None);
+        assert_eq!(store.delete_line("teapot-model").unwrap(), LineDeletion::Missing);
+    }
+
+    #[test]
+    fn a_line_with_a_job_at_work_is_not_deleted() {
+        let store = finished_library();
+        let running = Job { state: JobState::Running, ..job("teapot-model-2", 50) };
+        let teapot = store.get("teapot").unwrap().expect("the job");
+        let running = Job { parent: Some(teapot.id.clone()), creation: teapot.creation, ..running };
+        store.insert(&running, Lane::Gpu).unwrap();
+
+        assert_eq!(store.delete_line("teapot").unwrap(), LineDeletion::AtWork);
+        assert!(store.get("teapot").unwrap().is_some(), "nothing was deleted");
+        // Another branch of the same creation is not concerned.
+        assert!(matches!(store.delete_line("teapot-model").unwrap(), LineDeletion::Deleted(_)));
+    }
+
+    #[test]
+    fn a_new_job_is_linked_to_the_job_whose_file_it_is_given() {
+        let store = library();
+        let unlinked = Job {
+            task: "shape.export".to_string(),
+            params: json!({ "latent": "jobs/teapot-model/latent.npz" }),
+            ..job("new-export", 60)
+        };
+        let stored = store.insert_linked(unlinked, Lane::Gpu).unwrap();
+        assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
+        assert_eq!(stored.creation, "teapot");
+        assert_eq!(store.get("new-export").unwrap(), Some(stored));
+
+        // Without a file of a stored job, it starts a creation of its own.
+        let alone = store.insert_linked(job("alone", 70), Lane::Gpu).unwrap();
+        assert_eq!((alone.parent, alone.creation.as_str()), (None, "alone"));
+    }
+
+    #[test]
+    fn the_parent_is_the_stored_job_whose_file_the_parameters_name() {
+        let store = library();
+        let parent =
+            store.parent_of(&json!({ "preset": "game", "latent": "jobs/teapot-model/latent.npz" }));
+        assert_eq!(parent.unwrap().map(|job| job.id).as_deref(), Some("teapot-model"));
+        // A path that looks like a job's but names none, and parameters without any path.
+        assert_eq!(store.parent_of(&json!({ "image": "jobs/gone/image.png" })).unwrap(), None);
+        assert_eq!(store.parent_of(&json!({ "prompt": "a teapot" })).unwrap(), None);
+        assert_eq!(store.parent_of(&json!("not an object")).unwrap(), None);
+    }
+
+    #[test]
+    fn jobs_stored_before_lineage_existed_are_linked_when_the_store_opens() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("glaise.db");
+        {
+            let store = Store::open(&path).unwrap();
+            let teapot = job("teapot", 10);
+            store.insert(&teapot, Lane::Gpu).unwrap();
+            store.insert(&made_from(&teapot, "teapot-model", 20), Lane::Gpu).unwrap();
+            // As a database written by the first version of the schema would be.
+            store
+                .connection()
+                .execute("UPDATE jobs SET parent = NULL, creation = NULL", [])
+                .unwrap();
+        }
+        let reopened = Store::open(&path).unwrap();
+        let model = reopened.get("teapot-model").unwrap().expect("the job");
+        assert_eq!(model.parent.as_deref(), Some("teapot"));
+        assert_eq!(model.creation, "teapot");
+        assert_eq!(reopened.get("teapot").unwrap().expect("the job").creation, "teapot");
     }
 
     #[test]

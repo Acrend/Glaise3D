@@ -67,7 +67,7 @@ impl ServeConfig {
 }
 
 /// Name of the directory of job files inside the data directory.
-pub const JOBS_DIR: &str = "jobs";
+pub use glaise_core::lineage::JOBS_DIR;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerAddress {

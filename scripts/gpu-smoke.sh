@@ -134,6 +134,12 @@ check(again.response.ok, `export job created on the latent (HTTP ${again.respons
 const third = await finish(again.body.id, 20 * 60000);
 check(third.job.state === "succeeded", `export job succeeded in ${seconds(third.seconds)}${third.job.error ? ": " + third.job.error.message : ""}`);
 
+// The three jobs form one creation, read back from the library.
+const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
+const line = (creation.jobs ?? []).map((job) => job.id).join(" ");
+check(line === [first.job.id, second.job.id, third.job.id].join(" "), "the library holds the image, its model and the export as one creation");
+check(third.job.parent === second.job.id, "the export says it was made from the model");
+
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
 const doomed = await post("/api/v1/jobs", {
   task: "image.generate",
@@ -152,5 +158,11 @@ for (const [name, run] of [["image", first], ["shape", second], ["export", third
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
   console.log(`  wall clock including queue: ${seconds(run.seconds)}`);
 }
+
+// 6. The cancelled job is deleted: nothing of it stays in the library.
+const removed = await api(`/api/v1/jobs/${doomed.body.id}`, { method: "DELETE" });
+check(removed.response.status === 200 && removed.body.jobs.length === 1, `the cancelled job is deleted (HTTP ${removed.response.status})`);
+const gone = await api(`/api/v1/creations/${doomed.body.id}`);
+check(gone.response.status === 404, "its creation is gone from the library");
 console.log("\nall checks passed");
 '

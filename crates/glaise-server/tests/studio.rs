@@ -7,7 +7,10 @@
 use std::time::{Duration, Instant};
 
 use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
-use glaise_protocol::api::{ApiError, Event, Job, JobList, JobState, Mode, SystemInfo, TaskList};
+use glaise_protocol::api::{
+    ApiError, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode, SystemInfo,
+    TaskList,
+};
 use glaise_protocol::common::ErrorCode;
 use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerStatus};
 use glaise_server::app::{App, serve};
@@ -147,6 +150,33 @@ impl Studio {
         let url = reqwest::Url::parse_with_params(&url, [("name", name)]).expect("a URL");
         let response = self.http.post(url).body(bytes).send().await.expect("request");
         (response.status(), response.json().await.expect("a JSON body"))
+    }
+
+    /// The event stream, subscribed: nothing that happens after this call is missed.
+    async fn events(&self) -> EventStream {
+        let response = self.get("/api/v1/events").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        EventStream { response, buffer: String::new() }
+    }
+
+    async fn delete(&self, id: &str) -> (StatusCode, Value) {
+        let response = self.http.delete(self.url(&format!("/api/v1/jobs/{id}"))).send().await;
+        let response = response.expect("request");
+        (response.status(), response.json().await.expect("a JSON body"))
+    }
+
+    async fn creations(&self, query: &str) -> Vec<Creation> {
+        self.get_json::<CreationList>(&format!("/api/v1/creations{query}")).await.creations
+    }
+
+    /// An image, a 3D model of it, and that model exported again.
+    async fn run_line(&self) -> [Job; 3] {
+        let (image, shape) = self.run_chain().await;
+        let artefacts = &shape.result.as_ref().expect("a result").artefacts;
+        let latent = artefacts.iter().find(|a| a.role == "latent").expect("a latent artefact");
+        let export = self.create("shape.export", json!({ "latent": latent.path })).await;
+        let export = self.wait_for_state(&export.id, JobState::Succeeded).await;
+        [image, shape, export]
     }
 
     async fn cancel(&self, id: &str) -> (StatusCode, Value) {
@@ -514,6 +544,126 @@ async fn a_picture_over_the_size_limit_is_refused_with_a_json_error() {
 }
 
 #[tokio::test]
+async fn a_job_belongs_to_the_creation_of_the_job_whose_file_it_was_given() {
+    let studio = Studio::start(FAST, None).await;
+    let [image, shape, export] = studio.run_line().await;
+
+    assert_eq!((image.parent.as_deref(), image.creation.as_str()), (None, image.id.as_str()));
+    assert_eq!(shape.parent.as_deref(), Some(image.id.as_str()));
+    assert_eq!(export.parent.as_deref(), Some(shape.id.as_str()));
+    assert_eq!(
+        (shape.creation.as_str(), export.creation.as_str()),
+        (image.id.as_str(), image.id.as_str())
+    );
+
+    let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", image.id)).await;
+    let ids: Vec<&str> = creation.jobs.iter().map(|job| job.id.as_str()).collect();
+    assert_eq!(ids, [image.id.as_str(), shape.id.as_str(), export.id.as_str()]);
+    assert_eq!(creation.updated_at, export.created_at);
+    assert_eq!(
+        studio.get(&format!("/api/v1/creations/{}", shape.id)).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn the_library_lists_creations_latest_first_and_searches_their_first_job() {
+    let studio = Studio::start(FAST, None).await;
+    let teapot = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&teapot.id, JobState::Succeeded).await;
+    let (status, body) = studio.import(PNG_START.to_vec(), "Holiday cat.png").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let cat: Job = serde_json::from_value(body).expect("a job");
+
+    let ids =
+        |creations: Vec<Creation>| -> Vec<String> { creations.into_iter().map(|c| c.id).collect() };
+    assert_eq!(ids(studio.creations("").await), [cat.id.as_str(), teapot.id.as_str()]);
+    assert_eq!(ids(studio.creations("?search=TEAPOT").await), [teapot.id.as_str()]);
+    assert_eq!(ids(studio.creations("?search=holiday%20cat").await), [cat.id.as_str()]);
+    assert!(studio.creations("?search=nothing%20like%20it").await.is_empty());
+    assert_eq!(studio.creations("?limit=1").await.len(), 1);
+
+    // Something made from the older creation brings it back to the top.
+    let teapot_file = artefact_path(&studio.job(&teapot.id).await);
+    let shape = studio.create("shape.generate", json!({ "image": teapot_file })).await;
+    studio.wait_for_state(&shape.id, JobState::Succeeded).await;
+    assert_eq!(ids(studio.creations("").await), [teapot.id, cat.id]);
+}
+
+#[tokio::test]
+async fn deleting_a_job_deletes_what_was_made_from_it_and_their_files() {
+    let studio = Studio::start(FAST, None).await;
+    let [image, shape, export] = studio.run_line().await;
+    let model_file = format!("/api/v1/files/{}", artefact_path(&export));
+    assert_eq!(studio.get(&model_file).await.status(), StatusCode::OK);
+    let mut events = studio.events().await;
+
+    let (status, body) = studio.delete(&shape.id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let deleted: Deleted = serde_json::from_value(body).expect("a deletion");
+    assert_eq!(deleted.jobs, [shape.id.clone(), export.id.clone()]);
+
+    // The picture stays, alone in its creation; the model, its export and their files are gone.
+    let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", image.id)).await;
+    assert_eq!(creation.jobs.len(), 1);
+    assert_eq!(
+        studio.get(&format!("/api/v1/jobs/{}", export.id)).await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(studio.get(&model_file).await.status(), StatusCode::NOT_FOUND);
+    assert!(!studio.data_dir.path().join("jobs").join(&shape.id).exists());
+    assert!(studio.data_dir.path().join("jobs").join(&image.id).exists());
+
+    // Every client is told, so that an open interface forgets them too.
+    let told = events.next_matching(|event| matches!(event, Event::Deleted { .. })).await;
+    assert_eq!(told, Event::Deleted { jobs: deleted.jobs });
+
+    // Deleting the first job deletes the creation; a second attempt finds nothing.
+    assert_eq!(studio.delete(&image.id).await.0, StatusCode::OK);
+    assert!(studio.creations("").await.is_empty());
+    let (status, body) = studio.delete(&image.id).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let error: ApiError = serde_json::from_value(body).expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_line_with_a_job_still_at_work_cannot_be_deleted() {
+    let studio = Studio::start(SLOW, None).await;
+    let image = studio.create("image.generate", image_params()).await;
+    let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
+    let shape = studio.create("shape.generate", json!({ "image": artefact_path(&image) })).await;
+
+    // Both are in the library while at work.
+    assert_eq!(studio.creations("").await.len(), 1);
+
+    // Asked on the picture, refused because of the model being made from it.
+    let (status, body) = studio.delete(&image.id).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let error: ApiError = serde_json::from_value(body).expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::Conflict);
+    assert_eq!(studio.jobs().await.len(), 2, "nothing was deleted");
+
+    studio.cancel(&shape.id).await;
+    studio.wait_for_state(&shape.id, JobState::Cancelled).await;
+    assert_eq!(studio.delete(&image.id).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_picture_that_was_cancelled_is_not_in_the_library() {
+    let studio = Studio::start(SLOW, None).await;
+    let image = studio.create("image.generate", image_params()).await;
+    assert_eq!(studio.creations("").await.len(), 1, "listed while it may still give a picture");
+
+    studio.cancel(&image.id).await;
+    studio.wait_for_state(&image.id, JobState::Cancelled).await;
+    assert!(studio.creations("").await.is_empty());
+    // It is still a job, and can be deleted as one.
+    assert_eq!(studio.jobs().await.len(), 1);
+    assert_eq!(studio.delete(&image.id).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_job_cannot_be_cancelled_once_it_has_succeeded() {
     let studio = Studio::start(FAST, None).await;
 
@@ -588,6 +738,19 @@ impl EventStream {
             let chunk = chunk.expect("the stream ended too early");
             self.buffer.push_str(&String::from_utf8_lossy(&chunk));
         }
+    }
+
+    /// The next event that `wanted` accepts; the others are skipped.
+    async fn next_matching(&mut self, wanted: impl Fn(&Event) -> bool) -> Event {
+        let search = async {
+            loop {
+                let (_name, event) = self.next().await;
+                if wanted(&event) {
+                    return event;
+                }
+            }
+        };
+        tokio::time::timeout(PATIENCE, search).await.expect("the expected event never came")
     }
 }
 

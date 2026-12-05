@@ -18,6 +18,7 @@ function job(overrides: Partial<Job>): Job {
     state: 'succeeded',
     worker: 'image',
     created_at: 1,
+    creation: 'j',
     ...overrides
   };
 }

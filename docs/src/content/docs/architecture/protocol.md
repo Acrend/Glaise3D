@@ -53,9 +53,11 @@ All paths start with `/api/v1`.
 | `GET /tasks` | Every task a job can be created for |
 | `POST /jobs` | Queue a job: a task name and its parameters |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |
+| `DELETE /jobs/{id}` | Delete a job, every job made from it, and their files |
+| `GET /creations`, `GET /creations/{id}` | The library: each picture with what was made from it, with a text search |
 | `POST /jobs/{id}/cancel` | Cancel a queued or running job |
 | `POST /imports/image` | Bring a picture in: the body is the file (PNG, JPEG or WebP, 64 MB at most) |
-| `GET /events` | Live updates as server-sent events (`job`, `workers`) |
+| `GET /events` | Live updates as server-sent events (`job`, `workers`, `deleted`) |
 | `GET /files/jobs/...` | The files a job produced |
 
 A job is `queued`, then `running`, then `succeeded`, `failed` or `cancelled`. One GPU job runs
@@ -66,6 +68,13 @@ already `succeeded`, with the picture as its `image` artefact. A file is therefo
 and reused the same way whether a model made it or a person brought it. The control plane names
 the stored file itself, from the format it recognises in the first bytes; the name sent by the
 client is kept as a fact (`params.file_name`) and never used as a path.
+
+Every job says what it was made from: `parent` is the job that wrote the file its parameters name
+(the picture of a 3D model, the latent of an export), and `creation` is the first job of that
+line. A creation is the set of jobs that share it
+([ADR 0018](../decisions/0018-a-creation-is-a-line-of-jobs.md)). `GET /creations` lists the
+creations whose first job gave a picture or is still at work; `search` keeps those whose prompt or
+file name contains the text.
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.

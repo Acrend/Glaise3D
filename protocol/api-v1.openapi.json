@@ -10,6 +10,89 @@
     "version": "1.0"
   },
   "paths": {
+    "/api/v1/creations": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The library: every picture with what was made from it, most recently updated first.",
+        "description": "A first job that failed or was cancelled gave no picture and is not listed: it stays in the\nlist of jobs.",
+        "operationId": "list_creations",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Only the creations whose prompt or file name contains this text.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many creations to return, 100 by default and 500 at most.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreationList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/creations/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "One creation, by the identifier of its first job.",
+        "operationId": "get_creation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identifier of the creation: the one of its first job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creation"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events": {
       "get": {
         "tags": [
@@ -207,6 +290,55 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Deletes a job, every job made from it, and their files. Deleting the first job of a\ncreation deletes the creation.",
+        "description": "Refused while one of those jobs is queued or running: cancel it first.",
+        "operationId": "delete_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A job of the line is queued or running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/jobs/{id}/cancel": {
@@ -376,6 +508,63 @@
           }
         }
       },
+      "Creation": {
+        "type": "object",
+        "description": "A picture and everything that was made from it.",
+        "required": [
+          "id",
+          "jobs",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The identifier of its first job."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "Every job of the creation, oldest first: the first one is where it started."
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/TimestampMs",
+            "description": "When its latest job was created."
+          }
+        }
+      },
+      "CreationList": {
+        "type": "object",
+        "required": [
+          "creations"
+        ],
+        "properties": {
+          "creations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Creation"
+            },
+            "description": "Most recently updated first."
+          }
+        }
+      },
+      "Deleted": {
+        "type": "object",
+        "description": "Answer to a deletion.",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The jobs that no longer exist: the one asked for and every job made from it."
+          }
+        }
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -446,6 +635,28 @@
                 }
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Jobs were deleted, with their files.",
+            "required": [
+              "jobs",
+              "type"
+            ],
+            "properties": {
+              "jobs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "deleted"
+                ]
+              }
+            }
           }
         ],
         "description": "What the event stream carries. The `type` field tells the variants apart."
@@ -458,11 +669,16 @@
           "params",
           "state",
           "worker",
-          "created_at"
+          "created_at",
+          "creation"
         ],
         "properties": {
           "created_at": {
             "$ref": "#/components/schemas/TimestampMs"
+          },
+          "creation": {
+            "type": "string",
+            "description": "The creation the job belongs to: the identifier of the first job of its line (its own\nwhen it has no parent)."
           },
           "ended_at": {
             "oneOf": [
@@ -490,6 +706,13 @@
           },
           "params": {
             "type": "object"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The job whose file this one was given: the picture of a 3D model, the latent of an\nexport. Absent for a job that starts from its parameters alone."
           },
           "progress": {
             "oneOf": [

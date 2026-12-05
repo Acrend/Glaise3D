@@ -60,6 +60,36 @@ pub struct Job {
     pub created_at: TimestampMs,
     pub started_at: Option<TimestampMs>,
     pub ended_at: Option<TimestampMs>,
+    /// The job whose file this one was given: the picture of a 3D model, the latent of an
+    /// export. Absent for a job that starts from its parameters alone.
+    pub parent: Option<String>,
+    /// The creation the job belongs to: the identifier of the first job of its line (its own
+    /// when it has no parent).
+    pub creation: String,
+}
+
+/// A picture and everything that was made from it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Creation {
+    /// The identifier of its first job.
+    pub id: String,
+    /// Every job of the creation, oldest first: the first one is where it started.
+    pub jobs: Vec<Job>,
+    /// When its latest job was created.
+    pub updated_at: TimestampMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CreationList {
+    /// Most recently updated first.
+    pub creations: Vec<Creation>,
+}
+
+/// Answer to a deletion.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Deleted {
+    /// The jobs that no longer exist: the one asked for and every job made from it.
+    pub jobs: Vec<String>,
 }
 
 /// Body of `POST /api/v1/jobs`.
@@ -128,6 +158,8 @@ pub enum Event {
     Job { job: Box<Job> },
     /// A worker became reachable or unreachable, or its model moved.
     Workers { workers: Vec<WorkerInfo> },
+    /// Jobs were deleted, with their files.
+    Deleted { jobs: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

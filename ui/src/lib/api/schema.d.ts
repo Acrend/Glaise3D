@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/api/v1/creations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The library: every picture with what was made from it, most recently updated first.
+         * @description A first job that failed or was cancelled gave no picture and is not listed: it stays in the
+         *     list of jobs.
+         */
+        get: operations["list_creations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One creation, by the identifier of its first job. */
+        get: operations["get_creation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -75,7 +113,12 @@ export interface paths {
         get: operations["get_job"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Deletes a job, every job made from it, and their files. Deleting the first job of a
+         *     creation deletes the creation.
+         * @description Refused while one of those jobs is queued or running: cancel it first.
+         */
+        delete: operations["delete_job"];
         options?: never;
         head?: never;
         patch?: never;
@@ -160,6 +203,24 @@ export interface components {
             params: Record<string, unknown>;
             task: string;
         };
+        /** @description A picture and everything that was made from it. */
+        Creation: {
+            /** @description The identifier of its first job. */
+            id: string;
+            /** @description Every job of the creation, oldest first: the first one is where it started. */
+            jobs: components["schemas"]["Job"][];
+            /** @description When its latest job was created. */
+            updated_at: components["schemas"]["TimestampMs"];
+        };
+        CreationList: {
+            /** @description Most recently updated first. */
+            creations: components["schemas"]["Creation"][];
+        };
+        /** @description Answer to a deletion. */
+        Deleted: {
+            /** @description The jobs that no longer exist: the one asked for and every job made from it. */
+            jobs: string[];
+        };
         /** @enum {string} */
         ErrorCode: "invalid_params" | "not_found" | "conflict" | "out_of_memory" | "worker_unavailable" | "interrupted" | "internal";
         /** @description Why something failed, as a stable code for programs and a message for people. */
@@ -176,13 +237,27 @@ export interface components {
             /** @enum {string} */
             type: "workers";
             workers: components["schemas"]["WorkerInfo"][];
+        } | {
+            jobs: string[];
+            /** @enum {string} */
+            type: "deleted";
         };
         Job: {
             created_at: components["schemas"]["TimestampMs"];
+            /**
+             * @description The creation the job belongs to: the identifier of the first job of its line (its own
+             *     when it has no parent).
+             */
+            creation: string;
             ended_at?: components["schemas"]["TimestampMs"] | null;
             error?: components["schemas"]["ErrorInfo"] | null;
             id: string;
             params: Record<string, unknown>;
+            /**
+             * @description The job whose file this one was given: the picture of a 3D model, the latent of an
+             *     export. Absent for a job that starts from its parameters alone.
+             */
+            parent?: string | null;
             progress?: components["schemas"]["Progress"] | null;
             result?: components["schemas"]["TaskResult"] | null;
             started_at?: components["schemas"]["TimestampMs"] | null;
@@ -384,6 +459,60 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_creations: {
+        parameters: {
+            query?: {
+                /** @description Only the creations whose prompt or file name contains this text. */
+                search?: string;
+                /** @description How many creations to return, 100 by default and 500 at most. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationList"];
+                };
+            };
+        };
+    };
+    get_creation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the creation: the one of its first job */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Creation"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -523,6 +652,45 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    delete_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A job of the line is queued or running */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

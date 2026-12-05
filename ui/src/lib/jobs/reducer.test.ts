@@ -10,6 +10,7 @@ function job(id: string, created_at: number, overrides: Partial<Job> = {}): Job 
     state: 'queued',
     worker: 'image',
     created_at,
+    creation: id,
     ...overrides
   };
 }
