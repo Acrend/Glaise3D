@@ -87,6 +87,15 @@ items of a real library came through. The library is read page by page, shows a 
 is walked with the arrow keys and marks what was never opened. Two models of a creation are
 compared side by side with linked cameras.
 
+For 0.9.x, the release candidates, the packaging is written. A reusable workflow builds the seven
+images (the application and the six workers) and publishes them to the GitHub Container Registry
+when Release Please creates a release. `compose.yaml` and `compose.gpu.yaml` now pull those images
+and the builds from the sources moved to two overlays, `compose.build.yaml` and
+`compose.gpu.build.yaml`, which the Taskfile uses so that the developer workflow does not change.
+Upgrading is setting a newer version, and the data and model volumes are kept. The rules of an
+access gate are written in the control plane. No image has been published yet, so the one-command
+install is untested.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, automated releases | The site is live and a release is cut by the pipeline alone |

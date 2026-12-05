@@ -93,6 +93,16 @@ modèle 3D, rig et clip devient un job terminé dont le fichier est copié
 grille ou en liste, se parcourt aux flèches du clavier et marque ce qui n'a jamais été ouvert.
 Deux modèles d'une création se comparent côte à côte, caméras liées.
 
+Pour la 0.9.x, les versions candidates, l'empaquetage est écrit. Un workflow réutilisable construit
+les sept images (l'application et les six workers) et les publie sur le GitHub Container Registry
+quand Release Please crée une version. `compose.yaml` et `compose.gpu.yaml` récupèrent désormais
+ces images, et les constructions depuis les sources sont passées dans deux surcouches,
+`compose.build.yaml` et `compose.gpu.build.yaml`, que le Taskfile utilise pour que le flux des
+développeurs ne change pas. Mettre à jour, c'est indiquer une version plus récente, et les volumes
+de données et de modèles sont conservés. Les règles d'une porte d'accès sont écrites dans le plan
+de contrôle. Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas
+testée.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |

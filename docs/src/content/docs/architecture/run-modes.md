@@ -12,10 +12,10 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | For | Maintainers, contributors, coding agents | Anyone who wants to use the application |
 | Needs | Docker with Compose v2, [Task](https://taskfile.dev) | Docker with Compose v2, an NVIDIA GPU with the NVIDIA Container Toolkit |
 | Start | `task up` | `docker compose up` |
-| Images | Built locally, layers cached | Pulled prebuilt from the registry |
+| Images | Built locally from the sources, layers cached | Pulled prebuilt from the registry |
 | Source code | Mounted into the containers: an edit shows after a reload | Baked into the images |
 | Extras | Mock workers, Playwright, screenshots, benchmarks, linters | None |
-| Files | `Taskfile.yml`, `compose.yaml` and `compose.dev.yaml` together | `compose.yaml` and an optional `.env` |
+| Files | `Taskfile.yml`, `compose.yaml`, the build overlays and `compose.dev.yaml` | `compose.yaml` (and `compose.gpu.yaml`) and an optional `.env` |
 
 > [!NOTE]
 > Six real workers exist: with an NVIDIA GPU, `task up:gpu` (the `compose.gpu.yaml` overlay)
@@ -26,8 +26,9 @@ Glaise3D has two audiences with different needs. Both run the same images.
 > and interface with simulated workers, so no GPU is needed. `task up` builds the image from the
 > sources and serves it on <http://localhost:7900>; `task ui:dev` adds the interface with hot
 > reload on port 7920. Rust sources are not mounted yet: run `task up` again after changing them
-> (dependencies stay compiled in a build cache). Prebuilt images come with the release
-> candidates.
+> (dependencies stay compiled in a build cache). The released images are published by the
+> release workflow (see [Where the images come from](#where-the-images-come-from)); none has been
+> published yet, so the one-command install is untested.
 
 ## Developer mode
 
@@ -58,8 +59,48 @@ docker compose up
 - A demo variant starts the interface with mock workers on a machine without a GPU.
 - The application listens on `localhost` only. Remote access is an explicit, documented opt-in.
 
-Building locally stays possible (`docker compose build`) for people who prefer not to pull images,
-and that build must not need the developer tooling.
+Building locally stays possible for people who prefer not to pull images, and that build does not
+need the developer tooling (see the next section).
+
+### Four compose files
+
+`compose.yaml` and `compose.gpu.yaml` say what runs: released images, no `build:`. Two overlays
+say how to build the same images from the sources, and nothing else:
+
+| File | What it holds |
+| --- | --- |
+| `compose.yaml` | The demo: the application image, pulled, and the simulated workers |
+| `compose.gpu.yaml` | Overlay: the real workers, pulled, with the GPU, the models volume and the tmpfs they need |
+| `compose.build.yaml` | Overlay: builds the application image, named `glaise3d:local` |
+| `compose.gpu.build.yaml` | Overlay: builds the six worker images, named `glaise3d-worker-<name>:local` |
+
+```sh
+docker compose up                                                        # released demo
+docker compose -f compose.yaml -f compose.gpu.yaml up                    # released, real workers
+docker compose -f compose.yaml -f compose.build.yaml up --build          # demo from the sources
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml up --build                                   # real workers, sources
+```
+
+A local build never takes the name of a released image, so the two do not shadow each other in the
+local cache. The Taskfile builds from the sources (`task up`, `task up:gpu`, `task test:app`);
+`task up:release` and `task up:release:gpu` start the released images instead, to try a release
+candidate. `task down` stops either variant.
+
+Two settings choose the release: `GLAISE_VERSION` (the version the file belongs to by default,
+kept in step with each release by Release Please) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by
+default, for a mirror). To upgrade, set a newer `GLAISE_VERSION` or download the newer files and
+run `docker compose up` again: the data and models volumes are kept. Read the release notes first:
+no migration of the data is tested yet.
+
+### Where the images come from
+
+When Release Please creates a release, the `Release` workflow calls the reusable `Images`
+workflow, which builds seven images from the tagged commit and pushes them to the GitHub
+Container Registry: `ghcr.io/acrend/glaise3d` (control plane, interface and simulated workers)
+and `ghcr.io/acrend/glaise3d-worker-<name>` for the image, shape, judge, rig, animation and
+assembly workers. Each is tagged `X.Y.Z`, `X.Y` and `latest`. The `Images` workflow can also be
+run by hand from the Actions tab with a tag, to publish the images of an existing release again.
 
 ### Bringing a library of the prototype
 

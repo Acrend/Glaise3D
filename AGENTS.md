@@ -37,9 +37,11 @@ downloaded and deleted from the interface. The interface follows the layout of t
 | `crates/glaise-mock-worker/` | A worker that speaks the real protocol and fakes its results (demo, tests) |
 | `protocol/` | OpenAPI documents **generated** from the Rust types. Never edit by hand: `task protocol:generate` |
 | `ui/` | The interface: Svelte 5, SvelteKit (static), TypeScript; English and French catalogues |
-| `docker/`, `compose.yaml` | The application image and the plain `docker compose up` |
+| `docker/`, `compose.yaml` | The application image and the plain `docker compose up`, which pulls the released image |
+| `compose.build.yaml` | Overlay on `compose.yaml` that builds the application image from the sources |
 | `docker/workers/` | Images of the real model workers (GPU), built from the repository root |
-| `compose.gpu.yaml` | Overlay on `compose.yaml` that swaps the simulated workers for the real ones |
+| `compose.gpu.yaml` | Overlay on `compose.yaml` that swaps the simulated workers for the real ones (released images) |
+| `compose.gpu.build.yaml` | Overlay on `compose.gpu.yaml` that builds the six worker images from the sources |
 | `docs/` | Documentation site (Astro Starlight): configuration and a small link plugin |
 | `docs/src/content/docs/` | The pages: plain Markdown, also readable on GitHub |
 | `docs/src/content/docs/decisions/` | Architecture decision records (ADRs): one decision per file, with a status |
@@ -69,6 +71,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | --- | --- |
 | `task` | List every task |
 | `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
+| `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |

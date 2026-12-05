@@ -155,12 +155,15 @@ registry/              models, licences and presets as data
 e2e/                   Playwright tests
 bench/                 reproducible benchmark harness and its fixed subject set
 docs/                  this site
-compose.yaml           run mode for users
+compose.yaml           run mode for users: pulls the released images
+compose.build.yaml     overlay: builds the application image from the sources
+compose.gpu.yaml       overlay: the real workers, from released images
+compose.gpu.build.yaml overlay: builds the worker images from the sources
 compose.dev.yaml       tool containers and development overrides
 Taskfile.yml           developer entry point
 ```
 
-Today `crates/`, `ui/`, `protocol/`, `e2e/`, `docs/`, both compose files and `Taskfile.yml` exist.
+Today `crates/`, `ui/`, `protocol/`, `e2e/`, `docs/`, the compose files and `Taskfile.yml` exist.
 `workers/`, `registry/` and `bench/` arrive with the first real worker.
 
 ## Testing strategy

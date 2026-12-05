@@ -39,11 +39,14 @@ There is one version for the whole product.
 | Version | Artefacts |
 | --- | --- |
 | 0.0.x | The tag, the release notes and the documentation site |
-| From 0.1.0 | Container images for the gateway and the interface, tagged with the version |
-| Later | Prebuilt extension wheels, worker images, then installers |
+| From 0.9.0 | Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest` |
+| Later | Prebuilt extension wheels, then installers |
 
-Artefacts are built by jobs of the `Release` workflow that run only when a release was created,
-from the tagged commit, with a provenance attestation.
+The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`), which the
+`Release` workflow calls only when Release Please has just created a release, from the tagged
+commit. It can also be started by hand from the Actions tab, with a tag, to publish the images of
+an existing release again. Release Please keeps the default of `GLAISE_VERSION` in `compose.yaml`
+and `compose.gpu.yaml` in step with each release (the `x-release-please-version` markers).
 
 ## The release token
 

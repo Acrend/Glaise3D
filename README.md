@@ -32,31 +32,47 @@ quality review by local vision models, rigging and animation, and nothing leaves
 
 ## Try the demo
 
-It needs Docker with Compose v2, and no GPU:
+It needs Docker with Compose v2, and no GPU. One file is enough: it pulls the released image
+from the GitHub Container Registry.
+
+```sh
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
+docker compose up
+```
+
+This works from the first release candidate on: no image has been published yet. Until then, build
+from the sources:
 
 ```sh
 git clone https://github.com/Acrend/Glaise3D.git
 cd Glaise3D
-docker compose up
+docker compose -f compose.yaml -f compose.build.yaml up --build   # or, with Task: task up
 ```
 
-Then open <http://localhost:7900>. The first start builds the image, which takes a few minutes.
+Then open <http://localhost:7900>. A build from the sources takes a few minutes the first time.
 You get the real job queue, memory planning and interface; the images and 3D models are
 placeholders made by simulated workers.
 
 ### With an NVIDIA GPU
 
 With the NVIDIA driver and container toolkit installed, add the overlay that swaps the simulated
-workers for the real ones (`task up:gpu` does the same):
+workers for the real ones. Download `compose.gpu.yaml` next to `compose.yaml` the same way, then:
 
 ```sh
-docker compose -f compose.yaml -f compose.gpu.yaml up --build
+docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
-The first build compiles GPU extensions, which takes about twenty minutes. The first image and
-the first 3D model each download about 16 GB of model files into a Docker volume, the first review
-about 10 GB and the first rig about 2 GB; later starts reuse them. The animation model (about
-2 GB) is fetched only after you agree to its licence, in the interface.
+From the sources, add the two build overlays (`task up:gpu` does the same):
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml up --build
+```
+
+The first build from the sources compiles GPU extensions, which takes about twenty minutes. The
+first image and the first 3D model each download about 16 GB of model files into a Docker volume,
+the first review about 10 GB and the first rig about 2 GB; later starts reuse them. The animation
+model (about 2 GB) is fetched only after you agree to its licence, in the interface.
 
 The 3D model reads the picture with DINOv3, which Meta only gives to accounts that accepted its
 licence. Accept it on the
@@ -64,7 +80,7 @@ licence. Accept it on the
 token in your Hugging Face settings, and start the application with it:
 
 ```sh
-HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up --build
+HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
 The token is used for that download and nothing else. On an RTX 5090 a model takes about one
@@ -134,6 +150,7 @@ Everything runs in containers. You need Docker with Compose v2 and
 task            # list the tasks
 task up         # build and start the demo on http://localhost:7900
 task up:gpu     # the same with the real models (NVIDIA GPU, about 44 GB download)
+task up:release # start the released images instead of building (also: up:release:gpu)
 task docs:dev   # documentation site with hot reload
 task ci         # everything CI runs: linters, unit and integration tests, browser tests
 ```
