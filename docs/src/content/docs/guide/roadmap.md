@@ -22,9 +22,13 @@ display modes). A picture can be brought instead of generated, and a model can b
 again with another preset. What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and
 its extensions are compiled when the image is built instead of being downloaded as wheels.
 
-Half of 0.4.0 exists too: a library that gathers each picture with the models and exports made
-from it, with a text search, filters, a choice of order and deletion. Quality review does not
-exist yet.
+Most of 0.4.0 exists too. A library gathers each picture with the models and exports made from
+it, with a text search, filters, a choice of order and deletion. Several pictures of one prompt
+are generated in one click, and a third real worker reviews a picture on request: a local vision
+model (Qwen3.5 9B, through llama.cpp) marks it criterion by criterion and lists its defects. The
+mark is shown with the picture and in the library, and never hides anything. What 0.4.0 still
+lacks: the review of 3D models (it needs pictures of the model from several sides), reviewing a
+whole batch at once, and ordering the library by mark.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

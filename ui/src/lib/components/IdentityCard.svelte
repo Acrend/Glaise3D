@@ -49,7 +49,13 @@
         <dt>{t('measureDuration')}</dt>
         <dd>{formatDuration(measure.duration_ms, language.current)}</dd>
         <dt>{t('measureVram')}</dt>
-        <dd>{formatMebibytes(measure.vram_peak_mb, language.current, units)}</dd>
+        <!-- A worker that cannot tell reports 0 (the judge's model lives in another process):
+             "0 MiB" would read as a measure. -->
+        <dd>
+          {measure.vram_peak_mb > 0
+            ? formatMebibytes(measure.vram_peak_mb, language.current, units)
+            : t('measureUnknown')}
+        </dd>
         <dt>{t('measureRam')}</dt>
         <dd>{formatMebibytes(measure.ram_peak_mb, language.current, units)}</dd>
       </dl>

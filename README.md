@@ -17,7 +17,8 @@ quality review by local vision models, rigging and animation, and nothing leaves
 > **Pre-alpha.** A working prototype exists; this repository is its ground-up rewrite. What runs
 > today, on an NVIDIA GPU, is the first real path through the new control plane and interface: a
 > prompt becomes an image (FLUX.2 klein 4B, Apache-2.0) and the image a textured 3D model
-> (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library. Quality review, rig and
+> (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library; a local vision model
+> (Qwen3.5 9B, Apache-2.0) reviews a picture on request. The review of 3D models, rig and
 > animation are not rewritten yet. Without a GPU the whole application runs as a **demo** of
 > simulated workers.
 
@@ -127,7 +128,7 @@ Everything runs in containers. You need Docker with Compose v2 and
 ```sh
 task            # list the tasks
 task up         # build and start the demo on http://localhost:7900
-task up:gpu     # the same with the real models (NVIDIA GPU, about 32 GB download)
+task up:gpu     # the same with the real models (NVIDIA GPU, about 42 GB download)
 task docs:dev   # documentation site with hot reload
 task ci         # everything CI runs: linters, unit and integration tests, browser tests
 ```

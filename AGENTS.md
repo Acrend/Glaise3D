@@ -13,10 +13,11 @@ in the [origins report](docs/src/content/docs/history/origins.md).
 
 **Current phase: first real path, from a prompt to a 3D model (towards v0.3.0).** The control
 plane and the first screen of the interface exist and run without a GPU against simulated workers.
-Two real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B) and the shape
-worker (TRELLIS.2 4B). A first library exists (creations, search, filters, deletion). Quality
-review, rig and animation do not exist yet. Check the
-[roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
+Three real workers exist and need an NVIDIA GPU: the image worker (FLUX.2 klein 4B), the shape
+worker (TRELLIS.2 4B) and the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures. A
+first library exists (creations, search, filters, deletion). The review of 3D models, rig and
+animation do not exist yet. Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before
+assuming a component exists.
 
 ## Map
 
@@ -40,6 +41,7 @@ review, rig and animation do not exist yet. Check the
 | `workers/sdk/` | The Python worker SDK (`glaise_worker`): standard library only, implements worker protocol v1 |
 | `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B; its unit tests need no GPU |
 | `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2; its unit tests need no GPU |
+| `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture by a vision model in llama.cpp; its unit tests need no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
@@ -61,7 +63,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
-| `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for a few minutes, the first jobs download about 32 GB) |
+| `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for a few minutes, the first jobs download about 42 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
 | `task fmt` | Format Rust and interface sources |

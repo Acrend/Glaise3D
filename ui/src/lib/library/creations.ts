@@ -9,9 +9,10 @@ import type {
   ModelFilter,
   PictureOrigin
 } from '../api/types';
-import { imageOf, modelOf } from '../jobs/inspect';
+import { artefactsOf, imageOf, modelOf } from '../jobs/inspect';
 import { IMPORT_TASK } from '../jobs/params';
 import { applyJob, hasEnded } from '../jobs/reducer';
+import { latestReview } from '../jobs/review';
 
 /**
  * What the library is asked to show: a search, two filters that add up, and an order. It is
@@ -153,24 +154,34 @@ export interface CreationSummary {
   models: number;
   /** Jobs still queued or running. */
   working: number;
+  /** The mark out of 100 of the latest review of its picture, when it was reviewed. */
+  score: number | null;
+}
+
+function scoreOf(creation: Creation): number | null {
+  const cover = coverOf(creation);
+  return (cover && latestReview(creation.jobs, cover.path)?.review.score) ?? null;
 }
 
 export function summaryOf(creation: Creation): CreationSummary {
   return {
     models: creation.jobs.filter((job) => job.state === 'succeeded' && modelOf(job)).length,
-    working: creation.jobs.filter((job) => !hasEnded(job.state)).length
+    working: creation.jobs.filter((job) => !hasEnded(job.state)).length,
+    score: scoreOf(creation)
   };
 }
 
 /**
  * The job to show when a creation is opened: what is at work if anything is, otherwise its
- * latest 3D model, otherwise its latest result, otherwise its latest job.
+ * latest 3D model, otherwise its latest result that is a file (a review is read from its
+ * picture), otherwise its latest result, otherwise its latest job.
  */
 export function jobToOpen(creation: Creation): Job | undefined {
   const newestFirst = [...creation.jobs].reverse();
   return (
     newestFirst.find((job) => !hasEnded(job.state)) ??
     newestFirst.find((job) => job.state === 'succeeded' && modelOf(job)) ??
+    newestFirst.find((job) => job.state === 'succeeded' && artefactsOf(job).length > 0) ??
     newestFirst.find((job) => job.state === 'succeeded') ??
     newestFirst[0]
   );

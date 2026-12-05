@@ -55,6 +55,18 @@ const ids = (creations: readonly Creation[] | null) => creations?.map((c) => c.i
 /** The jobs of the creation that comes first in the list. */
 const top = (creations: readonly Creation[] | null) => creations?.[0]?.jobs ?? [];
 
+/** A finished review of the picture of `parent`, with the given overall mark. */
+function reviewOf(parent: Job, id: string, created_at: number, score: number): Job {
+  return madeFrom(parent, id, created_at, {
+    task: 'image.review',
+    params: { image: picture.path },
+    result: {
+      artefacts: [],
+      metadata: { review: { score, criteria: [], defects: [], description: '', summary: '' } }
+    }
+  });
+}
+
 const teapot = job('teapot', 10);
 const teapotModel = madeFrom(teapot, 'teapot-model', 20);
 const teapotExport = madeFrom(teapotModel, 'teapot-export', 40, { task: 'shape.export' });
@@ -222,8 +234,17 @@ describe('what a creation shows', () => {
     const failed = madeFrom(teapot, 'failed', 50, { state: 'failed', result: null });
     const running = madeFrom(teapot, 'running', 60, { state: 'running', result: null });
     const whole = creation(teapot, teapotModel, teapotExport, failed, running);
-    expect(summaryOf(whole)).toEqual({ models: 2, working: 1 });
-    expect(summaryOf(creation(cat))).toEqual({ models: 0, working: 0 });
+    expect(summaryOf(whole)).toEqual({ models: 2, working: 1, score: null });
+    expect(summaryOf(creation(cat))).toEqual({ models: 0, working: 0, score: null });
+  });
+
+  it('carries the mark of the latest review of its picture', () => {
+    const first = reviewOf(teapot, 'first-review', 50, 61);
+    const second = reviewOf(teapot, 'second-review', 70, 88);
+    expect(summaryOf(creation(teapot, first, second)).score).toBe(88);
+    // A review is not a model, and it is not what a creation opens on.
+    expect(summaryOf(creation(teapot, first)).models).toBe(0);
+    expect(jobToOpen(creation(teapot, first, second))?.id).toBe('teapot');
   });
 });
 

@@ -146,6 +146,9 @@
             <span class="title">{title(creation)}</span>
             <span class="facts">
               <span>{t('libraryModels', { count: summary.models })}</span>
+              {#if summary.score !== null}
+                <span>{t('libraryScore', { score: summary.score })}</span>
+              {/if}
               {#if summary.working > 0}
                 <span class="working">{t('libraryWorking', { count: summary.working })}</span>
               {/if}

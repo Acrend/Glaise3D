@@ -1,8 +1,9 @@
 // Words for the states and tasks of jobs. Kept apart from the components because the history,
 // the stage and the identity card all need them.
-import type { Job, JobState } from './api/types';
+import type { Job, JobState, Severity } from './api/types';
 import { jobFileName, jobPrompt, sourceJobOf } from './jobs/inspect';
-import { EXPORT_TASK, IMPORT_TASK, SHAPE_TASK, type Preset } from './jobs/params';
+import { EXPORT_TASK, IMPORT_TASK, REVIEW_TASK, SHAPE_TASK, type Preset } from './jobs/params';
+import { reviewOf, type Verdict } from './jobs/review';
 import type { MessageKey } from './i18n';
 import { t } from './state/language.svelte';
 
@@ -19,8 +20,38 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'image.generate': 'taskImageGenerate',
   'image.import': 'taskImageImport',
   'shape.generate': 'taskShapeGenerate',
-  'shape.export': 'taskShapeExport'
+  'shape.export': 'taskShapeExport',
+  'image.review': 'taskImageReview'
 };
+
+/** The criteria of a review that have a name here; another one is shown by its key. */
+const CRITERION_KEYS: Record<string, MessageKey> = {
+  anatomy: 'criterionAnatomy',
+  structure: 'criterionStructure',
+  cleanliness: 'criterionCleanliness',
+  fidelity: 'criterionFidelity',
+  ready_for_3d: 'criterionReadyFor3d'
+};
+
+const SEVERITY_KEYS = {
+  blocking: 'severityBlocking',
+  major: 'severityMajor',
+  minor: 'severityMinor'
+} as const satisfies Record<Severity, MessageKey>;
+
+const VERDICT_KEYS = {
+  good: 'verdictGood',
+  fair: 'verdictFair',
+  poor: 'verdictPoor'
+} as const satisfies Record<Verdict, MessageKey>;
+
+export function criterionLabel(key: string): string {
+  const message = CRITERION_KEYS[key];
+  return message ? t(message) : key;
+}
+
+export const severityLabel = (severity: Severity) => t(SEVERITY_KEYS[severity]);
+export const verdictLabel = (verdict: Verdict) => t(VERDICT_KEYS[verdict]);
 
 /** The export presets: the long text of the forms, and the short name used inside a sentence. */
 export const PRESET_LABELS: Record<Preset, MessageKey> = {
@@ -47,10 +78,15 @@ function presetName(job: Job): string | null {
 }
 
 /**
- * What tells the 3D jobs of one creation apart, shown in its line: their settings. Null for a
- * job that has none worth showing (a picture is alone at the top of its line).
+ * What tells the jobs of one creation apart, shown in its line: the settings of a 3D job, the
+ * mark of a review. Null for a job that has none worth showing (a picture is alone at the top
+ * of its line).
  */
 export function variantLabel(job: Job): string | null {
+  if (job.task === REVIEW_TASK) {
+    const review = reviewOf(job);
+    return review ? t('reviewScore', { score: review.score }) : null;
+  }
   const preset = presetName(job);
   if (job.task === EXPORT_TASK) return preset ? t('variantPreset', { preset }) : null;
   if (job.task !== SHAPE_TASK) return null;
@@ -81,5 +117,7 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
     if (name) return t('historyFromPicture', { name });
     return t('historyFromImagePlain');
   }
-  return job.task === SHAPE_TASK ? t('historyFromImagePlain') : t('historyNoPrompt');
+  // Made from a picture whose job is not among the loaded ones (an old picture, a new review).
+  const { image } = job.params as { image?: unknown };
+  return typeof image === 'string' ? t('historyFromImagePlain') : t('historyNoPrompt');
 }

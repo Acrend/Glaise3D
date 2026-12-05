@@ -6,6 +6,8 @@ export const SHAPE_TASK = 'shape.generate';
 /** Not started with parameters: the interface sends the file itself (see `api.importImage`). */
 export const IMPORT_TASK = 'image.import';
 export const EXPORT_TASK = 'shape.export';
+/** A vision model looks at a picture and marks it, criterion by criterion. */
+export const REVIEW_TASK = 'image.review';
 
 /** Tasks whose result is a picture, and tasks whose result is a 3D model. */
 export const IMAGE_TASKS: readonly string[] = [IMAGE_TASK, IMPORT_TASK];
@@ -116,3 +118,15 @@ export function exportParams(latent: string, preset: Preset): Record<string, unk
 /** Picture formats the control plane accepts, as media types and as file extensions. */
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export const PICTURE_ACCEPT = [...PICTURE_TYPES, '.png', '.jpg', '.jpeg', '.webp'].join(',');
+
+/**
+ * `image` is the `path` of an image artefact; `request` is what the picture was asked to show,
+ * when a prompt made it; `language` is the one the review should be written in.
+ */
+export function reviewParams(
+  image: string,
+  request: string | null,
+  language: string
+): Record<string, unknown> {
+  return { image, language, ...(request ? { request } : {}) };
+}
