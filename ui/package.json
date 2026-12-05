@@ -14,6 +14,9 @@
     "check:api": "openapi-typescript ../protocol/api-v1.openapi.json --empty-objects-unknown -o /tmp/glaise-api-schema.d.ts && diff -u src/lib/api/schema.d.ts /tmp/glaise-api-schema.d.ts"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
     "openapi-fetch": "^0.17.0",
     "three": "^0.187.0"
   },

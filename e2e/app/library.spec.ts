@@ -7,6 +7,9 @@ import {
   screenshot,
   screenshotOf,
   watchForErrors,
+  openGenerate,
+  showHistory,
+  switchLanguage,
 } from './helpers';
 
 test('a creation is found in the library, opened, and deleted piece by piece', async ({ page }, testInfo) => {
@@ -22,6 +25,7 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
 
   // A picture and a 3D model of it.
   await page.goto('/');
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill(prompt);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
@@ -40,7 +44,7 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   await expect(page).toHaveURL(/#library$/);
   await library.getByLabel('Search').fill(mark.toUpperCase());
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
-  const card = library.getByRole('button', { name: new RegExp(prompt) });
+  const card = library.getByRole('button', { name: prompt, exact: true });
   await expect(card).toContainText('3D models: 1');
   await screenshot(page, testInfo, '21-library-search');
   await expectNoHorizontalScroll(page);
@@ -54,7 +58,7 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
 
   // Opening the creation goes back to the studio, on its model.
-  await library.getByRole('button', { name: new RegExp(prompt) }).click();
+  await library.getByRole('button', { name: prompt, exact: true }).click();
   await expect(page).toHaveURL(/#studio$/);
   await expect(stage.getByText('3D model ready')).toBeVisible();
   await expect(line.getByRole('listitem')).toHaveCount(2);
@@ -75,7 +79,8 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   // Deleting the picture deletes the creation: nothing is selected, the library has lost it.
   await line.getByRole('button', { name: 'Delete' }).click();
   await line.getByRole('button', { name: 'Delete for good' }).click();
-  await expect(stage.getByText('Nothing selected')).toBeVisible();
+  await expect(stage.getByRole('heading', { name: 'From idea to object' })).toBeVisible();
+  await showHistory(page);
   await expect(page.getByRole('region', { name: 'History' }).getByText(prompt)).toHaveCount(0);
   await screens.getByRole('link', { name: 'Library' }).click();
   await library.getByLabel('Search').fill(mark);
@@ -93,15 +98,22 @@ async function finished(request: APIRequestContext, task: string, params: object
   return (await request.get(`/api/v1/jobs/${created.id}`)).json();
 }
 
-test('the library is narrowed by its filters and follows the chosen order', async ({ page, request }, testInfo) => {
+test('the library is narrowed by its filters and follows the chosen order', async ({
+  page,
+  request,
+}, testInfo) => {
   const errors = watchForErrors(page);
   const mark = `${testInfo.project.name}${Date.now()}`;
   const generated = `A filtered kettle ${mark}`;
   const brought = `filtered-${mark}.png`;
 
   // A generated picture with a 3D model, then a brought picture with none.
-  const picture = await finished(request, 'image.generate', { prompt: generated });
-  await finished(request, 'shape.generate', { image: picture.result.artefacts[0].path });
+  const picture = await finished(request, 'image.generate', {
+    prompt: generated,
+  });
+  await finished(request, 'shape.generate', {
+    image: picture.result.artefacts[0].path,
+  });
   const imported = await request.post(`/api/v1/imports/image?name=${brought}`, {
     data: orangePng(),
     headers: { 'content-type': 'application/octet-stream' },
@@ -121,21 +133,24 @@ test('the library is narrowed by its filters and follows the chosen order', asyn
   await library.getByLabel('Order').selectOption({ label: 'Newest first' });
   await expect(cards.first()).toContainText(brought);
 
+  const pictures = library.getByRole('group', { name: 'Pictures' });
+  const models = library.getByRole('group', { name: '3D models' });
+
   // Where the picture came from.
-  await library.getByLabel('Pictures').selectOption({ label: 'Brought by you' });
+  await pictures.getByRole('button', { name: 'Brought by you', exact: true }).click();
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
   await expect(cards.first()).toContainText(brought);
   await screenshot(page, testInfo, '25-library-filtered');
   await expectNoHorizontalScroll(page);
-  await library.getByLabel('Pictures').selectOption({ label: 'Generated' });
+  await pictures.getByRole('button', { name: 'Generated', exact: true }).click();
   await expect(cards.first()).toContainText(generated);
 
   // Filters add up: a generated picture without a 3D model, there is none here.
-  await library.getByLabel('3D models').selectOption({ label: 'Without a 3D model' });
+  await models.getByRole('button', { name: 'Without a 3D model', exact: true }).click();
   await expect(library.getByText('Nothing matches what is asked.')).toBeVisible();
-  await library.getByLabel('Pictures').selectOption({ label: 'All' });
+  await pictures.getByRole('button', { name: 'All', exact: true }).click();
   await expect(cards.first()).toContainText(brought);
-  await library.getByLabel('3D models').selectOption({ label: 'With a 3D model' });
+  await models.getByRole('button', { name: 'With a 3D model', exact: true }).click();
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
   await expect(cards.first()).toContainText(generated);
 
@@ -151,9 +166,11 @@ test('the library opens from its address and speaks French', async ({ page }, te
   await page.goto('/#library');
   await expect(page.getByRole('region', { name: 'Library' })).toBeVisible();
   await screenshot(page, testInfo, '22-library');
-  await page.getByRole('button', { name: 'Français' }).click();
+  await switchLanguage(page, 'Français');
   await expect(page.getByRole('region', { name: 'Bibliothèque' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Écrans' }).getByRole('link', { name: 'Atelier' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Écrans' }).getByRole('link', { name: 'Atelier' }),
+  ).toBeVisible();
   await screenshot(page, testInfo, '24-library-french');
   await expectNoHorizontalScroll(page);
 });

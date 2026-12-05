@@ -1,0 +1,145 @@
+/* Independently scrolling panels and the folding workspace. */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--cw, 372px) minmax(0, 1fr) 248px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.panel {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel.create {
+  border-right: 1px solid var(--line);
+}
+.panel.library {
+  border-left: 1px solid var(--line);
+}
+.panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  position: relative;
+}
+.panel-foot {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.foot-row {
+  display: flex;
+  gap: 10px;
+}
+.panel-title {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 11px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-title > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.panel-title small {
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+@media (min-width: 981px) {
+  .layout[data-create='closed'] {
+    --cw: 0px;
+  }
+  .panel.create {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .panel.create > * {
+    min-width: 340px;
+  }
+  .layout[data-create='closed'] .panel.create {
+    visibility: hidden;
+    border-right: 0;
+  }
+}
+#panel-edit[data-tab='rig'] {
+  --accent: var(--c-rig);
+  --accent-hover: color-mix(in srgb, var(--c-rig) 86%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--c-rig) 15%, transparent);
+  --accent-ink: var(--surface);
+}
+#panel-edit .rig-card {
+  backdrop-filter: none;
+  background: var(--surface-2);
+}
+.edit-empty {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 18px 4px;
+}
+
+.layout {
+  transition: grid-template-columns 0.18s ease;
+}
+.panel-title h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+#panel-edit .panel-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#panel-edit .panel-scroll {
+  gap: 12px;
+}
+#panel-edit .btn {
+  flex: none;
+}
+#panel-edit .edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#panel-edit .edit-actions:empty {
+  display: none;
+}
+#panel-edit[data-tab='model'] #make-3d {
+  order: 2;
+}
+.mnav {
+  display: none;
+}
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 981px) {
+  .layout[data-lib='wide'] {
+    grid-template-columns: 0 minmax(0, 1fr) 100%;
+  }
+  .layout[data-lib='wide'] > :is(.stage, .create) {
+    visibility: hidden;
+  }
+}
+@media (min-width: 981px) and (max-width: 1280px) {
+  .layout {
+    grid-template-columns: var(--cw, 340px) minmax(0, 1fr) 76px;
+  }
+}

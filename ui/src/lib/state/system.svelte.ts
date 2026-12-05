@@ -13,6 +13,9 @@ export const system = {
   get version() {
     return info?.version;
   },
+  get budget() {
+    return info?.budget;
+  },
   get workers() {
     return workers;
   },

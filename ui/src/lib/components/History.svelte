@@ -1,102 +1,63 @@
 <script lang="ts">
+  import { fileUrl } from '../api/client';
   import { formatRelativeTime } from '../format';
+  import { imageOf } from '../jobs/inspect';
   import { jobSummary, taskLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
   import StateBadge from './StateBadge.svelte';
 
-  // Relative times age while nobody touches the page: refresh them every 30 seconds.
+  let { hidden, showScene }: { hidden: boolean; showScene: () => void } = $props();
+
   let now = $state(Date.now());
   $effect(() => {
+    if (hidden) return;
+    now = Date.now();
     const timer = setInterval(() => (now = Date.now()), 30_000);
     return () => clearInterval(timer);
   });
+
+  const covers = $derived(
+    new Map(
+      jobs.list.filter((job) => job.id === job.creation).map((job) => [job.creation, imageOf(job)])
+    )
+  );
 </script>
 
-<section class="panel" aria-labelledby="history-title">
-  <h2 id="history-title">{t('historyTitle')}</h2>
-
+<section class="library-content" aria-label={t('historyTitle')} {hidden}>
   {#if jobs.list.length === 0}
-    <p class="hint">{t('historyEmpty')}</p>
+    <p class="lib-empty">{t('historyEmpty')}</p>
   {:else}
-    <ul class="jobs">
+    <ul class="lib-list" role="list">
       {#each jobs.list as job (job.id)}
+        {@const cover = covers.get(job.creation)}
         <li>
           <button
             type="button"
-            class="job"
+            class="lib-item"
+            class:on={job.id === jobs.selectedId}
             aria-current={job.id === jobs.selectedId ? 'true' : undefined}
-            onclick={() => jobs.select(job.id)}
+            onclick={() => {
+              jobs.select(job.id);
+              showScene();
+            }}
           >
-            <span class="top">
+            <span class="lib-thumb">
+              {#if cover}<img src={fileUrl(cover.path)} alt="" loading="lazy" decoding="async" />
+              {:else}<Icon name="image" />{/if}
+            </span>
+            <span class="lib-meta">
+              <span class="lib-title">{taskLabel(job.task)}</span>
+              <span class="history-summary">{jobSummary(job, jobs.list)}</span>
               <StateBadge state={job.state} />
-              <time datetime={new Date(job.created_at).toISOString()}>
+              <time class="lib-time" datetime={new Date(job.created_at).toISOString()}>
                 {formatRelativeTime(job.created_at, now, language.current)}
               </time>
             </span>
-            <span class="task">{taskLabel(job.task)}</span>
-            <span class="excerpt">{jobSummary(job, jobs.list)}</span>
           </button>
         </li>
       {/each}
     </ul>
   {/if}
 </section>
-
-<style>
-  .jobs {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .job {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    width: 100%;
-    padding: var(--space-3);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-small);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .job:hover {
-    border-color: var(--text-muted);
-  }
-
-  /* The selected job: a thicker accent border and a bar, visible without colour perception too. */
-  .job[aria-current='true'] {
-    border-color: var(--accent);
-    box-shadow: inset 4px 0 0 var(--accent);
-  }
-
-  .top {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  time {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-  }
-
-  .task {
-    font-weight: 600;
-  }
-
-  .excerpt {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-  }
-</style>

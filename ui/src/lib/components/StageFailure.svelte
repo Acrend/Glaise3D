@@ -38,9 +38,9 @@
 
   .message {
     padding: var(--space-3);
-    background: var(--surface-input);
+    background: var(--surface-2);
     border-left: 3px solid var(--danger);
-    font-family: var(--font-mono);
+    font-family: var(--font-num);
     font-size: 0.875rem;
     overflow-wrap: anywhere;
   }

@@ -2,6 +2,8 @@
   import { fileUrl } from '../api/client';
   import type { Creation } from '../api/types';
   import { formatRelativeTime } from '../format';
+  import { rigOf } from '../jobs/inspect';
+  import { verdictOf } from '../jobs/review';
   import { REVIEW_TASK, reviewParams } from '../jobs/params';
   import { jobSummary } from '../labels';
   import type { MessageKey } from '../i18n';
@@ -19,6 +21,48 @@
   import { library } from '../state/library.svelte';
   import { system } from '../state/system.svelte';
   import { view } from '../state/view.svelte';
+  import { onMount } from 'svelte';
+  import DeleteJob from './DeleteJob.svelte';
+  import History from './History.svelte';
+  import Icon from './Icon.svelte';
+
+  let {
+    showScene,
+    panel = $bindable('library')
+  }: {
+    showScene: () => void;
+    panel: 'library' | 'history';
+  } = $props();
+
+  let grid = $state(true);
+  let deleting = $state<string>();
+
+  onMount(() => {
+    try {
+      grid = localStorage.getItem('glaise3d.libraryView') !== 'list';
+    } catch {
+      // The grid remains available with storage disabled.
+    }
+    return () => clearTimeout(pending);
+  });
+
+  function toggleGrid() {
+    grid = !grid;
+    try {
+      localStorage.setItem('glaise3d.libraryView', grid ? 'grid' : 'list');
+    } catch {
+      // The choice remains available until the page closes.
+    }
+  }
+
+  const date = $derived(new Intl.DateTimeFormat(language.current, { dateStyle: 'medium' }));
+  const items = $derived(
+    library.creations.map((creation, index, entries) => {
+      const previous = entries[index - 1];
+      const day = date.format(creation.updated_at);
+      return { day: !previous || day !== date.format(previous.updated_at) ? day : '', creation };
+    })
+  );
 
   /** How long the hand must rest before a search is sent: one request per word, not per letter. */
   const SEARCH_DELAY_MS = 250;
@@ -34,31 +78,28 @@
     );
   }
 
-  // The choices of the three lists, with the words for each.
+  // The filter labels stay explicit for assistive technology in the compact controls.
   const PICTURES = [
     ['all', 'libraryPictureAll'],
     ['generated', 'libraryPictureGenerated'],
     ['brought', 'libraryPictureBrought']
   ] as const satisfies readonly (readonly [LibraryView['picture'], MessageKey])[];
   const MODELS = [
-    ['all', 'libraryModelsAll'],
-    ['with', 'libraryModelsWith'],
-    ['without', 'libraryModelsWithout']
-  ] as const satisfies readonly (readonly [LibraryView['models'], MessageKey])[];
+    ['all', 'libraryModelsAll', 'libraryFilterAll'],
+    ['with', 'libraryModelsWith', 'libraryKind3d'],
+    ['without', 'libraryModelsWithout', 'libraryFilterImages']
+  ] as const satisfies readonly (readonly [LibraryView['models'], MessageKey, MessageKey])[];
   const ORDERS = [
-    ['updated', 'libraryOrderUpdated'],
-    ['newest', 'libraryOrderNewest'],
-    ['oldest', 'libraryOrderOldest'],
-    ['mark', 'libraryOrderMark']
-  ] as const satisfies readonly (readonly [LibraryView['order'], MessageKey])[];
+    ['updated', 'libraryOrderUpdated', 'librarySortUpdated'],
+    ['newest', 'libraryOrderNewest', 'librarySortNewest'],
+    ['oldest', 'libraryOrderOldest', 'librarySortOldest'],
+    ['mark', 'libraryOrderMark', 'librarySortMark']
+  ] as const satisfies readonly (readonly [LibraryView['order'], MessageKey, MessageKey])[];
 
-  /** A list changed: read its value back as the keyword it holds. */
-  function choose<Key extends 'picture' | 'models' | 'order'>(key: Key) {
-    return (event: Event & { currentTarget: HTMLSelectElement }) =>
-      void library.show(
-        { [key]: event.currentTarget.value } as Pick<LibraryView, Key>,
-        t('errorLoad')
-      );
+  const wide = $derived(view.current === 'library');
+
+  function chooseOrder(event: Event & { currentTarget: HTMLSelectElement }) {
+    void library.show({ order: event.currentTarget.value as LibraryView['order'] }, t('errorLoad'));
   }
 
   // Relative times age while nobody touches the page: refresh them every 30 seconds.
@@ -86,7 +127,7 @@
   /** Shows a creation in the studio, on its most interesting job. */
   function open(creation: Creation) {
     jobs.show(creation.jobs, jobToOpen(creation)?.id);
-    view.show('studio');
+    showScene();
   }
 
   function title(creation: Creation): string {
@@ -95,192 +136,206 @@
   }
 </script>
 
-<section class="panel" aria-labelledby="library-title">
-  <div class="head">
-    <h2 id="library-title">{t('libraryTitle')}</h2>
-    <div class="controls">
-      <div>
-        <label for="library-picture">{t('libraryPictureLabel')}</label>
-        <select id="library-picture" value={library.view.picture} onchange={choose('picture')}>
-          {#each PICTURES as [value, label] (value)}
-            <option {value}>{t(label)}</option>
-          {/each}
-        </select>
-      </div>
-      <div>
-        <label for="library-models">{t('libraryModelsLabel')}</label>
-        <select id="library-models" value={library.view.models} onchange={choose('models')}>
-          {#each MODELS as [value, label] (value)}
-            <option {value}>{t(label)}</option>
-          {/each}
-        </select>
-      </div>
-      <div>
-        <label for="library-order">{t('libraryOrderLabel')}</label>
-        <select id="library-order" value={library.view.order} onchange={choose('order')}>
-          {#each ORDERS as [value, label] (value)}
-            <option {value}>{t(label)}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="search">
-        <label for="library-search">{t('librarySearchLabel')}</label>
+<aside class="panel library">
+  <div class="lib-head">
+    <div class="seg tiny" role="group" aria-label={t('libraryTabs')}>
+      <button
+        type="button"
+        class:on={panel === 'library'}
+        aria-pressed={panel === 'library'}
+        onclick={() => (panel = 'library')}
+      >
+        {t('libraryTitle')}
+      </button>
+      <button
+        type="button"
+        class:on={panel === 'history'}
+        aria-pressed={panel === 'history'}
+        onclick={() => (panel = 'history')}
+      >
+        {t('historyTitle')}
+      </button>
+    </div>
+    <div class="lib-tools">
+      {#if panel === 'library'}
+        <button
+          type="button"
+          class="icon-btn small"
+          aria-label={t(grid ? 'libraryList' : 'libraryGrid')}
+          title={t(grid ? 'libraryList' : 'libraryGrid')}
+          onclick={toggleGrid}
+        >
+          <Icon name={grid ? 'list' : 'library'} />
+        </button>
+      {/if}
+      <a
+        class="icon-btn small"
+        id="btn-lib-wide"
+        class:on={view.current === 'library'}
+        href={view.href(view.current === 'library' ? 'studio' : 'library')}
+        aria-label={t(view.current === 'library' ? 'libraryNarrow' : 'libraryWide')}
+        title={t(view.current === 'library' ? 'libraryNarrow' : 'libraryWide')}
+      >
+        <Icon name="wide" />
+      </a>
+    </div>
+  </div>
+
+  <section class="library-content" aria-label={t('libraryTitle')} hidden={panel !== 'library'}>
+    <div class="lib-filters">
+      <label class="lib-search">
+        <Icon name="search" />
         <input
           id="library-search"
           type="search"
+          aria-label={t('librarySearchLabel')}
           placeholder={t('librarySearchPlaceholder')}
           bind:value={typed}
           oninput={search}
         />
+      </label>
+      <div class="lib-row">
+        <div class="seg tiny" role="group" aria-label={t('libraryModelsLabel')}>
+          {#each MODELS as [value, label, compact] (value)}
+            <button
+              type="button"
+              class:on={library.view.models === value}
+              aria-pressed={library.view.models === value}
+              aria-label={t(label)}
+              title={t(label)}
+              onclick={() => void library.show({ models: value }, t('errorLoad'))}
+            >
+              {t(compact)}
+            </button>
+          {/each}
+        </div>
+        <select
+          id="lib-sort"
+          aria-label={t('libraryOrderLabel')}
+          value={library.view.order}
+          onchange={chooseOrder}
+        >
+          {#each ORDERS as [value, label, compact] (value)}
+            <option {value} aria-label={t(label)}>{t(wide ? label : compact)}</option>
+          {/each}
+        </select>
       </div>
-    </div>
-  </div>
-
-  <!-- Announced when it changes: a search gives no other sign that it has been answered. -->
-  <p class="hint" role="status">
-    {#if !library.loaded}
-      {t('libraryLoading')}
-    {:else if library.creations.length === 0}
-      {isNarrowed(library.view) ? t('libraryNoMatch') : t('libraryEmpty')}
-    {:else}
-      {t('libraryCount', { count: library.creations.length })}
-    {/if}
-  </p>
-
-  {#if waiting.length > 0}
-    <div>
-      <button class="button" type="button" onclick={reviewWaiting} disabled={asking}>
-        {t('libraryReview', { count: waiting.length })}
-      </button>
-    </div>
-  {/if}
-
-  {#if library.creations.length > 0}
-    <ul class="grid">
-      {#each library.creations as creation (creation.id)}
-        {@const cover = coverOf(creation)}
-        {@const summary = summaryOf(creation)}
-        <li>
-          <button type="button" class="card" onclick={() => open(creation)}>
-            <span class="cover">
-              {#if cover}
-                <!-- Decorative: the title below says what it is. -->
-                <img src={fileUrl(cover.path)} alt="" loading="lazy" decoding="async" />
-              {:else}
-                <span class="hint">{t('libraryNoPicture')}</span>
-              {/if}
-            </span>
-            <span class="title">{title(creation)}</span>
-            <span class="facts">
-              <span>{t('libraryModels', { count: summary.models })}</span>
-              {#if summary.score !== null}
-                <span>{t('libraryScore', { score: summary.score })}</span>
-              {/if}
-              {#if summary.working > 0}
-                <span class="working">{t('libraryWorking', { count: summary.working })}</span>
-              {/if}
-            </span>
-            <time datetime={new Date(creation.updated_at).toISOString()}>
-              {formatRelativeTime(creation.updated_at, now, language.current)}
-            </time>
+      <div class="lib-chips" role="group" aria-label={t('libraryPictureLabel')}>
+        {#each PICTURES as [value, label] (value)}
+          <button
+            type="button"
+            class="lib-chip"
+            class:on={library.view.picture === value}
+            aria-pressed={library.view.picture === value}
+            onclick={() => void library.show({ picture: value }, t('errorLoad'))}
+          >
+            {t(label)}
           </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</section>
+        {/each}
+      </div>
+      <p class="count num" role="status">
+        {#if !library.loaded}
+          {t('libraryLoading')}
+        {:else if items.length === 0}
+          {isNarrowed(library.view) ? t('libraryNoMatch') : t('libraryEmpty')}
+        {:else}
+          {t('libraryCount', { count: items.length })}
+        {/if}
+      </p>
+      {#if waiting.length}
+        <button
+          class="btn tiny ghost lib-review"
+          type="button"
+          aria-label={t('libraryReview', { count: waiting.length })}
+          onclick={reviewWaiting}
+          disabled={asking}
+        >
+          {t(wide ? 'libraryReview' : 'libraryReviewShort', { count: waiting.length })}
+        </button>
+      {/if}
+    </div>
 
-<style>
-  .head {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
+    {#if items.length}
+      <ul class="lib-list" data-view={grid ? 'grid' : 'list'} role="list">
+        {#each items as { day, creation } (creation.id)}
+          {@const cover = coverOf(creation)}
+          {@const summary = summaryOf(creation)}
+          {@const rigged = creation.jobs.some((job) => !!rigOf(job))}
+          {@const current = jobs.selected?.creation === creation.id}
+          {@const description = title(creation)}
+          {@const origin = originOf(creation)}
+          {#if day}<li class="lib-day" role="presentation">{day}</li>{/if}
+          <li class="lib-entry">
+            <button
+              type="button"
+              class="lib-item"
+              class:on={current}
+              aria-current={current ? 'true' : undefined}
+              aria-label={description}
+              title={description}
+              onclick={() => open(creation)}
+            >
+              <span class="lib-thumb">
+                {#if cover}
+                  <img src={fileUrl(cover.path)} alt="" loading="lazy" decoding="async" />
+                {:else}
+                  <span class="hint">{t('libraryNoPicture')}</span>
+                {/if}
+                {#if summary.score !== null}
+                  <span class="score {verdictOf(summary.score)}" aria-hidden="true">
+                    {summary.score}
+                  </span>
+                {/if}
+                {#if summary.models || rigged}
+                  <span class="stack" class:rigged>
+                    {t(rigged ? 'libraryKindRig' : 'libraryKind3d')}
+                  </span>
+                {/if}
+              </span>
+              <span class="lib-meta">
+                <span class="lib-title" id={`lib-title-${creation.id}`}>{description}</span>
+                <span class="lib-tags">
+                  <span class="tag" class:has3d={summary.models > 0}>
+                    {t('libraryModels', { count: summary.models })}
+                  </span>
+                  {#if rigged}<span class="tag rigged">{t('libraryKindRig')}</span>{/if}
+                  {#if summary.score !== null}<span class="tag">
+                      {t('libraryScore', { score: summary.score })}
+                    </span>{/if}
+                  {#if summary.working > 0}<span class="tag">
+                      {t('libraryWorking', { count: summary.working })}
+                    </span>{/if}
+                </span>
+                <time class="lib-time" datetime={new Date(creation.updated_at).toISOString()}>
+                  {formatRelativeTime(creation.updated_at, now, language.current)}
+                </time>
+              </span>
+            </button>
+            {#if view.current === 'library' && origin}
+              {#if deleting === creation.id}
+                <DeleteJob job={origin} confirmImmediately onClose={() => (deleting = undefined)} />
+              {:else}
+                <button
+                  class="icon-btn small lib-del"
+                  type="button"
+                  disabled={summary.working > 0}
+                  aria-label={t('deleteCreation')}
+                  aria-describedby={`lib-title-${creation.id}`}
+                  title={t('deleteAction')}
+                  onclick={() => {
+                    jobs.show(creation.jobs, undefined);
+                    deleting = creation.id;
+                  }}
+                >
+                  <Icon name="delete" />
+                </button>
+              {/if}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
-  .controls select {
-    width: auto;
-    max-width: 100%;
-  }
-
-  .search {
-    flex: 1 1 16rem;
-    min-width: 0;
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: var(--space-3);
-  }
-
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    width: 100%;
-    height: 100%;
-    padding: var(--space-2);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-small);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .card:hover {
-    border-color: var(--text-muted);
-  }
-
-  /* A square frame whatever the picture: portrait and landscape line up in the grid. */
-  .cover {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    margin-bottom: var(--space-1);
-    background: var(--surface-input);
-    border-radius: var(--radius-small);
-    overflow: hidden;
-  }
-
-  .cover img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .title {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    font-weight: 600;
-  }
-
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-  }
-
-  .working {
-    color: var(--warn);
-  }
-
-  time {
-    margin-top: auto;
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-  }
-</style>
+  <History hidden={panel !== 'history'} {showScene} />
+</aside>

@@ -44,7 +44,7 @@
 </script>
 
 {#if facts.length > 0}
-  <div class="card">
+  <div class="rig-card">
     <h3>{t('factsTitle')}</h3>
     <dl class="facts">
       {#each facts as [key, value] (key)}
@@ -56,17 +56,6 @@
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
   .facts {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -74,7 +63,7 @@
   }
 
   dt {
-    color: var(--text-muted);
+    color: var(--muted);
   }
 
   dd {

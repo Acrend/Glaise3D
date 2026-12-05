@@ -27,7 +27,7 @@
     align-items: center;
     gap: var(--space-2);
     padding: 0.15rem var(--space-2);
-    border-radius: var(--radius-small);
+    border-radius: var(--r-control);
     font-size: 0.8125rem;
     font-weight: 600;
   }

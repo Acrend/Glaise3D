@@ -13,7 +13,7 @@
 <!-- The picture the selected job belongs to and everything made from it: the way from a
      model back to its picture, and across to its other versions. -->
 {#if job}
-  <section class="panel" aria-labelledby="line-title">
+  <section class="rig-card" aria-labelledby="line-title">
     <h2 id="line-title">{t('lineTitle')}</h2>
 
     <ul class="line">
@@ -60,15 +60,15 @@
     gap: var(--space-1) var(--space-3);
     width: 100%;
     padding: var(--space-2) var(--space-3);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-small);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
     text-align: left;
     cursor: pointer;
   }
 
   .entry:hover {
-    border-color: var(--text-muted);
+    border-color: var(--muted);
   }
 
   /* Same mark as the selected job of the history. */
@@ -89,6 +89,6 @@
 
   .variant {
     font-size: 0.8125rem;
-    color: var(--text-muted);
+    color: var(--muted);
   }
 </style>

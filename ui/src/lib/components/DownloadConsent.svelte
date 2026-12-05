@@ -24,7 +24,7 @@
   }
 </script>
 
-<div class="card" role="group" aria-labelledby="consent-title">
+<div class="rig-card" role="group" aria-labelledby="consent-title">
   <h3 id="consent-title">{t('consentTitle')}</h3>
   <p>{t('consentText')}</p>
   {#if model}
@@ -43,24 +43,12 @@
       </dd>
     </dl>
   {/if}
-  <button class="button primary" type="button" onclick={download} disabled={sending}>
+  <button class="btn primary" type="button" onclick={download} disabled={sending}>
     {t('consentAsk')}
   </button>
 </div>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--warn);
-    border-radius: var(--radius);
-  }
-
   .facts {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -69,7 +57,7 @@
   }
 
   dt {
-    color: var(--text-muted);
+    color: var(--muted);
   }
 
   dd {

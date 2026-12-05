@@ -126,8 +126,10 @@ export const jobs = {
     failure = null;
     try {
       list = applyJob(list, await api.cancelJob(id, failureMessage));
+      return true;
     } catch (error) {
       fail(error, failureMessage);
+      return false;
     }
   }
 };

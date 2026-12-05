@@ -1,116 +1,98 @@
 <script lang="ts">
+  import { jobs } from '../state/jobs.svelte';
   import { system } from '../state/system.svelte';
   import { t } from '../state/language.svelte';
   import DemoBadge from './DemoBadge.svelte';
-  import LanguageSwitch from './LanguageSwitch.svelte';
+  import Icon from './Icon.svelte';
+  import JobActivity from './JobActivity.svelte';
+  import MemoryMeters from './MemoryMeters.svelte';
+  import ThemeMenu from './ThemeMenu.svelte';
   import ViewSwitch from './ViewSwitch.svelte';
   import WorkerPill from './WorkerPill.svelte';
+
+  let {
+    editOpen,
+    generateOpen,
+    generate,
+    edit,
+    showScene,
+    showLibrary
+  }: {
+    editOpen: boolean;
+    generateOpen: boolean;
+    generate: () => void;
+    edit: () => void;
+    showScene: () => void;
+    showLibrary: () => void;
+  } = $props();
+  const waiting = $derived(jobs.list.filter((job) => job.state === 'queued'));
+  const activity = $derived(jobs.list.find((job) => job.state === 'running') ?? waiting.at(-1));
 </script>
 
-<header class="header">
+<header class="topbar" data-busy={activity ? '1' : '0'}>
   <div class="brand">
-    <img src="/logo.svg" alt="" width="28" height="28" />
-    <span class="name">{t('brandName')}</span>
-    {#if system.mode === 'demo'}
-      <DemoBadge />
-    {/if}
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="var(--accent)" />
+      <path
+        stroke="var(--accent-ink)"
+        stroke-width="2"
+        d="M16 6l8 4.5v9L16 24l-8-4.5v-9zM8 10.5l8 4.5 8-4.5M16 15v9"
+      />
+    </svg>
+    <span class="brand-name">{t('brandName')}</span>
+    <span class="brand-sub">{t('brandSubtitle')}</span>
+    {#if system.mode === 'demo'}<DemoBadge />{/if}
+  </div>
+  <button
+    id="btn-generate"
+    class="btn tiny gen-btn"
+    class:on={generateOpen}
+    type="button"
+    aria-label={t('generate')}
+    aria-haspopup="dialog"
+    aria-keyshortcuts="N"
+    onclick={generate}
+  >
+    <Icon name="plus" />{t('generate')}
+  </button>
+  <button
+    class="btn tiny ghost edit-btn"
+    class:on={editOpen}
+    type="button"
+    aria-expanded={editOpen}
+    aria-controls="panel-edit"
+    aria-keyshortcuts="E"
+    onclick={edit}
+  >
+    <Icon name="edit" />{t('edit')}
+  </button>
+
+  {#if activity}
+    {@const active = activity}
+    {#key active.id}
+      <JobActivity
+        job={active}
+        queued={active.state === 'queued' && waiting.length === 1 ? 0 : waiting.length}
+        onOpen={() => {
+          jobs.select(active.id);
+          showScene();
+        }}
+      />
+    {/key}
+  {/if}
+
+  <div class="sys">
+    <ul class="workers" aria-label={t('workersLabel')}>
+      {#each system.workers as worker (worker.name)}<WorkerPill {worker} />{/each}
+    </ul>
+    <MemoryMeters />
   </div>
 
-  <ViewSwitch />
-
-  <ul class="workers" aria-label={t('workersLabel')}>
-    {#each system.workers as worker (worker.name)}
-      <WorkerPill {worker} />
-    {/each}
-  </ul>
-
-  <div class="end">
-    <LanguageSwitch />
-    {#if system.version}
-      <span class="version">{t('versionLabel', { version: system.version })}</span>
-    {/if}
+  <div class="top-actions">
+    <ViewSwitch {showScene} {showLibrary} />
+    <ThemeMenu />
+    {#if system.version}<span class="version num">
+        {t('versionLabel', { version: system.version })}
+      </span>{/if}
   </div>
 </header>
-
-<style>
-  .header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3) var(--space-5);
-    min-width: 0;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-panel);
-    border-bottom: 2px solid var(--accent);
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .name {
-    font-size: 1.125rem;
-    font-weight: 700;
-  }
-
-  .workers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    flex: 1;
-  }
-
-  .end {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    margin-left: auto;
-  }
-
-  .version {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-
-  /* On a phone the header is three rows: logo and language switch, the screens, then the
-     worker pills. `.end` dissolves so its children can be placed as items of the header itself. */
-  @media (max-width: 40rem) {
-    .brand {
-      order: 1;
-    }
-
-    .end {
-      display: contents;
-    }
-
-    .end > :global(.switch) {
-      order: 2;
-      margin-left: auto;
-    }
-
-    .header > :global(.views) {
-      order: 3;
-      flex-basis: 100%;
-    }
-
-    .workers {
-      order: 4;
-      flex-basis: 100%;
-    }
-
-    .version {
-      order: 5;
-    }
-  }
-
-  /* No room left for the version beside the pills: it stays visible on the desktop header. */
-  @media (max-width: 30rem) {
-    .version {
-      display: none;
-    }
-  }
-</style>

@@ -1,6 +1,16 @@
 <script lang="ts">
+  import '@fontsource-variable/manrope';
+  import '@fontsource-variable/jetbrains-mono';
+  import '@fontsource-variable/fraunces';
   import '../lib/styles/tokens.css';
   import '../lib/styles/base.css';
+  import '../lib/styles/topbar.css';
+  import '../lib/styles/layout.css';
+  import '../lib/styles/stage.css';
+  import '../lib/styles/library.css';
+  import '../lib/styles/cards.css';
+  import '../lib/styles/dialogs.css';
+  import '../lib/styles/phone.css';
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { language, t } from '../lib/state/language.svelte';

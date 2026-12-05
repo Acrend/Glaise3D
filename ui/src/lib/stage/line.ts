@@ -1,0 +1,94 @@
+import type { Job } from '../api/types';
+import { animationOf, imageOf, modelOf, rigOf } from '../jobs/inspect';
+import {
+  ANIMATION_TASK,
+  EXPORT_TASK,
+  IMAGE_TASKS,
+  MODEL_REVIEW_TASK,
+  MODEL_TASKS,
+  RIG_TASK,
+  SHAPE_TASK
+} from '../jobs/params';
+
+export const STAGE_TABS = ['image', 'model', 'rig'] as const;
+export type StageTab = (typeof STAGE_TABS)[number];
+
+export function tabOf(job: Job): StageTab {
+  if (job.task === RIG_TASK || job.task === ANIMATION_TASK) return 'rig';
+  if (MODEL_TASKS.includes(job.task) || job.task === MODEL_REVIEW_TASK) return 'model';
+  return 'image';
+}
+
+const newest = (a: Job, b: Job) => b.created_at - a.created_at || b.id.localeCompare(a.id);
+
+function ancestors(job: Job, byId: ReadonlyMap<string, Job>): Job[] {
+  const seen = new Set<string>();
+  const branch: Job[] = [];
+  let current: Job | undefined = job;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    branch.push(current);
+    current = current.parent ? byId.get(current.parent) : undefined;
+  }
+  return branch;
+}
+
+/** One creation, ordered newest first, with parent lookups shared by its projections. */
+export function stageLine(selected: Job, jobs: readonly Job[]) {
+  const line = jobs.filter((job) => job.creation === selected.creation).sort(newest);
+  const byId = new Map(line.map((job) => [job.id, job]));
+  const branch = ancestors(selected, byId);
+  const descends = (job: Job, parent: Job) =>
+    ancestors(job, byId).some((candidate) => candidate.id === parent.id);
+
+  function related(match: (job: Job) => boolean, from = selected): Job | undefined {
+    const matches = line.filter(match);
+    return (
+      (from === selected ? branch : ancestors(from, byId)).find(match) ??
+      matches.find((job) => descends(job, from)) ??
+      matches[0]
+    );
+  }
+
+  const picture = related((job) => IMAGE_TASKS.includes(job.task) && !!imageOf(job));
+  const model = related((job) => MODEL_TASKS.includes(job.task) && !!modelOf(job));
+  const variant = model && ancestors(model, byId).find((job) => job.task === SHAPE_TASK);
+  const variants = line.filter((job) => job.task === SHAPE_TASK).reverse();
+  const versions = variant
+    ? line
+        .filter(
+          (job) => job.id === variant.id || (job.task === EXPORT_TASK && descends(job, variant))
+        )
+        .reverse()
+    : model
+      ? [model]
+      : [];
+
+  // A skeleton belongs to the exact export it was built for. Clips belong to that skeleton.
+  const rigs = model
+    ? line.filter((job) => job.task === RIG_TASK && descends(job, model)).reverse()
+    : [];
+  const rig =
+    branch.find((job) => job.task === RIG_TASK && !!rigOf(job)) ??
+    rigs.findLast((job) => !!rigOf(job));
+  const clips = rig
+    ? line.filter((job) => job.task === ANIMATION_TASK && descends(job, rig)).reverse()
+    : [];
+
+  function jobForTab(tab: StageTab): Job | undefined {
+    // Reviews open from the score badge. The tab itself returns to its source result.
+    return related((job) =>
+      tab === 'image'
+        ? IMAGE_TASKS.includes(job.task)
+        : tab === 'model'
+          ? MODEL_TASKS.includes(job.task)
+          : job.task === RIG_TASK || job.task === ANIMATION_TASK
+    );
+  }
+
+  return { picture, model, variant, variants, versions, rig, rigs, clips, jobForTab };
+}
+
+export function previewOf(job: Job) {
+  return animationOf(job) ?? rigOf(job) ?? modelOf(job);
+}

@@ -1,86 +1,184 @@
 <script lang="ts">
-  import { ANIMATION_TASK, IMAGE_TASKS, MODEL_TASKS, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
+  import type { Job } from '../api/types';
+  import { imageOf, viewsOf } from '../jobs/inspect';
+  import { lineLicence } from '../jobs/licence';
+  import { EXPORT_TASK, REVIEW_TASKS } from '../jobs/params';
+  import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
+  import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import AnimationResult from './AnimationResult.svelte';
+  import { system } from '../state/system.svelte';
+  import CreationLine from './CreationLine.svelte';
+  import FactsCard from './FactsCard.svelte';
+  import IdentityCard from './IdentityCard.svelte';
+  import Icon from './Icon.svelte';
   import ImageResult from './ImageResult.svelte';
-  import ModelResult from './ModelResult.svelte';
+  import LicenceBadge from './LicenceBadge.svelte';
+  import ModelSide from './ModelSide.svelte';
+  import ModelViewer from './ModelViewer.svelte';
   import ReviewResult from './ReviewResult.svelte';
-  import RigResult from './RigResult.svelte';
+  import RigSide from './RigSide.svelte';
   import StageFailure from './StageFailure.svelte';
   import StageProgress from './StageProgress.svelte';
   import StateBadge from './StateBadge.svelte';
 
+  let { active, generate, edit }: { active: boolean; generate: () => void; edit: () => void } =
+    $props();
+
+  const labels = {
+    image: 'taskImageGenerate',
+    model: 'taskShapeGenerate',
+    rig: 'stageRig'
+  } as const;
+  const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig' } as const;
   const job = $derived(jobs.selected);
+  const tab = $derived(job ? tabOf(job) : 'image');
+  const line = $derived(job && stageLine(job, jobs.list));
+  const reviewing = $derived(!!job && REVIEW_TASKS.includes(job.task) && job.state === 'succeeded');
+  const preview = $derived(
+    job?.state !== 'succeeded'
+      ? undefined
+      : tab === 'model'
+        ? line?.model
+        : tab === 'rig'
+          ? job
+          : undefined
+  );
+  const target = $derived(
+    tab === 'model' && line?.model
+      ? viewsOf(line.model)
+      : tab === 'image' && line?.picture
+        ? imageOf(line.picture)
+        : undefined
+  );
+  const reviewed = $derived(target && latestReview(jobs.list, target.path));
+  const licence = $derived(job && lineLicence(job, jobs.list, system.workers));
+  const title = $derived(job && jobSummary(line?.picture ?? job, jobs.list));
+  const pending = $derived(job?.state === 'queued' || job?.state === 'running');
+
+  function selectTab(next: StageTab) {
+    const target = line?.jobForTab(next);
+    if (target) jobs.select(target.id);
+  }
 </script>
 
-<section class="panel" aria-labelledby="stage-title">
-  <h2 id="stage-title">{t('stageTitle')}</h2>
+{#snippet details(job: Job)}
+  <IdentityCard {job} />
+  <CreationLine />
+  <FactsCard {job} />
+{/snippet}
+
+<section class="stage" data-kind={job ? tab : undefined} aria-label={t('stageTitle')}>
+  {#if job}
+    <div class="stage-top">
+      <div id="stage-tabs" class="seg pill" role="group" aria-label={t('stageTabs')}>
+        {#each STAGE_TABS as option (option)}
+          <button
+            type="button"
+            class={colours[option]}
+            class:on={tab === option}
+            aria-pressed={tab === option}
+            aria-label={t(labels[option])}
+            disabled={!line?.jobForTab(option)}
+            onclick={() => selectTab(option)}
+          >
+            <Icon name={option} />
+            {#if option === 'rig'}
+              <span>{t('taskRigGenerate')}<span class="tab-long">{t('stageRigSuffix')}</span></span>
+            {:else}
+              {t(labels[option])}
+            {/if}
+          </button>
+        {/each}
+      </div>
+      {#if licence}
+        <div class="lic-pop">
+          <details>
+            <summary class="lic-chip"><LicenceBadge use={licence.use} /></summary>
+            <div class="lic-body">
+              <LicenceBadge use={licence.use} />
+              <p>{t('detailsUseFrom', { model: licence.model.title })}</p>
+              {#if licence.model.licence.url}
+                <a href={licence.model.licence.url} target="_blank" rel="noopener noreferrer">
+                  {t('licenceLink')}
+                </a>
+              {/if}
+            </div>
+          </details>
+        </div>
+      {/if}
+      {#if reviewed && !reviewing}
+        <button
+          class="score-badge"
+          type="button"
+          aria-label={t('reviewOpen')}
+          onclick={() => jobs.select(reviewed.job.id)}
+        >
+          <span class="score {verdictOf(reviewed.review.score)}">{reviewed.review.score}</span>
+          <span class="badge-text">{t('reviewLatest', { score: reviewed.review.score })}</span>
+        </button>
+      {/if}
+      <span class="stage-title" {title}>{title}</span>
+    </div>
+    <div class="stage-state" aria-live="polite">
+      {#if reviewing || job.task === EXPORT_TASK}<span>{taskLabel(job.task)}</span>{/if}
+      <StateBadge state={job.state} />
+    </div>
+  {/if}
+
+  <ModelViewer job={preview} tab={tab === 'image' ? 'model' : tab} {active}>
+    {#snippet children(play)}
+      {#if preview && line}
+        {#if tab === 'rig'}<RigSide job={preview} {line} {play} />
+        {:else}<ModelSide model={preview} {line} {edit} />{/if}
+      {/if}
+    {/snippet}
+  </ModelViewer>
 
   {#if !job}
     <div class="empty">
-      <p class="empty-title">{t('stageEmptyTitle')}</p>
-      <p class="hint">{t('stageEmpty')}</p>
+      <svg class="empty-art" viewBox="0 0 200 200" aria-hidden="true">
+        <path d="M100 28l62 35v74l-62 35-62-35V63zM38 63l62 35 62-35M100 98v74" opacity=".35" />
+        <path d="M100 58l34 19v40l-34 19-34-19V77zM66 77l34 19 34-19M100 96v40" />
+      </svg>
+      <h1>{t('stageEmptyHeading')}</h1>
+      <p>{t('stageEmptyLead')}</p>
+      <button
+        id="btn-empty-gen"
+        class="btn primary"
+        type="button"
+        aria-haspopup="dialog"
+        onclick={generate}
+      >
+        <Icon name="plus" />{t('generate')}
+      </button>
     </div>
-  {:else}
-    <div class="head">
-      <p class="what">
-        <strong>{taskLabel(job.task)}</strong>
-        <span class="summary">{jobSummary(job, jobs.list)}</span>
-      </p>
-      <!-- Stays in the page while the state changes, so that assistive technology announces it. -->
-      <p aria-live="polite"><StateBadge state={job.state} /></p>
-    </div>
-
-    <!-- A new job gets fresh component state (for example "cancel already requested"). -->
-    {#key job.id}
-      {#if job.state === 'queued' || job.state === 'running'}
-        <StageProgress {job} />
-      {:else if job.state === 'succeeded'}
-        {#if IMAGE_TASKS.includes(job.task)}
-          <ImageResult {job} />
-        {:else if MODEL_TASKS.includes(job.task)}
-          <ModelResult {job} />
-        {:else if REVIEW_TASKS.includes(job.task)}
-          <ReviewResult {job} />
-        {:else if job.task === RIG_TASK}
-          <RigResult {job} />
-        {:else if job.task === ANIMATION_TASK}
-          <AnimationResult {job} />
-        {/if}
+  {:else if job.state !== 'succeeded'}
+    <div class="view status-view">
+      {#if pending}
+        {#key job.id}<StageProgress {job} />{/key}
       {:else}
-        <StageFailure {job} />
+        <div class="pending stage-failure">
+          {#key job.id}<StageFailure {job} />{/key}
+        </div>
       {/if}
+      <aside class="stage-side">
+        {@render details(job)}
+      </aside>
+    </div>
+  {:else if tab === 'image' && line?.picture}
+    {#key line.picture.id}
+      <ImageResult job={line.picture} {generate} {reviewing}>
+        <aside class="stage-side image-side">
+          {#if reviewing}
+            {#key job.id}<ReviewResult {job} />{/key}
+          {/if}
+          {@render details(job)}
+        </aside>
+      </ImageResult>
     {/key}
+  {:else if reviewing}
+    {#key job.id}<ReviewResult {job} />{/key}
   {/if}
 </section>
-
-<style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-  }
-
-  .what {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .summary {
-    color: var(--text-muted);
-    overflow-wrap: anywhere;
-  }
-
-  .empty {
-    padding: var(--space-6) var(--space-3);
-    text-align: center;
-  }
-
-  .empty-title {
-    font-weight: 600;
-  }
-</style>

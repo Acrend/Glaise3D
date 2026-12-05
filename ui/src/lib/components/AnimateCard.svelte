@@ -39,11 +39,13 @@
 </script>
 
 {#if system.offers(ANIMATION_TASK)}
-  <form class="card" onsubmit={animate} aria-labelledby="animate-title">
-    <h3 id="animate-title">{t('animateTitle')}</h3>
+  <form class="rig-card" onsubmit={animate} aria-labelledby="animate-title">
+    <h3 class="rig-head" id="animate-title">
+      <span class="step" aria-hidden="true">2</span>{t('animateTitle')}
+    </h3>
     <p class="hint">{t('animateExplain')}</p>
     <div class="field">
-      <label for="animate-prompt">{t('animatePromptLabel')}</label>
+      <label class="label" for="animate-prompt">{t('animatePromptLabel')}</label>
       <textarea
         id="animate-prompt"
         bind:value={prompt}
@@ -53,7 +55,7 @@
     </div>
     <div class="row">
       <div>
-        <label for="animate-tries">{t('triesLabel')}</label>
+        <label class="label" for="animate-tries">{t('triesLabel')}</label>
         <select id="animate-tries" bind:value={tries}>
           {#each ANIMATION_TRIES as option (option)}
             <option value={option}>{option}</option>
@@ -64,7 +66,7 @@
         <input type="checkbox" bind:checked={loop} />
         {t('animateLoop')}
       </label>
-      <button class="button primary" type="submit" disabled={prompt.trim() === '' || sending}>
+      <button class="btn primary" type="submit" disabled={prompt.trim() === '' || sending}>
         {t('animateAsk')}
       </button>
     </div>
@@ -78,17 +80,6 @@
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
   .row {
     display: flex;
     flex-wrap: wrap;

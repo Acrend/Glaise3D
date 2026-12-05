@@ -1,0 +1,309 @@
+/* Floating model and rig cards, with their lists and identity details. */
+.variants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 1px;
+  scrollbar-width: thin;
+}
+.variant {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  border-radius: calc(12px * var(--r));
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  text-align: left;
+}
+.variant:hover {
+  border-color: var(--line-strong);
+}
+.variant.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.variant-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 0.78;
+  border-radius: calc(9px * var(--r));
+  background: var(--surface-3);
+}
+.variant-meta {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 4px 2px;
+  line-height: 1.25;
+}
+.variant-meta b {
+  font-size: 12.5px;
+}
+.stage-side {
+  position: absolute;
+  top: 62px;
+  right: 16px;
+  bottom: 16px;
+  width: var(--side-width);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 1px;
+}
+.rig-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: calc(14px * var(--r));
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+}
+.rig-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rig-head b {
+  font-weight: 700;
+}
+.rig-head .num {
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1;
+}
+.rig-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rig-list:empty {
+  display: none;
+}
+.rig-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 30px 7px 10px;
+  border-radius: calc(10px * var(--r));
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  text-align: left;
+  line-height: 1.3;
+  min-width: 0;
+}
+.rig-row:hover {
+  border-color: var(--line-strong);
+}
+.rig-row.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.rig-row b {
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.rig-row b > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rig-row .num {
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rig-hint {
+  font-size: 11.5px;
+  color: var(--faint);
+  line-height: 1.4;
+}
+.model-side .rig-card {
+  gap: 8px;
+}
+#variants .variants-list {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 6px;
+  padding: 1px 1px 4px;
+}
+#variants .variant {
+  width: 62px;
+}
+#export-bar {
+  max-height: clamp(150px, 30vh, 330px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 2px;
+}
+#export-bar .export-pill {
+  flex: none;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: calc(10px * var(--r));
+}
+#export-bar .export-pill.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+#export-bar .export-pill b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  max-width: 100%;
+}
+#export-bar .export-pill b > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#export-bar .export-pill b > span:nth-child(2)::first-letter {
+  text-transform: uppercase;
+}
+#export-bar .pill-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: calc(5px * var(--r));
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+#export-bar .export-pill.on .pill-n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.side-title {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 4px 2px;
+  min-width: 0;
+}
+.side-title b {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 700 11px var(--font-num);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fiche-card > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.fiche-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.image-side {
+  width: var(--image-side-width);
+}
+.image-side .eval-panel {
+  position: static;
+  flex: none;
+  width: auto;
+  box-shadow: none;
+}
+.rig-card > .btn {
+  flex: none;
+}
+.variant-thumb {
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.variant-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The 3 × 4 sheet has square cells. Zoom inside the first cell, past its caption. */
+.variant-thumb.sheet img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 460%;
+  height: auto;
+  translate: -5.8% -3.4%;
+}
+.result-ready {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.result-ready .num {
+  color: var(--muted);
+}
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.downloads .btn {
+  min-width: max-content;
+}
+.fiche-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.fiche-card summary {
+  justify-content: space-between;
+}
+.fiche-card summary svg {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.fiche-card[open] summary svg {
+  transform: rotate(180deg);
+}
+.sheet-link {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: calc(10px * var(--r));
+}
+.sheet-link img {
+  display: block;
+  width: 100%;
+}

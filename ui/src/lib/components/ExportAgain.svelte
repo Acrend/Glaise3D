@@ -28,12 +28,12 @@
 </script>
 
 {#if latent}
-  <form class="card" onsubmit={exportAgain} aria-labelledby="export-title">
-    <h3 id="export-title">{t('exportAgainTitle')}</h3>
+  <form class="rig-card" onsubmit={exportAgain} aria-labelledby="export-title">
+    <h3 class="rig-head" id="export-title">{t('exportAgainTitle')}</h3>
     <p class="hint">{t('exportAgainHint')}</p>
     <div class="row">
       <div>
-        <label for="export-preset">{t('presetLabel')}</label>
+        <label class="label" for="export-preset">{t('presetLabel')}</label>
         <select id="export-preset" bind:value={preset}>
           {#each PRESETS as option (option)}
             <option value={option}>{t(PRESET_LABELS[option])}</option>
@@ -41,7 +41,7 @@
         </select>
       </div>
       <button
-        class="button"
+        class="btn ghost"
         type="submit"
         disabled={!offered || sending}
         aria-describedby="export-blocker"
@@ -54,17 +54,6 @@
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
   .row {
     display: flex;
     flex-wrap: wrap;

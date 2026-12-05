@@ -2,7 +2,14 @@
 // Named screenshots go to data/shots/app/<project>/; CI uploads them with every run as the
 // visual evidence for a change to the interface.
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalScroll, screenshot, watchForErrors } from './helpers';
+import {
+  expectNoHorizontalScroll,
+  screenshot,
+  watchForErrors,
+  openGenerate,
+  showHistory,
+  switchLanguage,
+} from './helpers';
 
 test('a prompt becomes an image, then a 3D model', async ({ page, request }, testInfo) => {
   const errors = watchForErrors(page);
@@ -13,8 +20,12 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
   await expect(workers.getByRole('listitem')).toHaveCount(5);
-  await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+    page.viewportSize()!.height,
+  );
   await screenshot(page, testInfo, '01-studio');
+  await openGenerate(page);
+  await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
 
   // Text to image.
   await page.getByLabel('Prompt').fill(prompt);
@@ -45,9 +56,14 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
 
   // Both jobs are in the history, and picking the first one shows its image again.
   const history = page.getByRole('region', { name: 'History' });
+  await showHistory(page);
   await history.getByRole('button', { name: new RegExp(`Image ${prompt}`) }).click();
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
-  await history.getByRole('button', { name: /3D model/ }).first().click();
+  await showHistory(page);
+  await history
+    .getByRole('button', { name: /3D model/ })
+    .first()
+    .click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
   await screenshot(page, testInfo, '04-model-done');
 
@@ -55,12 +71,16 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   expect(errors).toEqual([]);
 });
 
-test('several images are made at once, and one gives its settings back', async ({ page, request }, testInfo) => {
+test('several images are made at once, and one gives its settings back', async ({
+  page,
+  request,
+}, testInfo) => {
   const prompt = `A batch teapot, ${testInfo.project.name} ${Date.now()}`;
   const stage = page.getByRole('region', { name: 'Result' });
   const landscape = page.getByLabel('Landscape, 1216 × 832');
 
   await page.goto('/');
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill(prompt);
   await landscape.check();
   await page.getByLabel('Seed (optional)').fill('41');
@@ -82,9 +102,11 @@ test('several images are made at once, and one gives its settings back', async (
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
 
   // The form is changed, then the image gives back what made it.
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill('something else');
   await page.getByLabel('Seed (optional)').fill('');
   await page.getByLabel('Square, 1024 × 1024').check();
+  await page.keyboard.press('Escape');
   await stage.getByRole('button', { name: 'Use these settings again' }).click();
   await expect(page.getByLabel('Prompt')).toHaveValue(prompt);
   await expect(page.getByLabel('Prompt')).toBeFocused();
@@ -95,6 +117,7 @@ test('several images are made at once, and one gives its settings back', async (
 test('a running job can be cancelled', async ({ page }, testInfo) => {
   const stage = page.getByRole('region', { name: 'Result' });
   await page.goto('/');
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill(`To be cancelled, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await stage.getByRole('button', { name: 'Cancel' }).click();
@@ -105,11 +128,14 @@ test('a running job can be cancelled', async ({ page }, testInfo) => {
 test('the interface speaks French and remembers it', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await page.getByRole('button', { name: 'Français' }).click();
+  await switchLanguage(page, 'Français');
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   // The catalogue uses a typographic apostrophe.
+  await page.getByRole('banner').getByRole('button', { name: 'Générer', exact: true }).click();
   await expect(page.getByRole('button', { name: /Générer l.image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await showHistory(page, 'Historique');
   await expect(page.getByRole('region', { name: 'Historique' })).toBeVisible();
   await screenshot(page, testInfo, '06-french');
   await expectNoHorizontalScroll(page);

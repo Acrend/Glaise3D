@@ -28,11 +28,11 @@
   }
 
   .queued {
-    color: var(--text-muted);
+    color: var(--muted);
   }
 
   .running {
-    color: var(--accent-strong);
+    color: var(--accent);
   }
 
   .running .marker {
@@ -63,7 +63,7 @@
   }
 
   .cancelled {
-    color: var(--text-muted);
+    color: var(--muted);
   }
 
   .cancelled .marker {

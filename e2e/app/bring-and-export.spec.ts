@@ -1,7 +1,16 @@
 // Two more ways through the studio: bringing a picture instead of generating one, and exporting
 // a finished 3D model again with another preset. Named screenshots go to data/shots/app/<project>/.
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalScroll, orangePng, screenshot } from './helpers';
+import {
+  expectNoHorizontalScroll,
+  orangePng,
+  screenshot,
+  openGenerate,
+  showEdit,
+  showHistory,
+  showSceneOnPhone,
+  switchLanguage,
+} from './helpers';
 
 test('a picture brought by the user becomes a 3D model', async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -12,6 +21,8 @@ test('a picture brought by the user becomes a 3D model', async ({ page }, testIn
   const fileName = `my-teapot-${testInfo.project.name}-${Date.now()}.png`;
 
   await page.goto('/');
+  await openGenerate(page);
+  await page.getByRole('button', { name: 'From an image' }).click();
   await expect(page.getByText('Or bring your own picture')).toBeVisible();
   await screenshot(page, testInfo, '08-import-1-panel');
 
@@ -33,17 +44,27 @@ test('a picture brought by the user becomes a 3D model', async ({ page }, testIn
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(stage.getByRole('img', { name: `Imported picture: ${fileName}` })).toBeVisible();
   await expect(card.getByText('This picture was brought by you: no model made it.')).toBeVisible();
-  await expect(history.getByRole('button', { name: new RegExp(`Imported picture ${fileName}`) })).toBeVisible();
+  await showHistory(page);
+  await expect(
+    history.getByRole('button', {
+      name: new RegExp(`Imported picture ${fileName}`),
+    }),
+  ).toBeVisible();
+  await showSceneOnPhone(page);
   await screenshot(page, testInfo, '08-import-3-done');
 
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
+  await showHistory(page);
   await expect(
-    history.getByRole('button', { name: new RegExp(`3D model From the picture "${fileName}"`) }),
+    history.getByRole('button', {
+      name: new RegExp(`3D model From the picture "${fileName}"`),
+    }),
   ).toBeVisible();
   await screenshot(page, testInfo, '08-import-4-model');
 
-  await page.getByRole('button', { name: 'Français' }).click();
+  await switchLanguage(page, 'Français');
+  await showHistory(page, 'Historique');
   await page
     .getByRole('region', { name: 'Historique' })
     .getByRole('button', { name: new RegExp(`Image importée ${fileName}`) })
@@ -67,12 +88,14 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   const history = page.getByRole('region', { name: 'History' });
 
   await page.goto('/');
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill(`An export test teapot, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
-  const form = stage.getByRole('form', { name: 'Export again' });
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
   await expect(form).toBeVisible();
   await screenshot(page, testInfo, '09-export-1-offer');
 
@@ -80,7 +103,7 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   await form.getByRole('button', { name: 'Export again' }).click();
 
   // The export is the selected job: a new model, with its facts, viewer and download.
-  await expect(stage.getByText('3D model export')).toBeVisible();
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
   await expect(stage.getByText('3D model ready')).toBeVisible();
   await expect(stage.getByRole('region', { name: 'Model viewer' }).locator('canvas')).toBeVisible();
   await expect(stage.getByRole('link', { name: 'Download GLB' })).toBeVisible();
@@ -88,20 +111,31 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   // The preset is told with the words of the form, and the path of the latent is not a fact to read.
   await expect(facts.getByText('Game: 60k triangles, 2K textures')).toBeVisible();
   await expect(facts.getByText(/jobs\//)).toHaveCount(0);
-  await expect(history.getByRole('button', { name: /3D model export Exported again, game setting/ }).first()).toBeVisible();
+  await showHistory(page);
+  await expect(
+    history
+      .getByRole('button', {
+        name: /3D model export Exported again, game setting/,
+      })
+      .first(),
+  ).toBeVisible();
   await screenshot(page, testInfo, '09-export-2-done');
 
   // An export can be exported again too.
-  await expect(stage.getByRole('form', { name: 'Export again' })).toBeVisible();
+  await showEdit(page);
+  await expect(form).toBeVisible();
 
-  await page.getByRole('button', { name: 'Français' }).click();
+  await switchLanguage(page, 'Français');
   await expect(
-    page.getByRole('region', { name: 'Résultat' }).getByRole('form', { name: 'Exporter à nouveau' }),
+    page.getByRole('complementary', { name: 'Éditer' }).getByRole('form', { name: 'Exporter à nouveau' }),
   ).toBeVisible();
+  await showHistory(page, 'Historique');
   await expect(
     page
       .getByRole('region', { name: 'Historique' })
-      .getByRole('button', { name: /Export du modèle 3D Exporté à nouveau, réglage jeu/ })
+      .getByRole('button', {
+        name: /Export du modèle 3D Exporté à nouveau, réglage jeu/,
+      })
       .first(),
   ).toBeVisible();
   await screenshot(page, testInfo, '09-export-3-french');

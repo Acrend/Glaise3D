@@ -10,6 +10,7 @@ import {
   Box3,
   Color,
   DoubleSide,
+  GridHelper,
   LoopRepeat,
   Material,
   Mesh,
@@ -48,6 +49,7 @@ import {
 const FIELD_OF_VIEW = 40;
 /** Where the camera sits relative to the target at the start: slightly above, from the front. */
 const VIEW_DIRECTION = new Vector3(0.55, 0.35, 1).normalize();
+const CACHE_SIZE = 3;
 const CLAY_COLOUR = '#b9b1a6';
 
 /** What a loaded file holds, for the shell to offer the matching buttons. */
@@ -58,28 +60,41 @@ export interface ModelContent {
   clip: { duration: number } | null;
 }
 
+interface ParsedModel {
+  root: Object3D;
+  clips: AnimationClip[];
+}
+
 export class ModelViewer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 100);
   private readonly controls: OrbitControls;
   private readonly environment: WebGLRenderTarget;
-  private readonly resources = new Set<{ dispose(): void }>();
+  private readonly grid = new GridHelper(4, 40, 0xffffff, 0xffffff);
+  private readonly cache = new Map<string, ParsedModel>();
 
   /** The materials of the file, kept so that `textured` is exact whatever happened since. */
   private readonly originalMaterials = new Map<Mesh, Material | Material[]>();
   private readonly meshes: Mesh[] = [];
   private readonly colourMaterials = new Map<Material, Material>();
-  private clayMaterial: Material | null = null;
-  private wireframeMaterial: Material | null = null;
+  private clayColour = CLAY_COLOUR;
+  private wireColour = CLAY_COLOUR;
+  private clayMaterial: MeshStandardMaterial | null = null;
+  private wireframeMaterial: MeshBasicMaterial | null = null;
 
   private model: Object3D | null = null;
+  private source: { url: string; creation: string; content: ModelContent } | null = null;
+  private visible = false;
+  private clipDuration = 0;
+  private clipTime = 0;
   private skeletonHelper: SkeletonHelper | null = null;
   private skeletonShown = false;
   private mixer: AnimationMixer | null = null;
   private playing = false;
   /** When the last frame was drawn while playing; null when nothing moved since. */
   private lastFrameMs: number | null = null;
+  private frameAspect = 1;
   private frame = { center: new Vector3(), radius: 1 };
   private mode: ViewMode = DEFAULT_VIEW_MODE;
   private animationFrame = 0;
@@ -87,9 +102,13 @@ export class ModelViewer {
   private disposed = false;
 
   private readonly onControlsChange = () => this.requestRender();
+  private readonly onVisibilityChange = () => this.syncRendering();
 
   /** Throws a `webgl` ViewerError when the browser gives no WebGL context. */
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly onTime: (seconds: number) => void
+  ) {
     try {
       this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     } catch (error) {
@@ -101,9 +120,17 @@ export class ModelViewer {
 
     // A neutral room as the only light, so that PBR materials look right with no asset to fetch.
     const generator = new PMREMGenerator(this.renderer);
-    this.environment = generator.fromScene(new RoomEnvironment(), 0.04);
+    const room = new RoomEnvironment();
+    this.environment = generator.fromScene(room, 0.04);
+    room.dispose();
     generator.dispose();
     this.scene.environment = this.environment.texture;
+    this.grid.material.transparent = true;
+    this.grid.material.opacity = 0.22;
+    this.grid.material.depthWrite = false;
+    this.grid.visible = true;
+    this.scene.add(this.grid);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -111,26 +138,51 @@ export class ModelViewer {
     this.controls.addEventListener('change', this.onControlsChange);
   }
 
-  /** Loads a GLB and frames it. Rejects with a `load` ViewerError. A clip is loaded paused. */
-  async load(url: string): Promise<ModelContent> {
-    this.abort = new AbortController();
-    let gltfScene: Object3D;
-    let clips: AnimationClip[];
-    try {
-      const response = await fetch(url, { signal: this.abort.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const buffer = await response.arrayBuffer();
-      const gltf = await new GLTFLoader().parseAsync(buffer, '');
-      gltfScene = gltf.scene;
-      clips = gltf.animations;
-    } catch (error) {
-      throw new ViewerError('load', error);
-    }
-    if (this.disposed) {
-      disposeObject(gltfScene);
-      return { bones: 0, clip: null };
+  /** Leaves the current model in place until the latest requested file is ready to draw. */
+  async show(url: string, { creation }: { creation: string }): Promise<ModelContent | null> {
+    this.abort?.abort();
+    const request = new AbortController();
+    this.abort = request;
+    if (this.source?.url === url) return this.source.content;
+
+    let parsed = this.cache.get(url);
+    if (!parsed) {
+      try {
+        const response = await fetch(url, { signal: request.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const buffer = await response.arrayBuffer();
+        const gltf = await new GLTFLoader().parseAsync(buffer, '');
+        if (request.signal.aborted) {
+          disposeObject(gltf.scene, true);
+          return null;
+        }
+        parsed = { root: gltf.scene, clips: gltf.animations };
+      } catch (error) {
+        if (request.signal.aborted) return null;
+        throw new ViewerError('load', error);
+      }
     }
 
+    const reframe = this.source?.creation !== creation;
+    this.detachModel();
+    // Insertion order gives the cache its eviction order. Keep parsed data and free the
+    // detached model's GPU resources, which Three.js uploads again if the model returns.
+    this.cache.delete(url);
+    this.cache.set(url, parsed);
+    if (this.cache.size > CACHE_SIZE) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) {
+        const evicted = this.cache.get(oldest);
+        if (evicted) disposeObject(evicted.root, true);
+        this.cache.delete(oldest);
+      }
+    }
+    const content = this.attachModel(parsed, reframe);
+    this.source = { url, creation, content };
+    return content;
+  }
+
+  private attachModel({ root: gltfScene, clips }: ParsedModel, reframe: boolean): ModelContent {
     this.model = gltfScene;
     const bones = new Set<Object3D>();
     gltfScene.traverse((object) => {
@@ -163,9 +215,18 @@ export class ModelViewer {
 
     const room = clip ? this.roomOfClip(gltfScene, bones, clip, rest, skeletonAtRest) : rest;
     const sphere = room.getBoundingSphere(new Sphere());
+    this.clipDuration = clip?.duration ?? 0;
+    this.grid.position.set(
+      sphere.center.x,
+      Number.isFinite(rest.min.y) ? rest.min.y : 0,
+      sphere.center.z
+    );
+    const gridScale = usableRadius(sphere.radius) * 1.4;
+    this.grid.scale.setScalar(gridScale);
     this.frame = { center: sphere.center, radius: usableRadius(sphere.radius) };
     this.applyMode();
-    this.resetView();
+    if (reframe) this.resetView();
+    else this.requestRender();
     return { bones: bones.size, clip: clip ? { duration: clip.duration } : null };
   }
 
@@ -197,6 +258,47 @@ export class ModelViewer {
     return room.expandByScalar(flesh);
   }
 
+  cancelPending(): void {
+    this.abort?.abort();
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.syncRendering();
+  }
+
+  private syncRendering(): void {
+    if (this.visible && !document.hidden) {
+      this.requestRender();
+    } else {
+      cancelAnimationFrame(this.animationFrame);
+      this.animationFrame = 0;
+      this.lastFrameMs = null;
+    }
+  }
+
+  setGridVisible(visible: boolean): void {
+    this.grid.visible = visible;
+    this.requestRender();
+  }
+
+  setPalette(grid: string, clay: string, wire: string): void {
+    if (grid) this.grid.material.color.set(grid);
+    if (clay) this.clayColour = clay;
+    if (wire) this.wireColour = wire;
+    this.clayMaterial?.color.set(this.clayColour);
+    this.wireframeMaterial?.color.set(this.wireColour);
+    this.requestRender();
+  }
+
+  seek(seconds: number): void {
+    if (!this.mixer) return;
+    this.clipTime = Math.min(Math.max(0, seconds), Math.max(0, this.clipDuration - 0.000001));
+    this.mixer.setTime(this.clipTime);
+    this.lastFrameMs = null;
+    this.requestRender();
+  }
+
   /** Shows or hides the skeleton, drawn through the mesh so that every bone can be seen. */
   setSkeletonVisible(visible: boolean): void {
     this.skeletonShown = visible;
@@ -223,7 +325,7 @@ export class ModelViewer {
   /** Puts the camera back where it started, framing the whole model. */
   resetView(): void {
     const { center, radius } = this.frame;
-    const distance = frameDistance(radius, FIELD_OF_VIEW, this.camera.aspect);
+    const distance = frameDistance(radius, FIELD_OF_VIEW, this.frameAspect);
     const limits = zoomLimits(radius, distance);
     const planes = clipPlanes(radius, limits.farthest);
     this.camera.near = planes.near;
@@ -238,11 +340,12 @@ export class ModelViewer {
   }
 
   /** Follows the size of the element around the canvas. */
-  resize(width: number, height: number): void {
+  resize(width: number, height: number, sideInset: number): void {
     if (width < 1 || height < 1) return;
     this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const inset = Math.min(sideInset, width - 1);
+    this.frameAspect = (width - inset) / height;
+    this.camera.setViewOffset(width, height, inset / 2, 0, width, height);
     this.requestRender();
   }
 
@@ -251,32 +354,43 @@ export class ModelViewer {
     if (this.disposed) return;
     this.disposed = true;
     this.abort?.abort();
-    this.playing = false;
     cancelAnimationFrame(this.animationFrame);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.controls.removeEventListener('change', this.onControlsChange);
     this.controls.dispose();
-    if (this.skeletonHelper) {
-      this.scene.remove(this.skeletonHelper);
-      this.skeletonHelper.dispose();
-    }
-    if (this.mixer && this.model) {
-      this.mixer.stopAllAction();
-      this.mixer.uncacheRoot(this.model);
-    }
-    if (this.model) {
-      // Free the file's own materials, not the display-mode ones currently on the meshes.
-      this.mode = DEFAULT_VIEW_MODE;
-      this.applyMode();
-      this.scene.remove(this.model);
-      disposeObject(this.model);
-    }
-    // Materials made for the display modes. The textures they share belong to the file's own
-    // materials, freed above.
-    for (const resource of this.resources) resource.dispose();
-    this.resources.clear();
+    this.detachModel();
+    for (const parsed of this.cache.values()) disposeObject(parsed.root, true);
+    this.cache.clear();
+    this.clayMaterial?.dispose();
+    this.wireframeMaterial?.dispose();
+    this.grid.dispose();
     this.environment.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+  }
+
+  private detachModel(): void {
+    if (this.skeletonHelper) {
+      this.scene.remove(this.skeletonHelper);
+      this.skeletonHelper.dispose();
+      this.skeletonHelper = null;
+    }
+    if (!this.model) return;
+    this.mixer?.stopAllAction();
+    this.mixer?.uncacheRoot(this.model);
+    this.mixer = null;
+    this.playing = false;
+    this.clipTime = 0;
+    this.lastFrameMs = null;
+
+    for (const [mesh, material] of this.originalMaterials) mesh.material = material;
+    this.originalMaterials.clear();
+    this.meshes.length = 0;
+    for (const material of this.colourMaterials.values()) material.dispose();
+    this.colourMaterials.clear();
+    this.scene.remove(this.model);
+    disposeObject(this.model, false);
+    this.model = null;
   }
 
   private applyMode(): void {
@@ -296,13 +410,16 @@ export class ModelViewer {
           ? original.map((material) => this.colourMaterial(material, mesh.geometry))
           : this.colourMaterial(original, mesh.geometry);
       case 'clay':
-        return (this.clayMaterial ??= this.track(
-          new MeshStandardMaterial({ color: new Color(CLAY_COLOUR), roughness: 0.85, metalness: 0 })
-        ));
+        return (this.clayMaterial ??= new MeshStandardMaterial({
+          color: this.clayColour,
+          roughness: 0.85,
+          metalness: 0
+        }));
       case 'wireframe':
-        return (this.wireframeMaterial ??= this.track(
-          new MeshBasicMaterial({ color: new Color(CLAY_COLOUR), wireframe: true })
-        ));
+        return (this.wireframeMaterial ??= new MeshBasicMaterial({
+          color: this.wireColour,
+          wireframe: true
+        }));
     }
   }
 
@@ -311,17 +428,15 @@ export class ModelViewer {
     const cached = this.colourMaterials.get(original);
     if (cached) return cached;
     const source = original as Partial<MeshStandardMaterial>;
-    const material = this.track(
-      new MeshBasicMaterial({
-        color: source.color ?? new Color(0xffffff),
-        map: source.map ?? null,
-        vertexColors: geometry.hasAttribute('color'),
-        side: original.side === DoubleSide ? DoubleSide : undefined,
-        transparent: original.transparent,
-        opacity: original.opacity,
-        alphaTest: original.alphaTest
-      })
-    );
+    const material = new MeshBasicMaterial({
+      color: source.color ?? new Color(0xffffff),
+      map: source.map ?? null,
+      vertexColors: geometry.hasAttribute('color'),
+      side: original.side === DoubleSide ? DoubleSide : undefined,
+      transparent: original.transparent,
+      opacity: original.opacity,
+      alphaTest: original.alphaTest
+    });
     this.colourMaterials.set(original, material);
     return material;
   }
@@ -338,18 +453,16 @@ export class ModelViewer {
     return helper;
   }
 
-  private track<T extends { dispose(): void }>(resource: T): T {
-    this.resources.add(resource);
-    return resource;
-  }
-
   /** Asks for one draw at the next frame; asking twice before it happens draws once. */
   private requestRender(): void {
-    if (this.disposed || this.animationFrame) return;
+    if (this.disposed || !this.visible || document.hidden || this.animationFrame) return;
     this.animationFrame = requestAnimationFrame((nowMs) => {
       this.animationFrame = 0;
       if (this.playing) {
-        this.mixer?.update(frameDelta(this.lastFrameMs, nowMs));
+        const delta = frameDelta(this.lastFrameMs, nowMs);
+        this.mixer?.update(delta);
+        this.clipTime = this.clipDuration > 0 ? (this.clipTime + delta) % this.clipDuration : 0;
+        this.onTime(this.clipTime);
         this.lastFrameMs = nowMs;
       }
       // Damping keeps moving the camera after the pointer is released: update() says so.
@@ -360,7 +473,6 @@ export class ModelViewer {
   }
 }
 
-/** Frees the geometries, materials and textures of an object tree. */
 /** The box around the bones as they are posed now. */
 function boundsOfBones(root: Object3D, bones: Set<Object3D>): Box3 {
   root.updateMatrixWorld(true);
@@ -370,17 +482,30 @@ function boundsOfBones(root: Object3D, bones: Set<Object3D>): Box3 {
   return box;
 }
 
-function disposeObject(root: Object3D): void {
+/** Free GPU resources once even when several meshes share them. Keep decoded pixels for the cache. */
+function disposeObject(root: Object3D, discardImageData: boolean): void {
+  const resources = new Set<{ dispose(): void }>();
+  const images = new Set<ImageBitmap>();
   root.traverse((object) => {
     if (!(object instanceof Mesh)) return;
-    object.geometry.dispose();
-    if (object instanceof SkinnedMesh) object.skeleton.dispose();
+    resources.add(object.geometry);
+    if (object instanceof SkinnedMesh) resources.add(object.skeleton);
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
+      resources.add(material);
       for (const value of Object.values(material)) {
-        if (value instanceof Texture) value.dispose();
+        if (!(value instanceof Texture)) continue;
+        resources.add(value);
+        if (
+          discardImageData &&
+          typeof ImageBitmap !== 'undefined' &&
+          value.image instanceof ImageBitmap
+        ) {
+          images.add(value.image);
+        }
       }
-      material.dispose();
     }
   });
+  for (const resource of resources) resource.dispose();
+  for (const image of images) image.close();
 }

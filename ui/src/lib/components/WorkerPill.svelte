@@ -2,6 +2,7 @@
   import type { Placement, WorkerInfo } from '../api/types';
   import type { MessageKey } from '../i18n';
   import { t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
 
   const PLACEMENT_KEYS = {
     gpu: 'placementGpu',
@@ -9,89 +10,47 @@
     none: 'placementNone'
   } as const satisfies Record<Placement, MessageKey>;
 
-  const STATE_KEYS = {
-    unreachable: 'workerUnreachable',
-    idle: 'workerIdle',
-    working: 'workerWorking'
-  } as const satisfies Record<string, MessageKey>;
+  const KINDS = {
+    image: ['taskImageGenerate', 'image'],
+    shape: ['libraryKind3d', 'model'],
+    rig: ['taskRigGenerate', 'rig'],
+    judge: ['workerJudge', 'review'],
+    animation: ['taskAnimationGenerate', 'play']
+  } as const;
 
   let { worker }: { worker: WorkerInfo } = $props();
 
   const state = $derived(
-    !worker.reachable ? 'unreachable' : worker.status?.busy ? 'working' : 'idle'
+    !worker.reachable ? 'workerUnreachable' : worker.status?.busy ? 'workerWorking' : 'workerIdle'
   );
-  // Where the model is only means something while the worker answers.
+  const where = $derived(worker.reachable ? (worker.status?.model.placement ?? 'none') : 'offline');
   const placement = $derived(
-    worker.reachable && worker.status ? PLACEMENT_KEYS[worker.status.model.placement] : null
+    worker.reachable && worker.status ? t(PLACEMENT_KEYS[worker.status.model.placement]) : ''
   );
+  const models = $derived(worker.manifest?.models ?? []);
+  const title = $derived(
+    models.find((model) => model.id === worker.status?.model.id)?.title ?? models[0]?.title
+  );
+  const kind = $derived(KINDS[worker.name as keyof typeof KINDS]);
+  const label = $derived(kind ? t(kind[0]) : worker.name);
 </script>
 
-<li class="pill {state}">
-  <span class="marker" aria-hidden="true"></span>
-  <span class="name">{worker.name}</span>
-  <span>{t(STATE_KEYS[state])}</span>
-  {#if placement}
-    <span class="where">{t(placement)}</span>
-  {/if}
+<li
+  class="chip"
+  data-where={where}
+  data-busy={worker.status?.busy && worker.reachable ? '1' : '0'}
+  title={[worker.name, label, title, t(state), placement].filter(Boolean).join(' · ')}
+>
+  <span class="dot" aria-hidden="true"></span>
+  <Icon name={kind?.[1] ?? 'model'} />
+  <span class="chip-kind" aria-hidden="true">{label}</span>
+  <span class="chip-model" aria-hidden="true">{title ?? ''}</span>
+  <span class="chip-where" aria-hidden="true">
+    {where === 'offline'
+      ? t(state)
+      : where === 'none'
+        ? ''
+        : t(where === 'gpu' ? 'memoryVram' : 'memoryRam')}
+  </span>
+  <span class="visually-hidden">{worker.name} {label} {title ?? ''} {t(state)} {placement}</span>
 </li>
-
-<style>
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0.2rem var(--space-3);
-    background: var(--surface-panel);
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    font-size: 0.8125rem;
-    /* A pill wraps as a whole, never inside its own text. */
-    white-space: nowrap;
-  }
-
-  .name {
-    font-weight: 700;
-  }
-
-  .where {
-    color: var(--text-muted);
-  }
-
-  .where::before {
-    content: '· ';
-  }
-
-  .marker {
-    width: 0.6rem;
-    height: 0.6rem;
-    border: 2px solid var(--text-muted);
-    border-radius: 50%;
-  }
-
-  .idle .marker {
-    border-color: var(--ok);
-    background: var(--ok);
-  }
-
-  .working .marker {
-    border-color: var(--accent-strong);
-    background: var(--accent-strong);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
-
-  .unreachable {
-    border-style: dashed;
-    color: var(--danger);
-  }
-
-  .unreachable .marker {
-    border-color: var(--danger);
-    border-radius: 0;
-  }
-
-  @keyframes pulse {
-    50% {
-      opacity: 0.35;
-    }
-  }
-</style>

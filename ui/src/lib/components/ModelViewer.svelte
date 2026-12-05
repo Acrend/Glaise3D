@@ -1,11 +1,18 @@
 <script lang="ts">
-  // A thin shell around the three.js viewer (src/lib/viewer): it gives it a canvas, follows the
-  // size of its container and shows what the viewer cannot, namely the loading and error states
-  // and the buttons. three.js is imported on demand so the studio opens without it.
+  import { untrack, type Snippet } from 'svelte';
+  import { fileUrl } from '../api/client';
+  import type { Job } from '../api/types';
+  import { formatDuration } from '../format';
   import type { MessageKey } from '../i18n';
-  import { t } from '../state/language.svelte';
+  import { modelUsedBy } from '../jobs/inspect';
+  import { RIG_TASK } from '../jobs/params';
+  import { previewOf, type StageTab } from '../stage/line';
+  import { language, t } from '../state/language.svelte';
+  import { system } from '../state/system.svelte';
+  import { theme } from '../state/theme.svelte';
   import { DEFAULT_VIEW_MODE, VIEW_MODES, startsPlaying, type ViewMode } from '../viewer/logic';
   import type { ModelContent, ModelViewer } from '../viewer/viewer';
+  import Icon from './Icon.svelte';
 
   const MODE_LABELS: Record<ViewMode, MessageKey> = {
     textured: 'viewModeTextured',
@@ -14,205 +21,273 @@
     wireframe: 'viewModeWireframe'
   };
 
-  // `showSkeleton` only says whether the skeleton starts shown: the toggle is the person's.
-  let { url, showSkeleton = false }: { url: string; showSkeleton?: boolean } = $props();
+  let {
+    job,
+    tab,
+    active,
+    children
+  }: {
+    job?: Job;
+    tab: StageTab;
+    active: boolean;
+    children: Snippet<[() => void]>;
+  } = $props();
 
-  let container: HTMLDivElement | undefined = $state();
+  let host: HTMLDivElement;
+  let canvas: HTMLCanvasElement | undefined = $state();
+  let needed = $state(false);
   let viewer: ModelViewer | null = $state.raw(null);
+
   type Status = 'loading' | 'ready' | 'webgl-unavailable' | 'load-failed';
   let status = $state<Status>('loading');
-  let mode: ViewMode = $state(DEFAULT_VIEW_MODE);
-  // What the file holds, known once it is loaded: it decides which buttons exist.
   let content = $state<ModelContent | null>(null);
-  // svelte-ignore state_referenced_locally
-  let skeleton = $state(showSkeleton);
+  let drawnUrl: string | undefined;
+  let swap = $state(0);
+  let mode = $state(DEFAULT_VIEW_MODE);
+  let skeleton = $state<boolean>();
+  let grid = $state(true);
   let playing = $state(false);
+  let seconds = $state(0);
 
-  // One viewer per file, on a canvas of its own: a canvas whose WebGL context was released
-  // cannot get a new one.
+  const artefact = $derived(job && previewOf(job));
+  const url = $derived(artefact ? fileUrl(artefact.path) : undefined);
+  const creation = $derived(job?.creation);
+  const model = $derived(job && modelUsedBy(job, system.workers));
+  const metadata = $derived(job?.result?.metadata);
+  const duration = $derived(job?.result?.measure?.duration_ms);
+  const preferSkeleton = $derived(job?.task === RIG_TASK);
+  const showSkeleton = $derived(skeleton ?? false);
+  const digits = $derived(new Intl.NumberFormat(language.current));
+
   $effect(() => {
-    if (!container) return;
-    const host = container;
-    const fileUrl = url;
-    const canvas = document.createElement('canvas');
-    canvas.tabIndex = 0;
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', t('viewerLabel'));
-    host.append(canvas);
+    if (url) needed = true;
+  });
 
-    let created: ModelViewer | null = null;
-    let observer: ResizeObserver | null = null;
-    let cancelled = false;
-    status = 'loading';
-    content = null;
-    playing = false;
-
-    (async () => {
-      try {
-        const { ModelViewer } = await import('../viewer/viewer');
-        if (cancelled) return;
-        created = new ModelViewer(canvas);
-        created.resize(host.clientWidth, host.clientHeight);
-        observer = new ResizeObserver(() => created?.resize(host.clientWidth, host.clientHeight));
+  // Keeping the element and this effect alive also preserves the WebGL context and controls.
+  $effect(() => {
+    const element = canvas;
+    if (!element) return;
+    let disposed = false;
+    let created: ModelViewer | undefined;
+    let observer: ResizeObserver | undefined;
+    void import('../viewer/viewer')
+      .then(({ ModelViewer }) => {
+        if (disposed) return;
+        created = new ModelViewer(element, (value) => (seconds = value));
+        const size = () => {
+          // The canvas covers the stage. Shift the projection away from the floating cards.
+          const side = host.parentElement?.querySelector('.stage-side')?.getBoundingClientRect();
+          const bounds = host.getBoundingClientRect();
+          const inset = side && side.left > bounds.left ? Math.max(0, bounds.right - side.left) : 0;
+          created?.resize(host.clientWidth, host.clientHeight, inset);
+        };
+        observer = new ResizeObserver(size);
         observer.observe(host);
+        size();
         viewer = created;
-        const loaded = await created.load(fileUrl);
-        if (cancelled) return;
-        content = loaded;
-        // A clip plays from the start, unless the person asked their system for less motion.
-        playing =
-          !!loaded.clip &&
-          startsPlaying(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-        status = 'ready';
-      } catch (error) {
-        if (cancelled) return;
-        status =
-          (error as { kind?: string }).kind === 'webgl' ? 'webgl-unavailable' : 'load-failed';
-      }
-    })();
-
+      })
+      .catch(() => {
+        if (!disposed) status = 'webgl-unavailable';
+      });
     return () => {
-      cancelled = true;
+      disposed = true;
       observer?.disconnect();
       created?.dispose();
-      viewer = null;
-      canvas.remove();
     };
   });
 
-  // Applies the chosen mode as soon as there is a viewer, and again whenever it changes.
   $effect(() => {
-    viewer?.setMode(mode);
+    const instance = viewer;
+    const requested = url;
+    if (!instance) return;
+    if (!requested || !creation) {
+      instance.cancelPending();
+      return;
+    }
+    let current = true;
+    const changed = drawnUrl !== requested;
+    const initialSkeleton = preferSkeleton;
+    if (changed) status = 'loading';
+    void instance
+      .show(requested, { creation })
+      .then((loaded) => {
+        if (!current || !loaded) return;
+        content = loaded;
+        if (loaded.bones > 0 && skeleton === undefined) skeleton = initialSkeleton;
+        if (changed) {
+          drawnUrl = requested;
+          swap += 1;
+          seconds = 0;
+          playing =
+            !!loaded.clip && startsPlaying(matchMedia('(prefers-reduced-motion: reduce)').matches);
+          instance.setPlaying(playing);
+        }
+        status = 'ready';
+      })
+      .catch(() => {
+        if (current) status = 'load-failed';
+      });
+    return () => {
+      current = false;
+    };
   });
 
   $effect(() => {
-    viewer?.setSkeletonVisible(skeleton);
+    if (!viewer) return;
+    viewer.setVisible(active && !!url);
   });
+  $effect(() => viewer?.setMode(mode));
+  $effect(() => viewer?.setSkeletonVisible(showSkeleton));
+  $effect(() => viewer?.setGridVisible(grid));
+  $effect(() => viewer?.setPlaying(playing));
 
   $effect(() => {
-    viewer?.setPlaying(playing);
+    // Read the CSS tokens after the root palette changes.
+    const palette = theme.current;
+    if (viewer && palette) {
+      const styles = getComputedStyle(document.documentElement);
+      viewer.setPalette(
+        styles.getPropertyValue('--grid').trim(),
+        styles.getPropertyValue('--clay').trim(),
+        styles.getPropertyValue('--wire').trim()
+      );
+    }
   });
 
-  const failed = $derived(status === 'webgl-unavailable' || status === 'load-failed');
+  function seek(event: Event & { currentTarget: HTMLInputElement }) {
+    seconds = event.currentTarget.valueAsNumber;
+    viewer?.seek(seconds);
+  }
+
+  function play() {
+    if (status === 'ready' && content?.clip) playing = true;
+  }
+
+  function reset() {
+    viewer?.resetView();
+  }
+
+  function animateSwap(node: HTMLDivElement) {
+    $effect(() => {
+      const change = swap;
+      if (change && !untrack(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        const fade = node.animate([{ opacity: 0.78 }, { opacity: 1 }], {
+          duration: 180,
+          easing: 'ease-out'
+        });
+        return () => fade.cancel();
+      }
+    });
+  }
 </script>
 
-<section class="viewer" aria-label={t('viewerTitle')}>
-  <div class="stage" bind:this={container}>
+<section class="view view-{tab} model-viewer" aria-label={t('viewerTitle')} hidden={!url}>
+  <div class="canvas-wrap" bind:this={host} use:animateSwap>
+    {#if needed}
+      <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role (matches the viewer canvas contract, with keyboard orbit controls) -->
+      <canvas bind:this={canvas} tabindex="0" role="img" aria-label={t('viewerLabel')}></canvas>
+    {/if}
     {#if status === 'loading'}
-      <p class="overlay" role="status">{t('viewerLoading')}</p>
-    {:else if failed}
-      <p class="overlay error-text" role="alert">
+      <p class="viewer-message" role="status">{t('viewerLoading')}</p>
+    {:else if status !== 'ready'}
+      <p class="viewer-message error-text" role="alert">
         {status === 'webgl-unavailable' ? t('viewerNoWebgl') : t('viewerLoadFailed')}
       </p>
     {/if}
   </div>
 
-  <div class="bar">
-    <div class="modes" role="group" aria-label={t('viewModeGroup')}>
-      {#each VIEW_MODES as option (option)}
+  <div class="viewer-controls">
+    <div class="hud">
+      {#if model}<b class="num hud-engine" title={model.title}>{model.title}</b>{/if}
+      {#if typeof metadata?.face_count === 'number'}
+        <span class="num">{t('hudFaces', { count: digits.format(metadata.face_count) })}</span>
+      {/if}
+      {#if typeof metadata?.vertex_count === 'number'}
+        <span class="num">{t('hudVertices', { count: digits.format(metadata.vertex_count) })}</span>
+      {/if}
+      {#if duration !== undefined}
+        <span class="num">
+          {t('hudDuration', { duration: formatDuration(duration, language.current) })}
+        </span>
+      {/if}
+    </div>
+
+    <div class="toolbar" id={tab === 'rig' ? 'toolbar-rig' : undefined}>
+      {#if status === 'ready' && content?.clip}
+        <div class="playback">
+          <button
+            type="button"
+            class="tool"
+            aria-label={t(playing ? 'viewPause' : 'viewPlay')}
+            title={t(playing ? 'viewPause' : 'viewPlay')}
+            onclick={() => (playing = !playing)}
+          >
+            <Icon name={playing ? 'pause' : 'play'} />
+          </button>
+          <input
+            type="range"
+            id="rig-scrub"
+            min="0"
+            max={content.clip.duration}
+            step="any"
+            value={seconds}
+            oninput={seek}
+            aria-label={t('viewScrub')}
+          />
+          <span class="num" id="rig-time">{formatDuration(seconds * 1000, language.current)}</span>
+        </div>
+      {/if}
+      <div class="seg tiny" role="group" aria-label={t('viewModeGroup')}>
+        {#each VIEW_MODES as option (option)}
+          <button
+            type="button"
+            class:on={mode === option}
+            aria-pressed={mode === option}
+            disabled={status !== 'ready'}
+            onclick={() => (mode = option)}
+          >
+            {t(MODE_LABELS[option])}
+          </button>
+        {/each}
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      {#if status === 'ready' && content && content.bones > 0}
         <button
           type="button"
-          class="button"
-          aria-pressed={mode === option}
-          disabled={status !== 'ready'}
-          onclick={() => (mode = option)}
+          class="tool"
+          class:on={showSkeleton}
+          aria-pressed={showSkeleton}
+          aria-label={t('viewSkeleton')}
+          title={t('viewSkeleton')}
+          onclick={() => (skeleton = !showSkeleton)}
         >
-          {t(MODE_LABELS[option])}
+          <Icon name="rig" />
         </button>
-      {/each}
-    </div>
-    <div class="tools">
+      {/if}
       <button
         type="button"
-        class="button"
+        class="tool"
+        class:on={grid}
+        aria-pressed={grid}
+        aria-label={t('viewGrid')}
+        title={t('viewGrid')}
         disabled={status !== 'ready'}
-        onclick={() => viewer?.resetView()}
+        onclick={() => (grid = !grid)}
       >
-        {t('viewResetView')}
+        <Icon name="grid" />
       </button>
-      {#if content && content.bones > 0}
-        <button
-          type="button"
-          class="button"
-          aria-pressed={skeleton}
-          onclick={() => (skeleton = !skeleton)}
-        >
-          {t('viewSkeleton')}
-        </button>
-      {/if}
-      {#if content?.clip}
-        <button type="button" class="button" onclick={() => (playing = !playing)}>
-          {playing ? t('viewPause') : t('viewPlay')}
-        </button>
-      {/if}
+      <button
+        type="button"
+        class="tool"
+        disabled={status !== 'ready'}
+        aria-label={t('viewResetView')}
+        title={t('viewResetView')}
+        onclick={reset}
+      >
+        <Icon name="frame" />
+      </button>
     </div>
   </div>
-  {#if status === 'ready'}
-    <p class="hint">{t('viewerHelp')}</p>
-  {/if}
+
+  {@render children(play)}
 </section>
-
-<style>
-  .viewer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  /* Tall enough to judge a model on a phone, never taller than most of a screen. */
-  .stage {
-    position: relative;
-    height: clamp(18rem, 55vh, 32rem);
-    overflow: hidden;
-    background: var(--surface-input);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-small);
-  }
-
-  .stage :global(canvas) {
-    display: block;
-    width: 100%;
-    height: 100%;
-    touch-action: none;
-  }
-
-  .overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-4);
-    text-align: center;
-    color: var(--text-muted);
-    pointer-events: none;
-  }
-
-  .overlay.error-text {
-    color: var(--danger);
-  }
-
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .modes,
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .button[aria-pressed='true'] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
-  }
-</style>

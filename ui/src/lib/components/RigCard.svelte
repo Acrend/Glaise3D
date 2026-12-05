@@ -7,7 +7,7 @@
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
 
-  let { job }: { job: Job } = $props();
+  let { job, numbered = false }: { job: Job; numbered?: boolean } = $props();
 
   let tries = $state<number>(1);
   let sending = $state(false);
@@ -26,39 +26,30 @@
 </script>
 
 {#if model && system.offers(RIG_TASK)}
-  <form class="card" onsubmit={rig} aria-labelledby="rig-title">
-    <h3 id="rig-title">{t('rigTitle')}</h3>
+  <form class="rig-card" onsubmit={rig} aria-labelledby="rig-title">
+    <h3 class="rig-head" id="rig-title">
+      {#if numbered}<span class="step" aria-hidden="true">1</span>{/if}{t('rigTitle')}
+    </h3>
     <p class="hint">{t('rigExplain')}</p>
     {#if heavy}
       <p class="hint">{t('rigHeavyHint')}</p>
     {/if}
     <div class="row">
       <div>
-        <label for="rig-tries">{t('triesLabel')}</label>
+        <label class="label" for="rig-tries">{t('triesLabel')}</label>
         <select id="rig-tries" bind:value={tries}>
           {#each RIG_TRIES as option (option)}
             <option value={option}>{option}</option>
           {/each}
         </select>
       </div>
-      <button class="button" type="submit" disabled={sending}>{t('rigAsk')}</button>
+      <button class="btn ghost" type="submit" disabled={sending}>{t('rigAsk')}</button>
     </div>
     <p class="hint">{t('triesHint')}</p>
   </form>
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
   .row {
     display: flex;
     flex-wrap: wrap;

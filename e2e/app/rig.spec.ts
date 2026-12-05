@@ -1,7 +1,15 @@
 // Rigging a 3D model and animating it from a sentence, in the browser. The rig is offered, then
 // applied; the animation may need a consent step or run at once. Screenshots go to data/shots/.
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { expectNoHorizontalScroll, screenshot, watchForErrors } from './helpers';
+import {
+  expectNoHorizontalScroll,
+  screenshot,
+  screenshotCanvas,
+  watchForErrors,
+  openGenerate,
+  showEdit,
+  showSceneOnPhone,
+} from './helpers';
 
 async function distinctColours(page: Page, png: Buffer): Promise<number> {
   return page.evaluate(async (base64) => {
@@ -19,7 +27,9 @@ async function distinctColours(page: Page, png: Buffer): Promise<number> {
 
 async function expectDrawn(page: Page, canvas: Locator) {
   await expect
-    .poll(async () => distinctColours(page, await canvas.screenshot()), { timeout: 15_000 })
+    .poll(async () => distinctColours(page, await screenshotCanvas(canvas)), {
+      timeout: 15_000,
+    })
     .toBeGreaterThanOrEqual(2);
 }
 
@@ -30,44 +40,66 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
   const canvas = viewer.locator('canvas');
 
   await page.goto('/');
+  await openGenerate(page);
   await page.getByLabel('Prompt').fill(`A rig test teapot ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await expect(stage.getByRole('button', { name: 'Make 3D model' })).toBeVisible({ timeout: 15_000 });
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
-  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText('3D model ready')).toBeVisible({
+    timeout: 15_000,
+  });
 
-  await expect(stage.getByRole('button', { name: 'Rig this model' })).toBeVisible();
-  await expect(stage.getByLabel('Tries')).toBeVisible();
+  const edit = await showEdit(page);
+  await expect(edit.getByRole('button', { name: 'Rig this model' })).toBeVisible();
+  await expect(edit.getByLabel('Tries')).toBeVisible();
   await screenshot(page, testInfo, '10-rig-1-offer');
 
-  await stage.getByRole('button', { name: 'Rig this model' }).click();
+  await edit.getByRole('button', { name: 'Rig this model' }).click();
   await expect(stage.getByText('Rig ready')).toBeVisible({ timeout: 15_000 });
 
   await expect(canvas).toBeVisible();
+  const grid = viewer.getByRole('button', { name: 'Floor grid' });
+  await expect(grid).toHaveAttribute('aria-pressed', 'true');
+  await grid.click();
   await expectDrawn(page, canvas);
+  await grid.click();
   await expect(viewer.getByRole('button', { name: 'Skeleton' })).toHaveAttribute('aria-pressed', 'true');
   await expect(stage.getByRole('link', { name: 'Download GLB' })).toHaveAttribute('href', /rig\.glb$/);
   await expect(stage.getByRole('link', { name: 'Download FBX' })).toHaveAttribute('href', /rig\.fbx$/);
   await screenshot(page, testInfo, '10-rig-2-ready');
 
-  await stage.getByLabel('Movement').fill('walks forward, then waves');
-  await stage.getByRole('checkbox', { name: 'Loop' }).check();
-  await stage.getByRole('button', { name: 'Animate', exact: true }).click();
+  // A deliberate skeleton toggle follows the viewer into the clip.
+  await viewer.getByRole('button', { name: 'Skeleton' }).click();
+  await showEdit(page);
+  await edit.getByLabel('Movement').fill('walks forward, then waves');
+  await edit.getByRole('checkbox', { name: 'Loop' }).check();
+  await edit.getByRole('button', { name: 'Animate', exact: true }).click();
 
-  const consentHeading = stage.getByRole('heading', { name: 'The animation model must be downloaded first' });
+  const consentHeading = stage.getByRole('heading', {
+    name: 'The animation model must be downloaded first',
+  });
   const either = consentHeading.or(stage.getByText('Animation ready'));
   await expect(either.first()).toBeVisible({ timeout: 15_000 });
 
   if (await consentHeading.isVisible()) {
-    const group = stage.getByRole('group', { name: 'The animation model must be downloaded first' });
+    const group = stage.getByRole('group', {
+      name: 'The animation model must be downloaded first',
+    });
     await expect(group.getByText('Downloading it is your choice.')).toBeVisible();
     await expect(group.getByText('Commercial use: forbidden')).toBeVisible();
     await screenshot(page, testInfo, '10-rig-3-consent');
     await stage.getByRole('button', { name: 'Download and animate' }).click();
   }
 
-  await expect(stage.getByText('Animation ready')).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText('Animation ready')).toBeVisible({
+    timeout: 15_000,
+  });
+  await grid.click();
   await expectDrawn(page, canvas);
+  await grid.click();
+  await expect
+    .poll(() => viewer.locator('.toolbar').evaluate((toolbar) => toolbar.scrollWidth - toolbar.clientWidth))
+    .toBeLessThanOrEqual(1);
   await expect(viewer.getByRole('button', { name: 'Pause' })).toBeVisible();
   await viewer.getByRole('button', { name: 'Pause' }).click();
   await expect(viewer.getByRole('button', { name: 'Play' })).toBeVisible();
@@ -76,8 +108,10 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
   await expect(viewer.getByRole('button', { name: 'Skeleton' })).toHaveAttribute('aria-pressed', 'false');
   await expect(stage.getByRole('link', { name: 'Download GLB' })).toHaveAttribute('href', /animation\.glb$/);
   await expect(stage.getByRole('link', { name: 'Download FBX' })).toHaveAttribute('href', /animation\.fbx$/);
-  await expect(stage.getByLabel('Movement')).toHaveValue('walks forward, then waves');
-  await expect(stage.getByRole('checkbox', { name: 'Loop' })).toBeChecked();
+  await showEdit(page);
+  await expect(edit.getByLabel('Movement')).toHaveValue('walks forward, then waves');
+  await expect(edit.getByRole('checkbox', { name: 'Loop' })).toBeChecked();
+  await showSceneOnPhone(page);
   await screenshot(page, testInfo, '10-rig-4-animated');
 
   const card = page.getByRole('region', { name: 'Identity card' });

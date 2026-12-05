@@ -22,6 +22,7 @@ export async function screenshot(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({
     path: join(directory, `${name}.png`),
     fullPage: true,
+    animations: 'disabled',
     clip: { x: 0, y: 0, width, height: Math.min(height, SHOT_HEIGHT) },
   });
 }
@@ -30,7 +31,7 @@ export async function screenshot(page: Page, testInfo: TestInfo, name: string) {
 export async function screenshotOf(part: Locator, testInfo: TestInfo, name: string) {
   const directory = join(shotsDir, testInfo.project.name);
   mkdirSync(directory, { recursive: true });
-  await part.screenshot({ path: join(directory, `${name}.png`) });
+  await part.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' });
 }
 
 /** Collects what the page logs as an error or throws; a test ends by expecting none. */
@@ -83,4 +84,60 @@ export function orangePng(size = 16): Buffer {
     chunk('IDAT', pixels),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+export function openGenerate(page: Page) {
+  return page.getByRole('banner').getByRole('button', { name: 'Generate', exact: true }).click();
+}
+
+export async function showEdit(page: Page) {
+  const panel = page.getByRole('complementary', { name: 'Edit', exact: true });
+  const phone = page.getByRole('navigation', { name: 'Studio panels' });
+  if (await phone.isVisible()) {
+    await phone.getByRole('button', { name: 'Edit', exact: true }).click();
+  } else {
+    const toggle = page.getByRole('banner').getByRole('button', { name: 'Edit', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  }
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+export async function showSceneOnPhone(page: Page) {
+  const phone = page.getByRole('navigation', {
+    name: /Studio panels|Volets de l.atelier/,
+  });
+  if (await phone.isVisible()) {
+    await phone.getByRole('button', { name: /^(Scene|Scène)$/ }).click();
+  }
+}
+
+export async function showHistory(page: Page, name = 'History') {
+  const phone = page.getByRole('navigation', {
+    name: /Studio panels|Volets de l.atelier/,
+  });
+  const history = page.getByRole('region', { name, exact: true });
+  if ((await phone.isVisible()) && !(await history.isVisible())) {
+    await phone.getByRole('button', { name: /^(Library|Bibliothèque)$/ }).click();
+  }
+  await page.getByRole('button', { name, exact: true }).click();
+  await expect(history).toBeVisible();
+}
+
+export async function switchLanguage(page: Page, name: 'English' | 'Français') {
+  await page
+    .getByRole('button', {
+      name: /Language and colour palette|Langue et palette de couleurs/,
+    })
+    .click();
+  await page.getByRole('button', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+
+/** A solid backdrop keeps the viewer's drawing check independent of the stage gradient. */
+export function screenshotCanvas(canvas: Locator) {
+  return canvas.screenshot({
+    style: '.stage, .canvas-wrap { background: #808080 !important; }',
+    animations: 'disabled',
+  });
 }

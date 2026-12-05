@@ -5,9 +5,19 @@
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
 
-  let { job }: { job: Job } = $props();
+  let {
+    job,
+    confirmImmediately = false,
+    onClose
+  }: {
+    job: Job;
+    confirmImmediately?: boolean;
+    onClose?: () => void;
+  } = $props();
 
-  let asking = $state(false);
+  // svelte-ignore state_referenced_locally
+  let asking = $state(confirmImmediately);
+  const questionId = $props.id();
   let deleting = $state(false);
 
   /** How many other results go with this one. */
@@ -22,7 +32,12 @@
     deleting = true;
     await jobs.remove(job.id, t('errorDelete'));
     deleting = false;
+    close();
+  }
+
+  function close() {
     asking = false;
+    onClose?.();
   }
 
   /** The question appears where the button was: move the keyboard there, on the safe answer. */
@@ -33,7 +48,7 @@
 
 {#if !asking}
   <div class="row">
-    <button type="button" class="button" disabled={atWork} onclick={() => (asking = true)}>
+    <button type="button" class="btn ghost" disabled={atWork} onclick={() => (asking = true)}>
       {t('deleteAction')}
     </button>
     {#if atWork}
@@ -41,18 +56,18 @@
     {/if}
   </div>
 {:else}
-  <div class="question" role="group" aria-labelledby="delete-question">
-    <p id="delete-question">
+  <div class="question" role="group" aria-labelledby={questionId}>
+    <p id={questionId}>
       <strong>{t('deleteQuestion')}</strong>
       {#if also > 0}
         {t('deleteAlso', { count: also })}
       {/if}
     </p>
     <div class="row">
-      <button type="button" class="button" use:focus onclick={() => (asking = false)}>
+      <button type="button" class="btn ghost" use:focus onclick={close}>
         {t('deleteKeep')}
       </button>
-      <button type="button" class="button danger" disabled={deleting} onclick={remove}>
+      <button type="button" class="btn ghost danger" disabled={deleting} onclick={remove}>
         {t('deleteConfirm')}
       </button>
     </div>
@@ -73,7 +88,7 @@
     gap: var(--space-2);
     padding: var(--space-3);
     border: 1px solid var(--danger);
-    border-radius: var(--radius-small);
+    border-radius: var(--r-control);
   }
 
   .danger {
