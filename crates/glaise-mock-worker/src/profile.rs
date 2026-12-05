@@ -6,7 +6,7 @@ use glaise_protocol::worker::{
     CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
 };
 
-use crate::tasks::{animation, image, redraw, review, rig, shape};
+use crate::tasks::{animation, assembly, image, redraw, review, rig, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -20,6 +20,8 @@ pub enum ProfileKind {
     Rig,
     /// A clip for a rigged model from a sentence, like the real animation worker.
     Animation,
+    /// Placing and merging the pieces of a character, like the real assembly worker: no model.
+    Assembly,
 }
 
 /// A profile with its manifest, built once at start-up.
@@ -34,9 +36,9 @@ impl Profile {
         Self { kind, manifest: manifest(kind) }
     }
 
-    /// The only model of the worker. Every profile offers exactly one.
-    pub fn model(&self) -> &ModelDescriptor {
-        &self.manifest.models[0]
+    /// The only model of the worker, for the profiles that have one.
+    pub fn model(&self) -> Option<&ModelDescriptor> {
+        self.manifest.models.first()
     }
 }
 
@@ -95,7 +97,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     )
                 },
             ],
-            image_model(),
+            Some(image_model()),
         ),
         ProfileKind::Shape => (
             "shape",
@@ -113,7 +115,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     shape::export_schema(),
                 ),
             ],
-            shape_model(),
+            Some(shape_model()),
         ),
         ProfileKind::Judge => (
             "judge",
@@ -131,7 +133,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     review::model_schema(),
                 ),
             ],
-            judge_model(),
+            Some(judge_model()),
         ),
         ProfileKind::Rig => (
             "rig",
@@ -141,7 +143,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                 rig::MODEL,
                 rig::schema(),
             )],
-            rig_model(),
+            Some(rig_model()),
         ),
         ProfileKind::Animation => (
             "animation",
@@ -151,15 +153,38 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                 animation::MODEL,
                 animation::schema(),
             )],
-            animation_model(),
+            Some(animation_model()),
         ),
+        ProfileKind::Assembly => {
+            let cpu_task = |name: &str, title: &str, params_schema| TaskDescriptor {
+                name: name.into(),
+                title: title.into(),
+                lane: Lane::Cpu,
+                model: None,
+                params_schema,
+                starts_creation: false,
+            };
+            let tasks = vec![
+                cpu_task(
+                    assembly::PLACE_TASK,
+                    "Place the pieces of a character",
+                    assembly::place_schema(),
+                ),
+                cpu_task(
+                    assembly::MERGE_TASK,
+                    "Merge the pieces of a character into one model",
+                    assembly::merge_schema(),
+                ),
+            ];
+            ("assembly", tasks, None)
+        }
     };
     WorkerManifest {
         protocol: PROTOCOL,
         name: name.into(),
         simulated: true,
         tasks,
-        models: vec![model],
+        models: model.into_iter().collect(),
     }
 }
 

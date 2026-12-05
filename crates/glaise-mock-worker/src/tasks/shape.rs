@@ -134,7 +134,7 @@ impl ExportParams {
 
 /// Writes `model.glb` for a seed and the board of its views, as the real worker does. Returns
 /// the two artefacts and the facts about the mesh.
-fn write_vase(
+pub(super) fn write_vase(
     seed: u32,
     dir: &Path,
     output_dir: &Path,

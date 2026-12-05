@@ -10,6 +10,9 @@
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 #   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
+#   GLAISE_PROTOTYPE_LIBRARY  a folder of this machine that holds a library of the prototype
+#                          (its `items` folder, its data directory or its checkout): the
+#                          interface then offers to import it. It is mounted read-only.
 name: glaise3d
 
 x-app: &app
@@ -44,12 +47,15 @@ services:
       # Local only. Glaise3D has no accounts yet: do not expose it to a network you do not trust.
       - "127.0.0.1:${GLAISE_PORT:-7900}:8080"
     environment:
-      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
       # With both variables unset, detect from the simulated GPU and the host's available RAM.
       GLAISE_VRAM_BUDGET_MB:
       GLAISE_RAM_BUDGET_MB:
+      GLAISE_PROTOTYPE_LIBRARY: /prototype
     volumes:
       - data:/data
+      # An empty volume unless a folder was given: there is then nothing to import.
+      - ${GLAISE_PROTOTYPE_LIBRARY:-prototype}:/prototype:ro
 
   # Simulated workers. They speak the real worker protocol and write small, real files.
   image:
@@ -82,8 +88,16 @@ services:
       <<: *mock-env
       GLAISE_WORKER_PROFILE: animation
 
+  assembly:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: assembly
+
 volumes:
   # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
   # The name can be changed so that the browser tests write somewhere else than a person's library.
   data:
     name: ${GLAISE_DATA_VOLUME:-glaise3d_data}
+  # Stays empty: it stands for the prototype library when no folder was given.
+  prototype:

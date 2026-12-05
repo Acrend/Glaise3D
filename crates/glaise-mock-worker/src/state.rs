@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Measure, Progress, TaskResult, TimestampMs};
 use glaise_protocol::worker::{
     Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, FilesState, GpuReport,
-    LoadRequest, MemoryReport, ModelFiles, ModelStatus, Placement, RunRequest, WorkerJob,
-    WorkerJobKind, WorkerJobState, WorkerManifest, WorkerStatus,
+    LoadRequest, MemoryReport, ModelDescriptor, ModelFiles, ModelStatus, Placement, RunRequest,
+    WorkerJob, WorkerJobKind, WorkerJobState, WorkerManifest, WorkerStatus,
 };
 
 use crate::Config;
@@ -81,16 +81,16 @@ impl Shared {
     pub fn status(&self) -> WorkerStatus {
         let inner = self.lock();
         let model = self.profile.model();
-        let (vram, ram) = match inner.placement {
-            Placement::Gpu => (model.memory.vram_mb, model.memory.ram_mb),
-            Placement::Ram => (0, model.parked_ram_mb),
-            Placement::None => (0, BASE_RAM_MB),
+        let (vram, ram) = match (inner.placement, model) {
+            (Placement::Gpu, Some(model)) => (model.memory.vram_mb, model.memory.ram_mb),
+            (Placement::Ram, Some(model)) => (0, model.parked_ram_mb),
+            _ => (0, BASE_RAM_MB),
         };
         WorkerStatus {
             name: self.profile.manifest.name.clone(),
             busy: is_busy(&inner),
             model: ModelStatus {
-                id: (inner.placement != Placement::None).then(|| model.id.clone()),
+                id: model.filter(|_| inner.placement != Placement::None).map(|m| m.id.clone()),
                 placement: inner.placement,
             },
             job: inner.job.clone(),
@@ -103,15 +103,21 @@ impl Shared {
                     vram_free_mb: self.vram_total_mb.saturating_sub(vram),
                 }),
             }),
-            files: vec![if files::complete(&self.data_dir, &model.id) {
-                ModelFiles {
-                    model: model.id.clone(),
-                    state: FilesState::Complete,
-                    disk_mb: model.download_mb.unwrap_or_default(),
-                }
-            } else {
-                ModelFiles { model: model.id.clone(), state: FilesState::Missing, disk_mb: 0 }
-            }],
+            files: model
+                .map(|model| {
+                    if files::complete(&self.data_dir, &model.id) {
+                        ModelFiles {
+                            model: model.id.clone(),
+                            state: FilesState::Complete,
+                            disk_mb: model.download_mb.unwrap_or_default(),
+                        }
+                    } else {
+                        let state = FilesState::Missing;
+                        ModelFiles { model: model.id.clone(), state, disk_mb: 0 }
+                    }
+                })
+                .into_iter()
+                .collect(),
         }
     }
 
@@ -130,7 +136,10 @@ impl Shared {
             let mut inner = self.lock();
             // A refused job loads nothing: it is accepted, then fails at once.
             if refusal.is_none() {
-                stages.extend(loading_stage(inner.placement));
+                // A worker without a model has nothing to load.
+                if self.profile.model().is_some() {
+                    stages.extend(loading_stage(inner.placement));
+                }
                 stages.extend(params.stages());
             }
             self.begin(&mut inner, &request.job_id, WorkerJobKind::Run, &stages)?;
@@ -152,7 +161,7 @@ impl Shared {
     }
 
     pub fn start_load(self: &Arc<Self>, request: LoadRequest) -> Result<Accepted, ApiError> {
-        self.check_model(request.model.as_deref())?;
+        self.known_model(request.model.as_deref())?;
         let mut stages = Vec::new();
         {
             let mut inner = self.lock();
@@ -168,7 +177,7 @@ impl Shared {
     }
 
     pub fn start_fetch(self: &Arc<Self>, request: FetchRequest) -> Result<Accepted, ApiError> {
-        self.check_model(request.model.as_deref())?;
+        let model = self.known_model(request.model.as_deref())?.id.clone();
         let stages = [Stage {
             name: "downloading",
             label: "Downloading the model",
@@ -179,7 +188,7 @@ impl Shared {
         let job = self.clone();
         tokio::spawn(async move {
             let outcome = job.walk(&stages, None).await.and_then(|()| {
-                files::set_complete(&job.data_dir, &job.profile.model().id, true)
+                files::set_complete(&job.data_dir, &model, true)
                     .map(|()| TaskResult::default())
                     .map_err(|error| internal(format!("cannot record model files: {error}")))
             });
@@ -189,25 +198,29 @@ impl Shared {
     }
 
     pub fn delete_files(&self, request: DeleteFilesRequest) -> Result<Ack, ApiError> {
-        self.check_model(request.model.as_deref())?;
+        let model = self.known_model(request.model.as_deref())?;
         let inner = self.lock();
         refuse_if_busy(&inner)?;
         if inner.placement != Placement::None {
             return Err(ApiError::conflict("unload the model before deleting its files"));
         }
-        files::set_complete(&self.data_dir, &self.profile.model().id, false)
+        files::set_complete(&self.data_dir, &model.id, false)
             .map_err(|error| ApiError::internal(format!("cannot delete model files: {error}")))?;
         Ok(Ack {})
     }
 
-    fn check_model(&self, id: Option<&str>) -> Result<(), ApiError> {
-        let model = &self.profile.model().id;
-        if id.is_some_and(|id| id != model) {
+    /// The model of this worker, when `id` names it or names none.
+    fn known_model(&self, id: Option<&str>) -> Result<&ModelDescriptor, ApiError> {
+        let Some(model) = self.profile.model() else {
+            return Err(ApiError::invalid_params("this worker has no model"));
+        };
+        if id.is_some_and(|id| id != model.id) {
             return Err(ApiError::invalid_params(format!(
-                "unknown model, this worker offers `{model}`"
+                "unknown model, this worker offers `{}`",
+                model.id
             )));
         }
-        Ok(())
+        Ok(model)
     }
 
     /// Ask the running job to stop at its next step. Cancelling when nothing runs is harmless,
@@ -264,7 +277,11 @@ impl Shared {
         inner.job = Some(WorkerJob {
             id: id.to_owned(),
             kind,
-            model: (kind == WorkerJobKind::Fetch).then(|| self.profile.model().id.clone()),
+            model: self
+                .profile
+                .model()
+                .filter(|_| kind == WorkerJobKind::Fetch)
+                .map(|model| model.id.clone()),
             state: WorkerJobState::Running,
             progress: Progress {
                 stage: first.map_or(LOADING, |s| s.name).to_owned(),
@@ -313,8 +330,8 @@ impl Shared {
                 }
             }
             if stage.name == LOADING {
-                let model = &self.profile.model().id;
-                if model != crate::tasks::animation::MODEL {
+                let model = self.profile.model().map(|model| model.id.as_str());
+                if let Some(model) = model.filter(|id| *id != crate::tasks::animation::MODEL) {
                     files::set_complete(&self.data_dir, model, true)
                         .map_err(|error| internal(format!("cannot record model files: {error}")))?;
                 }
@@ -348,7 +365,7 @@ impl Shared {
             Ok(Err(e)) => return Err(internal(format!("cannot write the result: {e}"))),
             Err(e) => return Err(internal(format!("writing the result failed: {e}"))),
         };
-        let need = self.profile.model().memory;
+        let need = self.profile.model().map(|model| model.memory).unwrap_or_default();
         Ok(TaskResult {
             artefacts,
             metadata,

@@ -4,6 +4,7 @@
 //! validation, so a parameter the task does not know is an error, not something ignored.
 
 pub mod animation;
+pub mod assembly;
 pub mod image;
 pub mod redraw;
 pub mod review;
@@ -61,6 +62,8 @@ pub enum TaskParams {
     ModelReview(review::ModelParams),
     Rig(rig::Params),
     Animation(animation::Params),
+    Place(assembly::PlaceParams),
+    Merge(assembly::MergeParams),
 }
 
 impl TaskParams {
@@ -81,6 +84,8 @@ impl TaskParams {
             }
             rig::TASK => rig::Params::parse(params, data_dir).map(Self::Rig),
             animation::TASK => animation::Params::parse(params, data_dir).map(Self::Animation),
+            assembly::PLACE_TASK => assembly::PlaceParams::parse(params, data_dir).map(Self::Place),
+            assembly::MERGE_TASK => assembly::MergeParams::parse(params, data_dir).map(Self::Merge),
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -93,6 +98,8 @@ impl TaskParams {
             Self::Review(_) | Self::ModelReview(_) => review::stages(),
             Self::Rig(p) => p.stages(),
             Self::Animation(p) => p.stages(),
+            Self::Place(_) => assembly::place_stages(),
+            Self::Merge(_) => assembly::merge_stages(),
         }
     }
 
@@ -114,6 +121,8 @@ impl TaskParams {
             Self::ModelReview(p) => p.simulate_failure,
             Self::Rig(p) => p.simulate_failure,
             Self::Animation(p) => p.simulate_failure,
+            Self::Place(p) => p.simulate_failure,
+            Self::Merge(p) => p.simulate_failure,
         }
     }
 
@@ -130,6 +139,8 @@ impl TaskParams {
             Self::ModelReview(p) => p.write(),
             Self::Rig(p) => p.write(data_dir, &absolute, output_dir),
             Self::Animation(p) => p.write(data_dir, &absolute, output_dir),
+            Self::Place(p) => p.write(&absolute, output_dir),
+            Self::Merge(p) => p.write(&absolute, output_dir),
         }
     }
 }
