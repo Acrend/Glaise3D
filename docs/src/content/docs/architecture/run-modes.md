@@ -18,10 +18,11 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | Files | `Taskfile.yml`, `compose.yaml` and `compose.dev.yaml` together | `compose.yaml` and an optional `.env` |
 
 > [!NOTE]
-> Five real workers exist: with an NVIDIA GPU, `task up:gpu` (the `compose.gpu.yaml` overlay)
+> Six real workers exist: with an NVIDIA GPU, `task up:gpu` (the `compose.gpu.yaml` overlay)
 > replaces the simulated workers by FLUX.2 klein 4B for images, TRELLIS.2 for 3D models, a
-> vision model for reviews, SkinTokens for rigs and UniMate for animations (downloaded only
-> when the user agrees). Otherwise today both modes start the **demo**: the real control plane
+> vision model for reviews, SkinTokens for rigs, UniMate for animations (downloaded only
+> when the user agrees) and the assembly of pieces, which needs no model and no GPU. Otherwise
+> today both modes start the **demo**: the real control plane
 > and interface with simulated workers, so no GPU is needed. `task up` builds the image from the
 > sources and serves it on <http://localhost:7900>; `task ui:dev` adds the interface with hot
 > reload on port 7920. Rust sources are not mounted yet: run `task up` again after changing them
@@ -59,6 +60,16 @@ docker compose up
 
 Building locally stays possible (`docker compose build`) for people who prefer not to pull images,
 and that build must not need the developer tooling.
+
+### Bringing a library of the prototype
+
+Set `GLAISE_PROTOTYPE_LIBRARY` to the folder of a prototype (its checkout, its data directory or
+its `items` folder) before starting: the folder is mounted read-only and the library of the
+interface offers to import it. Files are copied into the data volume, on a file system that
+shares blocks between copies when it can. On a system with SELinux in enforcing mode the
+container cannot read a folder of your home as it is: either label the folder for containers
+(`chcon -Rt container_file_t`), or start the control plane with labels turned off for it
+(`security_opt: ["label=disable"]` in a `compose.override.yaml`).
 
 ## After 1.0: desktop packages
 

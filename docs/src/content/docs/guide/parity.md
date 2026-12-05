@@ -19,12 +19,12 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Text or a brought picture to a 3D model, from one window | Done |
 | Several pictures of one prompt; seed | Done |
 | Steps and guidance of the picture | Drop proposed: the image model is distilled to four steps and takes no guidance |
-| Framing presets (auto, object, character, free) and the warning about held objects | 0.6.0, with characters |
-| Editing a picture by an instruction | 0.6.0 |
+| Framing presets (auto, object, character, free) and the warning about held objects | Done, with a creature preset too |
+| Editing a picture by an instruction | Done |
 | Starting again from a picture or from its settings | Done |
 | Fineness of the 3D model: 512, 1024 or 1536 | Done |
 | Choice of the image model, the cut-out model, the rasteriser and the 3D engine | Drop proposed: one free model per step in 1.0 ([ADR 0017](../decisions/0017-shape-worker-of-free-software.md)); the alternatives of the prototype were not free or did not win their duels |
-| A character taken from a photograph (front, back and profile pictures) | 0.6.0 |
+| A character taken from a photograph (front, back and profile pictures) | Done |
 | One switch that chains picture, closed mesh, rig and animations | Done: picture, 3D model, rig and the five usual clips in one request. The closed mesh for rigging is the game export for now |
 | Queue with progress, cancellation and clearing | Done |
 
@@ -33,7 +33,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | One entry per picture, with search, filters that add up and a choice of order | Done |
-| Grid or list, keyboard navigation, "new" badge | 0.8.0 |
+| Grid or list, keyboard navigation, "new" badge | Done |
 | 3D generations kept with their latent; exporting again without generating | Done |
 | Exports kept as versions | Done |
 | Identity card of a version and "use these settings" | Done |
@@ -42,14 +42,14 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| All-round preset (500,000 triangles, 4K) and game preset (60,000, 2K) | Done, without the normal map of the game preset |
+| All-round preset (500,000 triangles, 4K) and game preset (60,000, 2K) | Done |
 | Rig preset (50,000 triangles, openings closed) | Drop proposed: every export is already one closed skin, and the game preset (60,000 triangles) is what a rig wants ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)) |
-| The source picture projected onto the texture | 0.6.0: it decided the sharpness of textures in every comparison of the prototype |
-| A number of triangles chosen freely; normal map | 0.6.0 |
-| Quad retopology | 0.6.0: it needs Blender, which arrives with the rig worker |
+| The source picture projected onto the texture | Done by a search of the camera without gradients; the repainted back and side views are not ported |
+| A number of triangles chosen freely; normal map | Done |
+| Quad retopology | Not done. Drop proposed for 1.0: it needs Blender in the shape worker |
 | Neural low-poly (LATO.2), relief refinement (Hi3D) | Drop proposed: both were experimental in the prototype |
 | Refined or grafted head; back and sides painted again | Drop proposed: kept "on demand" only in the prototype, minutes per model, and they need the duels below |
-| Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Drop proposed, except automatic straightening: 0.6.0 |
+| Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Automatic straightening: done. The others: drop proposed |
 | GLB | Done |
 | OBJ and STL | Done, built in the interface ([ADR 0023](../decisions/0023-derived-files-are-built-in-the-interface.md)) |
 | Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB: done. One FBX per clip |
@@ -76,19 +76,19 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| Splitting a character into pieces; doing one piece again | 0.6.0 |
-| Assembly: placing, moving, merging into one mesh and one atlas | 0.6.0 |
+| Splitting a character into pieces; doing one piece again | Done. The wording of four pieces was redone for FLUX.2 klein 4B; the torso piece is still unreliable on it |
+| Assembly: placing, moving, merging into one mesh and one atlas | Done. The merged model has no board of views yet, so it cannot be reviewed |
 
 ## Memory, models, look, access
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| Memory panel: what is in VRAM, in RAM and on disk; parking or unloading a model | 0.7.0. The control plane already parks and unloads models under a budget |
-| A chip per step that names the model; a window that lists the models with licence, size and state on disk | The chips: done. The window: 0.7.0. The licence of each model is already shown |
-| Downloading models | Done for real (the prototype's manager was a mock-up); choosing what to download and deleting: 0.7.0 |
+| Memory panel: what is in VRAM, in RAM and on disk; parking or unloading a model | Done, with a budget read from the machine. No real model has a measured reduced mode yet |
+| A chip per step that names the model; a window that lists the models with licence, size and state on disk | Done |
+| Downloading models | Done for real (the prototype's manager was a mock-up), with the choice of what to download and deletion |
 | Licence of every file, rolled up from the tools that made it | Done |
 | Twelve palettes and three skins | The twelve palettes: done. The three skins: drop proposed |
 | Phone layout | Done with the layout of the prototype; not yet tried on a real phone |
 | Gate for access from another machine (one token, attempt limits) | 0.9.x |
 | Viewer: textured, colour, clay, wireframe | Done |
-| Viewer: comparison of two models | 0.8.0 |
+| Viewer: comparison of two models | Done |

@@ -23,8 +23,10 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 > un modèle 3D à la demande, et un modèle 3D reçoit un squelette et ses poids de skinning
 > (SkinTokens, MIT), puis un clip à partir d'une phrase (UniMate, CC BY-NC 4.0 : pas d'usage
 > commercial, téléchargé seulement si vous l'acceptez), enregistrés en GLB et en FBX. Une seule
-> demande peut tout enchaîner, du prompt au personnage avec ses cinq clips usuels. Sans GPU,
-> toute l'application tourne en **démo** avec des workers simulés.
+> demande peut tout enchaîner, du prompt au personnage avec ses cinq clips usuels. Une image se
+> modifie, un personnage se tire d'une photo, se découpe en pièces et se réassemble en un seul
+> modèle ; le budget mémoire est lu sur la machine, et une bibliothèque du prototype s'importe.
+> Sans GPU, toute l'application tourne en **démo** avec des workers simulés.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 

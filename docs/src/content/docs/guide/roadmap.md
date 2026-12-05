@@ -13,7 +13,8 @@ sidebar:
 The rewrite proceeds in thin vertical slices. Each milestone leaves `main` in a state that can be
 run, tested in CI and released.
 
-**Where it stands:** milestones 0.1.0 and 0.2.0 are built, and most of 0.3.0. The control plane,
+**Where it stands:** everything up to 0.5.0 is built, and 0.6.0 to 0.8.0 are written (see below).
+Milestones 0.1.0 and 0.2.0 came first, then most of 0.3.0. The control plane,
 simulated workers and the first screen of the interface run end to end with `docker compose up`,
 under browser tests. With `task up:gpu` two real workers replace the simulated ones: text to image
 with FLUX.2 klein 4B, and image to textured 3D model with TRELLIS.2, with two export presets. The
@@ -52,6 +53,39 @@ The interface was rebuilt on the layout of the prototype during 0.5.0: a 3D view
 the centre and lives for the whole session, a tab per stage of a creation, thumbnails in the
 library and the history, variants and versions beside the model, VRAM and RAM gauges, twelve
 colour themes, and a phone layout.
+
+0.6.0, 0.7.0 and 0.8.0 are written and not released yet. For 0.6.0: a picture is edited by an
+instruction, or becomes the front view of a character taken from a photograph, with its back and
+its sides. What is drawn from a picture is an entry of the library of its own that names its
+source ([ADR 0025](../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)). A
+framing, chosen or read from the prompt, completes the prompt of a picture. A character is split
+into pieces, each drawn alone and given its 3D model; a sixth real worker, on the CPU, places the
+pieces against the picture and a one-block model of the whole character and merges them into one
+model with one texture, and an editor moves, turns, scales and mirrors a piece in between. A 3D
+model has a chosen number of triangles, a normal map that keeps the relief the reduction loses,
+is turned to face the front, and gets the source picture projected onto its texture. On an RTX
+5090 the whole path ran from a prompt to an assembled character. What 0.6.0 leaves out: quad
+retopology. Its known weakness: the pieces are drawn by FLUX.2 klein 4B, not by the image model
+the prototype tuned its wording on. The body, the head with its hair, the bald head, the hair, the
+legs, the arm, the hand and the foot came out right on the two characters tried; the torso did
+not, and the hair may change length.
+
+For 0.7.0: the memory budget is read from the machine (the card, what is free on it, the RAM),
+may be chosen in the interface and is then remembered. A panel opened from the gauges shows what
+holds memory and parks or unloads the model of an idle worker. A window lists every model with
+its licence, its size on disk, whether its files are there and whether it fits the budget,
+downloads it and deletes it
+([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+What it leaves out: a model may declare a reduced need, which the planner honours, but none of
+the real models has been measured in such a mode, so each one fits a budget or does not. The
+[memory tiers](hardware.md) below 32 GB of VRAM are therefore still untried.
+
+For 0.8.0: a library of the prototype is imported from the interface. Each picture, 3D model,
+rig and clip becomes a finished job with its file copied
+([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)); the 646
+items of a real library came through. The library is read page by page, shows a grid or a list,
+is walked with the arrow keys and marks what was never opened. Two models of a creation are
+compared side by side with linked cameras.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

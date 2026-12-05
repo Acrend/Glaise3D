@@ -13,7 +13,8 @@ sidebar:
 La réécriture avance par fines tranches verticales. Chaque jalon laisse `main` dans un état qui se
 lance, se teste en CI et se publie.
 
-**Où en est-on :** les jalons 0.1.0 et 0.2.0 sont construits, et l'essentiel du 0.3.0. Le plan de
+**Où en est-on :** tout est construit jusqu'au 0.5.0, et les versions 0.6.0 à 0.8.0 sont écrites
+(voir plus bas). Les jalons 0.1.0 et 0.2.0 sont venus d'abord, puis l'essentiel du 0.3.0. Le plan de
 contrôle, des workers simulés et le premier écran de l'interface tournent de bout en bout avec
 `docker compose up`, sous tests navigateur. Avec `task up:gpu`, deux vrais workers remplacent les
 workers simulés : texte vers image avec FLUX.2 klein 4B, et image vers modèle 3D texturé avec
@@ -56,6 +57,42 @@ L'interface a été reconstruite sur la mise en page du prototype pendant le 0.5
 remplit le centre et vit toute la session, un onglet par étape d'une création, des vignettes dans
 la bibliothèque et l'historique, les variantes et les versions à côté du modèle, des jauges de VRAM
 et de RAM, douze thèmes de couleurs, et une mise en page téléphone.
+
+Les versions 0.6.0, 0.7.0 et 0.8.0 sont écrites et pas encore publiées. Pour la 0.6.0 : une image
+est modifiée par une consigne, ou devient la vue de face d'un personnage tiré d'une photo, avec
+son dos et ses profils. Ce qui est tiré d'une image est une entrée de la bibliothèque à part
+entière, qui nomme sa source
+([ADR 0025](../../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)). Un cadrage,
+choisi ou lu dans le prompt, complète le prompt d'une image. Un personnage est découpé en pièces,
+chacune dessinée seule et dotée de son modèle 3D ; un sixième vrai worker, sur le processeur,
+place les pièces d'après l'image et un modèle d'un seul bloc du personnage entier, puis les
+fusionne en un seul modèle avec une seule texture, et un éditeur déplace, tourne, redimensionne et
+retourne une pièce entre les deux. Un modèle 3D a un nombre de triangles choisi, une normal map
+qui garde le relief perdu à la réduction, est tourné face à l'avant, et reçoit l'image source
+projetée sur sa texture. Sur une RTX 5090, le parcours entier a tourné d'un prompt à un personnage
+assemblé. Ce que la 0.6.0 laisse de côté : la retopologie en quads. Sa faiblesse connue : les
+pièces sont dessinées par FLUX.2 klein 4B, et non par le modèle d'image sur lequel le prototype
+avait réglé ses consignes. Le corps, la tête avec ses cheveux, la tête chauve, les cheveux, les
+jambes, le bras, la main et le pied sont sortis justes sur les deux personnages essayés ; le
+torse non, et les cheveux peuvent changer de longueur.
+
+Pour la 0.7.0 : le budget mémoire est lu sur la machine (la carte, ce qui y est libre, la RAM),
+peut être choisi dans l'interface et est alors retenu. Un panneau ouvert depuis les jauges montre
+ce qui occupe la mémoire et range ou décharge le modèle d'un worker au repos. Une fenêtre liste
+chaque modèle avec sa licence, sa taille sur disque, la présence de ses fichiers et s'il tient
+dans le budget, le télécharge et le supprime
+([ADR 0024](../../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+Ce qu'elle laisse de côté : un modèle peut déclarer un besoin réduit, que le planificateur
+respecte, mais aucun des vrais modèles n'a été mesuré dans un tel mode : chacun tient dans un
+budget ou n'y tient pas. Les [paliers de mémoire](../../guide/hardware.md) sous 32 Go de VRAM
+restent donc à essayer.
+
+Pour la 0.8.0 : une bibliothèque du prototype est importée depuis l'interface. Chaque image,
+modèle 3D, rig et clip devient un job terminé dont le fichier est copié
+([ADR 0026](../../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)) ; les 646
+éléments d'une vraie bibliothèque sont passés. La bibliothèque se lit page par page, s'affiche en
+grille ou en liste, se parcourt aux flèches du clavier et marque ce qui n'a jamais été ouvert.
+Deux modèles d'une création se comparent côte à côte, caméras liées.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
