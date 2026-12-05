@@ -5,7 +5,7 @@ sidebar:
   label: "0018 Creations"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-05
+**Status:** Accepted · **Date:** 2026-12-05
 
 ## Context
 
