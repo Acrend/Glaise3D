@@ -31,6 +31,74 @@
         }
       }
     },
+    "/api/v1/imports/image": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Brings a picture in: the body is the file itself, PNG, JPEG or WebP.",
+        "description": "The answer is a job of the task `image.import` that has already succeeded, with the picture\nas its `image` artefact: it can be given to `shape.generate` like a generated one.",
+        "operationId": "import_image",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The name the file had on the user's machine. Kept as a fact, shown in the interface.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The picture file, 64 MB at most",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a PNG, JPEG or WebP file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 64 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -464,7 +532,7 @@
           },
           "worker": {
             "type": "string",
-            "description": "Name of the worker that offers the task."
+            "description": "Name of the worker that offers the task, or `glaise` for what the control plane does\nitself (importing a picture)."
           }
         }
       },

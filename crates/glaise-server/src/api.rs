@@ -6,7 +6,9 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::extract::{Path, Query, State};
+use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -15,10 +17,12 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream, StreamExt};
 use glaise_core::job::JobEvent;
+use glaise_core::picture;
 use glaise_protocol::api::{
-    ApiError, CreateJob, Event, Job, JobList, JobState, SystemInfo, TaskList,
+    ApiError, CONTROL_PLANE, CreateJob, Event, IMPORT_IMAGE_TASK, Job, JobList, JobState,
+    SystemInfo, TaskList,
 };
-use glaise_protocol::common::{ErrorCode, ErrorInfo, TimestampMs};
+use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
 use tower_http::services::{ServeDir, ServeFile};
@@ -27,11 +31,16 @@ use tower_http::trace::TraceLayer;
 use utoipa::{IntoParams, OpenApi};
 
 use crate::app::App;
+use crate::config::JOBS_DIR;
 use crate::store::StoreError;
 use crate::{VERSION, engine};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
 const MAX_LIST_LIMIT: u32 = 500;
+/// The largest picture a user may bring. A 50-megapixel photograph as PNG stays below it.
+const MAX_PICTURE_BYTES: usize = 64 * 1024 * 1024;
+/// What is kept of the name of an imported file: it is shown, never used as a path.
+const MAX_FILE_NAME_CHARS: usize = 200;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -40,7 +49,7 @@ const MAX_LIST_LIMIT: u32 = 500;
         version = "1.0",
         description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand."
     ),
-    paths(system, tasks, list_jobs, create_job, get_job, cancel_job, events)
+    paths(system, tasks, list_jobs, create_job, get_job, cancel_job, import_image, events)
 )]
 pub struct ApiDoc;
 
@@ -75,6 +84,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
+        .route(
+            "/api/v1/imports/image",
+            post(import_image).layer(DefaultBodyLimit::max(MAX_PICTURE_BYTES)),
+        )
         .route("/api/v1/events", get(events))
         .nest("/api/v1/files", files)
         // Anything else under /api is a mistake, not a page of the interface.
@@ -214,6 +227,98 @@ async fn cancel_job(
         }
     }
     Ok(Json(job))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ImportQuery {
+    /// The name the file had on the user's machine. Kept as a fact, shown in the interface.
+    name: Option<String>,
+}
+
+/// Brings a picture in: the body is the file itself, PNG, JPEG or WebP.
+///
+/// The answer is a job of the task `image.import` that has already succeeded, with the picture
+/// as its `image` artefact: it can be given to `shape.generate` like a generated one.
+#[utoipa::path(
+    post, path = "/api/v1/imports/image", tag = "jobs", params(ImportQuery),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream", description = "The picture file, 64 MB at most"),
+    responses(
+        (status = 201, body = Job),
+        (status = 400, body = ApiError, description = "Not a PNG, JPEG or WebP file"),
+        (status = 413, body = ApiError, description = "Larger than 64 MB")
+    )
+)]
+async fn import_image(
+    State(app): State<Arc<App>>,
+    Query(query): Query<ImportQuery>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<(StatusCode, Json<Job>), Failure> {
+    let bytes = body.map_err(|rejection| {
+        // The only rejection a client can cause is a body over the limit.
+        let megabytes = MAX_PICTURE_BYTES / (1024 * 1024);
+        let message =
+            format!("the picture cannot be read ({rejection}); the limit is {megabytes} MB");
+        Failure::new(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::InvalidParams, message)
+    })?;
+    let Some(format) = picture::recognise(&bytes) else {
+        return Err(Failure::new(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidParams,
+            "the file is not a PNG, JPEG or WebP picture",
+        ));
+    };
+
+    // The file is named by the control plane, from what it recognised: the name and the type
+    // announced by the client decide nothing.
+    let id = uuid::Uuid::now_v7().simple().to_string();
+    let file_name = format!("image.{}", format.extension());
+    let folder = app.config.jobs_dir().join(&id);
+    let stored = async {
+        tokio::fs::create_dir_all(&folder).await?;
+        tokio::fs::write(folder.join(&file_name), &bytes).await
+    };
+    if let Err(error) = stored.await {
+        tracing::error!(%error, folder = %folder.display(), "could not store an imported picture");
+        return Err(Failure::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::Internal,
+            "internal error, see the server log",
+        ));
+    }
+
+    let mut params = serde_json::Map::new();
+    if let Some(name) = query.name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+        let kept: String = name.chars().take(MAX_FILE_NAME_CHARS).collect();
+        params.insert("file_name".into(), kept.into());
+    }
+    let now = TimestampMs::now();
+    let job = Job {
+        id: id.clone(),
+        task: IMPORT_IMAGE_TASK.into(),
+        params: params.into(),
+        state: JobState::Succeeded,
+        worker: CONTROL_PLANE.into(),
+        progress: None,
+        result: Some(TaskResult {
+            artefacts: vec![Artefact {
+                role: "image".into(),
+                path: format!("{JOBS_DIR}/{id}/{file_name}"),
+                media_type: format.media_type().into(),
+                bytes: bytes.len() as u64,
+            }],
+            metadata: serde_json::Map::new(),
+            measure: None,
+        }),
+        error: None,
+        created_at: now,
+        started_at: Some(now),
+        ended_at: Some(now),
+    };
+    // The lane only orders jobs that wait, and this one never does.
+    app.store.insert(&job, Lane::Cpu)?;
+    app.announce(Event::Job { job: Box::new(job.clone()) });
+    Ok((StatusCode::CREATED, Json(job)))
 }
 
 /// Live updates as server-sent events.

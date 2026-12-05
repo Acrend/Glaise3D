@@ -26,6 +26,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Brings a picture in: the body is the file itself, PNG, JPEG or WebP.
+         * @description The answer is a job of the task `image.import` that has already succeeded, with the picture
+         *     as its `image` artefact: it can be given to `shape.generate` like a generated one.
+         */
+        post: operations["import_image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -168,7 +189,10 @@ export interface components {
             state: components["schemas"]["JobState"];
             /** @description Task name, for example `image.generate`. */
             task: string;
-            /** @description Name of the worker that offers the task. */
+            /**
+             * @description Name of the worker that offers the task, or `glaise` for what the control plane does
+             *     itself (importing a picture).
+             */
             worker: string;
         };
         JobList: {
@@ -375,6 +399,51 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    import_image: {
+        parameters: {
+            query?: {
+                /** @description The name the file had on the user's machine. Kept as a fact, shown in the interface. */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The picture file, 64 MB at most */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Not a PNG, JPEG or WebP file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Larger than 64 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

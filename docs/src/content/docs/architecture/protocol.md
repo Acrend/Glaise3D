@@ -54,11 +54,18 @@ All paths start with `/api/v1`.
 | `POST /jobs` | Queue a job: a task name and its parameters |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |
 | `POST /jobs/{id}/cancel` | Cancel a queued or running job |
+| `POST /imports/image` | Bring a picture in: the body is the file (PNG, JPEG or WebP, 64 MB at most) |
 | `GET /events` | Live updates as server-sent events (`job`, `workers`) |
 | `GET /files/jobs/...` | The files a job produced |
 
 A job is `queued`, then `running`, then `succeeded`, `failed` or `cancelled`. One GPU job runs
 at a time, in arrival order; a job that needs no GPU does not wait behind it.
+
+A picture brought by the user is recorded as a job too: task `image.import`, worker `glaise`,
+already `succeeded`, with the picture as its `image` artefact. A file is therefore found, shown
+and reused the same way whether a model made it or a person brought it. The control plane names
+the stored file itself, from the format it recognises in the first bytes; the name sent by the
+client is kept as a fact (`params.file_name`) and never used as a path.
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.

@@ -32,6 +32,14 @@ impl JobState {
     }
 }
 
+/// The task of a picture brought by the user. `POST /api/v1/imports/image` records it as a job
+/// that has already succeeded, so that a file is found the same way whether a model made it or
+/// a person brought it.
+pub const IMPORT_IMAGE_TASK: &str = "image.import";
+
+/// The `worker` of a job the control plane carried out itself.
+pub const CONTROL_PLANE: &str = "glaise";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Job {
     pub id: String,
@@ -40,7 +48,8 @@ pub struct Job {
     #[schema(value_type = Object)]
     pub params: Value,
     pub state: JobState,
-    /// Name of the worker that offers the task.
+    /// Name of the worker that offers the task, or `glaise` for what the control plane does
+    /// itself (importing a picture).
     pub worker: String,
     /// Present while the job is running.
     pub progress: Option<Progress>,

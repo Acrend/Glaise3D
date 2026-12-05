@@ -141,6 +141,14 @@ impl Studio {
         (response.status(), response.json().await.expect("a JSON body"))
     }
 
+    /// Sends a file as an imported picture and returns the answer as it came.
+    async fn import(&self, bytes: Vec<u8>, name: &str) -> (StatusCode, Value) {
+        let url = self.url("/api/v1/imports/image");
+        let url = reqwest::Url::parse_with_params(&url, [("name", name)]).expect("a URL");
+        let response = self.http.post(url).body(bytes).send().await.expect("request");
+        (response.status(), response.json().await.expect("a JSON body"))
+    }
+
     async fn cancel(&self, id: &str) -> (StatusCode, Value) {
         let response = self.http.post(self.url(&format!("/api/v1/jobs/{id}/cancel"))).send().await;
         let response = response.expect("request");
@@ -411,6 +419,75 @@ async fn a_job_is_cancelled_at_once_while_a_model_is_being_parked() {
     // The answer came while the model was still on its way out: nobody waited for it.
     let still_parking = worker_status(&studio.http, &studio.image_url).await;
     assert_eq!(still_parking.model.placement, Placement::Gpu);
+}
+
+/// The start of a PNG file. The control plane reads the signature only; decoding is a worker's
+/// business.
+const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+#[tokio::test]
+async fn an_imported_picture_is_a_finished_job_that_a_shape_job_can_use() {
+    let studio = Studio::start(FAST, None).await;
+
+    let (status, body) = studio.import(PNG_START.to_vec(), "my cat.png").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let imported: Job = serde_json::from_value(body).expect("a job");
+    assert_eq!(imported.task, "image.import");
+    assert_eq!(imported.state, JobState::Succeeded);
+    assert_eq!(imported.worker, "glaise");
+    assert_eq!(imported.params["file_name"], "my cat.png");
+    let artefact = &imported.result.as_ref().expect("a result").artefacts[0];
+    assert_eq!((artefact.role.as_str(), artefact.media_type.as_str()), ("image", "image/png"));
+    assert_eq!(artefact.path, format!("jobs/{}/image.png", imported.id));
+
+    // It is stored, listed with the other jobs, and served back byte for byte.
+    assert_eq!(studio.job(&imported.id).await, imported);
+    let file = studio.get(&format!("/api/v1/files/{}", artefact.path)).await;
+    assert_eq!(file.headers()["content-type"], "image/png");
+    assert_eq!(file.bytes().await.expect("the file"), PNG_START);
+
+    let shape = studio.create("shape.generate", json!({ "image": artefact.path })).await;
+    studio.wait_for_state(&shape.id, JobState::Succeeded).await;
+}
+
+#[tokio::test]
+async fn the_stored_name_of_an_import_comes_from_its_content_not_from_the_client() {
+    let studio = Studio::start(FAST, None).await;
+
+    // A JPEG sent under a name that tries to leave the folder and to pass for a page.
+    let jpeg = b"\xff\xd8\xff\xe0\0\x10JFIF".to_vec();
+    let (status, body) = studio.import(jpeg, "../../evil.html").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let imported: Job = serde_json::from_value(body).expect("a job");
+    let artefact = &imported.result.as_ref().expect("a result").artefacts[0];
+    assert_eq!(artefact.path, format!("jobs/{}/image.jpg", imported.id));
+    assert_eq!(artefact.media_type, "image/jpeg");
+    assert_eq!(imported.params["file_name"], "../../evil.html"); // kept as a fact, nothing more
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_a_picture_is_refused() {
+    let studio = Studio::start(FAST, None).await;
+
+    for bytes in [b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec(), Vec::new()] {
+        let (status, body) = studio.import(bytes, "drawing.png").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: ApiError = serde_json::from_value(body).expect("an API error");
+        assert_eq!(error.error.code, ErrorCode::InvalidParams);
+    }
+    assert!(studio.jobs().await.is_empty(), "a refused file leaves no job behind");
+}
+
+#[tokio::test]
+async fn a_picture_over_the_size_limit_is_refused_with_a_json_error() {
+    let studio = Studio::start(FAST, None).await;
+
+    let mut too_large = PNG_START.to_vec();
+    too_large.resize(64 * 1024 * 1024 + 1, 0);
+    let (status, body) = studio.import(too_large, "huge.png").await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let error: ApiError = serde_json::from_value(body).expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::InvalidParams);
 }
 
 #[tokio::test]
