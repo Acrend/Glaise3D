@@ -67,8 +67,8 @@ is turned to face the front, and gets the source picture projected onto its text
 5090 the whole path ran from a prompt to an assembled character. What 0.6.0 leaves out: quad
 retopology. Its known weakness: the pieces are drawn by FLUX.2 klein 4B, not by the image model
 the prototype tuned its wording on. The body, the head with its hair, the bald head, the hair, the
-legs, the arm, the hand and the foot came out right on the two characters tried; the torso did
-not, and the hair may change length.
+legs, the arm, the hand and the foot came out right on the two characters tried, and so did the
+torso once its request was worded as an instruction; the hair may change length.
 
 For 0.7.0: the memory budget is read from the machine (the card, what is free on it, the RAM),
 may be chosen in the interface and is then remembered. A panel opened from the gauges shows what

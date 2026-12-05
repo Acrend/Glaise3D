@@ -256,12 +256,13 @@ ISOLATE = (
 # The role texts, each ending in a space before STYLE. {key} is the hair mannequin's colour,
 # {what} the garment or object the user named.
 #
-# The head with its hair, the hair, the legs and the foot are not worded as the prototype
-# worded them. Its texts were tuned on another image model; FLUX.2 klein 4B draws what a text
-# names, even to say it must be kept "if present" or left out: a list of headwear gave every
-# head headphones and horns, and a list of what the legs must not show gave the whole body. These
-# four say what to draw and name nothing else. The torso still comes with a blank head or a
-# whole character on that model: no wording tried on a GPU fixed it.
+# The head with its hair, the hair, the torso, the legs and the foot are not worded as the
+# prototype worded them. Its texts were tuned on another image model; FLUX.2 klein 4B draws what
+# a text names, even to say it must be kept "if present" or left out: a list of headwear gave
+# every head headphones and horns, and a list of what the legs must not show gave the whole
+# body. Four of them say what to draw and name nothing else. The torso is the exception: a
+# description gave a bust with its head on every wording tried, and what worked on two
+# characters is an instruction, as for an edit: what to remove, then what to keep.
 PIECES = {
     "body": (
         "Only the body of the character from the reference image, without its head: everything "
@@ -294,10 +295,10 @@ PIECES = {
         "the fringe of the reference image. Front view. " + ISOLATE
     ),
     "torso": (
-        "Only the upper torso of the character from the reference image, like a tailor mannequin "
-        "bust: from the base of the neck down to just above the waist, sleeves cut cleanly at the "
-        "shoulders, no head, no neck, no arms, no belt, no legs. Three-quarter front view. "
-        + ISOLATE
+        "Remove the head, the neck, both arms and everything below the belt of the character "
+        "from the reference image. Keep only its chest and belly, with the same clothes, in the "
+        "same front view. The openings at the neck, at both shoulders and at the waist are cut "
+        "flat. " + ISOLATE
     ),
     "legs": (
         "Only the legs of the character from the reference image, as a pair of trousers cut off "

@@ -73,8 +73,9 @@ projetée sur sa texture. Sur une RTX 5090, le parcours entier a tourné d'un pr
 assemblé. Ce que la 0.6.0 laisse de côté : la retopologie en quads. Sa faiblesse connue : les
 pièces sont dessinées par FLUX.2 klein 4B, et non par le modèle d'image sur lequel le prototype
 avait réglé ses consignes. Le corps, la tête avec ses cheveux, la tête chauve, les cheveux, les
-jambes, le bras, la main et le pied sont sortis justes sur les deux personnages essayés ; le
-torse non, et les cheveux peuvent changer de longueur.
+jambes, le bras, la main et le pied sont sortis justes sur les deux personnages essayés, et le
+torse aussi une fois sa demande rédigée comme une consigne ; les cheveux peuvent changer de
+longueur.
 
 Pour la 0.7.0 : le budget mémoire est lu sur la machine (la carte, ce qui y est libre, la RAM),
 peut être choisi dans l'interface et est alors retenu. Un panneau ouvert depuis les jauges montre

@@ -12,9 +12,9 @@ avec des résultats simulés ; voyez [Installation](installing.md).
 > [!NOTE]
 > Tout ce qui suit existe, mais tout n'est pas aussi solide. La
 > [feuille de route](roadmap.md) et la [page de parité](../../guide/parity.md) disent ce qui est
-> faible. En particulier, les pièces d'un personnage sont dessinées par FLUX.2 klein 4B : le
-> torse n'est pas sorti correctement sur les personnages essayés, et les cheveux peuvent changer
-> de longueur.
+> faible. En particulier, les pièces d'un personnage sont dessinées par FLUX.2 klein 4B et n'ont
+> été essayées que sur deux personnages : les cheveux peuvent changer de longueur, et une pièce
+> ratée se refait seule.
 
 ## L'écran
 

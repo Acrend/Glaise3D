@@ -148,8 +148,9 @@ STYLE = (
     "on the background, no text."
 )
 
-# The head with its hair, the hair, the legs and the foot are the rewrite's own wording: the
-# prototype's made FLUX.2 klein 4B draw what they listed (see the comment in prompts.py).
+# The head with its hair, the hair, the torso, the legs and the foot are the rewrite's own
+# wording: the prototype's made FLUX.2 klein 4B draw what they listed (see the comment in
+# prompts.py).
 ROLE_TEXTS = {
     "body": (
         "Only the body of the character from the reference image, without its head: "
@@ -185,11 +186,11 @@ ROLE_TEXTS = {
         "most of the frame with a small margin, clean cut surfaces. "
     ),
     "torso": (
-        "Only the upper torso of the character from the reference image, like a tailor "
-        "mannequin bust: from the base of the neck down to just above the waist, sleeves cut "
-        "cleanly at the shoulders, no head, no neck, no arms, no belt, no legs. "
-        "Three-quarter front view. Isolated single piece, nothing else in the image, "
-        "centered and filling most of the frame with a small margin, clean cut surfaces. "
+        "Remove the head, the neck, both arms and everything below the belt of the character "
+        "from the reference image. Keep only its chest and belly, with the same clothes, in "
+        "the same front view. The openings at the neck, at both shoulders and at the waist "
+        "are cut flat. Isolated single piece, nothing else in the image, centered and filling "
+        "most of the frame with a small margin, clean cut surfaces. "
     ),
     "legs": (
         "Only the legs of the character from the reference image, as a pair of "

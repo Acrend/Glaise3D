@@ -12,8 +12,8 @@ results; see [Installing](installing.md).
 > [!NOTE]
 > Everything here exists, but not everything is equally solid. The
 > [roadmap](roadmap.md) and the [parity page](parity.md) say what is weak. In particular, the
-> pieces of a character are drawn by FLUX.2 klein 4B: the torso did not come out right on the
-> characters tried, and the hair may change length.
+> pieces of a character are drawn by FLUX.2 klein 4B and were tried on two characters only: the
+> hair may change length, and a piece that comes out wrong can be done again alone.
 
 ## The screen
 
