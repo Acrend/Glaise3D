@@ -49,9 +49,13 @@ export default defineConfig({
           translations: { fr: 'Guide' },
           items: [
             { slug: 'guide/what-is-glaise3d' },
-            { slug: 'guide/roadmap' },
-            { slug: 'guide/hardware' },
+            { slug: 'guide/installing' },
+            { slug: 'guide/using-the-studio' },
+            { slug: 'guide/remote-access' },
             { slug: 'guide/upgrading' },
+            { slug: 'guide/troubleshooting' },
+            { slug: 'guide/hardware' },
+            { slug: 'guide/roadmap' },
           ],
         },
         {
