@@ -67,6 +67,8 @@ const MAX_FILE_NAME_CHARS: usize = 200;
         import_image,
         list_creations,
         get_creation,
+        crate::prototype::status,
+        crate::prototype::import,
         events
     ),
     // Types that only appear in query parameters are not collected from the paths.
@@ -111,6 +113,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             "/api/v1/imports/image",
             post(import_image).layer(DefaultBodyLimit::max(MAX_PICTURE_BYTES)),
+        )
+        .route(
+            "/api/v1/imports/prototype",
+            get(crate::prototype::status).post(crate::prototype::import),
         )
         .route("/api/v1/events", get(events))
         .nest("/api/v1/files", files)

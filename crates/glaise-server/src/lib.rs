@@ -20,6 +20,7 @@ pub mod config;
 pub mod engine;
 mod management;
 mod memory;
+mod prototype;
 pub mod store;
 pub mod workers;
 

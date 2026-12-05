@@ -33,6 +33,11 @@ pub struct ServeConfig {
     #[arg(long, env = "GLAISE_RAM_BUDGET_MB", requires = "vram_budget_mb")]
     pub ram_budget_mb: Option<u32>,
 
+    /// A library of the prototype to import from: its `items` folder, or a folder around it.
+    /// It is only read.
+    #[arg(long, env = "GLAISE_PROTOTYPE_LIBRARY")]
+    pub prototype_library: Option<PathBuf>,
+
     /// How often workers are asked for their status, in milliseconds.
     #[arg(long, env = "GLAISE_POLL_MS", default_value_t = 500)]
     pub poll_ms: u64,

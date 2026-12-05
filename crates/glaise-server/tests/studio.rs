@@ -101,6 +101,7 @@ impl Studio {
                 worker("animation", &self.animation_url),
             ],
             ui_dir: None,
+            prototype_library: None,
             vram_budget_mb: budget.map(|(vram, _)| vram),
             ram_budget_mb: budget.map(|(_, ram)| ram),
             poll_ms: 20,

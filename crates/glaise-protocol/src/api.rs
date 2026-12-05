@@ -169,6 +169,43 @@ pub struct Deleted {
     pub jobs: Vec<String>,
 }
 
+/// The library of the prototype the control plane was given to read, and how much of it is
+/// already here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PrototypeLibrary {
+    /// False when no library was given, or when the folder holds no item.
+    pub available: bool,
+    /// How many items the library holds.
+    pub items: u32,
+    /// How many of them were imported.
+    pub imported: u32,
+}
+
+/// Body of `POST /api/v1/imports/prototype`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ImportPrototype {
+    /// How many items to import in this request: 10 by default, 50 at most.
+    pub limit: Option<u32>,
+}
+
+/// What one request imported from the library of the prototype.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PrototypeImported {
+    /// The creations that were made, one per item.
+    pub imported: Vec<String>,
+    /// The items that could not be imported, with the reason.
+    pub skipped: Vec<SkippedItem>,
+    /// How many items are still to import.
+    pub remaining: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SkippedItem {
+    /// The folder of the item in the library.
+    pub item: String,
+    pub reason: String,
+}
+
 /// Body of `POST /api/v1/jobs`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct CreateJob {

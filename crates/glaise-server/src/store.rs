@@ -302,6 +302,18 @@ impl Store {
         Ok(updated_at.map(|updated_at| Creation { id: id.to_string(), jobs, updated_at }))
     }
 
+    /// The items of a prototype library that were imported: the job of the picture of each,
+    /// by the identifier the item had in the prototype.
+    pub fn prototype_items(&self) -> Result<std::collections::HashMap<String, String>> {
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT json_extract(params, '$.prototype'), id FROM jobs
+             WHERE id = creation AND json_extract(params, '$.prototype') IS NOT NULL",
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// A job and every job made from it, directly or not, oldest first. Empty when the job
     /// does not exist.
     pub fn line_from(&self, id: &str) -> Result<Vec<Job>> {
