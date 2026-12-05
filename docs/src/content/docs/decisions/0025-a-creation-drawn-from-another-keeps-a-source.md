@@ -43,6 +43,10 @@ library. It needs no model and no GPU, and takes seconds.
 - **The interface holds the placement between the two.** What a person moves by hand is sent
   with the merge, as one matrix per piece. Nothing is stored in between but the draft in the
   browser.
+- **A parameter may be a list of objects.** The pieces of a character are given as one: the
+  worker SDK accepts a dataclass as the type of a parameter or of the items of a list, describes
+  it in the schema of the task and checks it like the rest, a path inside it included. The
+  control plane still reads only the top-level paths to find what a job was made from.
 
 ## Consequences
 

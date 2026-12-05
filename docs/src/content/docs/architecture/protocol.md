@@ -67,6 +67,7 @@ All paths start with `/api/v1`.
 | `GET /creations`, `GET /creations/{id}` | The library: each picture with what was made from it, with a text search |
 | `POST /jobs/{id}/cancel` | Cancel a queued or running job |
 | `POST /imports/image` | Bring a picture in: the body is the file (PNG, JPEG or WebP, 64 MB at most) |
+| `GET /imports/prototype`, `POST /imports/prototype` | Whether a library of the prototype is there with how many of its items are already here, and the import of its next items |
 | `GET /events` | Live updates as server-sent events (`job`, `workers`, `deleted`) |
 | `GET /files/jobs/...` | The files a job produced |
 
@@ -103,8 +104,39 @@ line. A creation is the set of jobs that share it
 ([ADR 0018](../decisions/0018-a-creation-is-a-line-of-jobs.md)). `GET /creations` lists the
 creations whose first job gave a picture or is still at work. Its parameters add up: `search`
 keeps those whose prompt or file name contains the text, `picture` those whose picture was
-`generated` or `brought`, `models` those `with` or `without` a finished 3D model, and `sort`
-orders the list (`updated`, `newest`, `oldest`, or `mark` for the best reviewed pictures first).
+`generated` or `brought`, `models` those `with` or `without` a finished 3D model, `source`
+those drawn from a file of one job, and `sort` orders the list (`updated`, `newest`, `oldest`,
+or `mark` for the best reviewed pictures first). The answer holds `limit` creations at most (100
+by default, 500 at most) from `offset` on, and `total` says how many the filters let through.
+
+Some pictures are made from a picture and are still an entry of the library of their own: a
+picture edited by an instruction, a character taken from a photograph, a piece of a character.
+The task says so in the manifest of its worker (`starts_creation`). Such a job has no `parent`
+and starts its own creation; it names the job it was drawn from as its `source`, which is a
+fact and not a tie: deleting the source leaves it
+([ADR 0025](../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)).
+
+The image worker offers five tasks. `image.generate` takes a prompt and a `framing` (`auto`,
+`object`, `character`, `creature` or `none`) that completes the prompt and decides the format
+when no size is given. `image.edit` redraws a picture after an instruction. `image.character`
+draws the front view of one person of a photograph, in an A pose, a T pose or the pose of the
+photograph; `image.view` draws the back or a side of that front view and stays in its creation.
+`image.piece` draws one piece of a character alone (a body, a head, hair, a limb, a garment or
+an object), and says in its metadata whether the piece exists twice (`mirror`) and, for hair,
+the plain colour (`key`) the head under it was painted with.
+
+The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
+to 500,000), `normal_map` (the detail the reduction loses is baked into a normal map) and
+`straighten` (the model is turned to face the front, by its symmetry). The last two are on
+unless told otherwise.
+
+A library of the prototype is imported as finished jobs
+([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)). The folder
+is named by `GLAISE_PROTOTYPE_LIBRARY` and only ever read. `POST /imports/prototype` imports
+the next items (ten by default, fifty at most) and says how many remain: a client calls it
+until none does. Each picture, 3D model, rig and clip of an item becomes a job of the worker
+`glaise` with the task that would have made it, its file copied, and `imported_from` in its
+metadata; an item already here is never imported twice.
 
 A quality review is a job like the others
 ([ADR 0019](../decisions/0019-the-judge-is-a-worker-around-llama-cpp.md)): the task `image.review`

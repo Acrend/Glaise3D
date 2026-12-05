@@ -11,14 +11,18 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: from a prompt to an animated 3D model (v0.5.0 complete, pieces and assembly
-next).** The control plane and the interface exist and run without a GPU against simulated workers,
-from the prompt to an animated clip. Five real workers exist and need an NVIDIA GPU: the image
-worker (FLUX.2 klein 4B), the shape worker (TRELLIS.2 4B), the judge worker (Qwen3.5 9B in
-llama.cpp), which reviews pictures and 3D models, the rig worker (SkinTokens), which gives a 3D
-model a skeleton, and the animation worker (UniMate), which makes a clip for a rig from a sentence.
-UniMate forbids commercial use: it is downloaded only when the user agrees. One request can chain a
-picture, its 3D model, its rig and its clips. The interface follows the layout of the prototype
+**Current phase: towards parity with the prototype (pieces and assembly, the memory panel and
+the import of a prototype library are written; release candidates next).** The control plane and
+the interface exist and run without a GPU against simulated workers, from the prompt to an
+animated clip. Six real workers exist. Five need an NVIDIA GPU: the image worker (FLUX.2 klein
+4B), which also edits a picture and draws a character and its pieces, the shape worker (TRELLIS.2
+4B), the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures and 3D models, the rig
+worker (SkinTokens), which gives a 3D model a skeleton, and the animation worker (UniMate), which
+makes a clip for a rig from a sentence. The assembly worker has no model and runs on the CPU: it
+places the pieces of a character and merges them into one model. UniMate forbids commercial use:
+it is downloaded only when the user agrees. One request can chain a picture, its 3D model, its rig
+and its clips. The memory budget is detected from the machine, and models are parked, unloaded,
+downloaded and deleted from the interface. The interface follows the layout of the prototype
 (one viewer in the centre, a tab per stage, a library of thumbnails). Check the
 [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
 
@@ -71,6 +75,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task test:ui` | Unit tests of the interface |
 | `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for about twenty minutes, the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
+| `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
 | `task fmt` | Format Rust and interface sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |
