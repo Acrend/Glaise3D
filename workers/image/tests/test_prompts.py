@@ -148,8 +148,8 @@ STYLE = (
     "on the background, no text."
 )
 
-# The head with its hair, the hair and the legs are the rewrite's own wording: the prototype's
-# made FLUX.2 klein 4B draw what they listed (see the comment in prompts.py).
+# The head with its hair, the hair, the legs and the foot are the rewrite's own wording: the
+# prototype's made FLUX.2 klein 4B draw what they listed (see the comment in prompts.py).
 ROLE_TEXTS = {
     "body": (
         "Only the body of the character from the reference image, without its head: "
@@ -211,10 +211,11 @@ ROLE_TEXTS = {
         "of the frame with a small margin, clean cut surfaces. "
     ),
     "foot": (
-        "Only one single right shoe or foot of the character from the reference image, "
-        "standing upright, cut cleanly at the ankle, no leg. Three-quarter front view. "
-        "Isolated single piece, nothing else in the image, centered and filling most of the "
-        "frame with a small margin, clean cut surfaces. "
+        "Only one single shoe of the character from the reference image, shown alone like a "
+        "shoe in a shop: the right shoe, standing upright on its sole, ending in a clean flat "
+        "cut at the ankle. Three-quarter front view. Isolated single piece, nothing else in "
+        "the image, centered and filling most of the frame with a small margin, clean cut "
+        "surfaces. "
     ),
     "garment": (
         "Only this garment of the character from the reference image, shown alone as if worn "

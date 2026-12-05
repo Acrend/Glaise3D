@@ -256,11 +256,12 @@ ISOLATE = (
 # The role texts, each ending in a space before STYLE. {key} is the hair mannequin's colour,
 # {what} the garment or object the user named.
 #
-# The head with its hair, the hair and the legs are not worded as the prototype worded them.
-# Its texts were tuned on another image model; FLUX.2 klein 4B draws what a text names, even
-# to say it must be kept "if present" or left out: a list of headwear gave every head
-# headphones and horns, and a list of what the legs must not show gave the whole body. These
-# three say what to draw and name nothing else.
+# The head with its hair, the hair, the legs and the foot are not worded as the prototype
+# worded them. Its texts were tuned on another image model; FLUX.2 klein 4B draws what a text
+# names, even to say it must be kept "if present" or left out: a list of headwear gave every
+# head headphones and horns, and a list of what the legs must not show gave the whole body. These
+# four say what to draw and name nothing else. The torso still comes with a blank head or a
+# whole character on that model: no wording tried on a GPU fixed it.
 PIECES = {
     "body": (
         "Only the body of the character from the reference image, without its head: everything "
@@ -314,8 +315,9 @@ PIECES = {
         + ISOLATE
     ),
     "foot": (
-        "Only one single right shoe or foot of the character from the reference image, standing "
-        "upright, cut cleanly at the ankle, no leg. Three-quarter front view. " + ISOLATE
+        "Only one single shoe of the character from the reference image, shown alone like a shoe "
+        "in a shop: the right shoe, standing upright on its sole, ending in a clean flat cut at "
+        "the ankle. Three-quarter front view. " + ISOLATE
     ),
     "garment": (
         "Only this garment of the character from the reference image, shown alone as if worn by "
