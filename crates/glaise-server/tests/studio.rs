@@ -247,7 +247,10 @@ async fn the_system_reports_demo_mode_with_both_workers_and_their_tasks() {
     let mut offered: Vec<(&str, &str)> =
         tasks.tasks.iter().map(|info| (info.worker.as_str(), info.task.name.as_str())).collect();
     offered.sort_unstable();
-    assert_eq!(offered, [("image", "image.generate"), ("shape", "shape.generate")]);
+    assert_eq!(
+        offered,
+        [("image", "image.generate"), ("shape", "shape.export"), ("shape", "shape.generate")]
+    );
 }
 
 #[tokio::test]
@@ -296,6 +299,26 @@ async fn a_shape_job_fed_with_the_image_artefact_produces_a_glb() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.bytes().await.expect("a body");
     assert!(body.starts_with(b"glTF"), "not a GLB: {:?}", &body[..body.len().min(8)]);
+}
+
+#[tokio::test]
+async fn a_model_is_exported_again_from_the_latent_its_generation_kept() {
+    let studio = Studio::start(FAST, None).await;
+    let (_, shape) = studio.run_chain().await;
+    let artefacts = &shape.result.as_ref().expect("a result").artefacts;
+    let latent = artefacts.iter().find(|a| a.role == "latent").expect("a latent artefact");
+
+    let params = json!({ "latent": latent.path, "preset": "game" });
+    let export = studio.create("shape.export", params).await;
+    let export = studio.wait_for_state(&export.id, JobState::Succeeded).await;
+
+    let result = export.result.expect("a result");
+    assert_eq!(result.artefacts[0].role, "model");
+    assert_eq!(result.metadata["preset"], "game");
+    assert_eq!(result.metadata["source_latent"], latent.path.as_str());
+    // The same seed gives the same vase: the export is the generation's model again.
+    let first = shape.result.as_ref().expect("a result");
+    assert_eq!(result.metadata["face_count"], first.metadata["face_count"]);
 }
 
 #[tokio::test]

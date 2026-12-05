@@ -1,14 +1,16 @@
 //! `shape.generate`: builds a small vase-like solid of revolution as a GLB file.
+//! `shape.export`: builds the same vase again from the "latent" a generation left behind.
 //!
 //! The vase is faceted (flat shading, one normal per triangle). Its outline and colour come from
-//! the seed, so different seeds give visibly different models.
+//! the seed, so different seeds give visibly different models. The latent of the real worker is
+//! what the model sampled; here it is a small JSON file that remembers the seed.
 
 use std::f32::consts::TAU;
 use std::io;
 use std::path::Path;
 
 use glaise_protocol::common::Artefact;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -17,6 +19,7 @@ use super::{
 use crate::glb::{self, Mesh};
 
 pub const TASK: &str = "shape.generate";
+pub const EXPORT_TASK: &str = "shape.export";
 pub const MODEL: &str = "trellis-2-4b";
 
 const RESOLUTIONS: [u32; 3] = [512, 1024, 1536];
@@ -65,27 +68,125 @@ impl Params {
 
     pub fn write(&self, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         let seed = self.seed.unwrap_or_else(|| default_seed(&self.image));
-        let seed_bits = u64::from(seed);
-        let mesh = vase(seed_bits);
-        let [r, g, b] = hsl_to_rgb(Rng::new(seed_bits).below(360) as f32, 0.6, 0.55);
-        let glb = glb::encode(&mesh, [r, g, b, 1.0]);
-        std::fs::write(dir.join("model.glb"), &glb)?;
+        let (model, mut metadata) = write_vase(seed, dir, output_dir)?;
 
-        let artefact = Artefact {
-            role: "model".into(),
-            path: artefact_path(output_dir, "model.glb"),
-            media_type: "model/gltf-binary".into(),
-            bytes: glb.len() as u64,
+        let latent = serde_json::to_vec(&Latent { seed, resolution: self.resolution })?;
+        std::fs::write(dir.join(LATENT_FILE), &latent)?;
+        let latent = Artefact {
+            role: "latent".into(),
+            path: artefact_path(output_dir, LATENT_FILE),
+            media_type: "application/json".into(),
+            bytes: latent.len() as u64,
         };
-        let mut metadata = Map::new();
+
         metadata.insert("seed".into(), json!(seed));
         metadata.insert("resolution".into(), json!(self.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
-        metadata.insert("vertex_count".into(), json!(mesh.positions.len()));
-        metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
-        Ok(Output { artefacts: vec![artefact], metadata })
+        Ok(Output { artefacts: vec![model, latent], metadata })
     }
+}
+
+const LATENT_FILE: &str = "latent.json";
+
+/// What the simulated generation keeps to build its model again.
+#[derive(Debug, Serialize, Deserialize)]
+struct Latent {
+    seed: u32,
+    resolution: u32,
+}
+
+/// Parameters of `shape.export`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportParams {
+    /// Path of a latent artefact of `shape.generate`, relative to the data directory.
+    latent: String,
+    #[serde(default = "default_preset")]
+    preset: String,
+    pub simulate_failure: Option<SimulatedFailure>,
+}
+
+impl ExportParams {
+    pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
+        let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if !PRESETS.contains(&params.preset.as_str()) {
+            return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
+        }
+        let latent = safe_relative(&params.latent).map_err(|e| format!("`latent`: {e}"))?;
+        if !data_dir.join(latent).is_file() {
+            return Err(format!("`latent`: no file `{}` in the data directory", params.latent));
+        }
+        Ok(params)
+    }
+
+    pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
+        let stored = std::fs::read(data_dir.join(&self.latent))?;
+        let latent: Latent = serde_json::from_slice(&stored)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let (model, mut metadata) = write_vase(latent.seed, dir, output_dir)?;
+        metadata.insert("resolution".into(), json!(latent.resolution));
+        metadata.insert("preset".into(), json!(self.preset));
+        metadata.insert("source_latent".into(), json!(self.latent));
+        Ok(Output { artefacts: vec![model], metadata })
+    }
+}
+
+/// Writes `model.glb` for a seed. Returns its artefact and the facts about the mesh.
+fn write_vase(
+    seed: u32,
+    dir: &Path,
+    output_dir: &Path,
+) -> io::Result<(Artefact, Map<String, Value>)> {
+    let seed_bits = u64::from(seed);
+    let mesh = vase(seed_bits);
+    let [r, g, b] = hsl_to_rgb(Rng::new(seed_bits).below(360) as f32, 0.6, 0.55);
+    let glb = glb::encode(&mesh, [r, g, b, 1.0]);
+    std::fs::write(dir.join("model.glb"), &glb)?;
+
+    let artefact = Artefact {
+        role: "model".into(),
+        path: artefact_path(output_dir, "model.glb"),
+        media_type: "model/gltf-binary".into(),
+        bytes: glb.len() as u64,
+    };
+    let mut metadata = Map::new();
+    metadata.insert("vertex_count".into(), json!(mesh.positions.len()));
+    metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
+    Ok((artefact, metadata))
+}
+
+pub fn export_stages() -> Vec<Stage> {
+    vec![
+        Stage { name: "decoding", label: "Decoding the model", steps: 0, millis: 600 },
+        Stage { name: "meshing", label: "Reducing the mesh", steps: 0, millis: 800 },
+        Stage { name: "texturing", label: "Painting the textures", steps: 0, millis: 1000 },
+    ]
+}
+
+pub fn export_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["latent"],
+        "additionalProperties": false,
+        "properties": {
+            "latent": {
+                "description": "Path of a latent artefact of `shape.generate`, relative to the data directory.",
+                "type": "string"
+            },
+            "preset": {
+                "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K.",
+                "type": "string",
+                "enum": PRESETS,
+                "default": PRESETS[0]
+            },
+            "simulate_failure": {
+                "description": "Mock worker only: make the job fail halfway with this error code.",
+                "type": "string",
+                "enum": ["out_of_memory", "internal"]
+            }
+        }
+    })
 }
 
 pub fn stages() -> Vec<Stage> {

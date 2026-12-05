@@ -35,27 +35,40 @@ impl Profile {
 }
 
 pub fn manifest(kind: ProfileKind) -> WorkerManifest {
-    let (name, task, model) = match kind {
+    let gpu_task = |name: &str, title: &str, model: &str, params_schema| TaskDescriptor {
+        name: name.into(),
+        title: title.into(),
+        lane: Lane::Gpu,
+        model: Some(model.into()),
+        params_schema,
+    };
+    let (name, tasks, model) = match kind {
         ProfileKind::Image => (
             "image",
-            TaskDescriptor {
-                name: image::TASK.into(),
-                title: "Generate an image from a text prompt".into(),
-                lane: Lane::Gpu,
-                model: Some(image::MODEL.into()),
-                params_schema: image::schema(),
-            },
+            vec![gpu_task(
+                image::TASK,
+                "Generate an image from a text prompt",
+                image::MODEL,
+                image::schema(),
+            )],
             image_model(),
         ),
         ProfileKind::Shape => (
             "shape",
-            TaskDescriptor {
-                name: shape::TASK.into(),
-                title: "Generate a textured 3D shape from an image".into(),
-                lane: Lane::Gpu,
-                model: Some(shape::MODEL.into()),
-                params_schema: shape::schema(),
-            },
+            vec![
+                gpu_task(
+                    shape::TASK,
+                    "Generate a textured 3D shape from an image",
+                    shape::MODEL,
+                    shape::schema(),
+                ),
+                gpu_task(
+                    shape::EXPORT_TASK,
+                    "Export a 3D model again",
+                    shape::MODEL,
+                    shape::export_schema(),
+                ),
+            ],
             shape_model(),
         ),
     };
@@ -63,7 +76,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
         protocol: PROTOCOL,
         name: name.into(),
         simulated: true,
-        tasks: vec![task],
+        tasks,
         models: vec![model],
     }
 }

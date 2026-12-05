@@ -51,6 +51,7 @@ pub struct Output {
 pub enum TaskParams {
     Image(image::Params),
     Shape(shape::Params),
+    ShapeExport(shape::ExportParams),
 }
 
 impl TaskParams {
@@ -59,6 +60,9 @@ impl TaskParams {
         match task {
             image::TASK => image::Params::parse(params).map(Self::Image),
             shape::TASK => shape::Params::parse(params, data_dir).map(Self::Shape),
+            shape::EXPORT_TASK => {
+                shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
+            }
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -67,6 +71,7 @@ impl TaskParams {
         match self {
             Self::Image(_) => image::stages(),
             Self::Shape(_) => shape::stages(),
+            Self::ShapeExport(_) => shape::export_stages(),
         }
     }
 
@@ -74,6 +79,7 @@ impl TaskParams {
         match self {
             Self::Image(p) => p.simulate_failure,
             Self::Shape(p) => p.simulate_failure,
+            Self::ShapeExport(p) => p.simulate_failure,
         }
     }
 
@@ -84,6 +90,7 @@ impl TaskParams {
         match self {
             Self::Image(p) => p.write(&absolute, output_dir),
             Self::Shape(p) => p.write(&absolute, output_dir),
+            Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
         }
     }
 }
