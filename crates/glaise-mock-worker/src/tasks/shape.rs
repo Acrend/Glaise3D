@@ -36,7 +36,42 @@ pub struct Params {
     seed: Option<u32>,
     #[serde(default = "default_preset")]
     preset: String,
+    faces: Option<u32>,
+    #[serde(default = "yes")]
+    normal_map: bool,
+    #[serde(default = "yes")]
+    straighten: bool,
     pub simulate_failure: Option<SimulatedFailure>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The choices about the file change nothing in the simulated model: they are checked, and
+/// reported as the real worker reports them.
+fn check_faces(faces: Option<u32>) -> Result<(), String> {
+    match faces {
+        Some(faces) if !(2_000..=500_000).contains(&faces) => {
+            Err(format!("`faces` must be between 2000 and 500000, got {faces}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn report_choices(
+    metadata: &mut Map<String, Value>,
+    preset: &str,
+    faces: Option<u32>,
+    normal_map: bool,
+    straighten: bool,
+) {
+    let of_preset = if preset == "game" { 60_000 } else { 500_000 };
+    metadata.insert("requested_face_count".into(), json!(faces.unwrap_or(of_preset)));
+    metadata.insert("normal_map".into(), json!(normal_map));
+    if straighten {
+        metadata.insert("yaw_degrees".into(), json!(0.0));
+    }
 }
 
 fn default_resolution() -> u32 {
@@ -59,6 +94,7 @@ impl Params {
         if !PRESETS.contains(&params.preset.as_str()) {
             return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
         }
+        check_faces(params.faces)?;
         let image = safe_relative(&params.image).map_err(|e| format!("`image`: {e}"))?;
         if !data_dir.join(image).is_file() {
             return Err(format!("`image`: no file `{}` in the data directory", params.image));
@@ -83,6 +119,7 @@ impl Params {
         metadata.insert("resolution".into(), json!(self.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
+        report_choices(&mut metadata, &self.preset, self.faces, self.normal_map, self.straighten);
         Ok(Output { artefacts: vec![model, views, latent], metadata })
     }
 }
@@ -104,6 +141,11 @@ pub struct ExportParams {
     latent: String,
     #[serde(default = "default_preset")]
     preset: String,
+    faces: Option<u32>,
+    #[serde(default = "yes")]
+    normal_map: bool,
+    #[serde(default = "yes")]
+    straighten: bool,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -113,6 +155,7 @@ impl ExportParams {
         if !PRESETS.contains(&params.preset.as_str()) {
             return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
         }
+        check_faces(params.faces)?;
         let latent = safe_relative(&params.latent).map_err(|e| format!("`latent`: {e}"))?;
         if !data_dir.join(latent).is_file() {
             return Err(format!("`latent`: no file `{}` in the data directory", params.latent));
@@ -128,6 +171,7 @@ impl ExportParams {
         metadata.insert("resolution".into(), json!(latent.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_latent".into(), json!(self.latent));
+        report_choices(&mut metadata, &self.preset, self.faces, self.normal_map, self.straighten);
         Ok(Output { artefacts: vec![model, views], metadata })
     }
 }
@@ -218,6 +262,22 @@ pub fn export_schema() -> Value {
                 "enum": PRESETS,
                 "default": PRESETS[0]
             },
+            "faces": {
+                "description": "Number of triangles to aim for. Absent: what the preset says.",
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 500_000
+            },
+            "normal_map": {
+                "description": "Bake the detail the reduction loses into a normal map.",
+                "type": "boolean",
+                "default": true
+            },
+            "straighten": {
+                "description": "Turn the model to face the front, by its symmetry.",
+                "type": "boolean",
+                "default": true
+            },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -252,6 +312,22 @@ pub fn schema() -> Value {
                 "type": "string",
                 "enum": PRESETS,
                 "default": PRESETS[0]
+            },
+            "faces": {
+                "description": "Number of triangles to aim for. Absent: what the preset says.",
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 500_000
+            },
+            "normal_map": {
+                "description": "Bake the detail the reduction loses into a normal map.",
+                "type": "boolean",
+                "default": true
+            },
+            "straighten": {
+                "description": "Turn the model to face the front, by its symmetry.",
+                "type": "boolean",
+                "default": true
             },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
