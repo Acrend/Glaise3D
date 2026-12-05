@@ -12,6 +12,13 @@
 #   GLAISE_VERSION         the release to run, the one this file belongs to by default
 #   GLAISE_REGISTRY        where the images come from, ghcr.io/acrend by default
 #   GLAISE_PORT            port on this machine, 7900 by default
+#   GLAISE_BIND            address of this machine the port is opened on: 127.0.0.1 (this
+#                          machine only) by default, 0.0.0.0 for every network it is on.
+#                          Anything but a loopback address needs GLAISE_ACCESS_TOKEN.
+#   GLAISE_ACCESS_TOKEN    the token another machine must give once to use the application,
+#                          16 characters at least (`openssl rand -hex 24` makes one). Plain
+#                          HTTP is not encrypted: beyond a home network one trusts, put a VPN
+#                          or a reverse proxy with TLS in front.
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 #   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
@@ -47,9 +54,12 @@ services:
   glaise:
     <<: *app
     ports:
-      # Local only. Glaise3D has no accounts yet: do not expose it to a network you do not trust.
-      - "127.0.0.1:${GLAISE_PORT:-7900}:8080"
+      # This machine only, unless GLAISE_BIND says otherwise (ADR 0027).
+      - "${GLAISE_BIND:-127.0.0.1}:${GLAISE_PORT:-7900}:8080"
     environment:
+      # The control plane refuses to start published beyond this machine without a token.
+      GLAISE_PUBLISHED_ADDRESS: ${GLAISE_BIND:-127.0.0.1}
+      GLAISE_ACCESS_TOKEN: ${GLAISE_ACCESS_TOKEN:-}
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
       # With both variables unset, detect from the simulated GPU and the host's available RAM.
       GLAISE_VRAM_BUDGET_MB:
