@@ -9,7 +9,11 @@
   import ModelSettings from './ModelSettings.svelte';
   import RigChainFields from './RigChainFields.svelte';
 
-  let { job, inModel = false }: { job: Job; inModel?: boolean } = $props();
+  let {
+    job,
+    inModel = false,
+    budgetBlocked = $bindable(false)
+  }: { job: Job; inModel?: boolean; budgetBlocked?: boolean } = $props();
   let resolution = $state<Resolution>(1024);
   let preset = $state<Preset>('all_round');
   let sending = $state(false);
@@ -20,16 +24,23 @@
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
+  const steps = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
+  const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
+
+  $effect(() => {
+    budgetBlocked = overBudget;
+  });
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!image || !offered || sending) return;
+    if (!image || !offered || overBudget || sending) return;
     sending = true;
     try {
       await jobs.create(
         SHAPE_TASK,
         shapeParams(image.path, resolution, rig ? 'game' : preset),
         t('errorCreate'),
-        rig ? rigStep(rigTries, clips, clipTries) : undefined
+        steps
       );
     } finally {
       sending = false;
@@ -44,10 +55,10 @@
   <button
     class="btn primary"
     type="submit"
-    disabled={!offered || sending}
+    disabled={!offered || overBudget || sending}
     aria-describedby="make-blocker"
   >
-    {t('makeModel')}
+    {t(overBudget ? 'modelDoesNotFit' : 'makeModel')}
   </button>
   <p id="make-blocker" class="hint">{offered ? '' : t('noWorkerForModel')}</p>
 </form>

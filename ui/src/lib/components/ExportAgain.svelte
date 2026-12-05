@@ -18,9 +18,11 @@
   const latent = $derived(latentOf(job));
   const offered = $derived(system.offers(EXPORT_TASK));
 
+  const overBudget = $derived(system.overBudget(EXPORT_TASK));
+
   async function exportAgain(event: SubmitEvent) {
     event.preventDefault();
-    if (!latent || sending) return;
+    if (!latent || !offered || overBudget || sending) return;
     sending = true;
     await jobs.create(EXPORT_TASK, exportParams(latent, preset), t('errorCreate'));
     sending = false;
@@ -43,10 +45,10 @@
       <button
         class="btn ghost"
         type="submit"
-        disabled={!offered || sending}
+        disabled={!offered || overBudget || sending}
         aria-describedby="export-blocker"
       >
-        {t('exportAgain')}
+        {t(overBudget ? 'modelDoesNotFit' : 'exportAgain')}
       </button>
     </div>
     <p id="export-blocker" class="hint">{offered ? '' : t('noWorkerForExport')}</p>

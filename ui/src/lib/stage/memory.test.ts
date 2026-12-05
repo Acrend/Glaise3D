@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkerInfo } from '../api/types';
-import { memoryMeters } from './memory';
+import type { ModelDescriptor, WorkerInfo } from '../api/types';
+import { fits, memoryMeters } from './memory';
 
 function worker(name: string, reachable: boolean, vram: number, ram: number): WorkerInfo {
   return {
@@ -42,5 +42,34 @@ describe('memory meters', () => {
   it('handles a zero limit without dividing by zero', () => {
     expect(memoryMeters(workers, { vram_mb: 0, ram_mb: 0 }).vram.fraction).toBe(1);
     expect(memoryMeters([], { vram_mb: 0, ram_mb: 0 }).vram.fraction).toBe(0);
+  });
+});
+
+describe('fits', () => {
+  const model: ModelDescriptor = {
+    id: 'image',
+    title: 'Image',
+    licence: { name: 'MIT', commercial_use: 'allowed' },
+    parked_ram_mb: 2000,
+    memory: { vram_mb: 8000, ram_mb: 3000 },
+    reduced_memory: { vram_mb: 4000, ram_mb: 5000 }
+  };
+
+  it('prefers full memory when both fits are possible', () => {
+    expect(fits(model, { vram_mb: 8000, ram_mb: 5000 })).toBe('full');
+  });
+
+  it('uses the reduced peak only when both limits allow it', () => {
+    expect(fits(model, { vram_mb: 4000, ram_mb: 5000 })).toBe('reduced');
+    expect(fits(model, { vram_mb: 4000, ram_mb: 4999 })).toBe('none');
+  });
+
+  it('uses the declared full peak when there is no reduced option', () => {
+    expect(fits({ ...model, reduced_memory: null }, { vram_mb: 7999, ram_mb: 5000 })).toBe('none');
+  });
+
+  it('does not prevent a job until both model and budget are known', () => {
+    expect(fits(undefined, { vram_mb: 0, ram_mb: 0 })).toBe('unknown');
+    expect(fits(model, null)).toBe('unknown');
   });
 });

@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch';
 import type { LibraryView } from '../library/creations';
 import type { paths } from './schema';
-import type { Creation, Job, Step, SystemInfo, TaskInfo } from './types';
+import type { Creation, Job, MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from './types';
 
 // The interface is served by the control plane (or proxied to it in development),
 // so every request is same-origin.
@@ -67,6 +67,33 @@ async function importImage(file: File, fallbackMessage: string): Promise<Job> {
 
 export const api = {
   system: (failure: string) => unwrap<SystemInfo>(client.GET('/api/v1/system'), failure),
+
+  chooseBudget: (budget: MemoryNeed | null, failure: string) =>
+    unwrap<SystemInfo>(client.PUT('/api/v1/system/budget', { body: { budget } }), failure),
+
+  park: (name: string, failure: string) =>
+    unwrap<WorkerInfo>(
+      client.POST('/api/v1/workers/{name}/park', { params: { path: { name } } }),
+      failure
+    ),
+
+  unload: (name: string, failure: string) =>
+    unwrap<WorkerInfo>(
+      client.POST('/api/v1/workers/{name}/unload', { params: { path: { name } } }),
+      failure
+    ),
+
+  downloadModel: (id: string, failure: string) =>
+    unwrap<WorkerInfo>(
+      client.POST('/api/v1/models/{id}/download', { params: { path: { id } } }),
+      failure
+    ),
+
+  deleteModel: (id: string, failure: string) =>
+    unwrap<WorkerInfo>(
+      client.DELETE('/api/v1/models/{id}/files', { params: { path: { id } } }),
+      failure
+    ),
 
   tasks: async (failure: string): Promise<TaskInfo[]> =>
     (await unwrap(client.GET('/api/v1/tasks'), failure)).tasks,

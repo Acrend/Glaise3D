@@ -90,9 +90,71 @@
 
   <div class="top-actions">
     <ViewSwitch {showScene} {showLibrary} />
+    <button
+      class="icon-btn compact-memory"
+      type="button"
+      aria-label={t('memoryPanel')}
+      aria-haspopup="dialog"
+      aria-expanded={system.panel === 'memory'}
+      aria-controls="memory-dialog"
+      onclick={() => system.openPanel('memory')}
+    >
+      <Icon name="memory" />
+    </button>
+    <button
+      id="btn-models"
+      class="icon-btn"
+      type="button"
+      aria-label={t('modelsTitle')}
+      aria-haspopup="dialog"
+      aria-expanded={system.panel === 'models'}
+      aria-controls="models-dialog"
+      title={t('modelsTitle')}
+      onclick={() => system.openPanel('models')}
+    >
+      <Icon name="download" />
+    </button>
     <ThemeMenu />
     {#if system.version}<span class="version num">
         {t('versionLabel', { version: system.version })}
       </span>{/if}
   </div>
 </header>
+
+<style>
+  .compact-memory {
+    display: none;
+  }
+  .icon-btn[aria-expanded='true'] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  @media (max-width: 980px) {
+    .compact-memory {
+      display: inline-flex;
+      justify-content: center;
+    }
+  }
+  @media (min-width: 981px) and (max-width: 1180px) {
+    .topbar[data-busy='1'] .compact-memory {
+      display: inline-flex;
+    }
+  }
+  @media (max-width: 460px) {
+    .topbar,
+    .brand {
+      gap: 6px;
+    }
+    .top-actions {
+      gap: 4px;
+    }
+    .top-actions .icon-btn {
+      width: 34px;
+      min-width: 34px;
+      height: 36px;
+    }
+    .topbar[data-busy='1'] {
+      gap: 5px;
+    }
+  }
+</style>

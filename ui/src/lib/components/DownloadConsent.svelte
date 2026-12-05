@@ -16,10 +16,11 @@
 
   const model = $derived(modelUsedBy(job, system.workers) ?? modelOfTask(job.task, system.workers));
 
+  const overBudget = $derived(system.overBudget(job.task));
   const refused = $derived(refusedClipsOf(job, jobs.list));
 
   async function download() {
-    if (sending || !refused.length) return;
+    if (overBudget || sending || !refused.length) return;
     sending = true;
     try {
       await jobs.createMany(job.task, refused.map(paramsWithDownload), t('errorCreate'));
@@ -49,8 +50,8 @@
     </dl>
   {/if}
   {#if refused.length}
-    <button class="btn primary" type="button" onclick={download} disabled={sending}>
-      {t('consentAsk')}
+    <button class="btn primary" type="button" onclick={download} disabled={overBudget || sending}>
+      {t(overBudget ? 'modelDoesNotFit' : 'consentAsk')}
     </button>
     {#if refused.length > 1}
       <p class="hint">{t('consentRetryMany', { count: refused.length })}</p>
@@ -58,6 +59,15 @@
   {:else}
     <p class="hint">{t('consentAlreadyRetried')}</p>
   {/if}
+  <button
+    class="btn ghost"
+    type="button"
+    aria-haspopup="dialog"
+    aria-controls="models-dialog"
+    onclick={() => system.openPanel('models')}
+  >
+    {t('modelsOpen')}
+  </button>
 </div>
 
 <style>

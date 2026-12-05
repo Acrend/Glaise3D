@@ -111,11 +111,12 @@
 
   // The pictures shown that have no mark yet, when a judge is there to review them.
   const waiting = $derived(system.offers(REVIEW_TASK) ? unreviewed(library.creations) : []);
+  const reviewOverBudget = $derived(system.overBudget(REVIEW_TASK));
   let asking = $state(false);
 
   /** Queues a review of each of those pictures; their marks arrive on the cards one by one. */
   async function reviewWaiting() {
-    if (asking) return;
+    if (reviewOverBudget || asking) return;
     asking = true;
     const each = waiting.map((one) => reviewParams(one.image, one.request, language.current));
     const created = await jobs.createMany(REVIEW_TASK, each, t('errorCreate'), false);
@@ -246,11 +247,15 @@
         <button
           class="btn tiny ghost lib-review"
           type="button"
-          aria-label={t('libraryReview', { count: waiting.length })}
+          aria-label={reviewOverBudget
+            ? t('modelDoesNotFit')
+            : t('libraryReview', { count: waiting.length })}
           onclick={reviewWaiting}
-          disabled={asking}
+          disabled={reviewOverBudget || asking}
         >
-          {t(wide ? 'libraryReview' : 'libraryReviewShort', { count: waiting.length })}
+          {reviewOverBudget
+            ? t('modelDoesNotFit')
+            : t(wide ? 'libraryReview' : 'libraryReviewShort', { count: waiting.length })}
         </button>
       {/if}
     </div>

@@ -27,11 +27,12 @@
 
   // The licence is read from the manifest, so that a model that changes licence is told as it is.
   const model = $derived(modelOfTask(ANIMATION_TASK, system.workers));
+  const overBudget = $derived(system.overBudget(ANIMATION_TASK));
   const nonCommercial = $derived(model?.licence.commercial_use === 'forbidden');
 
   async function animate(event: SubmitEvent) {
     event.preventDefault();
-    if (prompt.trim() === '' || sending) return;
+    if (prompt.trim() === '' || overBudget || sending) return;
     sending = true;
     // Never `download` from here: the consent card of a failed job is the only way to send it.
     await jobs.create(ANIMATION_TASK, animationParams(rig, prompt, tries, loop), t('errorCreate'));
@@ -39,7 +40,7 @@
   }
 
   async function animateUsual() {
-    if (sending) return;
+    if (overBudget || sending) return;
     sending = true;
     try {
       const each = USUAL_CLIPS.map((clip) => animationParams(rig, clip.prompt, tries, clip.loop));
@@ -78,16 +79,20 @@
         <input type="checkbox" bind:checked={loop} />
         {t('animateLoop')}
       </label>
-      <button class="btn primary" type="submit" disabled={prompt.trim() === '' || sending}>
-        {t('animateAsk')}
+      <button
+        class="btn primary"
+        type="submit"
+        disabled={prompt.trim() === '' || overBudget || sending}
+      >
+        {t(overBudget ? 'modelDoesNotFit' : 'animateAsk')}
       </button>
     </div>
     <button
       class="btn ghost"
       type="button"
-      disabled={sending}
+      disabled={overBudget || sending}
       onclick={animateUsual}
-      aria-label={t('usualClips')}
+      aria-label={t(overBudget ? 'modelDoesNotFit' : 'usualClips')}
     >
       {t('usualClips')} <small>{t('usualClipCount', { count: USUAL_CLIPS.length })}</small>
     </button>

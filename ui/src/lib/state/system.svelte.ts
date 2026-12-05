@@ -1,5 +1,13 @@
 import { api } from '../api/client';
-import type { SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
+import type { MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
+
+import { modelOfTask } from '../jobs/inspect';
+import { fits } from '../stage/memory';
+
+type Panel = 'memory' | 'models';
+let panel = $state<Panel | null>(null);
+let workersRevision = 0;
+let infoRequest = 0;
 
 let info = $state<SystemInfo | null>(null);
 let workers = $state<WorkerInfo[]>([]);
@@ -15,6 +23,21 @@ export const system = {
   },
   get budget() {
     return info?.budget;
+  },
+  get hardware() {
+    return info?.hardware;
+  },
+  get budgetOrigin() {
+    return info?.budget_origin;
+  },
+  get panel() {
+    return panel;
+  },
+  openPanel(next: Panel) {
+    panel = next;
+  },
+  closePanel(current: Panel) {
+    if (panel === current) panel = null;
   },
   get workers() {
     return workers;
@@ -33,19 +56,50 @@ export const system = {
     return !!task && workers.some((worker) => worker.name === task.worker && worker.reachable);
   },
 
+  overBudget(taskName: string, then: readonly Step[] = []): boolean {
+    return (
+      fits(modelOfTask(taskName, workers), info?.budget) === 'none' ||
+      then.some((step) => system.overBudget(step.task, step.then))
+    );
+  },
+
   setWorkers(next: WorkerInfo[]) {
+    workersRevision++;
     workers = next;
   },
 
   async load(failure: string) {
-    const [loaded, loadedTasks] = await Promise.all([api.system(failure), api.tasks(failure)]);
+    await Promise.all([system.refreshInfo(failure), system.refreshTasks(failure)]);
+  },
+
+  async refreshInfo(failure: string) {
+    const revision = workersRevision;
+    const request = ++infoRequest;
+    const loaded = await api.system(failure);
+    if (request !== infoRequest) return;
     info = loaded;
-    workers = loaded.workers;
-    tasks = loadedTasks;
+    if (revision === workersRevision) workers = loaded.workers;
   },
 
   /** A worker that appears or comes back can bring new tasks. */
   async refreshTasks(failure: string) {
     tasks = await api.tasks(failure);
+  },
+
+  async chooseBudget(budget: MemoryNeed | null, failure: string) {
+    const updated = await api.chooseBudget(budget, failure);
+    ++infoRequest;
+    info = updated;
+    await system.refreshInfo(failure);
+  },
+
+  async manageWorker(action: 'park' | 'unload', name: string, failure: string) {
+    await api[action](name, failure);
+    await system.refreshInfo(failure);
+  },
+
+  async manageFiles(action: 'downloadModel' | 'deleteModel', id: string, failure: string) {
+    await api[action](id, failure);
+    await system.refreshInfo(failure);
   }
 };

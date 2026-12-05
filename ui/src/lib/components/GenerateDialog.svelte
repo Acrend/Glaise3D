@@ -80,17 +80,24 @@
 
   const seed = $derived(parseSeed(imageDraft.seedText));
   // The reason why the button is disabled, shown under it instead of leaving the user guessing.
+  const imageOverBudget = $derived(system.overBudget(IMAGE_TASK));
+  const chainOverBudget = $derived(
+    afterImage.some((step) => system.overBudget(step.task, step.then))
+  );
+  const blockedByBudget = $derived(imageOverBudget || chainOverBudget);
   const blocker = $derived(
     !system.offers(IMAGE_TASK)
       ? t('noWorkerForTask')
-      : imageDraft.prompt.trim() === ''
-        ? t('promptRequired')
-        : null
+      : chainOverBudget
+        ? t('chainDoesNotFit')
+        : imageDraft.prompt.trim() === ''
+          ? t('promptRequired')
+          : null
   );
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || blocker || seed === 'invalid') return;
+    if (busy || blocker || blockedByBudget || seed === 'invalid') return;
     sending = true;
     const batch = imageBatch(imageDraft.prompt, imageDraft.size, seed.seed, count);
     const created = await jobs.createMany(IMAGE_TASK, batch, t('errorCreate'), true, afterImage);
@@ -100,7 +107,7 @@
   }
 
   async function importPicture(file: File) {
-    if (busy) return;
+    if (busy || chainOverBudget) return;
     importing = file.name;
     const [shape] = afterImage;
     try {
@@ -257,13 +264,13 @@
           class="visually-hidden"
           type="file"
           accept={PICTURE_ACCEPT}
-          disabled={busy}
+          disabled={busy || chainOverBudget}
           aria-describedby="picture-help"
           onchange={pick}
         />
         <label class="drop" class:over={dragging} for="picture">
           <Icon name="image" />
-          <strong>{t('importChoose')}</strong>
+          <strong>{t(chainOverBudget ? 'modelDoesNotFit' : 'importChoose')}</strong>
           <small id="picture-help">{dragging ? t('importDropHint') : t('importHint')}</small>
         </label>
         <p class="hint" role="status">
@@ -310,10 +317,10 @@
             form="generate-form"
             class="btn primary"
             type="submit"
-            disabled={!!blocker || seed === 'invalid' || busy}
+            disabled={blockedByBudget || !!blocker || seed === 'invalid' || busy}
             aria-describedby="create-blocker"
           >
-            {t('generateImage')}<Icon name="arrow" />
+            {t(blockedByBudget ? 'modelDoesNotFit' : 'generateImage')}<Icon name="arrow" />
           </button>
         </div>
       {/if}

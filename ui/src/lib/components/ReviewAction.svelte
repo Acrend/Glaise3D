@@ -10,12 +10,13 @@
   let { job, model = false }: { job: Job; model?: boolean } = $props();
 
   const task = $derived(model ? MODEL_REVIEW_TASK : REVIEW_TASK);
+  const overBudget = $derived(system.overBudget(task));
   const target = $derived(model ? viewsOf(job) : imageOf(job));
   const reviewed = $derived(target && latestReview(jobs.list, target.path));
   let asking = $state(false);
 
   async function ask() {
-    if (!target || asking) return;
+    if (!target || overBudget || asking) return;
     const reference = model ? referenceOf(job, jobs.list) : null;
     const params = model
       ? modelReviewParams(
@@ -35,7 +36,15 @@
 </script>
 
 {#if target && system.offers(task)}
-  <button class="btn ghost" type="button" disabled={asking} onclick={ask}>
-    {t(reviewed ? 'reviewAgain' : model ? 'modelReviewAsk' : 'reviewAsk')}
+  <button class="btn ghost" type="button" disabled={overBudget || asking} onclick={ask}>
+    {t(
+      overBudget
+        ? 'modelDoesNotFit'
+        : reviewed
+          ? 'reviewAgain'
+          : model
+            ? 'modelReviewAsk'
+            : 'reviewAsk'
+    )}
   </button>
 {/if}

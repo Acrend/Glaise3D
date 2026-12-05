@@ -23,7 +23,12 @@
   import StageProgress from './StageProgress.svelte';
   import StateBadge from './StateBadge.svelte';
 
-  let { active, generate, edit }: { active: boolean; generate: () => void; edit: () => void } =
+  let {
+    active,
+    generate,
+    edit,
+    shapeBudgetBlocked
+  }: { active: boolean; generate: () => void; edit: () => void; shapeBudgetBlocked: boolean } =
     $props();
 
   const labels = {
@@ -169,7 +174,7 @@
     </div>
   {:else if tab === 'image' && line?.picture}
     {#key line.picture.id}
-      <ImageResult job={line.picture} {generate} {reviewing}>
+      <ImageResult job={line.picture} {generate} {reviewing} budgetBlocked={shapeBudgetBlocked}>
         <aside class="stage-side image-side">
           {#if reviewing}
             {#key job.id}<ReviewResult {job} />{/key}

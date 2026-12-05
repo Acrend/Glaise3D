@@ -11,12 +11,14 @@ import { system } from './system.svelte';
 export function startLive(): () => void {
   const report = (error: unknown) => jobs.fail(error, t('errorLoad'));
 
+  let lastOffers = '';
   system.load(t('errorLoad')).catch(report);
 
   return openEventStream({
     onOpen() {
       system.setConnected(true);
       // Events sent while the stream was down are not replayed: fetch the list again.
+      system.load(t('errorLoad')).catch(report);
       jobs.refresh(t('errorLoad')).catch(report);
       void library.refresh(t('errorLoad'));
     },
@@ -30,8 +32,13 @@ export function startLive(): () => void {
       library.forget(ids);
     },
     onWorkers(workers) {
+      const offers = JSON.stringify(workers.map((worker) => worker.manifest));
       system.setWorkers(workers);
-      system.refreshTasks(t('errorLoad')).catch(report);
+      system.refreshInfo(t('errorLoad')).catch(report);
+      if (offers !== lastOffers) {
+        lastOffers = offers;
+        system.refreshTasks(t('errorLoad')).catch(report);
+      }
     }
   });
 }

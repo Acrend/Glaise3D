@@ -20,16 +20,14 @@
   // A hint, not a block: a heavy model can still be rigged, it just works less well.
   const heavy = $derived(isHeavyForRig(job.result?.metadata.face_count));
 
+  const steps = $derived(clips ? clipSteps(clipTries) : []);
+  const overBudget = $derived(system.overBudget(RIG_TASK, steps));
+
   async function rig(event: SubmitEvent) {
     event.preventDefault();
-    if (!model || sending) return;
+    if (!model || overBudget || sending) return;
     sending = true;
-    await jobs.create(
-      RIG_TASK,
-      rigParams(model.path, tries),
-      t('errorCreate'),
-      clips ? clipSteps(clipTries) : undefined
-    );
+    await jobs.create(RIG_TASK, rigParams(model.path, tries), t('errorCreate'), steps);
     sending = false;
   }
 </script>
@@ -52,7 +50,9 @@
           {/each}
         </select>
       </div>
-      <button class="btn ghost" type="submit" disabled={sending}>{t('rigAsk')}</button>
+      <button class="btn ghost" type="submit" disabled={overBudget || sending}>
+        {t(overBudget ? 'modelDoesNotFit' : 'rigAsk')}
+      </button>
     </div>
     <p class="hint">{t('triesHint')}</p>
     <ClipChainFields bind:enabled={clips} bind:tries={clipTries} immediate />

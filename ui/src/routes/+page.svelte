@@ -4,6 +4,8 @@
   import GenerateDialog from '../lib/components/GenerateDialog.svelte';
   import Header from '../lib/components/Header.svelte';
   import Library from '../lib/components/Library.svelte';
+  import MemoryPopover from '../lib/components/MemoryPopover.svelte';
+  import ModelsWindow from '../lib/components/ModelsWindow.svelte';
   import MobileNav from '../lib/components/MobileNav.svelte';
   import Stage from '../lib/components/Stage.svelte';
   import { jobs } from '../lib/state/jobs.svelte';
@@ -14,6 +16,7 @@
   let dialog: GenerateDialog;
   let dialogOpen = $state(false);
   let editOpen = $state(false);
+  let shapeBudgetBlocked = $state(false);
   let phone = $state(false);
   let libraryPanel = $state<'library' | 'history'>('library');
   let phoneTab = $state<'create' | 'stage'>('stage');
@@ -92,6 +95,7 @@
   function shortcuts(event: KeyboardEvent) {
     if (
       dialogOpen ||
+      system.panel !== null ||
       event.repeat ||
       event.altKey ||
       event.ctrlKey ||
@@ -134,10 +138,18 @@
   data-lib={wide ? 'wide' : 'narrow'}
   data-mtab={current}
 >
-  <EditPanel close={() => setEdit(false)} {generate} />
-  <Stage active={!wide && (!phone || current === 'stage')} {generate} edit={editVariant} />
+  <EditPanel close={() => setEdit(false)} {generate} bind:shapeBudgetBlocked />
+  <Stage
+    active={!wide && (!phone || current === 'stage')}
+    {generate}
+    edit={editVariant}
+    {shapeBudgetBlocked}
+  />
   <Library {showScene} bind:panel={libraryPanel} />
 </main>
 
 <MobileNav {current} select={showMobile} />
 <GenerateDialog bind:this={dialog} bind:dialogOpen onCreated={showScene} />
+
+<MemoryPopover />
+<ModelsWindow />

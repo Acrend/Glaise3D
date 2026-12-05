@@ -14,11 +14,13 @@
     job,
     generate,
     reviewing,
+    budgetBlocked,
     children
   }: {
     job: Job;
     generate: () => void;
     reviewing: boolean;
+    budgetBlocked: boolean;
     children: Snippet;
   } = $props();
 
@@ -52,10 +54,10 @@
         class="btn primary"
         type="submit"
         form="make-3d"
-        disabled={!system.offers(SHAPE_TASK)}
+        disabled={!system.offers(SHAPE_TASK) || budgetBlocked}
         aria-describedby="make-blocker"
       >
-        {t('makeModel')}<Icon name="arrow" />
+        {t(budgetBlocked ? 'modelDoesNotFit' : 'makeModel')}<Icon name="arrow" />
       </button>
       {#key job.id}<ReviewAction {job} />{/key}
       {#if job.task === IMAGE_TASK}
