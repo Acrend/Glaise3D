@@ -56,7 +56,7 @@ test("character framing is reported and an edit opens its own creation", async (
     .click();
   await expect(result.locator(".stage-title")).toHaveText("Remove the shield");
   await expect(
-    result.getByRole("link", { name: "Download picture" }),
+    result.getByRole("link", { name: "Download image" }),
   ).toBeVisible();
   const source = result.getByTestId("picture-source");
   await expect(source).toContainText("Drawn from");
