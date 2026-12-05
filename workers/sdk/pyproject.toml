@@ -38,4 +38,11 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["RUF012"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["glaise_worker", "glaise_image", "glaise_shape", "glaise_judge", "glaise_rig"]
+known-first-party = [
+  "glaise_worker",
+  "glaise_image",
+  "glaise_shape",
+  "glaise_judge",
+  "glaise_rig",
+  "glaise_animation",
+]

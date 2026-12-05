@@ -7,10 +7,15 @@
 # `e2e-app` tool container (Node.js), on the network of the application, as `task test:app` does.
 # It prints one line per check, then the measures of the jobs, and exits non-zero on the
 # first failure. It needs a GPU and downloads the models on first use, so it is not part of CI.
+#
+# The animation model forbids commercial use and is only downloaded when a person agrees to it.
+# This test never agrees by itself: when the model is not on the machine it checks that the job
+# says so, and goes no further unless it is run with SMOKE_UNIMATE_DOWNLOAD=1.
 set -eu
 cd "$(dirname "$0")/.."
 
-HOST_UID=$(id -u) HOST_GID=$(id -g) exec docker compose -f compose.dev.yaml run --rm -T e2e-app \
+HOST_UID=$(id -u) HOST_GID=$(id -g) exec docker compose -f compose.dev.yaml run --rm -T \
+  -e SMOKE_UNIMATE_DOWNLOAD="${SMOKE_UNIMATE_DOWNLOAD:-}" e2e-app \
   node --input-type=module -e '
 const base = process.env.APP_URL;
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -197,10 +202,48 @@ const fbxBytes = Buffer.from(await fbxFile.arrayBuffer());
 check(fbxFile.status === 200 && fbxBytes.subarray(0, 18).toString("latin1") === "Kaydara FBX Binary" && fbxBytes.length === fbx.bytes, `the FBX is served and is a binary FBX (${fbx?.bytes} bytes)`);
 check(sixth.job.parent === second.job.id, "the rig says it was made from the model");
 
-// The six jobs form one creation, read back from the library.
+// A clip for the rig, from a sentence. Its model is fetched only when a person agreed: asked
+// without that agreement, the job either finds the files or says they are missing.
+const line = [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
+const movement = { rig: rig.path, prompt: "sways from side to side", tries: 1, seed: 5 };
+const askedClip = await post("/api/v1/jobs", { task: "animation.generate", params: movement });
+check(askedClip.response.ok, `animation job created on the rig (HTTP ${askedClip.response.status})`);
+let seventh = await finish(askedClip.body.id, 40 * 60000);
+line.push(seventh.job.id);
+if (seventh.job.state !== "succeeded") {
+  check(seventh.job.error?.code === "model_missing", `without an agreement the job does not download the model (${seventh.job.error?.code}: ${seventh.job.error?.message})`);
+  if (process.env.SMOKE_UNIMATE_DOWNLOAD === "1") {
+    const agreed = await post("/api/v1/jobs", { task: "animation.generate", params: { ...movement, download: true } });
+    seventh = await finish(agreed.body.id, 40 * 60000);
+    line.push(seventh.job.id);
+  } else {
+    console.log("note the animation model is not on this machine, so no clip was made: SMOKE_UNIMATE_DOWNLOAD=1 agrees to its licence (CC BY-NC 4.0, no commercial use) and tests it");
+    seventh = null;
+  }
+}
+if (seventh) {
+  check(seventh.job.state === "succeeded", `animation job succeeded in ${seconds(seventh.seconds)}${seventh.job.error ? ": " + seventh.job.error.message : ""}`);
+  const clip = seventh.job.result.artefacts.find((a) => a.role === "animation");
+  check(clip && clip.media_type === "model/gltf-binary", `artefact has role animation and type model/gltf-binary (${clip?.bytes} bytes)`);
+  const clipFile = await fetch(new URL(`/api/v1/files/${clip.path}`, base));
+  const clipGlb = Buffer.from(await clipFile.arrayBuffer());
+  check(clipFile.status === 200 && clipGlb.readUInt32LE(0) === 0x46546c67 && clipGlb.readUInt32LE(8) === clipGlb.length, "the clip is served and is a whole binary glTF");
+  const clipGltf = JSON.parse(clipGlb.subarray(20, 20 + clipGlb.readUInt32LE(12)).toString("utf8"));
+  const facts = seventh.job.result.metadata;
+  check((clipGltf.animations ?? []).length === 1 && clipGltf.animations[0].channels.length > 0, `it holds one animation (${clipGltf.animations?.[0]?.channels.length} channels)`);
+  check(facts.duration_s > 0 && facts.bone_count === (clipGltf.skins?.[0]?.joints.length ?? 0), `the worker reported its length (${facts.duration_s} s) and its ${facts.bone_count} bones`);
+  check((clipGltf.images ?? []).length > 0, "the textures of the model came through");
+  const clipFbx = seventh.job.result.artefacts.find((a) => a.role === "fbx");
+  const clipFbxFile = await fetch(new URL(`/api/v1/files/${clipFbx?.path}`, base));
+  const clipFbxBytes = Buffer.from(await clipFbxFile.arrayBuffer());
+  check(clipFbxFile.status === 200 && clipFbxBytes.subarray(0, 18).toString("latin1") === "Kaydara FBX Binary" && clipFbxBytes.length === clipFbx.bytes, `the FBX of the clip is served and is a binary FBX (${clipFbx?.bytes} bytes)`);
+  check(seventh.job.parent === sixth.job.id, "the clip says it was made from the rig");
+}
+
+// All these jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
-const line = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(line === [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id, sixth.job.id].join(" "), "the library holds the image, its model, the export, the two reviews and the rig as one creation");
+const held = (creation.jobs ?? []).map((job) => job.id).join(" ");
+check(held === line.join(" "), `the library holds the image, its model, the export, the two reviews, the rig and what was asked of it as one creation (${line.length} jobs)`);
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
@@ -216,7 +259,8 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth], ["rig", sixth]]) {
+for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth], ["rig", sixth], ["animation", seventh]]) {
+  if (!run) continue;
   console.log(`\nmeasures of the ${name} job:`);
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
   console.log(`  wall clock including queue: ${seconds(run.seconds)}`);

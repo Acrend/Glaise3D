@@ -37,12 +37,15 @@ l'instant : un second avis par un autre modèle de vision, et les duels entre de
 Le 0.5.0 est en cours. Un modèle 3D terminé peut être riggé : un quatrième vrai worker lance
 SkinTokens, tire un à trois rigs, lisse leurs poids de skinning quand les mesures disent que cela
 aide, garde le meilleur et l'enregistre en GLB et en FBX. La vue 3D montre le squelette. À partir
-d'un rig, une phrase demande un clip d'animation, que la vue 3D joue ; cette dernière étape
-n'existe qu'en démo, avec un worker simulé, tant que le vrai worker d'animation n'est pas écrit.
-Son modèle interdit l'usage commercial : il ne sera téléchargé que si l'utilisateur l'accepte, et
-l'écran qui pose la question existe déjà
+d'un rig, une phrase demande un clip d'animation, que la vue 3D joue : un cinquième vrai worker
+lance UniMate, tire un à quatre mouvements, repose chacun au sol, le lisse, le coupe à son cycle
+quand une boucle est demandée, et garde celui qui a le moins de défauts mesurés, en GLB et en
+FBX. Son modèle interdit l'usage commercial : il n'est téléchargé que si l'utilisateur l'accepte,
+sur un écran qui pose la question
 ([ADR 0021](../../decisions/0021-rig-and-animation-workers.md)). La fiche d'identité d'un résultat
-dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée.
+dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée. Ce
+qui manque encore au 0.5.0 : le jeu de clips usuels en une fois, et tous les clips d'un
+personnage dans un seul fichier.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

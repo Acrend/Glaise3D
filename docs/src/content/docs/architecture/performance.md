@@ -114,6 +114,21 @@ then 2 to 3 seconds per rig drawn. Three tries cost little more than one, which 
 share one child process. Between two jobs the worker holds nothing: no VRAM, about 100 MB of
 RAM.
 
+The animation worker was measured the same way, on a character of 57,000 triangles and 65
+bones, one run each:
+
+| Job | Time | VRAM | RAM peak of the container |
+| --- | --- | --- | --- |
+| A clip, one try | 29 s | 1.1 GB | 3.8 GB |
+| A clip, four tries | 65 s | 1.1 GB | 3.8 GB |
+| Four tries that stay on the spot, drawn again (eight clips) | 128 s | 1.1 GB | 3.8 GB |
+| A clip for a model of 480,000 triangles, two tries | 104 s | 1.1 GB | 3.8 GB |
+
+A job is four child processes: two read the skeleton (5 s), one draws the movements (15 s for
+one, 35 s for four), one applies them to the model with Blender (3 to 4 s per clip, 12 s on the
+heavy model). Retouching and measuring a clip takes 1 to 2 s. A cancelled job stops within half
+a second. The 3.8 GB is the highest value over all these jobs, not one per job.
+
 ## Where the time goes
 
 - **Loading and switching models**, far more than computing. The models do not fit in VRAM

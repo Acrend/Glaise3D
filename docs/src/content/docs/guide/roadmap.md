@@ -36,11 +36,13 @@ results.
 0.5.0 is under way. A finished 3D model can be rigged: a fourth real worker runs SkinTokens, draws
 one to three rigs, smooths their skin weights when measures say it helps, keeps the best, and
 saves it as GLB and FBX. The viewer shows the skeleton. From a rig, a sentence asks for an
-animation clip, which the viewer plays; this last step exists in the demo only, with a simulated
-worker, until the real animation worker is written. Its model forbids commercial use, so it will
-be downloaded only when the user agrees: the screen that asks is already there
+animation clip, which the viewer plays: a fifth real worker runs UniMate, draws one to four
+movements, puts each back on the ground, smooths it, cuts it to its cycle when a loop is asked
+for, and keeps the one with the fewest measured defects, as GLB and FBX. Its model forbids
+commercial use, so it is downloaded only when the user agrees, on a screen that asks
 ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). The identity card of a result now
-says what may be done with it, from the licences of every model of its line.
+says what may be done with it, from the licences of every model of its line. What 0.5.0 still
+lacks: the set of usual clips in one go, and every clip of a character in one file.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

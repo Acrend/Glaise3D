@@ -21,8 +21,9 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 > et l'image un modèle 3D texturé (TRELLIS.2, MIT), affiché dans une vue 3D et gardé dans une
 > première bibliothèque ; un modèle de vision local (Qwen3.5 9B, Apache-2.0) relit une image ou
 > un modèle 3D à la demande, et un modèle 3D reçoit un squelette et ses poids de skinning
-> (SkinTokens, MIT), enregistrés en GLB et en FBX. L'animation n'est pas encore réécrite. Sans GPU,
-> toute l'application tourne en **démo** avec des workers simulés, animation comprise.
+> (SkinTokens, MIT), puis un clip à partir d'une phrase (UniMate, CC BY-NC 4.0 : pas d'usage
+> commercial, téléchargé seulement si vous l'acceptez), enregistrés en GLB et en FBX. Sans GPU,
+> toute l'application tourne en **démo** avec des workers simulés.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 
@@ -55,7 +56,8 @@ docker compose -f compose.yaml -f compose.gpu.yaml up --build
 La première construction compile des extensions GPU, ce qui prend une vingtaine de minutes. La
 première image et le premier modèle 3D téléchargent chacun environ 16 Go de fichiers de modèle dans
 un volume Docker, la première relecture environ 10 Go et le premier rig environ 2 Go ; les
-lancements suivants les réutilisent.
+lancements suivants les réutilisent. Le modèle d'animation (environ 2 Go) n'est récupéré qu'après
+votre accord sur sa licence, dans l'interface.
 
 Le modèle 3D lit l'image avec DINOv3, que Meta ne donne qu'aux comptes qui ont accepté sa licence.
 Acceptez-la sur la

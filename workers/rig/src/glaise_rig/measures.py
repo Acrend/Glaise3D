@@ -237,7 +237,7 @@ def deform(skin: dict[str, Any], world: np.ndarray) -> np.ndarray:
     return out
 
 
-def _edges(faces: np.ndarray, limit: int = 120000) -> np.ndarray:
+def edges(faces: np.ndarray, limit: int = 120000) -> np.ndarray:
     """Unique sorted edges from triangle faces, capped at *limit* edges."""
     e = np.unique(
         np.sort(
@@ -251,7 +251,7 @@ def _edges(faces: np.ndarray, limit: int = 120000) -> np.ndarray:
     return e
 
 
-def _stretch(vertices: np.ndarray, edges: np.ndarray, rest_len: np.ndarray) -> np.ndarray:
+def stretch(vertices: np.ndarray, edges: np.ndarray, rest_len: np.ndarray) -> np.ndarray:
     """Ratio of current edge length to rest length for every edge."""
     return np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1) / rest_len
 
@@ -351,7 +351,7 @@ def _compute_twist(
     bend_degrees: float,
 ) -> dict[str, Any]:
     """Twist: bend each joint by *bend_degrees* on three axes, measure stretching."""
-    e = _edges(skin["f"])
+    e = edges(skin["f"])
     rest_len = np.maximum(np.linalg.norm(v0[e[:, 0]] - v0[e[:, 1]], axis=1), 1e-9)
     half = math.radians(bend_degrees) / 2
     p99_list: list[float] = []
@@ -380,7 +380,7 @@ def _compute_twist(
             t, r, s = glb.rest[node]
             wj = glb.world({node: (t, quat_mul(r, q), s)})
             v = deform(skin, wj)
-            st = _stretch(v, e, rest_len)
+            st = stretch(v, e, rest_len)
             worst_p = max(worst_p, float(np.percentile(st, 99)))
             worst_t = max(worst_t, float(((st > 2.0) | (st < 0.5)).mean()))
             if far is not None and far.sum() > 10:

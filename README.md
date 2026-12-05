@@ -19,9 +19,9 @@ quality review by local vision models, rigging and animation, and nothing leaves
 > prompt becomes an image (FLUX.2 klein 4B, Apache-2.0) and the image a textured 3D model
 > (TRELLIS.2, MIT), shown in a 3D viewer and kept in a first library; a local vision model
 > (Qwen3.5 9B, Apache-2.0) reviews a picture or a 3D model on request, and a 3D model gets a
-> skeleton and skin weights (SkinTokens, MIT), saved as GLB and FBX. Animation is not rewritten
-> yet. Without a GPU the whole application runs as a **demo** of simulated workers, animation
-> included.
+> skeleton and skin weights (SkinTokens, MIT), then a clip from a sentence (UniMate, CC BY-NC 4.0:
+> no commercial use, downloaded only if you agree), saved as GLB and FBX. Without a GPU the whole
+> application runs as a **demo** of simulated workers.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
 
@@ -52,7 +52,8 @@ docker compose -f compose.yaml -f compose.gpu.yaml up --build
 
 The first build compiles GPU extensions, which takes about twenty minutes. The first image and
 the first 3D model each download about 16 GB of model files into a Docker volume, the first review
-about 10 GB and the first rig about 2 GB; later starts reuse them.
+about 10 GB and the first rig about 2 GB; later starts reuse them. The animation model (about
+2 GB) is fetched only after you agree to its licence, in the interface.
 
 The 3D model reads the picture with DINOv3, which Meta only gives to accounts that accepted its
 licence. Accept it on the
