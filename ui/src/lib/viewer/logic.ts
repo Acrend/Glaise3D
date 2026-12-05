@@ -73,6 +73,15 @@ export function usableRadius(radius: number): number {
 }
 
 /**
+ * The moments of a clip at which the model is looked at to know how much room the movement
+ * takes: evenly spread, both ends included. A clip without a length is one moment.
+ */
+export function clipSampleTimes(duration: number, samples = 12): number[] {
+  if (!Number.isFinite(duration) || duration <= 0 || samples < 2) return [0];
+  return Array.from({ length: samples }, (_, index) => (duration * index) / (samples - 1));
+}
+
+/**
  * Whether a clip starts playing. A person who asked their system for less motion gets the first
  * pose and a Play button instead of a loop that moves by itself.
  */

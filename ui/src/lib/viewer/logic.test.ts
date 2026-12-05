@@ -4,6 +4,7 @@ import {
   VIEW_MODES,
   ViewerError,
   clampPixelRatio,
+  clipSampleTimes,
   clipPlanes,
   frameDelta,
   frameDistance,
@@ -69,6 +70,19 @@ describe('clampPixelRatio', () => {
   it('falls back to 1 on nonsense', () => {
     expect(clampPixelRatio(0)).toBe(1);
     expect(clampPixelRatio(Number.NaN)).toBe(1);
+  });
+});
+
+describe('clipSampleTimes', () => {
+  it('spreads the moments over the clip, both ends included', () => {
+    expect(clipSampleTimes(2, 5)).toEqual([0, 0.5, 1, 1.5, 2]);
+    expect(clipSampleTimes(1.97)).toHaveLength(12);
+    expect(clipSampleTimes(1.97).at(-1)).toBeCloseTo(1.97, 9);
+  });
+
+  it('looks at a clip without a length once', () => {
+    expect(clipSampleTimes(0)).toEqual([0]);
+    expect(clipSampleTimes(Number.NaN)).toEqual([0]);
   });
 });
 

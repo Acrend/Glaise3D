@@ -37,6 +37,7 @@ import {
   ViewerError,
   clampPixelRatio,
   clipPlanes,
+  clipSampleTimes,
   frameDelta,
   frameDistance,
   usableRadius,
@@ -144,6 +145,10 @@ export class ModelViewer {
     });
     this.scene.add(gltfScene);
 
+    // Measured before a clip poses the model: its size, and where its skeleton is in it.
+    const rest = new Box3().setFromObject(gltfScene);
+    const skeletonAtRest = boundsOfBones(gltfScene, bones);
+
     const clip = clips[0] ?? null;
     if (clip) {
       this.mixer = new AnimationMixer(gltfScene);
@@ -156,11 +161,40 @@ export class ModelViewer {
       this.scene.add(this.skeletonHelper);
     }
 
-    const sphere = new Box3().setFromObject(gltfScene).getBoundingSphere(new Sphere());
+    const room = clip ? this.roomOfClip(gltfScene, bones, clip, rest, skeletonAtRest) : rest;
+    const sphere = room.getBoundingSphere(new Sphere());
     this.frame = { center: sphere.center, radius: usableRadius(sphere.radius) };
     this.applyMode();
     this.resetView();
     return { bones: bones.size, clip: clip ? { duration: clip.duration } : null };
+  }
+
+  /**
+   * The room a clip takes. The bounds of a skinned mesh are those of its bind pose, so a
+   * character that runs away would leave the picture: the bones are followed through the clip
+   * instead, with around them as much of the model as there is around the skeleton at rest.
+   */
+  private roomOfClip(
+    root: Object3D,
+    bones: Set<Object3D>,
+    clip: AnimationClip,
+    rest: Box3,
+    skeletonAtRest: Box3
+  ): Box3 {
+    if (!this.mixer || bones.size === 0) return rest;
+    const flesh = Math.max(
+      0,
+      ...rest.max.clone().sub(skeletonAtRest.max).toArray(),
+      ...skeletonAtRest.min.clone().sub(rest.min).toArray()
+    );
+    const room = new Box3();
+    for (const time of clipSampleTimes(clip.duration)) {
+      this.mixer.setTime(time);
+      room.union(boundsOfBones(root, bones));
+    }
+    this.mixer.setTime(0);
+    root.updateMatrixWorld(true);
+    return room.expandByScalar(flesh);
   }
 
   /** Shows or hides the skeleton, drawn through the mesh so that every bone can be seen. */
@@ -327,6 +361,15 @@ export class ModelViewer {
 }
 
 /** Frees the geometries, materials and textures of an object tree. */
+/** The box around the bones as they are posed now. */
+function boundsOfBones(root: Object3D, bones: Set<Object3D>): Box3 {
+  root.updateMatrixWorld(true);
+  const box = new Box3();
+  const point = new Vector3();
+  for (const bone of bones) box.expandByPoint(bone.getWorldPosition(point));
+  return box;
+}
+
 function disposeObject(root: Object3D): void {
   root.traverse((object) => {
     if (!(object instanceof Mesh)) return;
