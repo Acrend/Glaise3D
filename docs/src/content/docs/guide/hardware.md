@@ -82,9 +82,10 @@ What these runs do not show:
   a 32 GB machine is short for 1024 and 1536.
 - **The cap binds PyTorch only.** Each worker also holds a few hundred MiB of GPU context, and
   libraries outside PyTorch are not counted.
-- **The judge, the rig and the animation were not run under a budget.** They declare 12 GB,
-  4 GB and 2.5 GB of VRAM: under 12 GB the reviews are shown as not fitting, and the rest of
-  the chain is expected to fit.
+- **The judge, the rig and the animation were not run under a budget.** Their models run in a
+  child process, which the cap does not reach. Read from the driver while a job ran, their
+  workers held 10.7 GB, 3.1 GB and 1.1 GB of VRAM; they declare 12 GB, 4 GB and 2.5 GB. Under
+  12 GB the reviews are shown as not fitting, and the rest of the chain is expected to fit.
 - **No real card of 8, 12 or 16 GB has run any of it.**
 
 The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
