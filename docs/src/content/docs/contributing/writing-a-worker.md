@@ -84,8 +84,9 @@ class ImageWorker(Worker):
 
 ## Helpers for the usual chores
 
-Three things every model worker ends up needing are in the SDK, so that they are written and
-tested once. The image and the shape workers use all three.
+Four things model workers end up needing are in the SDK, so that they are written and tested
+once. The image and the shape workers use the first three, the rig and the animation workers the
+last one.
 
 **A file given as a parameter.** `job.input_file(params.image, "image")` returns the path of a
 file another job produced. It refuses, with `invalid_params` and the name of the parameter, an
@@ -120,6 +121,13 @@ before it touches the network, the job fails with `model_missing`, and the inter
 **GPU memory.** `glaise_worker.torch_memory` gives `reserved_mb()`, `reset_peak()`,
 `peak_reserved_mb()`, `free_vram_mb()` and `empty_cache()` for a model that runs on PyTorch. It
 never imports PyTorch itself: it uses the one your worker has imported and answers zero before.
+
+**A tool run as a child process.** Some models come as a command line with an environment of
+their own. `glaise_worker.child.run(command, cwd, job.check, name="SkinTokens", env={...})` runs
+one to its end: every line it prints goes to the log and to `on_line` if you give one, a
+cancelled job kills the whole process group within a moment, and a bad exit code raises
+`ChildFailed` with the last lines printed. Its temporary files go to `cwd / "tmp"`: run it in a
+folder you remove after the job.
 
 ## Run and test a worker
 

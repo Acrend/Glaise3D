@@ -14,17 +14,14 @@ loading its weights once. That is how several tries are made.
 
 from __future__ import annotations
 
-import collections
 import contextlib
 import logging
 import os
 import signal
-import subprocess
-import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+
+from glaise_worker import child
 
 from .weights import RIG_CHECKPOINT, Weights
 
@@ -35,7 +32,6 @@ CODE = Path("/opt/skintokens")
 TOOLS = Path(__file__).parent / "tools"
 # What SkinTokens reads from its own folder. `experiments` and `models` are the weights.
 CODE_ENTRIES = ("demo.py", "bpy_server.py", "src", "configs")
-POLL_S = 0.3
 # A rig takes about 35 s once the weights are read, which takes about 30 s. Beyond this the
 # process is stuck, not slow.
 TIMEOUT_S = 1800
@@ -43,10 +39,6 @@ TIMEOUT_S = 1800
 # the next model, so a run may end well with fewer rigs than it was asked for.
 EXPORTED = "[OK] Exported:"
 FAILED = "[Error]"
-
-
-class ToolFailed(RuntimeError):
-    """The child process ended badly. The message holds the end of what it printed."""
 
 
 def run_folder(work: Path, weights: Weights, code: Path = CODE) -> Path:
@@ -82,77 +74,27 @@ def run(
     cwd: Path,
     check: Callable[[], None],
     on_line: Callable[[str], None] | None = None,
-    popen: Callable[..., Any] = subprocess.Popen,
-    timeout_s: float = TIMEOUT_S,
+    name: str = "SkinTokens",
 ) -> None:
-    """Run a command to its end. `check` is called while waiting and may raise to stop it.
+    """Run a command of the tool's environment to its end; `check` may raise to stop it.
 
-    Whatever ends the wait (success, failure, cancellation, time), nothing of the process is
-    left behind: SkinTokens starts a helper of its own (a Blender server) in another process
-    group, which its parent only stops when it ends normally.
+    Nothing of the process is left behind, whatever ends it: SkinTokens starts a helper of
+    its own (a Blender server) in another process group, which its parent only stops when it
+    ends normally.
     """
-    env = dict(os.environ)
-    # The checkpoints hold their configuration as Python objects, which PyTorch refuses to read
-    # by default since 2.6. They come from the official repository at a pinned revision, and are
-    # read as SkinTokens itself reads them.
-    env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
-    env["PYTHONUNBUFFERED"] = "1"
-    # Everything the tool reads is on disk before it starts (`weights.py`): a file it would
-    # fetch by itself is a mistake to see, not a download to wait for.
-    env["HF_HUB_OFFLINE"] = "1"
-    # Blender and SkinTokens leave temporary files behind, more so when they are stopped. They
-    # go where the job's own folder is, and are removed with it.
-    scratch = Path(cwd) / "tmp"
-    scratch.mkdir(exist_ok=True)
-    env["TMPDIR"] = str(scratch)
-    log.info("starting: %s", " ".join(command))
-    process = popen(
-        command,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        errors="replace",
-        start_new_session=True,
-    )
-    last_lines: collections.deque[str] = collections.deque(maxlen=40)
-
-    def read() -> None:
-        for line in process.stdout:
-            line = line.rstrip()
-            if not line:
-                continue
-            last_lines.append(line)
-            log.info("| %s", line[:300])
-            if on_line:
-                on_line(line)
-
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    deadline = time.monotonic() + timeout_s
+    env = {
+        # The checkpoints hold their configuration as Python objects, which PyTorch refuses to
+        # read by default since 2.6. They come from the official repository at a pinned
+        # revision, and are read as SkinTokens itself reads them.
+        "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD": "1",
+        # Everything the tool reads is on disk before it starts (`weights.py`): a file it would
+        # fetch by itself is a mistake to see, not a download to wait for.
+        "HF_HUB_OFFLINE": "1",
+    }
     try:
-        while process.poll() is None:
-            check()
-            if time.monotonic() > deadline:
-                raise ToolFailed(f"no result after {timeout_s:.0f} s: {command[1]} was stopped")
-            time.sleep(POLL_S)
+        child.run(command, cwd, check, name=name, on_line=on_line, env=env, timeout_s=TIMEOUT_S)
     finally:
-        _stop(process)
         stop_strays()
-    reader.join(timeout=5)
-    if process.returncode != 0:
-        tail = "\n".join(last_lines) or "it printed nothing"
-        raise ToolFailed(f"{Path(command[1]).name} ended with code {process.returncode}:\n{tail}")
-
-
-def _stop(process: Any) -> None:
-    """Kill the process and everything in its group, if it still runs."""
-    if process.poll() is not None:
-        return
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
-    process.wait()
 
 
 def stop_strays(proc: Path = Path("/proc")) -> None:

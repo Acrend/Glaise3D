@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import write_rig
+from rigs import write_rig
 
 from glaise_rig.finish import (
     Measured,

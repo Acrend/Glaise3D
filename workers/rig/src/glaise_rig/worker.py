@@ -117,7 +117,9 @@ class RigWorker(Worker):
             shutil.copyfile(kept.path, rig_file)
             job.progress("writing", "Writing the FBX file", fraction=0.92)
             fbx_file = job.output_dir / FBX_FILE
-            self._tool.run(self._tool.fbx_command(rig_file, fbx_file), work, job.check)
+            self._tool.run(
+                self._tool.fbx_command(rig_file, fbx_file), work, job.check, name="The FBX export"
+            )
 
         metadata: dict[str, Any] = {
             "bone_count": finish.bone_count(rig_file),
