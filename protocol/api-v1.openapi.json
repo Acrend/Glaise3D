@@ -593,8 +593,9 @@
       },
       "Mode": {
         "type": "string",
-        "description": "Whether results are real. `demo` as soon as one worker fakes its results.",
+        "description": "Whether results are real.",
         "enum": [
+          "starting",
           "demo",
           "live"
         ]

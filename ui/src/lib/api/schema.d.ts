@@ -218,10 +218,10 @@ export interface components {
             vram_used_mb: number;
         };
         /**
-         * @description Whether results are real. `demo` as soon as one worker fakes its results.
+         * @description Whether results are real.
          * @enum {string}
          */
-        Mode: "demo" | "live";
+        Mode: "starting" | "demo" | "live";
         /** @description A model a worker can load, with what it costs and what its licence allows. */
         ModelDescriptor: {
             id: string;

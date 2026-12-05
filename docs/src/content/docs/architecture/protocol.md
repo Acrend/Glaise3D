@@ -49,7 +49,7 @@ All paths start with `/api/v1`.
 
 | Operation | Purpose |
 | --- | --- |
-| `GET /system` | Version, mode (`demo` when a worker fakes its results) and the state of each worker |
+| `GET /system` | Version, mode (`starting` until every worker has answered, `demo` when one fakes its results, `live` otherwise) and the state of each worker |
 | `GET /tasks` | Every task a job can be created for |
 | `POST /jobs` | Queue a job: a task name and its parameters |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |

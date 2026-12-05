@@ -102,11 +102,24 @@ impl Registry {
         self.tasks().into_iter().find(|info| info.task.name == name)
     }
 
+    /// `demo` as soon as one worker says it fakes its results; `live` only once every worker
+    /// has said that it does not. Until then nobody knows: answering `live` would be a guess.
     pub fn mode(&self) -> Mode {
-        let simulated =
-            |entry: &Entry| entry.manifest.as_ref().is_some_and(|manifest| manifest.simulated);
-        if self.entries().iter().any(simulated) { Mode::Demo } else { Mode::Live }
+        mode_of(self.entries().iter().map(|entry| entry.manifest.as_ref().map(|m| m.simulated)))
     }
+}
+
+/// The mode, from what each worker said about faking its results (`None`: it has not answered).
+fn mode_of(simulated: impl Iterator<Item = Option<bool>>) -> Mode {
+    let mut everyone_answered = true;
+    for answer in simulated {
+        match answer {
+            Some(true) => return Mode::Demo,
+            Some(false) => {}
+            None => everyone_answered = false,
+        }
+    }
+    if everyone_answered { Mode::Live } else { Mode::Starting }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -204,5 +217,28 @@ async fn answer<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result
     match response.json::<ErrorInfo>().await {
         Ok(error) => Err(WorkerError::Refused { status: status.as_u16(), error }),
         Err(_) => Err(WorkerError::Unreachable(format!("unexpected answer with status {status}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mode_is_not_live_before_every_worker_answered() {
+        assert_eq!(mode_of([None, None].into_iter()), Mode::Starting);
+        assert_eq!(mode_of([Some(false), None].into_iter()), Mode::Starting);
+        assert_eq!(mode_of([Some(false), Some(false)].into_iter()), Mode::Live);
+    }
+
+    #[test]
+    fn one_simulated_worker_is_enough_for_demo() {
+        assert_eq!(mode_of([Some(true), None].into_iter()), Mode::Demo);
+        assert_eq!(mode_of([Some(false), Some(true)].into_iter()), Mode::Demo);
+    }
+
+    #[test]
+    fn without_workers_nothing_is_faked() {
+        assert_eq!(mode_of(std::iter::empty()), Mode::Live);
     }
 }

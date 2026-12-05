@@ -79,11 +79,16 @@ pub struct TaskList {
     pub tasks: Vec<TaskInfo>,
 }
 
-/// Whether results are real. `demo` as soon as one worker fakes its results.
+/// Whether results are real.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
+    /// A worker has not answered yet and none is known to fake its results: it is too early to
+    /// say. A worker that never starts keeps the application here.
+    Starting,
+    /// At least one worker fakes its results.
     Demo,
+    /// Every worker has answered and none fakes its results.
     Live,
 }
 
