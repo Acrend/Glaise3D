@@ -48,6 +48,9 @@ l'instant : un second avis par un autre modèle de vision, et les duels entre de
 | **0.9.x** | Versions candidates : images précompilées, chemin de mise à jour, documentation complète | Des testeurs extérieurs l'installent en une commande |
 | **1.0.0** | Parité fonctionnelle avec le prototype, les deux modes de lancement documentés et testés | Chaque ligne de la liste de parité du [rapport des origines](../../history/origins.md) est couverte ou explicitement abandonnée |
 
+La [page de parité](../../guide/parity.md) (en anglais) suit la liste ligne par ligne : ce qui est
+fait, dans quelle version le reste est prévu, et ce qu'il est proposé de laisser hors de la 1.0.
+
 Après la 1.0.0 : des paquets installables pour Linux, Windows et macOS. Leur forme est
 volontairement [laissée ouverte](../../decisions/0014-desktop-packaging-stays-open.md) tant que
 l'application ne tourne pas bien en conteneurs.

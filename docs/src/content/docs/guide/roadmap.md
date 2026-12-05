@@ -47,6 +47,9 @@ results.
 | **0.9.x** | Release candidates: prebuilt images, upgrade path, documentation complete | Outside testers install it with one command |
 | **1.0.0** | Feature parity with the prototype, both run modes documented and tested | Every item of the parity checklist in the [origins report](../history/origins.md) is covered or explicitly dropped |
 
+The [parity page](parity.md) follows the checklist line by line: what is done, in which version
+the rest is planned, and what is proposed to be left out of 1.0.
+
 After 1.0.0: installable packages for Linux, Windows and macOS. Their form is deliberately
 [left open](../decisions/0014-desktop-packaging-stays-open.md) until the application runs well in
 containers.
