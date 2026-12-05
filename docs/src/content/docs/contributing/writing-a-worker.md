@@ -73,7 +73,7 @@ class ImageWorker(Worker):
   out-of-memory it calls `unload` and reports `none`.
 - Maps exceptions: `Cancelled` gives a `cancelled` job, `MemoryError` or any exception named
   `OutOfMemoryError` (PyTorch's) gives `out_of_memory`, `InvalidParams` gives `invalid_params`,
-  anything else gives `internal`.
+  `ModelMissing` gives `model_missing`, anything else gives `internal`.
 - Measures duration and the RAM peak of the process. Override `vram_used_mb()` to report VRAM, and
   `reset_vram_peak()` with `vram_peak_mb()` to report the VRAM peak of each job (the default peak
   is the value at the end of the job).
@@ -110,6 +110,12 @@ once it is, `ensure` does not touch the network. Pin `revision` when the reposit
 that is executed. A gated repository fails with a sentence that tells the user where to ask for
 access. The worker lists `huggingface_hub` in its own dependencies: the SDK imports it only when
 a download starts.
+
+A model that a person must agree to before it is fetched (one that forbids commercial use, see
+[ADR 0021](../decisions/0021-rig-and-animation-workers.md)) gives its task a boolean parameter
+`download`, false by default, and passes it on: `ensure(job, REPOS, download=params["download"])`.
+With `download` false nothing is fetched: when files are missing, `ensure` raises `ModelMissing`
+before it touches the network, the job fails with `model_missing`, and the interface asks.
 
 **GPU memory.** `glaise_worker.torch_memory` gives `reserved_mb()`, `reset_peak()`,
 `peak_reserved_mb()`, `free_vram_mb()` and `empty_cache()` for a model that runs on PyTorch. It

@@ -35,6 +35,7 @@ recommendations waiting for their review.
 | [0018](0018-a-creation-is-a-line-of-jobs.md) | A creation is a first job with everything made from it; the library is read from the jobs | Accepted |
 | [0019](0019-the-judge-is-a-worker-around-llama-cpp.md) | Quality review is a task; a worker runs a vision model in llama.cpp, and its marks never discard anything | Accepted |
 | [0020](0020-the-maker-of-a-model-draws-its-views.md) | Every export writes a board of six views; the judge reviews a 3D model by reading it | Accepted |
+| [0021](0021-rig-and-animation-workers.md) | Rig and animation are two workers around upstream tools; a non-commercial model is downloaded only when the user agrees | Accepted |
 
 ## The three choices that shape everything else
 

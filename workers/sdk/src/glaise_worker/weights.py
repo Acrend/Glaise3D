@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from .errors import Cancelled
+from .errors import Cancelled, ModelMissing
 from .job import Job
 
 POLL_SECONDS = 1.0
@@ -191,8 +191,14 @@ class _Pending:
         return min(_bytes_on_disk(self.repo, self.revision, self.wanted), self.expected())
 
 
-def ensure(job: Job, repos: Sequence[Repo], hub: Hub | None = None) -> list[Path]:
+def ensure(
+    job: Job, repos: Sequence[Repo], hub: Hub | None = None, download: bool = True
+) -> list[Path]:
     """Return the folder of each repository, in order, downloading what is missing first.
+
+    With `download` false nothing is fetched: when a repository is incomplete, `ModelMissing` is
+    raised before the network is touched. It is how a task whose model a person must agree to
+    (ADR 0021) passes its `download` parameter on.
 
     Nothing touches the network when every repository is complete. Otherwise progress is the
     share of the expected bytes that are on disk, over all the incomplete repositories, measured
@@ -205,6 +211,12 @@ def ensure(job: Job, repos: Sequence[Repo], hub: Hub | None = None) -> list[Path
     """
     found = {repo.id: find_local(repo) for repo in repos}
     incomplete = [repo for repo in repos if found[repo.id] is None]
+    if incomplete and not download:
+        names = ", ".join(repo.id for repo in incomplete)
+        raise ModelMissing(
+            f"The files of {names} are not on this machine. "
+            "Start the task again with `download` set to true to fetch them."
+        )
     if incomplete:
         hub = hub or HubClient()
         job.progress("downloading", "Looking for the model's files", fraction=0.0)

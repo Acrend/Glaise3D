@@ -49,6 +49,7 @@ ErrorCode: TypeAlias = Literal[
     'not_found',
     'conflict',
     'out_of_memory',
+    'model_missing',
     'worker_unavailable',
     'interrupted',
     'internal',

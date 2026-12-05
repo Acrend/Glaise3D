@@ -42,7 +42,7 @@ from .worker import TaskSpec, Worker
 
 log = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = ProtocolVersion(major=1, minor=0)
+PROTOCOL_VERSION = ProtocolVersion(major=1, minor=1)
 # When a run has to load its model first, loading takes this share of the progress bar.
 LOADING_SHARE = 0.2
 LOADING_LABEL = "Loading the model"

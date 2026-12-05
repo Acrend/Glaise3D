@@ -43,7 +43,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | All-round preset (500,000 triangles, 4K) and game preset (60,000, 2K) | Done, without the normal map of the game preset |
-| Rig preset (50,000 triangles, openings closed) | 0.5.0 |
+| Rig preset (50,000 triangles, openings closed) | Drop proposed: every export is already one closed skin, and the game preset (60,000 triangles) is what a rig wants ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)) |
 | The source picture projected onto the texture | 0.6.0: it decided the sharpness of textures in every comparison of the prototype |
 | A number of triangles chosen freely; normal map | 0.6.0 |
 | Quad retopology | 0.6.0: it needs Blender, which arrives with the rig worker |

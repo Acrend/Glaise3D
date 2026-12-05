@@ -68,6 +68,9 @@ pub enum ErrorCode {
     Conflict,
     /// The task ran out of VRAM or RAM.
     OutOfMemory,
+    /// The files of the model are not on this machine, and the task was not allowed to download
+    /// them: its `download` parameter says whether it may.
+    ModelMissing,
     /// The worker could not be reached, or stopped answering.
     WorkerUnavailable,
     /// The control plane stopped while the job was running.

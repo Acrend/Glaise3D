@@ -95,7 +95,20 @@ with its colours, then in plain clay. The task `model.review` names a board, opt
 picture the model was made from, and answers with a `Review` on the criteria of a model.
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
-`out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.
+`out_of_memory`, `model_missing`, `worker_unavailable`, `interrupted`, `internal`) and a `message`
+for people.
+
+`model_missing` is how a model asks before it is downloaded
+([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). A task whose model forbids
+commercial use takes a boolean parameter `download`, false by default. When the files of the
+model are not on the machine and `download` is false, the job fails at once with this code; the
+interface shows the licence and offers to start the same task again with `download` true. The
+code came with version 1.1 of the worker protocol.
+
+The same record defines the tasks of the rig and animation workers. `rig.generate` takes the
+path of a GLB model and writes the artefacts `rig` (the model with a skeleton and skin weights)
+and `fbx`; `animation.generate` takes the path of a rig and a sentence, and writes `animation`
+(the rig with one clip) and `fbx`.
 
 ## Changing a contract
 

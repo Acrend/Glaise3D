@@ -250,7 +250,7 @@ export interface components {
             jobs: string[];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_params" | "not_found" | "conflict" | "out_of_memory" | "worker_unavailable" | "interrupted" | "internal";
+        ErrorCode: "invalid_params" | "not_found" | "conflict" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "internal";
         /** @description Why something failed, as a stable code for programs and a message for people. */
         ErrorInfo: {
             code: components["schemas"]["ErrorCode"];

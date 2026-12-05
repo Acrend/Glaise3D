@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, TaskResult, TimestampMs};
 
 /// Version of the protocol these types describe.
-pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
+pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 1 };
 
 /// Paths of the operations, relative to the worker's base URL.
 pub mod paths {

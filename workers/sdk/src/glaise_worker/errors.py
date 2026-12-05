@@ -13,6 +13,14 @@ class InvalidParams(Exception):
     """The request does not fit what the task accepts. A handler may raise it too."""
 
 
+class ModelMissing(Exception):
+    """The model's files are not on this machine and the task may not download them.
+
+    For models a person must agree to before they are fetched (ADR 0021): the task says so with
+    its `download` parameter, and the message says what agreeing means.
+    """
+
+
 def error_info(exc: BaseException) -> ErrorInfo:
     """Map an exception raised by a handler to the error the control plane will see.
 
@@ -20,6 +28,8 @@ def error_info(exc: BaseException) -> ErrorInfo:
     """
     if isinstance(exc, InvalidParams):
         return ErrorInfo(code="invalid_params", message=str(exc))
+    if isinstance(exc, ModelMissing):
+        return ErrorInfo(code="model_missing", message=str(exc))
     if isinstance(exc, MemoryError) or _is_cuda_out_of_memory(exc):
         return ErrorInfo(code="out_of_memory", message=str(exc) or "out of memory")
     return ErrorInfo(code="internal", message=str(exc) or type(exc).__name__)
