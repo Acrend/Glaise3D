@@ -1,8 +1,15 @@
-// Builders for the parameters of the two tasks that exist today. The shapes follow the
+// Builders for the parameters of the tasks the interface starts. The shapes follow the
 // `params_schema` that each worker publishes.
 
 export const IMAGE_TASK = 'image.generate';
 export const SHAPE_TASK = 'shape.generate';
+/** Not started with parameters: the interface sends the file itself (see `api.importImage`). */
+export const IMPORT_TASK = 'image.import';
+export const EXPORT_TASK = 'shape.export';
+
+/** Tasks whose result is a picture, and tasks whose result is a 3D model. */
+export const IMAGE_TASKS: readonly string[] = [IMAGE_TASK, IMPORT_TASK];
+export const MODEL_TASKS: readonly string[] = [SHAPE_TASK, EXPORT_TASK];
 
 /** Image sizes offered to the user, as width and height in pixels. */
 export const IMAGE_SIZES = {
@@ -49,3 +56,17 @@ export function shapeParams(
 ): Record<string, unknown> {
   return { image, resolution, preset };
 }
+
+/** The preset to suggest for an export of a model made with `used`: the one it was not made with. */
+export function otherPreset(used: unknown): Preset {
+  return used === 'game' ? 'all_round' : 'game';
+}
+
+/** `latent` is the `path` of the latent artefact a generation kept; see `latentOf`. */
+export function exportParams(latent: string, preset: Preset): Record<string, unknown> {
+  return { latent, preset };
+}
+
+/** Picture formats the control plane accepts, as media types and as file extensions. */
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const PICTURE_ACCEPT = [...PICTURE_TYPES, '.png', '.jpg', '.jpeg', '.webp'].join(',');

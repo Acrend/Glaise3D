@@ -1,8 +1,9 @@
 <script lang="ts">
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
-  import { imageOf, jobPrompt } from '../jobs/inspect';
+  import { imageOf, jobFileName, jobPrompt } from '../jobs/inspect';
   import {
+    IMPORT_TASK,
     PRESETS,
     RESOLUTIONS,
     SHAPE_TASK,
@@ -10,17 +11,12 @@
     type Preset,
     type Resolution
   } from '../jobs/params';
+  import { PRESET_LABELS } from '../labels';
   import { jobs } from '../state/jobs.svelte';
-  import type { MessageKey } from '../i18n';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
 
   let { job }: { job: Job } = $props();
-
-  const PRESET_LABELS: Record<Preset, MessageKey> = {
-    all_round: 'presetAllRound',
-    game: 'presetGame'
-  };
 
   let resolution = $state<Resolution>(1024);
   let preset = $state<Preset>('all_round');
@@ -28,6 +24,16 @@
 
   const image = $derived(imageOf(job));
   const prompt = $derived(jobPrompt(job));
+  const fileName = $derived(jobFileName(job));
+  const alt = $derived(
+    job.task === IMPORT_TASK
+      ? fileName
+        ? t('importedAlt', { name: fileName })
+        : t('importedAltPlain')
+      : prompt
+        ? t('imageAlt', { prompt })
+        : t('imageAltPlain')
+  );
   const offered = $derived(system.offers(SHAPE_TASK));
 
   async function makeModel(event: SubmitEvent) {
@@ -40,11 +46,7 @@
 </script>
 
 {#if image}
-  <img
-    class="picture"
-    src={fileUrl(image.path)}
-    alt={prompt ? t('imageAlt', { prompt }) : t('imageAltPlain')}
-  />
+  <img class="picture" src={fileUrl(image.path)} {alt} />
 
   <form class="make" onsubmit={makeModel}>
     <div>

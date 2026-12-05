@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { IMAGE_SIZES, IMAGE_TASK, imageParams, parseSeed, type ImageSize } from '../jobs/params';
+  import {
+    IMAGE_SIZES,
+    IMAGE_TASK,
+    PICTURE_ACCEPT,
+    imageParams,
+    parseSeed,
+    type ImageSize
+  } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -16,6 +23,9 @@
   let size = $state<ImageSize>('square');
   let seedText = $state('');
   let sending = $state(false);
+  // The picture being sent, to name it while it travels, and whether a file is over the panel.
+  let importing = $state<string | null>(null);
+  let dragging = $state(false);
 
   const seed = $derived(parseSeed(seedText));
   // The reason why the button is disabled, shown under it instead of leaving the user guessing.
@@ -34,56 +44,154 @@
     await jobs.create(IMAGE_TASK, imageParams(prompt, size, seed.seed), t('errorCreate'));
     sending = false;
   }
+
+  async function importPicture(file: File) {
+    if (importing !== null) return;
+    importing = file.name;
+    await jobs.importImage(file, t('errorImport'));
+    importing = null;
+  }
+
+  function pick(event: Event & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // Emptied so that picking the same file again (after a failure, say) still raises an event.
+    input.value = '';
+    if (file) void importPicture(file);
+  }
+
+  const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+
+  function dragOver(event: DragEvent) {
+    if (!carriesFiles(event)) return;
+    // Without this the browser would open the file instead of letting the panel take it.
+    event.preventDefault();
+    dragging = true;
+  }
+
+  function drop(event: DragEvent) {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    dragging = false;
+    const file = event.dataTransfer?.files[0];
+    if (file) void importPicture(file);
+  }
 </script>
 
-<form class="panel" onsubmit={submit} aria-labelledby="create-title">
+<!-- Dropping a file is a shortcut for the picker below, which stays the way that works for everyone. -->
+<section
+  class="panel"
+  class:dragging
+  aria-labelledby="create-title"
+  ondragover={dragOver}
+  ondragleave={() => (dragging = false)}
+  ondrop={drop}
+>
   <h2 id="create-title">{t('createTitle')}</h2>
 
-  <div>
-    <label for="prompt">{t('promptLabel')}</label>
-    <textarea id="prompt" bind:value={prompt} placeholder={t('promptPlaceholder')} rows="4"
-    ></textarea>
-  </div>
+  <form class="form" onsubmit={submit}>
+    <div>
+      <label for="prompt">{t('promptLabel')}</label>
+      <textarea id="prompt" bind:value={prompt} placeholder={t('promptPlaceholder')} rows="4"
+      ></textarea>
+    </div>
 
-  <fieldset class="sizes">
-    <legend>{t('sizeLegend')}</legend>
-    {#each SIZES as option (option)}
-      <label class="choice">
-        <input type="radio" name="size" value={option} bind:group={size} />
-        {t(SIZE_LABELS[option])}
-      </label>
-    {/each}
-  </fieldset>
+    <fieldset class="sizes">
+      <legend>{t('sizeLegend')}</legend>
+      {#each SIZES as option (option)}
+        <label class="choice">
+          <input type="radio" name="size" value={option} bind:group={size} />
+          {t(SIZE_LABELS[option])}
+        </label>
+      {/each}
+    </fieldset>
 
-  <div>
-    <label for="seed">{t('seedLabel')}</label>
+    <div>
+      <label for="seed">{t('seedLabel')}</label>
+      <input
+        id="seed"
+        type="text"
+        inputmode="numeric"
+        bind:value={seedText}
+        aria-invalid={seed === 'invalid'}
+        aria-describedby="seed-help"
+      />
+      <p id="seed-help" class={seed === 'invalid' ? 'error-text' : 'hint'}>
+        {seed === 'invalid' ? t('seedInvalid') : t('seedHint')}
+      </p>
+    </div>
+
+    <div>
+      <button
+        class="button primary generate"
+        type="submit"
+        disabled={!!blocker || seed === 'invalid' || sending}
+        aria-describedby="create-blocker"
+      >
+        {t('generateImage')}
+      </button>
+      <p id="create-blocker" class="hint">{blocker ?? ''}</p>
+    </div>
+  </form>
+
+  <fieldset class="import">
+    <legend>{t('importLegend')}</legend>
     <input
-      id="seed"
-      type="text"
-      inputmode="numeric"
-      bind:value={seedText}
-      aria-invalid={seed === 'invalid'}
-      aria-describedby="seed-help"
+      id="picture"
+      class="visually-hidden"
+      type="file"
+      accept={PICTURE_ACCEPT}
+      disabled={importing !== null}
+      aria-describedby="picture-help"
+      onchange={pick}
     />
-    <p id="seed-help" class={seed === 'invalid' ? 'error-text' : 'hint'}>
-      {seed === 'invalid' ? t('seedInvalid') : t('seedHint')}
+    <label class="button" class:busy={importing !== null} for="picture">
+      {t('importChoose')}
+    </label>
+    <p id="picture-help" class="hint">{dragging ? t('importDropHint') : t('importHint')}</p>
+    <p class="hint" role="status">
+      {importing === null ? '' : t('importSending', { name: importing })}
     </p>
-  </div>
-
-  <div>
-    <button
-      class="button primary generate"
-      type="submit"
-      disabled={!!blocker || seed === 'invalid' || sending}
-      aria-describedby="create-blocker"
-    >
-      {t('generateImage')}
-    </button>
-    <p id="create-blocker" class="hint">{blocker ?? ''}</p>
-  </div>
-</form>
+  </fieldset>
+</section>
 
 <style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .dragging {
+    border-color: var(--accent);
+    border-style: dashed;
+  }
+
+  .import {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3) 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .import legend {
+    padding: 0 var(--space-2) 0 0;
+  }
+
+  /* The real input is hidden, so its focus ring is drawn on the label that stands for it. */
+  input:focus-visible + .button {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .button.busy {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
   .sizes {
     border: 0;
   }

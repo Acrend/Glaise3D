@@ -11,6 +11,20 @@ function fail(error: unknown, fallback: string) {
   failure = error instanceof Error ? error.message : fallback;
 }
 
+/** Waits for a request that makes a job, adds the job to the list and selects it. */
+async function adopt(request: Promise<Job>, failureMessage: string) {
+  failure = null;
+  try {
+    const job = await request;
+    list = applyJob(list, job);
+    selectedId = job.id;
+    return true;
+  } catch (error) {
+    fail(error, failureMessage);
+    return false;
+  }
+}
+
 export const jobs = {
   get list() {
     return list;
@@ -48,17 +62,13 @@ export const jobs = {
   },
 
   /** Creates a job and selects it. Returns whether it worked; the reason is in `failure`. */
-  async create(task: string, params: Record<string, unknown>, failureMessage: string) {
-    failure = null;
-    try {
-      const job = await api.createJob(task, params, failureMessage);
-      list = applyJob(list, job);
-      selectedId = job.id;
-      return true;
-    } catch (error) {
-      fail(error, failureMessage);
-      return false;
-    }
+  create(task: string, params: Record<string, unknown>, failureMessage: string) {
+    return adopt(api.createJob(task, params, failureMessage), failureMessage);
+  },
+
+  /** Sends a picture file; the job it becomes is selected like a created one. */
+  importImage(file: File, failureMessage: string) {
+    return adopt(api.importImage(file, failureMessage), failureMessage);
   },
 
   async cancel(id: string, failureMessage: string) {

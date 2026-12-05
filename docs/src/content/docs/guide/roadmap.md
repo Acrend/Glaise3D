@@ -18,8 +18,9 @@ simulated workers and the first screen of the interface run end to end with `doc
 under browser tests. With `task up:gpu` two real workers replace the simulated ones: text to image
 with FLUX.2 klein 4B, and image to textured 3D model with TRELLIS.2, with two export presets. The
 interface shows the model in a 3D viewer (orbit controls, and textured, colour, clay and wireframe
-display modes). What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and its
-extensions are compiled when the image is built instead of being downloaded as wheels.
+display modes). A picture can be brought instead of generated, and a model can be exported
+again with another preset. What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and
+its extensions are compiled when the image is built instead of being downloaded as wheels.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

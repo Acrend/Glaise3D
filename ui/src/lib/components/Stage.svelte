@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IMAGE_TASK, SHAPE_TASK } from '../jobs/params';
+  import { IMAGE_TASKS, MODEL_TASKS } from '../jobs/params';
   import { jobSummary, taskLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -35,9 +35,9 @@
       {#if job.state === 'queued' || job.state === 'running'}
         <StageProgress {job} />
       {:else if job.state === 'succeeded'}
-        {#if job.task === IMAGE_TASK}
+        {#if IMAGE_TASKS.includes(job.task)}
           <ImageResult {job} />
-        {:else if job.task === SHAPE_TASK}
+        {:else if MODEL_TASKS.includes(job.task)}
           <ModelResult {job} />
         {/if}
       {:else}

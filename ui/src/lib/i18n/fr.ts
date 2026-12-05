@@ -33,6 +33,12 @@ export const fr: Messages = {
   seedInvalid: 'La graine doit être un nombre entier de 0 à 4294967295.',
   generateImage: 'Générer l’image',
   promptRequired: 'Saisissez un prompt pour générer une image.',
+  importLegend: 'Ou apportez votre propre image',
+  importHint:
+    'PNG, JPEG ou WebP, 64 Mo au maximum. Choisissez un fichier ou déposez-le sur ce panneau.',
+  importChoose: 'Choisir une image',
+  importSending: 'Envoi de {name}…',
+  importDropHint: 'Déposez l’image ici',
   noWorkerForTask:
     'Aucun worker ne propose cette tâche pour le moment. Vérifiez que les workers sont démarrés.',
 
@@ -54,12 +60,21 @@ export const fr: Messages = {
   cancelling: 'Annulation…',
   imageAlt: 'Image générée pour : {prompt}',
   imageAltPlain: 'Image générée',
+  importedAlt: 'Image importée : {name}',
+  importedAltPlain: 'Image importée',
   makeModel: 'Créer le modèle 3D',
   resolutionLabel: 'Résolution',
   presetLabel: 'Export',
   presetAllRound: 'Polyvalent : 500k triangles, textures 4K',
   presetGame: 'Jeu : 60k triangles, textures 2K',
+  presetNameAllRound: 'polyvalent',
+  presetNameGame: 'jeu',
   noWorkerForModel: 'Aucun worker ne propose la génération de modèle 3D pour le moment.',
+  exportAgainTitle: 'Exporter à nouveau',
+  exportAgainHint:
+    'Reconstruit le fichier à partir de la même génération, avec un autre réglage d’export.',
+  exportAgain: 'Exporter à nouveau',
+  noWorkerForExport: 'Aucun worker ne propose l’export de modèles 3D pour le moment.',
   modelReady: 'Modèle 3D prêt',
   fileSize: 'Taille du fichier',
   downloadModel: 'Télécharger le GLB',
@@ -93,6 +108,9 @@ export const fr: Messages = {
   metaSourceImage: 'Image source',
   metaPreset: 'Export',
   metaTextureSize: 'Taille des textures',
+  metaSourceLatent: 'Génération source',
+  metaRawFaces: 'Faces avant simplification',
+  metaUvCoverage: 'Couverture UV',
 
   // Identity card
   detailsTitle: 'Fiche d’identité',
@@ -106,6 +124,7 @@ export const fr: Messages = {
   commercialConditional: 'Usage commercial : sous conditions',
   commercialForbidden: 'Usage commercial : interdit',
   licenceLink: 'Lire la licence',
+  modelImported: 'Cette image a été apportée par vous : aucun modèle ne l’a créée.',
   modelUnknown: 'Le modèle utilisé pour ce travail n’est pas connu.',
   unitMebibyte: 'Mio',
   unitGibibyte: 'Gio',
@@ -115,14 +134,21 @@ export const fr: Messages = {
   historyEmpty: 'Aucun travail pour le moment.',
   historyFromImage: 'À partir de l’image « {prompt} »',
   historyFromImagePlain: 'À partir d’une image',
+  historyFromPicture: 'À partir de l’image « {name} »',
   historyNoPrompt: 'Sans prompt',
+  historyNoFileName: 'Fichier sans nom',
+  historyExported: 'Exporté à nouveau, réglage {preset}',
+  historyExportedPlain: 'Exporté à nouveau',
 
   // Tasks
   taskImageGenerate: 'Image',
+  taskImageImport: 'Image importée',
   taskShapeGenerate: 'Modèle 3D',
+  taskShapeExport: 'Export du modèle 3D',
 
   // Errors shown to the user when a request fails
   errorLoad: 'Impossible de charger les données du serveur.',
   errorCreate: 'Impossible de créer le travail.',
+  errorImport: 'Impossible d’envoyer l’image.',
   errorCancel: 'Impossible d’annuler le travail.'
 };

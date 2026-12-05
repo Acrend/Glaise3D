@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Job, WorkerInfo } from '../api/types';
-import { imageOf, jobPrompt, modelOf, modelUsedBy, sourceJobOf } from './inspect';
+import {
+  imageOf,
+  jobFileName,
+  jobPrompt,
+  latentOf,
+  modelOf,
+  modelUsedBy,
+  sourceJobOf
+} from './inspect';
 
 function job(overrides: Partial<Job>): Job {
   return {
@@ -89,5 +97,48 @@ describe('modelUsedBy', () => {
 
   it('gives nothing for an unknown worker', () => {
     expect(modelUsedBy(job({ worker: 'other' }), workers)).toBeUndefined();
+  });
+});
+
+describe('jobFileName', () => {
+  it('returns the trimmed name of an imported file', () => {
+    expect(jobFileName(job({ params: { file_name: ' vase.png ' } }))).toBe('vase.png');
+  });
+
+  it('returns null when there is none', () => {
+    expect(jobFileName(job({ params: { file_name: '  ' } }))).toBeNull();
+    expect(jobFileName(job({ params: {} }))).toBeNull();
+  });
+});
+
+describe('latentOf', () => {
+  const latent = {
+    role: 'latent',
+    path: 'jobs/b/latent.json',
+    media_type: 'application/json',
+    bytes: 5
+  };
+
+  it('is the latent artefact a generation kept', () => {
+    const generated = job({
+      task: 'shape.generate',
+      result: { artefacts: [model, latent], metadata: {} }
+    });
+    expect(latentOf(generated)).toBe(latent.path);
+  });
+
+  it('is the latent an export started from, whatever its own artefacts', () => {
+    const exported = job({
+      task: 'shape.export',
+      params: { latent: latent.path, preset: 'game' },
+      result: { artefacts: [model], metadata: {} }
+    });
+    expect(latentOf(exported)).toBe(latent.path);
+  });
+
+  it('is absent when the worker kept none', () => {
+    const generated = job({ task: 'shape.generate', result: { artefacts: [model], metadata: {} } });
+    expect(latentOf(generated)).toBeUndefined();
+    expect(latentOf(job({ task: 'shape.export', params: {} }))).toBeUndefined();
   });
 });

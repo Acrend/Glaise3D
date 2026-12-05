@@ -18,9 +18,10 @@ contrôle, des workers simulés et le premier écran de l'interface tournent de 
 `docker compose up`, sous tests navigateur. Avec `task up:gpu`, deux vrais workers remplacent les
 workers simulés : texte vers image avec FLUX.2 klein 4B, et image vers modèle 3D texturé avec
 TRELLIS.2, avec deux préréglages d'export. L'interface affiche le modèle dans une vue 3D (rotation
-à la souris, modes texturé, couleur, argile et fil de fer). Ce qui manque encore au 0.3.0 : le
-worker 3D n'a tourné que sur une RTX 5090, et ses extensions sont compilées à la construction de
-l'image au lieu d'être téléchargées sous forme de wheels.
+à la souris, modes texturé, couleur, argile et fil de fer). On peut apporter une image au lieu
+d'en générer une, et exporter à nouveau un modèle avec un autre préréglage. Ce qui manque encore
+au 0.3.0 : le worker 3D n'a tourné que sur une RTX 5090, et ses extensions sont compilées à la
+construction de l'image au lieu d'être téléchargées sous forme de wheels.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

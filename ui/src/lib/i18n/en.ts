@@ -33,6 +33,11 @@ export const en = {
   seedInvalid: 'The seed must be a whole number from 0 to 4294967295.',
   generateImage: 'Generate image',
   promptRequired: 'Write a prompt to generate an image.',
+  importLegend: 'Or bring your own picture',
+  importHint: 'PNG, JPEG or WebP, 64 MB at most. Pick a file or drop it on this panel.',
+  importChoose: 'Choose a picture',
+  importSending: 'Sending {name}…',
+  importDropHint: 'Drop the picture here',
   noWorkerForTask: 'No worker offers this task right now. Check that the workers are running.',
 
   // Stage
@@ -52,12 +57,20 @@ export const en = {
   cancelling: 'Cancelling…',
   imageAlt: 'Generated image for: {prompt}',
   imageAltPlain: 'Generated image',
+  importedAlt: 'Imported picture: {name}',
+  importedAltPlain: 'Imported picture',
   makeModel: 'Make 3D model',
   resolutionLabel: 'Resolution',
   presetLabel: 'Export',
   presetAllRound: 'All-round: 500k triangles, 4K textures',
   presetGame: 'Game: 60k triangles, 2K textures',
+  presetNameAllRound: 'all-round',
+  presetNameGame: 'game',
   noWorkerForModel: 'No worker offers 3D model generation right now.',
+  exportAgainTitle: 'Export again',
+  exportAgainHint: 'Builds the file again from the same generation, with another export setting.',
+  exportAgain: 'Export again',
+  noWorkerForExport: 'No worker offers the export of 3D models right now.',
   modelReady: '3D model ready',
   fileSize: 'File size',
   downloadModel: 'Download GLB',
@@ -91,6 +104,9 @@ export const en = {
   metaSourceImage: 'Source image',
   metaPreset: 'Export',
   metaTextureSize: 'Texture size',
+  metaSourceLatent: 'Source generation',
+  metaRawFaces: 'Faces before simplification',
+  metaUvCoverage: 'UV coverage',
 
   // Identity card
   detailsTitle: 'Identity card',
@@ -104,6 +120,7 @@ export const en = {
   commercialConditional: 'Commercial use: conditions apply',
   commercialForbidden: 'Commercial use: forbidden',
   licenceLink: 'Read the licence',
+  modelImported: 'This picture was brought by you: no model made it.',
   modelUnknown: 'The model used for this job is not known.',
   unitMebibyte: 'MiB',
   unitGibibyte: 'GiB',
@@ -113,15 +130,22 @@ export const en = {
   historyEmpty: 'No job yet.',
   historyFromImage: 'From the image "{prompt}"',
   historyFromImagePlain: 'From an image',
+  historyFromPicture: 'From the picture "{name}"',
   historyNoPrompt: 'No prompt',
+  historyNoFileName: 'Unnamed file',
+  historyExported: 'Exported again, {preset} setting',
+  historyExportedPlain: 'Exported again',
 
   // Tasks
   taskImageGenerate: 'Image',
+  taskImageImport: 'Imported picture',
   taskShapeGenerate: '3D model',
+  taskShapeExport: '3D model export',
 
   // Errors shown to the user when a request fails
   errorLoad: 'Could not load the data from the server.',
   errorCreate: 'Could not create the job.',
+  errorImport: 'Could not send the picture.',
   errorCancel: 'Could not cancel the job.'
 };
 

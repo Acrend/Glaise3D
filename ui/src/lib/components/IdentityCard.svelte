@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDuration, formatMebibytes } from '../format';
   import { modelUsedBy } from '../jobs/inspect';
+  import { IMPORT_TASK } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -36,6 +37,8 @@
           {/if}
         </dd>
       </dl>
+    {:else if job.task === IMPORT_TASK}
+      <p class="hint">{t('modelImported')}</p>
     {:else}
       <p class="hint">{t('modelUnknown')}</p>
     {/if}

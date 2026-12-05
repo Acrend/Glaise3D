@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageParams, parseSeed, shapeParams } from './params';
+import { exportParams, imageParams, otherPreset, parseSeed, shapeParams } from './params';
 
 describe('parseSeed', () => {
   it('treats an empty field as no seed', () => {
@@ -40,5 +40,25 @@ describe('shapeParams', () => {
       resolution: 1024,
       preset: 'game'
     });
+  });
+});
+
+describe('exportParams', () => {
+  it('names the latent and the export preset', () => {
+    expect(exportParams('jobs/1/latent.json', 'game')).toEqual({
+      latent: 'jobs/1/latent.json',
+      preset: 'game'
+    });
+  });
+});
+
+describe('otherPreset', () => {
+  it('suggests the preset the model was not made with', () => {
+    expect(otherPreset('game')).toBe('all_round');
+    expect(otherPreset('all_round')).toBe('game');
+  });
+
+  it('suggests the light preset when the used one is unknown', () => {
+    expect(otherPreset(undefined)).toBe('game');
   });
 });

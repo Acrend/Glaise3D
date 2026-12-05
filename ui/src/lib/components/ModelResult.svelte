@@ -6,6 +6,7 @@
   import { modelOf } from '../jobs/inspect';
   import { language, t } from '../state/language.svelte';
   import Icon from './Icon.svelte';
+  import ExportAgain from './ExportAgain.svelte';
   import ModelViewer from './ModelViewer.svelte';
 
   // Facts a worker is known to report. Any other key is shown as it came.
@@ -18,7 +19,10 @@
     vertex_count: 'metaVertices',
     source_image: 'metaSourceImage',
     preset: 'metaPreset',
-    texture_size: 'metaTextureSize'
+    texture_size: 'metaTextureSize',
+    source_latent: 'metaSourceLatent',
+    raw_face_count: 'metaRawFaces',
+    uv_coverage: 'metaUvCoverage'
   };
 
   let { job }: { job: Job } = $props();
@@ -46,6 +50,8 @@
       {t('downloadModel')}
     </a>
   </div>
+
+  <ExportAgain {job} />
 
   {#if facts.length > 0}
     <div class="card">

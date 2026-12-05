@@ -41,6 +41,29 @@ export function fileUrl(path: string): string {
   return FILES_PREFIX + path.split('/').map(encodeURIComponent).join('/');
 }
 
+/**
+ * Sends a picture file to the control plane, which turns it into a finished `image.import` job.
+ *
+ * This is a plain `fetch` rather than the typed client: the generated type of the body is
+ * `number[]`, which cannot hold a `File`, and a `File` sent as it is streams from the disk.
+ */
+async function importImage(file: File, fallbackMessage: string): Promise<Job> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/imports/image?name=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: file
+    });
+  } catch {
+    throw new ApiRequestError(fallbackMessage);
+  }
+  // The body is JSON for a job and for an `ApiError`; a proxy in between could answer anything.
+  const body: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+  return body as Job;
+}
+
 export const api = {
   system: (failure: string) => unwrap<SystemInfo>(client.GET('/api/v1/system'), failure),
 
@@ -52,6 +75,8 @@ export const api = {
 
   createJob: (task: string, params: Record<string, unknown>, failure: string) =>
     unwrap<Job>(client.POST('/api/v1/jobs', { body: { task, params } }), failure),
+
+  importImage,
 
   cancelJob: (id: string, failure: string) =>
     unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure)
