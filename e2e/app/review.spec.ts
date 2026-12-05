@@ -55,6 +55,10 @@ test('a picture is reviewed, and its mark follows it into the library', async ({
   await library.getByLabel('Search').fill(prompt);
   const card = library.getByRole('listitem').first();
   await expect(card).toContainText(/Mark: \d+ \/ 100/);
+  // Asked for, the reviewed pictures come first; the search still holds this one alone.
+  await library.getByLabel('Order').selectOption({ label: 'Best mark first' });
+  await expect(library.getByText('Creations shown: 1')).toBeVisible();
+  await expect(card).toContainText(prompt);
   await screenshot(page, testInfo, '27-review-4-library');
   await card.getByRole('button').click();
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();

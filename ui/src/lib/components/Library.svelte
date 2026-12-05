@@ -45,7 +45,8 @@
   const ORDERS = [
     ['updated', 'libraryOrderUpdated'],
     ['newest', 'libraryOrderNewest'],
-    ['oldest', 'libraryOrderOldest']
+    ['oldest', 'libraryOrderOldest'],
+    ['mark', 'libraryOrderMark']
   ] as const satisfies readonly (readonly [LibraryView['order'], MessageKey])[];
 
   /** A list changed: read its value back as the keyword it holds. */

@@ -238,6 +238,20 @@ describe('what a creation shows', () => {
     expect(summaryOf(creation(cat))).toEqual({ models: 0, working: 0, score: null });
   });
 
+  it('can be read best mark first, the creations never reviewed last', () => {
+    const fair = creation(teapot, reviewOf(teapot, 'r1', 50, 95), reviewOf(teapot, 'r2', 60, 61));
+    const good = creation(cat, reviewOf(cat, 'r3', 70, 88));
+    const unread = creation(job('dog', 80));
+    const older = creation(job('owl', 5));
+    const view = { ...DEFAULT_VIEW, order: 'mark' as const };
+    expect(ids(arrange([unread, older, fair, good], view))).toEqual([
+      'cat',
+      'teapot',
+      'dog',
+      'owl'
+    ]);
+  });
+
   it('carries the mark of the latest review of its picture', () => {
     const first = reviewOf(teapot, 'first-review', 50, 61);
     const second = reviewOf(teapot, 'second-review', 70, 88);

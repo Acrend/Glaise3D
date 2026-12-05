@@ -603,6 +603,16 @@ async fn a_review_of_a_picture_joins_its_creation_and_carries_its_marks() {
     assert_eq!(opinion.criteria.len(), 5);
     assert_eq!(opinion.language, "en", "the simulated judge only writes English, and says so");
 
+    // Asked for, the library puts the reviewed picture before one that was never reviewed,
+    // although that one is more recent.
+    let other = studio.create("image.generate", image_params()).await;
+    let other = studio.wait_for_state(&other.id, JobState::Succeeded).await;
+    let by_mark: Vec<String> =
+        studio.creations("?sort=mark").await.into_iter().map(|c| c.id).collect();
+    assert_eq!(by_mark, [image.id.clone(), other.id.clone()]);
+    let (status, _) = studio.delete(&other.id).await;
+    assert_eq!(status, StatusCode::OK);
+
     // A review is not a 3D model, and it goes away with the picture it judged.
     assert_eq!(studio.creations("?models=with").await.len(), 0);
     assert_eq!(studio.creations("?models=without").await.len(), 1);

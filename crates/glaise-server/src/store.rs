@@ -19,6 +19,7 @@ use glaise_protocol::api::{
     CONTROL_PLANE, Creation, CreationOrder, Job, JobState, MODEL_ROLE, ModelFilter, PictureOrigin,
 };
 use glaise_protocol::common::{Lane, TimestampMs};
+use glaise_protocol::review::REVIEW_KEY;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
@@ -193,10 +194,22 @@ impl Store {
         let with_model = query.models.map(|filter| filter == ModelFilter::With);
         // Every job of a creation is in its group: the oldest is where it started, the latest
         // is its last update.
+        let latest_first = "MAX(created_at) DESC, MAX(rowid) DESC";
         let order = match query.order {
-            CreationOrder::Updated => "MAX(created_at) DESC, MAX(rowid) DESC",
-            CreationOrder::Newest => "MIN(created_at) DESC, MIN(rowid) DESC",
-            CreationOrder::Oldest => "MIN(created_at), MIN(rowid)",
+            CreationOrder::Updated => latest_first.to_string(),
+            CreationOrder::Newest => "MIN(created_at) DESC, MIN(rowid) DESC".to_string(),
+            CreationOrder::Oldest => "MIN(created_at), MIN(rowid)".to_string(),
+            // The mark of a creation is the one its picture got last: a review of the picture
+            // is a finished job made from the first job, with a review in its result. The
+            // order is asked for by a person; nothing is left out because of a mark.
+            CreationOrder::Mark => format!(
+                "(SELECT json_extract(review.result, '$.metadata.{REVIEW_KEY}.score')
+                  FROM jobs AS review
+                  WHERE review.parent = jobs.creation AND review.state = ?5
+                    AND json_extract(review.result, '$.metadata.{REVIEW_KEY}.score') IS NOT NULL
+                  ORDER BY review.created_at DESC, review.rowid DESC LIMIT 1) DESC NULLS LAST,
+                 {latest_first}"
+            ),
         };
         let ids: Vec<String> = {
             let connection = self.connection();
@@ -640,6 +653,50 @@ mod tests {
         let ordered = |order| LibraryQuery { order, ..all() };
         assert_eq!(found(ordered(CreationOrder::Newest)), ["cat", "brought", "teapot"]);
         assert_eq!(found(ordered(CreationOrder::Oldest)), ["teapot", "brought", "cat"]);
+    }
+
+    #[test]
+    fn the_library_can_be_read_best_mark_first() {
+        use glaise_protocol::common::TaskResult;
+        let store = Store::in_memory().unwrap();
+        let picture = |id: &str, at: i64| Job { state: JobState::Succeeded, ..job(id, at) };
+        // A review of `parent`'s picture that ended with `score`, or that failed without one.
+        let review = |parent: &Job, id: &str, at: i64, score: Option<u8>| {
+            let mut result = TaskResult::default();
+            if let Some(score) = score {
+                result.metadata.insert(REVIEW_KEY.to_string(), json!({ "score": score }));
+            }
+            Job {
+                task: "image.review".to_string(),
+                state: if score.is_some() { JobState::Succeeded } else { JobState::Failed },
+                result: score.map(|_| result),
+                ..made_from(parent, id, at)
+            }
+        };
+        let (fair, good, unread, late) =
+            (picture("fair", 10), picture("good", 20), picture("unread", 30), picture("late", 40));
+        let stored = [
+            // Reviewed twice: the latest review counts, not the best one.
+            review(&fair, "fair-first", 50, Some(95)),
+            review(&fair, "fair-second", 60, Some(61)),
+            review(&good, "good-review", 70, Some(88)),
+            // A review that failed gives no mark.
+            review(&late, "late-review", 80, None),
+            // A model is not a review, whatever its result says.
+            made_from(&unread, "unread-model", 90),
+            fair,
+            good,
+            unread,
+            late,
+        ];
+        for job in &stored {
+            store.insert(job, Lane::Gpu).unwrap();
+        }
+        let query = LibraryQuery { order: CreationOrder::Mark, ..LibraryQuery::default() };
+        let found: Vec<String> =
+            store.creations(&query).unwrap().into_iter().map(|c| c.id).collect();
+        // Marked ones first, best first; then the others, latest activity first.
+        assert_eq!(found, ["good", "fair", "unread", "late"]);
     }
 
     #[test]

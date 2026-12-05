@@ -221,7 +221,7 @@ export interface components {
          * @description The order of the library.
          * @enum {string}
          */
-        CreationOrder: "updated" | "newest" | "oldest";
+        CreationOrder: "updated" | "newest" | "oldest" | "mark";
         /** @description The mark of one criterion. */
         CriterionMark: {
             /** @description What the model observed for this criterion. */

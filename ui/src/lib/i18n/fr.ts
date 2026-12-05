@@ -184,6 +184,7 @@ export const fr: Messages = {
   libraryOrderUpdated: 'Dernière activité d’abord',
   libraryOrderNewest: 'Plus récentes d’abord',
   libraryOrderOldest: 'Plus anciennes d’abord',
+  libraryOrderMark: 'Meilleure note d’abord',
   libraryCount: 'Créations affichées : {count}',
   libraryNoPicture: 'Pas encore d’image',
   libraryModels: 'Modèles 3D : {count}',

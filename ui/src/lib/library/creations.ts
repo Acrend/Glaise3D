@@ -43,9 +43,22 @@ function startedAt(creation: Creation): number {
   return creation.jobs[0]?.created_at ?? creation.updated_at;
 }
 
+const latestFirst = (a: Creation, b: Creation) =>
+  b.updated_at - a.updated_at || b.id.localeCompare(a.id);
+
+/** Best mark first; a creation that was never reviewed comes after every one that was. */
+function bestMarkFirst(a: Creation, b: Creation): number {
+  const [markA, markB] = [summaryOf(a).score, summaryOf(b).score];
+  if (markA === null || markB === null) {
+    return Number(markA === null) - Number(markB === null) || latestFirst(a, b);
+  }
+  return markB - markA || latestFirst(a, b);
+}
+
 /** The orders of the API. The identifier breaks ties: it grows with time. */
 const ORDERS: Record<CreationOrder, (a: Creation, b: Creation) => number> = {
-  updated: (a, b) => b.updated_at - a.updated_at || b.id.localeCompare(a.id),
+  updated: latestFirst,
+  mark: bestMarkFirst,
   newest: (a, b) => startedAt(b) - startedAt(a) || b.id.localeCompare(a.id),
   oldest: (a, b) => startedAt(a) - startedAt(b) || a.id.localeCompare(b.id)
 };

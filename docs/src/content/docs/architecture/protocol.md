@@ -76,7 +76,7 @@ line. A creation is the set of jobs that share it
 creations whose first job gave a picture or is still at work. Its parameters add up: `search`
 keeps those whose prompt or file name contains the text, `picture` those whose picture was
 `generated` or `brought`, `models` those `with` or `without` a finished 3D model, and `sort`
-orders the list (`updated`, `newest`, `oldest`).
+orders the list (`updated`, `newest`, `oldest`, or `mark` for the best reviewed pictures first).
 
 A quality review is a job like the others
 ([ADR 0019](../decisions/0019-the-judge-is-a-worker-around-llama-cpp.md)): the task `image.review`
@@ -85,7 +85,8 @@ names a picture, and its result carries no file but a `Review` under `metadata.r
 mark when the criterion does not apply), the defects found with their severity (`blocking`,
 `major`, `minor`), a description, a summary and the language they are written in. The score is
 the weighted mean of the marks, capped at 65 by a major defect and at 35 by a blocking one. A
-review advises: nothing in the control plane reads it to hide, order or refuse anything.
+review advises: the control plane reads it for one thing only, to put the best marks first when
+a person asks for that order of the library, and nothing is hidden or refused because of it.
 
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
 `out_of_memory`, `worker_unavailable`, `interrupted`, `internal`) and a `message` for people.

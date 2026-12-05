@@ -180,6 +180,7 @@ export const en = {
   libraryOrderUpdated: 'Latest activity first',
   libraryOrderNewest: 'Newest first',
   libraryOrderOldest: 'Oldest first',
+  libraryOrderMark: 'Best mark first',
   libraryCount: 'Creations shown: {count}',
   libraryNoPicture: 'No picture yet',
   libraryModels: '3D models: {count}',

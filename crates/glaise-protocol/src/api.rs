@@ -117,6 +117,9 @@ pub enum CreationOrder {
     Newest,
     /// The creation that started first first.
     Oldest,
+    /// The creation whose picture got the best mark at its latest review first; those that
+    /// were never reviewed come last, the latest activity first.
+    Mark,
 }
 
 /// Answer to a deletion.
