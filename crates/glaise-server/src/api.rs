@@ -22,7 +22,9 @@ use glaise_protocol::api::{
     ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, CreationOrder, Deleted, Event,
     IMPORT_IMAGE_TASK, Job, JobList, JobState, ModelFilter, PictureOrigin, SystemInfo, TaskList,
 };
-use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
+use glaise_protocol::common::{
+    Artefact, ErrorCode, ErrorInfo, Lane, MemoryNeed, TaskResult, TimestampMs,
+};
 use glaise_protocol::review::Review;
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
@@ -132,6 +134,10 @@ async fn system(State(app): State<Arc<App>>) -> Json<SystemInfo> {
         mode: app.registry.mode(),
         workers: app.registry.snapshot(),
     })
+        budget: app
+            .config
+            .budget()
+            .map(|budget| MemoryNeed { vram_mb: budget.vram_mb, ram_mb: budget.ram_mb }),
 }
 
 /// Every task a job can be created for.

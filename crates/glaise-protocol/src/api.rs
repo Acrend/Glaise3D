@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use crate::common::{ErrorInfo, Progress, TaskResult, TimestampMs};
+use crate::common::{ErrorInfo, MemoryNeed, Progress, TaskResult, TimestampMs};
 use crate::worker::{TaskDescriptor, WorkerManifest, WorkerStatus};
 
 /// Life of a job in the control plane's queue.
@@ -203,3 +203,5 @@ pub enum Event {
 pub struct ApiError {
     pub error: ErrorInfo,
 }
+    /// Memory the application may use, when a limit was set: what the gauges are measured against.
+    pub budget: Option<MemoryNeed>,

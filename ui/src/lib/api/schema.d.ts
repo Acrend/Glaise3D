@@ -457,6 +457,7 @@ export interface components {
         };
         /** @description What a finished task hands back. */
         TaskResult: {
+            budget?: components["schemas"]["MemoryNeed"] | null;
             artefacts: components["schemas"]["Artefact"][];
             measure?: components["schemas"]["Measure"] | null;
             /** @description Task-specific facts worth keeping with the result (seed, resolution, face count). */

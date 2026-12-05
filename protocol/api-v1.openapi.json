@@ -1221,6 +1221,17 @@
         }
       },
       "TaskInfo": {
+          "budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "Memory the application may use, when a limit was set: what the gauges are measured against."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
         "type": "object",
         "description": "A task a client may ask for, with the worker that offers it.",
         "required": [
