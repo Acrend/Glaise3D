@@ -1,0 +1,135 @@
+# syntax=docker/dockerfile:1
+# The shape worker: TRELLIS.2 on the Python worker SDK. Build context: the repository root.
+#
+#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#
+# TRELLIS.2 needs three CUDA extensions that no package index distributes. They are compiled here
+# once, as wheels, for the three GPU generations Glaise3D targets, then installed like any other
+# package (ADR 0010). Three stages:
+#
+#   extensions   the CUDA toolkit and a compiler: builds the wheels, fetches TRELLIS.2's code
+#   build        a slim Python: the locked environment, plus the wheels and the code
+#   (last)       what runs: the environment, and the small C compiler Triton asks for
+#
+# Everything in the image is under a licence that allows commercial use and redistribution
+# (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel: MIT). TRELLIS.2's own export step needs
+# nvdiffrast, which does not; the worker bakes textures with its own rasteriser instead, and
+# o-voxel is installed without that step (ADR 0017).
+
+# ── Extensions: compiled once, for RTX 30, 40 and 50 ────────────────────────
+# Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS extensions
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends python3.12 python3.12-dev git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# The extensions link against PyTorch, so they are compiled against the very version the worker
+# runs: the environment is the worker's own, from its lock file. Only the lock file is copied,
+# not the sources of the worker or of the SDK (which is left out of this environment): editing
+# Python code must not compile the extensions again.
+WORKDIR /src
+COPY workers/shape/pyproject.toml workers/shape/uv.lock workers/shape/
+ENV UV_PROJECT_ENVIRONMENT=/opt/build-venv \
+    UV_PYTHON=/usr/bin/python3.12 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy
+# setuptools, wheel and ninja are build tools only (ninja compiles the files of an extension in
+# parallel): they stay in this stage.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --project workers/shape --frozen --no-dev --extra gpu \
+      --no-install-project --no-install-package glaise-worker \
+ && uv pip install --python /opt/build-venv/bin/python setuptools wheel ninja
+
+# One kernel per GPU architecture in each binary: 8.6 is the RTX 30 series, 8.9 the RTX 40 series,
+# 12.0 the RTX 50 series. Nothing here may depend on the machine that builds (no `-march=native`).
+ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;12.0" \
+    CUDA_HOME=/usr/local/cuda \
+    PATH=/opt/build-venv/bin:$PATH
+
+# Pinned commits: the ones the prototype ran for weeks. Moving one is a change to test on a GPU.
+ARG FLEXGEMM_REF=6dd94a859c26ee8246888502eada3dd8ad85532e
+ARG CUMESH_REF=12289e1062f0603f2f0d0771b02e1395d247f26f
+ARG TRELLIS2_REF=75fbf0183001ed9876c8dbb35de6b68552ee08bd
+
+# `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
+RUN git init --quiet /ext/FlexGEMM && cd /ext/FlexGEMM \
+ && git fetch --quiet --depth 1 https://github.com/JeffreyXiang/FlexGEMM.git "$FLEXGEMM_REF" \
+ && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
+ && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels .
+
+RUN git init --quiet /ext/CuMesh && cd /ext/CuMesh \
+ && git fetch --quiet --depth 1 https://github.com/JeffreyXiang/CuMesh.git "$CUMESH_REF" \
+ && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
+ && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels .
+
+# TRELLIS.2: its Python package is copied as it is (it has no installer), and its o-voxel
+# library is compiled. o-voxel's `postprocess` module is TRELLIS.2's own GLB export; it imports
+# nvdiffrast, which Glaise3D does not ship, and the worker has its own export. The module and its
+# import are removed, and the build fails if upstream ever moves them.
+RUN git init --quiet /ext/TRELLIS.2 && cd /ext/TRELLIS.2 \
+ && git fetch --quiet --depth 1 https://github.com/microsoft/TRELLIS.2.git "$TRELLIS2_REF" \
+ && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
+ && cd o-voxel \
+ && grep -q '^    postprocess,$' o_voxel/__init__.py \
+ && sed -i '/^    postprocess,$/d' o_voxel/__init__.py \
+ && rm o_voxel/postprocess.py \
+ && sed -i '/^    "cumesh @ /d; /^    "flex_gemm @ /d' pyproject.toml \
+ && ! grep -q 'git+https' pyproject.toml \
+ && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels . \
+ && mkdir /code && cp -r /ext/TRELLIS.2/trellis2 /code/trellis2 \
+ && cp /ext/TRELLIS.2/LICENSE /code/trellis2/LICENSE
+
+# ── Build: the virtual environment, exactly as locked, plus the wheels ──────
+FROM python:3.12.16-slim-trixie AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+WORKDIR /src
+COPY workers/sdk/pyproject.toml workers/sdk/README.md workers/sdk/
+COPY workers/sdk/src workers/sdk/src
+COPY workers/shape/pyproject.toml workers/shape/uv.lock workers/shape/
+COPY workers/shape/src workers/shape/src
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy
+# `--no-editable` copies the packages into the environment: the sources are not needed to run.
+# The wheels' own dependencies are already in the lock file, hence `--no-deps`.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,from=extensions,source=/wheels,target=/wheels \
+    --mount=type=bind,from=extensions,source=/code,target=/code \
+    uv sync --project workers/shape --frozen --no-dev --extra gpu --no-editable \
+ && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl \
+ && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
+
+# ── What runs ───────────────────────────────────────────────────────────────
+FROM python:3.12.16-slim-trixie
+# The compiled extensions use OpenMP; PyTorch's wheels bring every CUDA library they need.
+# A C compiler stays in the image on purpose: FlexGEMM's convolutions are Triton kernels, and
+# Triton compiles a small helper module with it the first time a kernel runs in a process.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends libgomp1 gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
+# Same unprivileged user as the application image; the directories it owns are what a fresh
+# volume mounted there inherits.
+RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
+ && install --directory --owner glaise --group glaise /data /models
+COPY --from=build /opt/venv /opt/venv
+# TRELLIS.2 reads its attention backend from the environment when it is imported: `sdpa` is
+# PyTorch's own attention, so neither xformers nor flash-attn is installed (see attention.py in
+# the worker). FlexGEMM and Triton keep small caches of tuned and compiled kernels: they go to
+# /tmp, the only writable place besides the two volumes.
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    GLAISE_DATA_DIR=/data \
+    HF_HOME=/models/huggingface \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    ATTN_BACKEND=sdpa \
+    SPARSE_CONV_BACKEND=flex_gemm \
+    FLEX_GEMM_AUTOTUNE_CACHE_PATH=/tmp/flex_gemm/autotune_cache.json \
+    TRITON_CACHE_DIR=/tmp/triton \
+    PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+USER glaise
+VOLUME ["/data", "/models"]
+EXPOSE 8000
+ENTRYPOINT ["python", "-m", "glaise_shape"]

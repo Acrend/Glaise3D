@@ -1,0 +1,281 @@
+"""The shape worker: a picture becomes a textured 3D model, with TRELLIS.2 (MIT).
+
+Two tasks share one model:
+
+- `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
+- `shape.export` exports a model that was generated before, with other settings, from its saved
+  latent: seconds of decoding instead of a new generation.
+
+Memory life cycle (the SDK calls these, the control plane decides when):
+
+    disk --load--> RAM --load--> GPU --park--> RAM --load--> GPU ... --unload--> nothing
+
+TRELLIS.2 keeps its networks in RAM and brings each one to the GPU for its own step (see
+`backend.py`), so `load` is mostly the reading of the files and `park` mostly a clean-up.
+
+`torch`, `trellis2` and `transformers` are never imported at the top of a module of this
+package: this file only reaches them through `self.backend` and the export.
+"""
+
+from __future__ import annotations
+
+import gc
+import logging
+import secrets
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
+
+from . import picture, weights
+from .backend import Latent, TrellisBackend
+from .export import PRESETS, export_glb
+
+log = logging.getLogger(__name__)
+
+MODEL_ID = "trellis-2-4b"
+SEED = {"minimum": 0, "maximum": 4294967295}
+
+# The share of a generation's progress bar each part takes: (start, end).
+PREPARING = (0.0, 0.05)
+SAMPLING = (0.05, 0.60)
+DECODING = (0.60, 0.68)
+EXPORTING = (0.68, 1.0)
+
+
+@dataclass
+class GenerateParams:
+    image: str = field(
+        metadata={
+            "min_length": 1,
+            "description": "Path of an image artefact, relative to the data directory.",
+        }
+    )
+    # The side of the grid the model is sampled on: detail, time and memory all grow with it.
+    resolution: Literal[512, 1024, 1536] = 1024
+    seed: int | None = field(default=None, metadata=SEED)
+    preset: Literal["all_round", "game"] = field(
+        default="all_round",
+        metadata={
+            "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K."
+        },
+    )
+
+
+@dataclass
+class ExportParams:
+    latent: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of a latent artefact of `shape.generate`, relative to the data directory."
+            ),
+        }
+    )
+    preset: Literal["all_round", "game"] = "all_round"
+
+
+class SamplingProgress:
+    """Turns TRELLIS.2's sampling loops into one fraction that only grows.
+
+    TRELLIS.2 samples the occupied voxels, then the shape, then the textures. At 1024 and 1536
+    the shape is sampled twice: coarsely, then on the final grid. Each loop reports its own steps
+    under its own name; this places them on a common scale by their usual share of the time.
+    """
+
+    STRUCTURE = "Sampling sparse structure"
+    SHAPE = "Sampling shape SLat"
+    TEXTURE = "Sampling texture SLat"
+    LABELS = {
+        STRUCTURE: "Sampling the structure",
+        SHAPE: "Sampling the shape",
+        TEXTURE: "Sampling the textures",
+    }
+    STAGES = {STRUCTURE: "structure", SHAPE: "shape", TEXTURE: "texture"}
+
+    def __init__(self, resolution: int) -> None:
+        shape_passes = 1 if resolution == 512 else 2
+        # (name, weight) in the order they run. A shape pass costs about three structure passes.
+        plan = [(self.STRUCTURE, 1.0)] + [(self.SHAPE, 3.0)] * shape_passes + [(self.TEXTURE, 3.0)]
+        total = sum(weight for _, weight in plan)
+        self._spans: list[tuple[str, float, float]] = []
+        start = 0.0
+        for name, weight in plan:
+            self._spans.append((name, start, start + weight / total))
+            start += weight / total
+        self._current = -1
+
+    def step(self, desc: str, done: int, total: int) -> tuple[str, str, float]:
+        """Return (stage, label, fraction of the sampling done) for one report of a loop."""
+        if done == 0 or self._current < 0:
+            # A loop starts: it is the next one of the plan with that name.
+            for index in range(self._current + 1, len(self._spans)):
+                if self._spans[index][0] == desc:
+                    self._current = index
+                    break
+        name, start, end = self._spans[max(self._current, 0)]
+        share = done / total if total else 0.0
+        return (
+            self.STAGES.get(name, "sampling"),
+            self.LABELS.get(name, "Sampling"),
+            start + (end - start) * share,
+        )
+
+
+class ShapeWorker(Worker):
+    name = "shape"
+    # Measured on an RTX 5090 (5 December 2026) for the heaviest job, a 1536 grid exported with
+    # the all-round preset: PyTorch reserves up to 15.6 GB of VRAM while decoding when the card
+    # has room, and the job still succeeds when PyTorch is capped at 15 GB, which is the figure
+    # declared; 34.0 GB of RAM at the peak, 19.6 GB at rest. A 1024 grid succeeds under a cap of
+    # 7.5 GB. The networks live in RAM and visit the GPU in turn, so "parked" is simply the
+    # worker at rest.
+    models = [
+        Model(
+            id=MODEL_ID,
+            title="TRELLIS.2 4B",
+            # TRELLIS.2 itself is MIT. It reads the picture through DINOv3, which Meta gives
+            # under its own licence: commercial use is allowed under that licence's conditions.
+            # The model is reported with the stricter of the two.
+            licence=Licence(
+                name="MIT, with DINOv3 under the DINOv3 License",
+                commercial_use="conditional",
+                url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
+            ),
+            vram_mb=15000,
+            ram_mb=34500,
+            parked_ram_mb=20000,
+        )
+    ]
+
+    def __init__(
+        self, backend: Any | None = None, find_weights: weights.FindWeights | None = None
+    ) -> None:
+        self.backend = backend or TrellisBackend()
+        self._find_weights = find_weights or weights.ensure_weights
+        self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
+
+    # ─── Memory operations ──────────────────────────────────────────────────────────────────────
+
+    def load(self, model: Model, job: Job) -> None:
+        if self._pipe is None:
+            job.progress("loading", "Looking for the model on disk", fraction=0.0)
+            folders = self._find_weights(job)
+            job.check()
+            job.progress("loading", "Reading the model into memory", fraction=0.5)
+            self._pipe = self.backend.open_pipeline(folders)
+            job.check()
+        self.backend.to_gpu(self._pipe)
+        job.progress("loading", "Model ready", fraction=1.0)
+
+    def park(self) -> None:
+        if self._pipe is not None:
+            self.backend.to_ram(self._pipe)
+
+    def unload(self) -> None:
+        pipe, self._pipe = self._pipe, None
+        if pipe is not None:
+            self.backend.to_ram(pipe)
+        del pipe
+        gc.collect()
+        gc.collect()  # a second pass frees what the first one's finalisers released
+        torch_memory.empty_cache()
+
+    def vram_used_mb(self) -> int:
+        return torch_memory.reserved_mb()
+
+    def reset_vram_peak(self) -> None:
+        torch_memory.reset_peak()
+
+    def vram_peak_mb(self) -> int:
+        return torch_memory.peak_reserved_mb()
+
+    # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
+
+    @task("shape.generate", title="Generate a 3D model", model=MODEL_ID)
+    def generate(self, params: GenerateParams, job: Job) -> Result:
+        seed = params.seed if params.seed is not None else secrets.randbits(32)
+        source = job.input_file(params.image, "image")
+
+        job.progress("preparing", "Cutting out the subject", fraction=PREPARING[0])
+        image = picture.open_picture(source)
+        if not picture.is_cut_out(image):
+            image = self.backend.cut_out(self._pipe, image)
+        prepared = picture.frame_subject(image)
+        prepared_path = job.output_dir / "input.png"
+        prepared.save(prepared_path, format="PNG")
+        job.check()
+
+        sampling = SamplingProgress(params.resolution)
+
+        def on_step(desc: str, done: int, total: int) -> None:
+            # Raises `Cancelled` when asked to: the sampling stops between two steps.
+            stage, label, fraction = sampling.step(desc, done, total)
+            job.progress(stage, label, step=done, total=total, fraction=_within(SAMPLING, fraction))
+
+        try:
+            mesh, latent = self.backend.generate(
+                self._pipe, prepared, params.resolution, seed, on_step
+            )
+            job.progress("decoding", "Decoding the model", fraction=DECODING[1])
+            latent_path = job.output_dir / "latent.npz"
+            latent.save(latent_path)
+            model_path, facts = self._export(mesh, latent.grid_size, params.preset, job, EXPORTING)
+            del mesh
+        finally:
+            self.backend.release()
+
+        return job.result(
+            artefacts=[
+                job.artefact("model", model_path, "model/gltf-binary"),
+                job.artefact("latent", latent_path, "application/octet-stream"),
+                job.artefact("input", prepared_path, "image/png"),
+            ],
+            metadata={
+                "seed": seed,
+                "resolution": latent.grid_size,
+                "preset": params.preset,
+                "source_image": params.image,
+                **facts,
+            },
+        )
+
+    @task("shape.export", title="Export a 3D model again", model=MODEL_ID)
+    def export(self, params: ExportParams, job: Job) -> Result:
+        source = job.input_file(params.latent, "latent")
+        try:
+            job.progress("decoding", "Decoding the model", fraction=0.0)
+            latent = Latent.load(source)
+            mesh = self.backend.decode(self._pipe, latent)
+            model_path, facts = self._export(mesh, latent.grid_size, params.preset, job, (0.3, 1.0))
+            del mesh
+        finally:
+            self.backend.release()
+        return job.result(
+            artefacts=[job.artefact("model", model_path, "model/gltf-binary")],
+            metadata={
+                "resolution": latent.grid_size,
+                "preset": params.preset,
+                "source_latent": params.latent,
+                **facts,
+            },
+        )
+
+    def _export(
+        self, mesh: Any, grid_size: int, preset: str, job: Job, span: tuple[float, float]
+    ) -> tuple[Any, dict[str, Any]]:
+        """Write `model.glb` in the job's folder. Cancellation is honoured between two stages."""
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=_within(span, fraction))
+
+        data, facts = export_glb(mesh, grid_size, PRESETS[preset], report)
+        path = job.output_dir / "model.glb"
+        path.write_bytes(data)
+        return path, facts
+
+
+def _within(span: tuple[float, float], fraction: float) -> float:
+    """Place a fraction of a part on the scale of the whole job."""
+    low, high = span
+    return low + (high - low) * min(max(fraction, 0.0), 1.0)

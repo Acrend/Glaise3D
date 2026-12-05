@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-shape"
+version = "0.0.0"
+description = "Shape worker of Glaise3D: image to textured 3D model with TRELLIS.2."
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+# What the worker and TRELLIS.2's inference code import. Versions are pinned by uv.lock, not here.
+# TRELLIS.2 itself and its three compiled extensions (FlexGEMM, CuMesh, o-voxel) are not on any
+# package index: docker/workers/shape.Dockerfile builds them at pinned commits and adds them to
+# this environment.
+dependencies = [
+  "glaise-worker",
+  # TRELLIS.2 walks the blocks of DINOv3 by hand (`model.layer`), which transformers 5 moved.
+  "transformers>=4.56,<5",
+  "safetensors",
+  "huggingface_hub[hf_xet]",
+  "numpy",
+  "pillow",
+  "opencv-python-headless",
+  "easydict",
+  "tqdm",
+  # Imported by o-voxel (mesh and voxel files).
+  "trimesh",
+  "plyfile",
+  "zstandard",
+  # Imported by the code of the cut-out model (BiRefNet), which transformers loads from its files.
+  "einops",
+  "kornia",
+  "timm",
+]
+
+# PyTorch is an extra, not a plain dependency, so that the unit tests can install its CPU build
+# instead (see the `test` group): the two builds cannot live in one environment, which
+# `conflicts` below tells uv. The image installs `--extra gpu`.
+[project.optional-dependencies]
+gpu = ["torch", "torchvision"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_shape"]
+
+# The unit tests cover what needs no GPU: parameters, the life cycle with a fake backend, the
+# picture preparation, the GLB writer and the texture rasteriser. The rasteriser is written with
+# PyTorch, so the tests install its CPU build (about 200 MB), never the CUDA one.
+[dependency-groups]
+test = ["pytest>=8", "pillow", "numpy", "torch"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../sdk/src"]
+
+[tool.uv]
+conflicts = [[{ extra = "gpu" }, { group = "test" }]]
+
+# PyTorch wheels come from PyTorch's own indexes: built for CUDA 12.8 (RTX 50 series and older)
+# for the image, for the CPU alone for the unit tests. `explicit` means only the packages named
+# below are looked up there, never another one.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu128", extra = "gpu" },
+  { index = "pytorch-cpu", group = "test" },
+]
+torchvision = { index = "pytorch-cu128" }
+glaise-worker = { path = "../sdk" }

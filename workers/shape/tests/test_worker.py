@@ -1,0 +1,371 @@
+"""The shape worker with a fake backend: manifest, life cycle, tasks, progress, cancellation."""
+
+from __future__ import annotations
+
+import threading
+
+import numpy as np
+import pytest
+from conftest import make_job
+from PIL import Image
+
+import glaise_shape.worker as worker_module
+from glaise_shape.backend import Latent
+from glaise_shape.export import PRESETS
+from glaise_shape.worker import MODEL_ID, ExportParams, GenerateParams, SamplingProgress
+from glaise_worker import Cancelled, InvalidParams
+from glaise_worker.params import json_schema, parse
+
+
+@pytest.fixture(autouse=True)
+def fake_export(monkeypatch):
+    """`export_glb` needs a GPU: it is replaced where `worker.py` imported it."""
+    calls = []
+
+    def export_glb(mesh, grid_size, preset, report):
+        calls.append({"mesh": mesh, "grid_size": grid_size, "preset": preset})
+        report("meshing", "Rebuilding the surface", 0.0)
+        report("writing", "Writing the file", 1.0)
+        return b"glb", {"face_count": 1}
+
+    monkeypatch.setattr(worker_module, "export_glb", export_glb)
+    return calls
+
+
+def write_picture(tmp_path, name="jobs/in/photo.png", mode="RGB", transparent=False):
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    colour = (200, 30, 30, 255) if mode == "RGBA" else (200, 30, 30)
+    image = Image.new(mode, (64, 48), colour)
+    if transparent:
+        for x in range(32):
+            for y in range(48):
+                image.putpixel((x, y), (0, 0, 0, 0))
+    image.save(path)
+    return name
+
+
+def generate(worker, tmp_path, cancel=None, **params):
+    job, seen = make_job(tmp_path, cancel)
+    values = parse(GenerateParams, {"image": write_picture(tmp_path), **params})
+    worker.load(worker.models[0], job)
+    return worker.generate(values, job), job, seen
+
+
+# ─── Manifest ───────────────────────────────────────────────────────────────────────────────────
+
+
+def test_both_tasks_are_declared_for_the_one_model(worker):
+    specs = {spec.name: spec for spec in worker.tasks()}
+    assert set(specs) == {"shape.generate", "shape.export"}
+    assert {spec.model for spec in specs.values()} == {MODEL_ID}
+    assert [model.id for model in worker.models] == [MODEL_ID]
+
+
+def test_the_generate_parameters_schema():
+    schema = json_schema(GenerateParams)
+    assert schema["required"] == ["image"]
+    properties = schema["properties"]
+    assert properties["resolution"]["enum"] == [512, 1024, 1536]
+    assert properties["resolution"]["default"] == 1024
+    assert properties["preset"]["enum"] == ["all_round", "game"]
+    assert properties["preset"]["default"] == "all_round"
+    assert properties["image"]["minLength"] == 1
+    assert properties["seed"]["minimum"] == 0 and properties["seed"]["maximum"] == 4294967295
+
+
+def test_the_export_parameters_schema():
+    schema = json_schema(ExportParams)
+    assert schema["required"] == ["latent"]
+    assert schema["properties"]["preset"]["enum"] == ["all_round", "game"]
+
+
+def test_every_preset_the_schema_offers_exists():
+    assert set(json_schema(GenerateParams)["properties"]["preset"]["enum"]) == set(PRESETS)
+
+
+@pytest.mark.parametrize(
+    "bad", [{"resolution": 768}, {"preset": "huge"}, {"seed": -1}, {"image": ""}]
+)
+def test_values_out_of_bounds_are_refused_before_the_job_starts(bad):
+    with pytest.raises(InvalidParams):
+        parse(GenerateParams, {"image": "a.png", **bad})
+
+
+# ─── Life cycle ─────────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_weights_are_read_once_and_not_again_after_a_park(
+    worker, backend, weight_reads, tmp_path
+):
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    worker.park()
+    worker.load(worker.models[0], job)
+    assert len(weight_reads) == 1 and len(backend.opened) == 1
+    assert backend.moves == ["gpu", "ram", "gpu"]
+
+
+def test_park_before_any_load_does_nothing(worker, backend):
+    worker.park()
+    assert backend.moves == []
+
+
+def test_unload_drops_the_pipeline_and_the_next_load_reads_the_disk_again(
+    worker, backend, weight_reads, tmp_path
+):
+    worker.load(worker.models[0], make_job(tmp_path)[0])
+    assert worker._pipe is not None
+    worker.unload()
+    assert worker._pipe is None and "ram" in backend.moves
+    worker.unload()  # allowed when nothing is loaded
+    worker.load(worker.models[0], make_job(tmp_path)[0])
+    assert len(weight_reads) == 2 and len(backend.opened) == 2
+
+
+def test_a_cancelled_load_keeps_nothing_half_loaded(worker, tmp_path):
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(Cancelled):
+        worker.load(worker.models[0], make_job(tmp_path, cancel)[0])
+    assert worker._pipe is None
+
+
+# ─── shape.generate ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_path_outside_the_data_directory_is_refused_before_the_backend_is_used(
+    worker, backend, tmp_path
+):
+    data = tmp_path / "data"
+    data.mkdir()
+    (tmp_path / "secret.png").write_bytes(b"x")
+    job, _ = make_job(data)
+    worker.load(worker.models[0], job)
+    for bad in ["../secret.png", str(tmp_path / "secret.png")]:
+        with pytest.raises(InvalidParams, match="`image`"):
+            worker.generate(parse(GenerateParams, {"image": bad}), job)
+    assert backend.cut_outs == [] and backend.generated == [] and backend.released == 0
+
+
+def test_a_missing_picture_is_refused_before_the_backend_is_used(worker, backend, tmp_path):
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    with pytest.raises(InvalidParams, match="`image`"):
+        worker.generate(parse(GenerateParams, {"image": "jobs/none.png"}), job)
+    assert backend.cut_outs == [] and backend.generated == [] and backend.released == 0
+
+
+def test_a_picture_that_is_not_one_is_refused(worker, backend, tmp_path):
+    (tmp_path / "notes.png").write_text("text")
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    with pytest.raises(InvalidParams, match="`image`"):
+        worker.generate(parse(GenerateParams, {"image": "notes.png"}), job)
+    assert backend.generated == []
+
+
+def test_the_subject_is_cut_out_of_a_picture_that_has_no_transparency(worker, backend, tmp_path):
+    generate(worker, tmp_path)
+    assert len(backend.cut_outs) == 1
+
+
+def test_a_picture_that_is_already_cut_out_skips_the_cut_out(worker, backend, tmp_path):
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    name = write_picture(tmp_path, "cut.png", mode="RGBA", transparent=True)
+    worker.generate(parse(GenerateParams, {"image": name}), job)
+    assert backend.cut_outs == [] and len(backend.generated) == 1
+
+
+def test_an_opaque_rgba_picture_is_still_cut_out(worker, backend, tmp_path):
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    name = write_picture(tmp_path, "opaque.png", mode="RGBA")
+    worker.generate(parse(GenerateParams, {"image": name}), job)
+    assert len(backend.cut_outs) == 1
+
+
+def test_the_seed_given_is_the_one_used(worker, backend, tmp_path):
+    result, _, _ = generate(worker, tmp_path, seed=7)
+    assert result.metadata["seed"] == 7 and backend.generated[0]["seed"] == 7
+
+
+def test_an_absent_seed_is_drawn_and_the_one_reported_is_the_one_used(worker, backend, tmp_path):
+    results = [generate(worker, tmp_path)[0] for _ in range(4)]
+    seeds = [r.metadata["seed"] for r in results]
+    assert seeds == [g["seed"] for g in backend.generated]
+    assert all(0 <= seed <= 4294967295 for seed in seeds) and len(set(seeds)) > 1
+
+
+def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_path, fake_export):
+    result, _job, seen = generate(worker, tmp_path, seed=5, resolution=512, preset="game")
+    assert [(a.role, a.media_type) for a in result.artefacts] == [
+        ("model", "model/gltf-binary"),
+        ("latent", "application/octet-stream"),
+        ("input", "image/png"),
+    ]
+    paths = {a.role: tmp_path / a.path for a in result.artefacts}
+    assert paths["model"].read_bytes() == b"glb"
+    assert Latent.load(paths["latent"]).grid_size == 512
+    with Image.open(paths["input"]) as prepared:
+        assert prepared.mode == "RGB" and prepared.width == prepared.height
+    assert all(a.bytes == (tmp_path / a.path).stat().st_size for a in result.artefacts)
+    assert result.metadata == {
+        "seed": 5,
+        "resolution": 512,
+        "preset": "game",
+        "source_image": "jobs/in/photo.png",
+        "face_count": 1,
+    }
+    assert fake_export[0]["preset"] == PRESETS["game"] and fake_export[0]["grid_size"] == 512
+    assert backend.generated[0]["resolution"] == 512
+    fractions = [p.fraction for p in seen]
+    assert fractions == sorted(fractions) and fractions[-1] == 1.0
+    assert backend.released == 1
+
+
+def test_a_cancellation_raised_while_sampling_propagates_and_the_backend_is_released(
+    worker, backend, tmp_path
+):
+    cancel = threading.Event()
+    original = backend.generate
+
+    def cancel_during_sampling(pipe, picture, resolution, seed, on_step):
+        def stop_after_the_first_loop(desc, done, total):
+            on_step(desc, done, total)
+            if desc == SamplingProgress.SHAPE and done == 1:
+                cancel.set()
+
+        return original(pipe, picture, resolution, seed, stop_after_the_first_loop)
+
+    backend.generate = cancel_during_sampling
+    job, _ = make_job(tmp_path, cancel)
+    worker.load(worker.models[0], job)
+    values = parse(GenerateParams, {"image": write_picture(tmp_path)})
+    with pytest.raises(Cancelled):
+        worker.generate(values, job)
+    assert backend.released == 1
+    assert not (job.output_dir / "model.glb").exists()
+    assert not (job.output_dir / "latent.npz").exists()
+
+
+def test_a_cancellation_during_the_export_releases_the_backend_too(
+    worker, backend, tmp_path, monkeypatch
+):
+    def export_glb(mesh, grid_size, preset, report):
+        raise Cancelled
+
+    monkeypatch.setattr(worker_module, "export_glb", export_glb)
+    job, _ = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    with pytest.raises(Cancelled):
+        worker.generate(parse(GenerateParams, {"image": write_picture(tmp_path)}), job)
+    assert backend.released == 1
+
+
+# ─── shape.export ───────────────────────────────────────────────────────────────────────────────
+
+
+def saved_latent(tmp_path, grid_size=1024):
+    latent = Latent(
+        shape=np.ones((4, 2), dtype=np.float32),
+        texture=np.zeros((4, 3), dtype=np.float32),
+        coords=np.zeros((4, 4), dtype=np.int32),
+        grid_size=grid_size,
+    )
+    path = tmp_path / "jobs" / "old" / "latent.npz"
+    path.parent.mkdir(parents=True)
+    latent.save(path)
+    return "jobs/old/latent.npz"
+
+
+def test_export_again_decodes_the_saved_latent_with_the_new_preset(
+    worker, backend, tmp_path, fake_export
+):
+    name = saved_latent(tmp_path, grid_size=1536)
+    job, seen = make_job(tmp_path)
+    worker.load(worker.models[0], job)
+    result = worker.export(parse(ExportParams, {"latent": name, "preset": "game"}), job)
+    assert [(a.role, a.media_type) for a in result.artefacts] == [("model", "model/gltf-binary")]
+    assert (tmp_path / result.artefacts[0].path).read_bytes() == b"glb"
+    assert result.metadata == {
+        "resolution": 1536,
+        "preset": "game",
+        "source_latent": name,
+        "face_count": 1,
+    }
+    assert backend.decoded[0].grid_size == 1536
+    assert fake_export[0]["preset"] == PRESETS["game"] and fake_export[0]["grid_size"] == 1536
+    assert backend.released == 1
+    fractions = [p.fraction for p in seen]
+    assert fractions == sorted(fractions) and fractions[-1] == 1.0
+
+
+def test_export_refuses_a_path_outside_and_a_missing_file(worker, backend, tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    job, _ = make_job(data)
+    (tmp_path / "x.npz").write_bytes(b"x")
+    for bad in ["../x.npz", "jobs/none.npz"]:
+        with pytest.raises(InvalidParams, match="`latent`"):
+            worker.export(parse(ExportParams, {"latent": bad}), job)
+    assert backend.decoded == [] and backend.released == 0
+
+
+# ─── Progress of the sampling loops ─────────────────────────────────────────────────────────────
+
+
+def run_loops(resolution, steps=5):
+    progress = SamplingProgress(resolution)
+    names = [SamplingProgress.STRUCTURE]
+    names += [SamplingProgress.SHAPE] * (1 if resolution == 512 else 2)
+    names.append(SamplingProgress.TEXTURE)
+    reports = []
+    for desc in names:
+        for done in range(steps + 1):
+            reports.append(progress.step(desc, done, steps))
+    return reports
+
+
+@pytest.mark.parametrize(("resolution", "loops"), [(512, 3), (1024, 4), (1536, 4)])
+def test_the_sampling_fraction_never_decreases_and_ends_at_one(resolution, loops):
+    reports = run_loops(resolution)
+    assert len(reports) == loops * 6
+    fractions = [fraction for _, _, fraction in reports]
+    assert fractions == sorted(fractions)
+    assert fractions[0] == 0.0 and fractions[-1] == pytest.approx(1.0)
+
+
+def test_the_stage_names_follow_the_loops():
+    stages = [stage for stage, _, _ in run_loops(1024)]
+    assert [s for i, s in enumerate(stages) if i == 0 or s != stages[i - 1]] == [
+        "structure",
+        "shape",
+        "texture",
+    ]
+    labels = {label for _, label, _ in run_loops(1024)}
+    assert labels == {"Sampling the structure", "Sampling the shape", "Sampling the textures"}
+
+
+def test_the_second_shape_loop_continues_where_the_first_stopped():
+    reports = run_loops(1024, steps=4)
+    shape = [f for stage, _, f in reports if stage == "shape"]
+    first, second = shape[:5], shape[5:]
+    assert second[0] == pytest.approx(first[-1])
+    assert second[-1] > first[-1]
+    assert first[-1] - first[0] == pytest.approx(second[-1] - second[0])
+
+
+def test_a_512_run_has_one_shape_loop_and_so_gives_it_more_of_the_bar():
+    def shape_share(resolution):
+        shape = [f for stage, _, f in run_loops(resolution) if stage == "shape"]
+        return shape[-1] - shape[0]
+
+    assert shape_share(512) == pytest.approx(3 / 7)
+    assert shape_share(1024) == pytest.approx(6 / 10)
+
+
+def test_an_unknown_loop_name_is_reported_without_failing():
+    stage, label, fraction = SamplingProgress(512).step("Something new", 1, 4)
+    assert (stage, label) == ("structure", "Sampling the structure") and 0 <= fraction <= 1

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Smoke test of the real image worker, through the public API of the running GPU stack only:
+# Smoke test of the real workers, through the public API of the running GPU stack only:
 #
 #   task up:gpu && task test:gpu          (or: scripts/gpu-smoke.sh)
 #
 # `curl` and `python3` are not guaranteed on a contributor's machine, so the checks run in the
 # `e2e-app` tool container (Node.js), on the network of the application, as `task test:app` does.
-# It prints one line per check, then the measures of the image job, and exits non-zero on the
-# first failure. It needs a GPU and downloads the model on first use, so it is not part of CI.
+# It prints one line per check, then the measures of the two jobs, and exits non-zero on the
+# first failure. It needs a GPU and downloads the models on first use, so it is not part of CI.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -75,7 +75,8 @@ const { body: system } = await api("/api/v1/system");
 const image = system.workers.find((w) => w.name === "image");
 check(image.manifest.simulated === false, "the image worker is the real one (not simulated)");
 const shape = system.workers.find((w) => w.name === "shape");
-check(shape.manifest.simulated === true, "the shape worker is still simulated");
+check(shape.manifest.simulated === false, "the shape worker is the real one (not simulated)");
+check(system.mode === "live", `the application says it is ${system.mode}, expected live`);
 
 // 2. An image, seed 7, 1024x1024.
 const created = await post("/api/v1/jobs", {
@@ -100,11 +101,38 @@ const colourType = png[25];
 check(signature && width === 1024 && height === 1024 && colourType === 2, `the PNG is ${width}x${height}, colour type ${colourType} (2 is RGB)`);
 check(png.length === artefact.bytes, "the served size equals the size the worker reported");
 
-// 4. A 3D job chained on the image (simulated worker).
-const chained = await post("/api/v1/jobs", { task: "shape.generate", params: { image: artefact.path, resolution: 512 } });
+// 4. A 3D model of that image, at the smallest resolution and file size: it checks the path, not
+// the quality.
+const chained = await post("/api/v1/jobs", {
+  task: "shape.generate",
+  params: { image: artefact.path, resolution: 512, seed: 7, preset: "game" },
+});
 check(chained.response.ok, `shape job created on that image (HTTP ${chained.response.status})`);
-const second = await finish(chained.body.id, 5 * 60000);
+const second = await finish(chained.body.id, 40 * 60000);
 check(second.job.state === "succeeded", `shape job succeeded in ${seconds(second.seconds)}${second.job.error ? ": " + second.job.error.message : ""}`);
+const model = second.job.result.artefacts.find((a) => a.role === "model");
+check(model && model.media_type === "model/gltf-binary", `artefact has role model and type model/gltf-binary (${model?.bytes} bytes)`);
+const latent = second.job.result.artefacts.find((a) => a.role === "latent");
+check(Boolean(latent), "the latent is kept, so that the model can be exported again");
+
+// The GLB opens: header, a JSON chunk that describes one textured mesh, and the size announced.
+const glbFile = await fetch(new URL(`/api/v1/files/${model.path}`, base));
+check(glbFile.status === 200, "the model file is served");
+const glb = Buffer.from(await glbFile.arrayBuffer());
+check(glb.readUInt32LE(0) === 0x46546c67 && glb.readUInt32LE(4) === 2, "the file is a binary glTF, version 2");
+check(glb.readUInt32LE(8) === glb.length && glb.length === model.bytes, "its length is the one it announces and the one the worker reported");
+const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"));
+const primitive = gltf.meshes[0].primitives[0];
+const faces = gltf.accessors[primitive.indices].count / 3;
+check(faces > 1000 && faces <= 60000 * 1.05, `the mesh has ${faces} triangles (the game preset asks for 60,000 at most)`);
+check(second.job.result.metadata.face_count === faces, "the worker reported that number of triangles");
+check(gltf.images.length === 2 && gltf.materials[0].pbrMetallicRoughness.baseColorTexture.index === 0, "it carries a base colour and a metallic-roughness texture");
+
+// The same model exported again from its latent, without generating anything.
+const again = await post("/api/v1/jobs", { task: "shape.export", params: { latent: latent.path, preset: "game" } });
+check(again.response.ok, `export job created on the latent (HTTP ${again.response.status})`);
+const third = await finish(again.body.id, 20 * 60000);
+check(third.job.state === "succeeded", `export job succeeded in ${seconds(third.seconds)}${third.job.error ? ": " + third.job.error.message : ""}`);
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
 const doomed = await post("/api/v1/jobs", {
@@ -119,8 +147,10 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-console.log("\nmeasures of the image job:");
-for (const [key, value] of Object.entries(first.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
-console.log(`  wall clock including queue: ${seconds(first.seconds)}`);
+for (const [name, run] of [["image", first], ["shape", second], ["export", third]]) {
+  console.log(`\nmeasures of the ${name} job:`);
+  for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);
+  console.log(`  wall clock including queue: ${seconds(run.seconds)}`);
+}
 console.log("\nall checks passed");
 '

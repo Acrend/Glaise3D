@@ -31,6 +31,7 @@ recommendations waiting for their review.
 | [0014](0014-desktop-packaging-stays-open.md) | Desktop packaging is deferred; three shapes stay reachable | Accepted |
 | [0015](0015-hardware-targets-and-memory-tiers.md) | RTX 30, 40 and 50; 8 GB + 16 GB as a bare minimum; hardware profiles | Accepted · mechanics proposed |
 | [0016](0016-worker-sdk-without-dependencies.md) | The Python worker SDK uses the standard library only | Accepted |
+| [0017](0017-shape-worker-of-free-software.md) | The shape worker runs TRELLIS.2 without nvdiffrast, xformers or RMBG-2.0 | Proposed |
 
 ## The three choices that shape everything else
 

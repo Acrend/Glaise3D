@@ -16,9 +16,11 @@ ne quitte votre machine. La glaise, c'est l'argile du modeleur.
 
 > [!IMPORTANT]
 > **Pré-alpha.** Un prototype fonctionnel existe ; ce dépôt en est la réécriture complète. Ce qui
-> tourne aujourd'hui, c'est le nouveau plan de contrôle et la nouvelle interface avec **un vrai
-> modèle** : texte vers image avec FLUX.2 klein 4B (Apache-2.0), sur un GPU NVIDIA. La 3D reste
-> simulée, et sans GPU toute l'application tourne en **démo** avec des workers simulés.
+> tourne aujourd'hui, sur un GPU NVIDIA, c'est le premier vrai parcours dans le nouveau plan de
+> contrôle et la nouvelle interface : une phrase devient une image (FLUX.2 klein 4B, Apache-2.0)
+> et l'image un modèle 3D texturé (TRELLIS.2, MIT), affiché dans une vue 3D. Le contrôle qualité,
+> la bibliothèque, le rig et l'animation ne sont pas encore réécrits. Sans GPU, toute
+> l'application tourne en **démo** avec des workers simulés.
 
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](docs/src/assets/prototype-model-view.png)
 
@@ -38,6 +40,31 @@ docker compose up
 Ouvrez ensuite <http://localhost:7900>. Le premier lancement construit l'image, ce qui prend
 quelques minutes. Vous obtenez la vraie file de tâches, la vraie gestion de la mémoire et la vraie
 interface ; les images et les modèles 3D sont des substituts produits par des workers simulés.
+
+### Avec un GPU NVIDIA
+
+Une fois le pilote NVIDIA et le container toolkit installés, ajoutez la surcouche qui remplace les
+workers simulés par les vrais (`task up:gpu` fait la même chose) :
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml up --build
+```
+
+La première construction compile trois extensions GPU, ce qui prend quelques minutes. La première
+image et le premier modèle 3D téléchargent chacun environ 16 Go de fichiers de modèle dans un
+volume Docker ; les lancements suivants les réutilisent.
+
+Le modèle 3D lit l'image avec DINOv3, que Meta ne donne qu'aux comptes qui ont accepté sa licence.
+Acceptez-la sur la
+[page du modèle](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), créez un jeton
+de lecture dans vos réglages Hugging Face, et lancez l'application avec :
+
+```sh
+HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up --build
+```
+
+Le jeton ne sert qu'à ce téléchargement. Sur une RTX 5090, un modèle prend environ une minute sur
+une grille de 1024 et deux sur une grille de 1536, avec 9 et 16 Go de VRAM.
 
 ## Ce que ça fait
 
@@ -95,7 +122,7 @@ Tout tourne dans des conteneurs. Il faut Docker avec Compose v2 et
 ```sh
 task            # liste des tâches
 task up         # construit et lance la démo sur http://localhost:7900
-task up:gpu     # la même chose avec le vrai modèle d'image (GPU NVIDIA, environ 16 Go à télécharger)
+task up:gpu     # la même chose avec les vrais modèles (GPU NVIDIA, environ 32 Go à télécharger)
 task docs:dev   # site de documentation avec rechargement à chaud
 task ci         # tout ce que lance la CI : linters, tests unitaires et d'intégration, tests navigateur
 ```

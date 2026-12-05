@@ -13,11 +13,14 @@ sidebar:
 La réécriture avance par fines tranches verticales. Chaque jalon laisse `main` dans un état qui se
 lance, se teste en CI et se publie.
 
-**Où en est-on :** le squelette de la 0.1.0 est construit. Le plan de contrôle, un worker simulé et
-le premier écran de l'interface tournent de bout en bout avec `docker compose up`, sous tests
-navigateur. Le premier vrai worker de modèle, texte vers image
-avec FLUX.2 klein 4B, tourne sur un GPU avec `task up:gpu` ; la 3D reste simulée. Le jalon 0.2.0 est
-en cours.
+**Où en est-on :** les jalons 0.1.0 et 0.2.0 sont construits, et l'essentiel du 0.3.0. Le plan de
+contrôle, des workers simulés et le premier écran de l'interface tournent de bout en bout avec
+`docker compose up`, sous tests navigateur. Avec `task up:gpu`, deux vrais workers remplacent les
+workers simulés : texte vers image avec FLUX.2 klein 4B, et image vers modèle 3D texturé avec
+TRELLIS.2, avec deux préréglages d'export. L'interface affiche le modèle dans une vue 3D (rotation
+à la souris, modes texturé, couleur, argile et fil de fer). Ce qui manque encore au 0.3.0 : le
+worker 3D n'a tourné que sur une RTX 5090, et ses extensions sont compilées à la construction de
+l'image au lieu d'être téléchargées sous forme de wheels.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

@@ -15,9 +15,10 @@ quality review by local vision models, rigging and animation, and nothing leaves
 
 > [!IMPORTANT]
 > **Pre-alpha.** A working prototype exists; this repository is its ground-up rewrite. What runs
-> today is the new control plane and interface with **one real model**, text to image with FLUX.2
-> klein 4B (Apache-2.0), on an NVIDIA GPU. 3D is still simulated, and without a GPU the whole
-> application runs as a **demo** of simulated workers.
+> today, on an NVIDIA GPU, is the first real path through the new control plane and interface: a
+> prompt becomes an image (FLUX.2 klein 4B, Apache-2.0) and the image a textured 3D model
+> (TRELLIS.2, MIT), shown in a 3D viewer. Quality review, the library, rig and animation are not
+> rewritten yet. Without a GPU the whole application runs as a **demo** of simulated workers.
 
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](docs/src/assets/prototype-model-view.png)
 
@@ -40,14 +41,27 @@ placeholders made by simulated workers.
 ### With an NVIDIA GPU
 
 With the NVIDIA driver and container toolkit installed, add the overlay that swaps the simulated
-image worker for the real one (`task up:gpu` does the same):
+workers for the real ones (`task up:gpu` does the same):
 
 ```sh
 docker compose -f compose.yaml -f compose.gpu.yaml up --build
 ```
 
-The first image downloads about 16 GB of model files into a Docker volume; later starts reuse
-them. The 3D step stays simulated, so the application still says it is in demo mode.
+The first build compiles three GPU extensions, which takes a few minutes. The first image and the
+first 3D model each download about 16 GB of model files into a Docker volume; later starts reuse
+them.
+
+The 3D model reads the picture with DINOv3, which Meta only gives to accounts that accepted its
+licence. Accept it on the
+[model's page](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), create a read
+token in your Hugging Face settings, and start the application with it:
+
+```sh
+HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up --build
+```
+
+The token is used for that download and nothing else. On an RTX 5090 a model takes about one
+minute on a 1024 grid and two on a 1536 grid, with 9 and 16 GB of VRAM.
 
 ## What it does
 
@@ -112,7 +126,7 @@ Everything runs in containers. You need Docker with Compose v2 and
 ```sh
 task            # list the tasks
 task up         # build and start the demo on http://localhost:7900
-task up:gpu     # the same with the real image model (NVIDIA GPU, about 16 GB download)
+task up:gpu     # the same with the real models (NVIDIA GPU, about 32 GB download)
 task docs:dev   # documentation site with hot reload
 task ci         # everything CI runs: linters, unit and integration tests, browser tests
 ```

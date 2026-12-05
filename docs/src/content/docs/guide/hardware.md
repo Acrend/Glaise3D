@@ -6,8 +6,9 @@ sidebar:
 ---
 
 > [!IMPORTANT]
-> Nothing on this page is a promise yet. Every figure was measured on the prototype, on a single
-> machine. No tier below that machine has been tried on real hardware.
+> Nothing on this page is a promise yet. Every figure was measured on the prototype or on the
+> first workers of the rewrite, on a single machine. No tier below that machine has been tried on
+> real hardware.
 
 ## What version 1.0 targets
 
@@ -55,6 +56,15 @@ Three things limit how far these results can be trusted:
   under a 16 GB budget exactly as it does under 80 GB.
 - **Emulation is not a real card.** Each worker also holds about 0.5 GB of GPU context that the
   cap ignores.
+
+## What the rewrite has measured so far
+
+Only the first two stages exist in the rewrite, and they were measured on the reference machine
+only. The image model at full precision reserves 18.1 GB of VRAM. For 3D, with PyTorch capped as
+above, a 1024 grid succeeded under 7.5 GB and a 1536 grid under 15 GB (11 GB was not enough). The
+3D worker holds 19.6 GB of RAM at rest and 34 GB at its peak, so RAM, not VRAM, is still what
+keeps 3D out of a 16 GB machine. Details and method are on the
+[performance page](../architecture/performance.md).
 
 ## What stands between the prototype and the minimum tier
 

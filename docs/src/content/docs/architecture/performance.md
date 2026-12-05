@@ -57,6 +57,48 @@ Peaks per stage from a cold start, summed over the workers at the same instant.
 
 The complete tables and the experiment ledger are in the [origins report](../history/origins.md).
 
+## First measurements of the rewrite
+
+Measured on the same machine on 5 December 2026, through the public API, with the two real
+workers of `task up:gpu`. One source picture, one run each: these are first figures, not a
+benchmark.
+
+| Job | Time | VRAM peak | RAM peak of the worker |
+| --- | --- | --- | --- |
+| Image, 1024 x 1024, model not loaded | 25 to 28 s | 18.1 GB | 8.4 GB |
+| 3D model, 512 grid, game preset, model not loaded | 106 to 110 s, 45 s of which load the model | 3.6 GB | 23.0 GB |
+| 3D model, 512 grid, game preset | 22 s | 3.6 GB | 23.0 GB |
+| 3D model, 1024 grid, all-round preset (497,000 faces, 4K textures) | 63 s | 8.7 GB (9.4 GB seen by the driver) | 32.5 GB |
+| 3D model, 1536 grid, all-round preset | 117 s | 15.6 GB (16.2 GB seen by the driver) | 34.4 GB |
+| Export again from a kept latent, 512 grid, game preset | 5 s | 3.0 GB | 20.6 GB |
+
+VRAM is what PyTorch reserved in the worker's process; the driver's figure for the same process
+was read every quarter of a second for the 1024 and 1536 runs. At rest the 3D worker holds
+19.6 GB of RAM and a few hundred MB of VRAM: its networks live in RAM and visit the GPU one at a
+time.
+
+The 3D model loads in 45 seconds, against 155 in the prototype.
+
+Where the VRAM of a 3D model goes was then measured stage by stage, on a 1536 grid. Sampling
+peaks at 4.6 GB. Decoding the latent into a mesh of 22.9 million triangles peaks at 15.6 GB.
+Rebuilding the surface during the export needed 15.8 GB, until the export stopped rebuilding on
+grids finer than 1024: it now needs 7.5 GB, for a surface 0.0003 cube side further from the raw
+one.
+
+The same jobs were run again with PyTorch capped (`set_per_process_memory_fraction`), which makes
+it fail as a smaller card would for its own allocations, but not for those of CuMesh and FlexGEMM:
+
+| Grid | Cap on PyTorch | Result | The process, seen by the driver |
+| --- | --- | --- | --- |
+| 1024 | 7.5 GB | succeeds | 7.6 GB |
+| 1024 | 11 GB | succeeds | 9.9 GB |
+| 1536 | 11 GB | out of memory while decoding | |
+| 1536 | 15 GB | succeeds (two pictures tried) | 13.9 GB |
+
+So a 1024 grid should fit an 8 GB card and a 1536 grid a 16 GB one, as far as VRAM goes. This is
+an emulation on a 32 GB card: no smaller card has run it. RAM is the other half of the question:
+the worker holds 19.6 GB at rest and 34 GB at the peak, whatever the card.
+
 ## Where the time goes
 
 - **Loading and switching models**, far more than computing. The models do not fit in VRAM

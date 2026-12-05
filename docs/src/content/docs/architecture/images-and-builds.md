@@ -22,6 +22,21 @@ Sizes of the prototype's images, read with `docker images` on 4 December 2026:
 
 The gateway and the image worker are indeed simple images. The time goes into the other three.
 
+The rewrite's images, read the same way on 5 December 2026:
+
+| Image | Size | Base | Compiled from source during the build |
+| --- | --- | --- | --- |
+| application (control plane and interface) | 137 MB | `debian:13-slim` | the application itself, in a build stage |
+| image worker | 11.4 GB | `python:3.12-slim` | nothing |
+| 3D worker | 12.1 GB | `python:3.12-slim` | CuMesh, FlexGEMM, o-voxel, in a build stage |
+
+The 3D worker went from 34.8 to 12.1 GB by keeping the CUDA toolkit in a build stage, and from six
+compiled extensions to three by doing without nvdiffrast, nvdiffrec and a compiled attention
+library ([ADR 0017](../decisions/0017-shape-worker-of-free-software.md)). Its three extensions
+compile in four to five minutes on the reference machine, for RTX 30, 40 and 50 at once, and only
+again when the worker's dependencies change. They are still compiled locally: publishing them as
+wheels (step 1 below) is not done.
+
 ## Why it is slow
 
 1. **CUDA extensions are compiled from source.** Research code rarely ships binaries, and the

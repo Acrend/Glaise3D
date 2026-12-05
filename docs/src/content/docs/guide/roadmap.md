@@ -13,12 +13,13 @@ sidebar:
 The rewrite proceeds in thin vertical slices. Each milestone leaves `main` in a state that can be
 run, tested in CI and released.
 
-**Where it stands:** the walking skeleton of 0.1.0 is built. The control plane, a simulated worker
-and the first screen of the interface run end to end with `docker compose up`, under browser
-tests. The first real model worker, text to image with FLUX.2 klein 4B,
-runs on a GPU with `task up:gpu`; 3D is still simulated. The interface already shows a finished
-model in a 3D viewer (orbit controls, and textured, colour, clay and wireframe display modes).
-Milestone 0.2.0 is in progress.
+**Where it stands:** milestones 0.1.0 and 0.2.0 are built, and most of 0.3.0. The control plane,
+simulated workers and the first screen of the interface run end to end with `docker compose up`,
+under browser tests. With `task up:gpu` two real workers replace the simulated ones: text to image
+with FLUX.2 klein 4B, and image to textured 3D model with TRELLIS.2, with two export presets. The
+interface shows the model in a 3D viewer (orbit controls, and textured, colour, clay and wireframe
+display modes). What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and its
+extensions are compiled when the image is built instead of being downloaded as wheels.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

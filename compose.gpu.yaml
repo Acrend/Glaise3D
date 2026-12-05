@@ -1,19 +1,40 @@
-# Glaise3D with a real image model: an overlay on compose.yaml for machines with an NVIDIA GPU.
+# Glaise3D with real models: an overlay on compose.yaml for machines with an NVIDIA GPU.
 #
 #   docker compose -f compose.yaml -f compose.gpu.yaml up --build     (or: task up:gpu)
 #
-# It replaces the simulated `image` worker by the real one (FLUX.2 klein 4B). The `shape` worker
-# stays simulated, so the application still says honestly that it is in demo mode. The first
-# image downloads about 16 GB of model files into the `models` volume; later starts reuse them.
+# It replaces the two simulated workers by the real ones: `image` (FLUX.2 klein 4B) and `shape`
+# (TRELLIS.2 4B). The first image downloads about 16 GB of model files into the `models` volume
+# and the first 3D model about 16 GB more; later starts reuse them. The first build compiles
+# TRELLIS.2's CUDA extensions, which takes a few minutes.
 #
 # Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
 #
 # Settings, in addition to those of compose.yaml:
 #   GLAISE_MODELS_DIR      where models are stored: a folder on this machine, or the `models` volume
 #                          by default
+#   HF_TOKEN               a Hugging Face token, for the one model that asks for an account:
+#                          TRELLIS.2 reads pictures with DINOv3, which Meta gives to accounts
+#                          that accepted its licence (the documentation says how)
 #   GLAISE_VRAM_BUDGET_MB  unset by default here: without a budget the control plane does no memory
 #   GLAISE_RAM_BUDGET_MB   planning (hardware profiles come in a later milestone). Set them to see
 #                          a model being parked in RAM when another one needs the GPU.
+x-real-worker: &real-worker
+  entrypoint: !reset null
+  command: !reset []
+  volumes: !override
+    - data:/data
+    - ${GLAISE_MODELS_DIR:-models}:/models
+  # The root file system stays read-only, as in compose.yaml; PyTorch and Python need a /tmp.
+  tmpfs:
+    - /tmp
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
 services:
   glaise:
     # The demo budgets of compose.yaml are dropped; a budget set in the environment still reaches
@@ -23,28 +44,30 @@ services:
       GLAISE_RAM_BUDGET_MB:
 
   image:
+    <<: *real-worker
     image: glaise3d-worker-image:local
     build:
       context: .
       dockerfile: docker/workers/image.Dockerfile
-    entrypoint: !reset null
-    command: !reset []
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
-    volumes: !override
-      - data:/data
-      - ${GLAISE_MODELS_DIR:-models}:/models
-    # The root file system stays read-only, as in compose.yaml; PyTorch and Python need a /tmp.
-    tmpfs:
-      - /tmp
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+
+  shape:
+    <<: *real-worker
+    image: glaise3d-worker-shape:local
+    build:
+      context: .
+      dockerfile: docker/workers/shape.Dockerfile
+    # Triton compiles a small helper module under /tmp and loads it from there, which the
+    # default options of a tmpfs (noexec) forbid.
+    tmpfs: !override
+      - /tmp:exec
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+      # Passed through when set on the host; nothing otherwise.
+      HF_TOKEN:
 
 volumes:
   # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.

@@ -23,6 +23,9 @@ vars:
   # or diffusers. `--only-group` leaves out the project and its dependencies; the sources and the
   # SDK are found through `pythonpath` in workers/image/pyproject.toml.
   UV_IMAGE: python uv run --project workers/image --locked --python 3.12 --only-group test
+  # The shape worker's unit tests, in the same way. Its `test` group holds the CPU build of
+  # PyTorch: the texture rasteriser is written with it, and is tested without a GPU.
+  UV_SHAPE: python uv run --project workers/shape --locked --python 3.12 --only-group test
   # Oldest and newest Python the SDK supports (ADR 0016); the newest must exist in the uv image.
   PY_VERSIONS: "3.10 3.15"
 
@@ -45,13 +48,13 @@ tasks:
     cmds: ["docker compose up --build --detach"]
 
   up:gpu:
-    desc: Build and start the application with the real image worker (NVIDIA GPU; first image downloads about 16 GB)
+    desc: Build and start the application with the real workers (NVIDIA GPU; the first jobs download about 32 GB)
     cmds: ["{{.GPU}} up --build --detach"]
 
   down:
     desc: Stop the application, in demo or GPU mode (its data volume and the downloaded models are kept)
     cmds:
-      # The overlay only replaces the image service: this stops whichever variant is running.
+      # The overlay only replaces the worker services: this stops whichever variant is running.
       - "{{.GPU}} down"
 
   logs:
@@ -173,11 +176,12 @@ tasks:
     cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
 
   test:python:
-    desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the image worker
+    desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the image and shape workers
     cmds:
       - for: { var: PY_VERSIONS }
         cmd: "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-{{.ITEM}} {{.UV}} --python {{.ITEM}} --group test pytest -c workers/sdk/pyproject.toml workers/sdk/tests {{.CLI_ARGS}}"
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-image {{.UV_IMAGE}} pytest -c workers/image/pyproject.toml workers/image/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-shape {{.UV_SHAPE}} pytest -c workers/shape/pyproject.toml workers/shape/tests {{.CLI_ARGS}}"
 
   test:ui:
     desc: Unit tests of the interface (Vitest)
@@ -194,7 +198,7 @@ tasks:
       - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
 
   test:gpu:
-    desc: Smoke test of the real image worker against the running GPU stack (task up:gpu first; needs a GPU)
+    desc: Smoke test of the real workers against the running GPU stack (task up:gpu first; needs a GPU)
     cmds: ["scripts/gpu-smoke.sh"]
 
   test:site:
