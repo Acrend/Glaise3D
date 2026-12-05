@@ -145,6 +145,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download model files. Follow the fetch job in the worker's status. */
+        post: operations["download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete model files, unloading the model first when it is idle and resident. */
+        delete: operations["delete_files"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system": {
         parameters: {
             query?: never;
@@ -155,6 +189,23 @@ export interface paths {
         /** Version, mode and workers. */
         get: operations["system"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the user's budget, or forget it and observe the machine again. */
+        put: operations["choose_budget"];
         post?: never;
         delete?: never;
         options?: never;
@@ -179,6 +230,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workers/{name}/park": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move an idle worker's model from VRAM to RAM. */
+        post: operations["park"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workers/{name}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release an idle worker's model from memory. */
+        post: operations["unload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -196,6 +281,15 @@ export interface components {
             path: string;
             /** @description What the file is for the task, for example `image`, `model` or `preview`. */
             role: string;
+        };
+        /**
+         * @description Source of the active memory budget.
+         * @enum {string}
+         */
+        BudgetOrigin: "chosen" | "configured" | "detected";
+        /** @description Body of `PUT /api/v1/system/budget`. */
+        ChooseBudget: {
+            budget?: components["schemas"]["MemoryNeed"] | null;
         };
         /** @enum {string} */
         CommercialUse: "allowed" | "conditional" | "forbidden";
@@ -252,7 +346,7 @@ export interface components {
             jobs: string[];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_params" | "not_found" | "conflict" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "internal";
+        ErrorCode: "invalid_params" | "not_found" | "conflict" | "busy" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "internal";
         /** @description Why something failed, as a stable code for programs and a message for people. */
         ErrorInfo: {
             code: components["schemas"]["ErrorCode"];
@@ -271,6 +365,41 @@ export interface components {
             jobs: string[];
             /** @enum {string} */
             type: "deleted";
+        };
+        /**
+         * @description Availability of the model files on disk.
+         * @enum {string}
+         */
+        FilesState: "missing" | "partial" | "complete";
+        /** @description The GPU as seen by the worker's driver. */
+        GpuReport: {
+            /** @description Name of the card. */
+            name: string;
+            /**
+             * Format: int32
+             * @description Free memory on the card across all processes, in mebibytes.
+             */
+            vram_free_mb: number;
+            /**
+             * Format: int32
+             * @description Total memory on the card, in mebibytes.
+             */
+            vram_total_mb: number;
+        };
+        /** @description The hardware seen at detection time. Individual figures may be unavailable. */
+        Hardware: {
+            /** @description Name of the card reported by a worker. */
+            gpu?: string | null;
+            /**
+             * Format: int32
+             * @description Total system RAM, in mebibytes.
+             */
+            ram_total_mb?: number | null;
+            /**
+             * Format: int32
+             * @description Total memory on the card, in mebibytes.
+             */
+            vram_total_mb?: number | null;
         };
         Job: {
             created_at: components["schemas"]["TimestampMs"];
@@ -346,6 +475,7 @@ export interface components {
         };
         /** @description Memory of the worker process as the system reports it, in mebibytes. */
         MemoryReport: {
+            gpu?: components["schemas"]["GpuReport"] | null;
             /** Format: int32 */
             ram_used_mb: number;
             /** Format: int32 */
@@ -358,6 +488,11 @@ export interface components {
         Mode: "starting" | "demo" | "live";
         /** @description A model a worker can load, with what it costs and what its licence allows. */
         ModelDescriptor: {
+            /**
+             * Format: int32
+             * @description Size of the files to download, in mebibytes.
+             */
+            download_mb?: number | null;
             id: string;
             licence: components["schemas"]["Licence"];
             /** @description Measured peak while the model is on the GPU and working. */
@@ -367,7 +502,20 @@ export interface components {
              * @description RAM the model occupies once parked.
              */
             parked_ram_mb: number;
+            reduced_memory?: components["schemas"]["MemoryNeed"] | null;
             title: string;
+        };
+        /** @description The files of one model in the worker's cache. */
+        ModelFiles: {
+            /**
+             * Format: int32
+             * @description Space the files occupy, in mebibytes.
+             */
+            disk_mb: number;
+            /** @description Identifier of the model in the manifest. */
+            model: string;
+            /** @description Whether the files are available locally. */
+            state: components["schemas"]["FilesState"];
         };
         /**
          * @description Whether a creation has a finished 3D model, to narrow the library.
@@ -458,6 +606,8 @@ export interface components {
         };
         SystemInfo: {
             budget?: components["schemas"]["MemoryNeed"] | null;
+            budget_origin?: components["schemas"]["BudgetOrigin"] | null;
+            hardware?: components["schemas"]["Hardware"] | null;
             mode: components["schemas"]["Mode"];
             /** @description Version of the control plane, for example `0.1.0`. */
             version: string;
@@ -507,13 +657,15 @@ export interface components {
             /** @description The identifier the control plane sent with the request. */
             id: string;
             kind: components["schemas"]["WorkerJobKind"];
+            /** @description The model being fetched, when this is a download. */
+            model?: string | null;
             progress: components["schemas"]["Progress"];
             result?: components["schemas"]["TaskResult"] | null;
             started_at: components["schemas"]["TimestampMs"];
             state: components["schemas"]["WorkerJobState"];
         };
         /** @enum {string} */
-        WorkerJobKind: "run" | "load";
+        WorkerJobKind: "run" | "load" | "fetch";
         /** @enum {string} */
         WorkerJobState: "running" | "succeeded" | "failed" | "cancelled";
         /** @description What a worker offers. The control plane reads it once, when the worker is first reached. */
@@ -527,8 +679,10 @@ export interface components {
             tasks: components["schemas"]["TaskDescriptor"][];
         };
         WorkerStatus: {
-            /** @description True while a job is running. A busy worker refuses `run`, `load`, `park` and `unload`. */
+            /** @description True while a job is running. A busy worker refuses new jobs, memory moves and file deletion. */
             busy: boolean;
+            /** @description On-disk state of the models whose files this worker manages. */
+            files?: components["schemas"]["ModelFiles"][];
             job?: components["schemas"]["WorkerJob"] | null;
             memory?: components["schemas"]["MemoryReport"] | null;
             model: components["schemas"]["ModelStatus"];
@@ -838,6 +992,104 @@ export interface operations {
             };
         };
     };
+    download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerInfo"];
+                };
+            };
+            /** @description Files are not managed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown model */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker is busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    delete_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerInfo"];
+                };
+            };
+            /** @description Files are not managed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown model */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker is busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     system: {
         parameters: {
             query?: never;
@@ -846,6 +1098,29 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+        };
+    };
+    choose_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseBudget"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -872,6 +1147,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskList"];
+                };
+            };
+        };
+    };
+    park: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Worker name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerInfo"];
+                };
+            };
+            /** @description Unknown worker */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker is busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Worker name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerInfo"];
+                };
+            };
+            /** @description Unknown worker */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker is busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

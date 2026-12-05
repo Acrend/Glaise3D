@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "1.0"
+    "version": "1.2"
   },
   "paths": {
     "/v1/cancel": {
@@ -49,6 +49,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fetch": {
+      "post": {
+        "tags": [],
+        "summary": "Download a model's files without loading it.",
+        "operationId": "fetch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/files/delete": {
+      "post": {
+        "tags": [],
+        "summary": "Delete a model's local files.",
+        "operationId": "delete_files",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy or the model is loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
                 }
               }
             }
@@ -372,12 +468,26 @@
           }
         }
       },
+      "DeleteFilesRequest": {
+        "type": "object",
+        "description": "Delete local files for a model.",
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Model whose files to delete; absent for the worker's default model."
+          }
+        }
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
           "invalid_params",
           "not_found",
           "conflict",
+          "busy",
           "out_of_memory",
           "model_missing",
           "worker_unavailable",
@@ -398,6 +508,62 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "FetchRequest": {
+        "type": "object",
+        "description": "Start a download without loading the model.",
+        "required": [
+          "job_id"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Chosen by the control plane; the worker reports the download under this identifier."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Model to download; absent for the worker's default model."
+          }
+        }
+      },
+      "FilesState": {
+        "type": "string",
+        "description": "Availability of the model files on disk.",
+        "enum": [
+          "missing",
+          "partial",
+          "complete"
+        ]
+      },
+      "GpuReport": {
+        "type": "object",
+        "description": "The GPU as seen by the worker's driver.",
+        "required": [
+          "name",
+          "vram_total_mb",
+          "vram_free_mb"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the card."
+          },
+          "vram_free_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Free memory on the card across all processes, in mebibytes.",
+            "minimum": 0
+          },
+          "vram_total_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total memory on the card, in mebibytes.",
+            "minimum": 0
           }
         }
       },
@@ -503,6 +669,17 @@
           "ram_used_mb"
         ],
         "properties": {
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GpuReport",
+                "description": "Whole-card figures from the driver, when available."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ram_used_mb": {
             "type": "integer",
             "format": "int32",
@@ -526,6 +703,15 @@
           "parked_ram_mb"
         ],
         "properties": {
+          "download_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Size of the files to download, in mebibytes.",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
@@ -542,8 +728,44 @@
             "description": "RAM the model occupies once parked.",
             "minimum": 0
           },
+          "reduced_memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "Least memory needed when parts of the model take turns on the GPU."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ModelFiles": {
+        "type": "object",
+        "description": "The files of one model in the worker's cache.",
+        "required": [
+          "model",
+          "state",
+          "disk_mb"
+        ],
+        "properties": {
+          "disk_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Space the files occupy, in mebibytes.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string",
+            "description": "Identifier of the model in the manifest."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FilesState",
+            "description": "Whether the files are available locally."
           }
         }
       },
@@ -817,6 +1039,13 @@
           "kind": {
             "$ref": "#/components/schemas/WorkerJobKind"
           },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model being fetched, when this is a download."
+          },
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
@@ -824,7 +1053,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TaskResult",
-                "description": "Present once `state` is `succeeded` (empty for a `load` job)."
+                "description": "Present after a successful run. Load and fetch jobs have no task artefacts."
               },
               {
                 "type": "null"
@@ -843,7 +1072,8 @@
         "type": "string",
         "enum": [
           "run",
-          "load"
+          "load",
+          "fetch"
         ]
       },
       "WorkerJobState": {
@@ -901,7 +1131,14 @@
         "properties": {
           "busy": {
             "type": "boolean",
-            "description": "True while a job is running. A busy worker refuses `run`, `load`, `park` and `unload`."
+            "description": "True while a job is running. A busy worker refuses new jobs, memory moves and file deletion."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelFiles"
+            },
+            "description": "On-disk state of the models whose files this worker manages."
           },
           "job": {
             "oneOf": [

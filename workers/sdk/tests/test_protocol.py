@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 def test_manifest_speaks_protocol_one(fast):
     status, manifest = fast.get("/v1/manifest")
     assert status == 200
-    assert manifest["protocol"] == {"major": 1, "minor": 1}
+    assert manifest["protocol"] == {"major": 1, "minor": 2}
     assert manifest["name"] == "demo" and manifest["simulated"] is True
     task = manifest["tasks"][0]
     assert (task["name"], task["lane"], task["model"]) == ("demo.generate", "gpu", "demo-model")

@@ -3,10 +3,12 @@
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
+use glaise_core::memory::Budget;
 use glaise_protocol::api::{Mode, TaskInfo, WorkerInfo};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, TimestampMs};
 use glaise_protocol::worker::{
-    Accepted, Ack, ModelDescriptor, RunRequest, TaskDescriptor, WorkerManifest, WorkerStatus, paths,
+    Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, ModelDescriptor, RunRequest,
+    TaskDescriptor, WorkerManifest, WorkerStatus, paths,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,6 +28,8 @@ pub struct Entry {
     pub unreachable_since: Option<Instant>,
     /// When a job was last started on it: the least recently used model leaves memory first.
     pub last_used: TimestampMs,
+    /// Effective budget last sent to this worker.
+    pub sent_budget: Option<Budget>,
 }
 
 impl Entry {
@@ -63,6 +67,7 @@ impl Registry {
                 status: None,
                 unreachable_since: None,
                 last_used: TimestampMs::default(),
+                sent_budget: None,
             })
             .collect();
         Self { entries: RwLock::new(entries) }
@@ -174,6 +179,30 @@ impl WorkerClient {
 
     pub async fn run(&self, url: &str, request: &RunRequest) -> Result<Accepted, WorkerError> {
         self.post(url, paths::RUN, Some(request)).await
+    }
+
+    pub async fn configure(&self, url: &str, budget: Option<Budget>) -> Result<Ack, WorkerError> {
+        // Protocol 1.1 uses absent fields to keep prior limits. Use the highest representable
+        // limits when detection was reset and no card has answered yet.
+        let budget = budget.unwrap_or(Budget { vram_mb: u32::MAX, ram_mb: u32::MAX });
+        let request = ConfigRequest {
+            vram_budget_mb: Some(budget.vram_mb),
+            ram_budget_mb: Some(budget.ram_mb),
+        };
+        self.post(url, paths::CONFIG, Some(&request)).await
+    }
+
+    pub async fn fetch(&self, url: &str, request: &FetchRequest) -> Result<Accepted, WorkerError> {
+        self.post(url, paths::FETCH, Some(request)).await
+    }
+
+    pub async fn delete_files(
+        &self,
+        url: &str,
+        request: &DeleteFilesRequest,
+    ) -> Result<Ack, WorkerError> {
+        let request = self.http.post(format!("{url}{}", paths::DELETE_FILES)).json(request);
+        answer(request.timeout(MEMORY_OPERATION_TIMEOUT)).await
     }
 
     pub async fn cancel(&self, url: &str) -> Result<Ack, WorkerError> {

@@ -8,7 +8,8 @@ use axum::{Json, Router};
 use glaise_protocol::common::ErrorInfo;
 use glaise_protocol::review::Review;
 use glaise_protocol::worker::{
-    Accepted, Ack, ConfigRequest, LoadRequest, RunRequest, WorkerManifest, WorkerStatus, paths,
+    Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, LoadRequest, RunRequest,
+    WorkerManifest, WorkerStatus, paths,
 };
 use utoipa::OpenApi;
 
@@ -22,10 +23,10 @@ type App = State<Arc<Shared>>;
 #[openapi(
     info(
         title = "Glaise3D worker protocol",
-        version = "1.0",
+        version = "1.2",
         description = "HTTP and JSON between the control plane and one model worker."
     ),
-    paths(manifest, status, run, load, cancel, park, unload, config),
+    paths(manifest, status, run, load, fetch, delete_files, cancel, park, unload, config),
     // Carried in the metadata of a result, so no path names it.
     components(schemas(Review))
 )]
@@ -37,6 +38,8 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route(paths::STATUS, get(status))
         .route(paths::RUN, post(run))
         .route(paths::LOAD, post(load))
+        .route(paths::FETCH, post(fetch))
+        .route(paths::DELETE_FILES, post(delete_files))
         .route(paths::CANCEL, post(cancel))
         .route(paths::PARK, post(park))
         .route(paths::UNLOAD, post(unload))
@@ -88,6 +91,38 @@ async fn load(
     shared.start_load(request).map(Json)
 }
 
+/// Download a model's files without loading it.
+#[utoipa::path(
+    post, path = "/v1/fetch", request_body = FetchRequest,
+    responses(
+        (status = 200, body = Accepted),
+        (status = 400, description = "Unknown model", body = ErrorInfo),
+        (status = 409, description = "The worker is busy", body = ErrorInfo),
+    )
+)]
+async fn fetch(
+    State(shared): App,
+    Json(request): Json<FetchRequest>,
+) -> Result<Json<Accepted>, ApiError> {
+    shared.start_fetch(request).map(Json)
+}
+
+/// Delete a model's local files.
+#[utoipa::path(
+    post, path = "/v1/files/delete", request_body = DeleteFilesRequest,
+    responses(
+        (status = 200, body = Ack),
+        (status = 400, description = "Unknown model", body = ErrorInfo),
+        (status = 409, description = "The worker is busy or the model is loaded", body = ErrorInfo),
+    )
+)]
+async fn delete_files(
+    State(shared): App,
+    Json(request): Json<DeleteFilesRequest>,
+) -> Result<Json<Ack>, ApiError> {
+    shared.delete_files(request).map(Json)
+}
+
 /// Stop the running job at its next checkpoint. Does nothing when no job runs.
 #[utoipa::path(post, path = "/v1/cancel", responses((status = 200, body = Ack)))]
 async fn cancel(State(shared): App) -> Json<Ack> {
@@ -100,8 +135,7 @@ async fn cancel(State(shared): App) -> Json<Ack> {
     responses((status = 200, body = Ack), (status = 409, description = "The worker is busy", body = ErrorInfo))
 )]
 async fn park(State(shared): App) -> Result<Json<Ack>, ApiError> {
-    tokio::time::sleep(shared.park_delay()).await;
-    shared.park().map(Json)
+    shared.park().await.map(Json)
 }
 
 /// Drop the model from memory.

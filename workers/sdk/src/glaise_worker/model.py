@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from .weights import Repo
+
 
 @dataclass(frozen=True)
 class Licence:
@@ -25,3 +27,7 @@ class Model:
     vram_mb: int  # measured peak while the model is on the GPU and working
     ram_mb: int  # measured peak of the process in the same conditions
     parked_ram_mb: int  # RAM the model occupies once parked
+    reduced_vram_mb: int | None = None  # peak when parts of the model take turns on the GPU
+    reduced_ram_mb: int | None = None
+    download_mb: int | None = None
+    repos: tuple[Repo, ...] = ()  # the selection used by the loader

@@ -66,6 +66,8 @@ pub enum ErrorCode {
     NotFound,
     /// The request is valid but cannot be honoured in the current state (worker busy, job finished).
     Conflict,
+    /// A worker is already running a job or carrying out a management operation.
+    Busy,
     /// The task ran out of VRAM or RAM.
     OutOfMemory,
     /// The files of the model are not on this machine, and the task was not allowed to download

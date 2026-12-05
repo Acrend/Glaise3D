@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, bail};
 use clap::{Args, Parser, Subcommand};
 use glaise_mock_worker::routes::ApiDoc;
-use glaise_mock_worker::{Config, ProfileKind, serve};
+use glaise_mock_worker::{Config, DEFAULT_VRAM_MB, ProfileKind, serve};
 use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
@@ -39,6 +39,9 @@ struct ServeArgs {
     /// Multiplier of every simulated delay: 1 is realistic, 0.01 is fast.
     #[arg(long, env = "GLAISE_MOCK_SPEED", default_value_t = 1.0)]
     speed: f32,
+    /// Capacity of the simulated GPU, in mebibytes.
+    #[arg(long, env = "GLAISE_MOCK_VRAM_TOTAL_MB", default_value_t = DEFAULT_VRAM_MB)]
+    vram_total_mb: u32,
 }
 
 #[tokio::main]
@@ -64,7 +67,12 @@ async fn run(args: ServeArgs) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("cannot listen on {}", args.listen))?;
     tracing::info!(listen = %args.listen, profile = ?args.profile, speed = args.speed, "mock worker started");
-    let config = Config { profile: args.profile, data_dir: args.data_dir, speed: args.speed };
+    let config = Config {
+        profile: args.profile,
+        data_dir: args.data_dir,
+        speed: args.speed,
+        vram_total_mb: args.vram_total_mb,
+    };
     serve(listener, config, shutdown_signal()).await?;
     tracing::info!("mock worker stopped");
     Ok(())

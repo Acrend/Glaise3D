@@ -428,6 +428,128 @@
         }
       }
     },
+    "/api/v1/models/{id}/download": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Download model files. Follow the fetch job in the worker's status.",
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Model identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Files are not managed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/files": {
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete model files, unloading the model first when it is idle and resident.",
+        "operationId": "delete_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Model identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Files are not managed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system": {
       "get": {
         "tags": [
@@ -435,6 +557,36 @@
         ],
         "summary": "Version, mode and workers.",
         "operationId": "system",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/budget": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Save the user's budget, or forget it and observe the machine again.",
+        "operationId": "choose_budget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseBudget"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -461,6 +613,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workers/{name}/park": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Move an idle worker's model from VRAM to RAM.",
+        "operationId": "park",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Worker name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workers/{name}/unload": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Release an idle worker's model from memory.",
+        "operationId": "unload",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Worker name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -508,6 +762,32 @@
           "role": {
             "type": "string",
             "description": "What the file is for the task, for example `image`, `model` or `preview`."
+          }
+        }
+      },
+      "BudgetOrigin": {
+        "type": "string",
+        "description": "Source of the active memory budget.",
+        "enum": [
+          "chosen",
+          "configured",
+          "detected"
+        ]
+      },
+      "ChooseBudget": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/system/budget`.",
+        "properties": {
+          "budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "The user's limits, or null to forget them and detect the budget again."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -665,6 +945,7 @@
           "invalid_params",
           "not_found",
           "conflict",
+          "busy",
           "out_of_memory",
           "model_missing",
           "worker_unavailable",
@@ -711,7 +992,7 @@
           },
           {
             "type": "object",
-            "description": "A worker became reachable or unreachable, or its model moved.",
+            "description": "The control plane observed a change in workers or their status.",
             "required": [
               "workers",
               "type"
@@ -755,6 +1036,73 @@
           }
         ],
         "description": "What the event stream carries. The `type` field tells the variants apart."
+      },
+      "FilesState": {
+        "type": "string",
+        "description": "Availability of the model files on disk.",
+        "enum": [
+          "missing",
+          "partial",
+          "complete"
+        ]
+      },
+      "GpuReport": {
+        "type": "object",
+        "description": "The GPU as seen by the worker's driver.",
+        "required": [
+          "name",
+          "vram_total_mb",
+          "vram_free_mb"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the card."
+          },
+          "vram_free_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Free memory on the card across all processes, in mebibytes.",
+            "minimum": 0
+          },
+          "vram_total_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total memory on the card, in mebibytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "Hardware": {
+        "type": "object",
+        "description": "The hardware seen at detection time. Individual figures may be unavailable.",
+        "properties": {
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the card reported by a worker."
+          },
+          "ram_total_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Total system RAM, in mebibytes.",
+            "minimum": 0
+          },
+          "vram_total_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Total memory on the card, in mebibytes.",
+            "minimum": 0
+          }
+        }
       },
       "Job": {
         "type": "object",
@@ -972,6 +1320,17 @@
           "ram_used_mb"
         ],
         "properties": {
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GpuReport",
+                "description": "Whole-card figures from the driver, when available."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ram_used_mb": {
             "type": "integer",
             "format": "int32",
@@ -1004,6 +1363,15 @@
           "parked_ram_mb"
         ],
         "properties": {
+          "download_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Size of the files to download, in mebibytes.",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
@@ -1020,8 +1388,44 @@
             "description": "RAM the model occupies once parked.",
             "minimum": 0
           },
+          "reduced_memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "Least memory needed when parts of the model take turns on the GPU."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ModelFiles": {
+        "type": "object",
+        "description": "The files of one model in the worker's cache.",
+        "required": [
+          "model",
+          "state",
+          "disk_mb"
+        ],
+        "properties": {
+          "disk_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Space the files occupy, in mebibytes.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string",
+            "description": "Identifier of the model in the manifest."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FilesState",
+            "description": "Whether the files are available locally."
           }
         }
       },
@@ -1225,7 +1629,29 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MemoryNeed",
-                "description": "Memory the application may use, when a limit was set: what the gauges are measured against."
+                "description": "Memory the application may use: what the gauges are measured against."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BudgetOrigin",
+                "description": "Where the active budget came from, if there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hardware": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Hardware",
+                "description": "Hardware observed by the control plane."
               },
               {
                 "type": "null"
@@ -1421,6 +1847,13 @@
           "kind": {
             "$ref": "#/components/schemas/WorkerJobKind"
           },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model being fetched, when this is a download."
+          },
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
@@ -1428,7 +1861,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TaskResult",
-                "description": "Present once `state` is `succeeded` (empty for a `load` job)."
+                "description": "Present after a successful run. Load and fetch jobs have no task artefacts."
               },
               {
                 "type": "null"
@@ -1447,7 +1880,8 @@
         "type": "string",
         "enum": [
           "run",
-          "load"
+          "load",
+          "fetch"
         ]
       },
       "WorkerJobState": {
@@ -1505,7 +1939,14 @@
         "properties": {
           "busy": {
             "type": "boolean",
-            "description": "True while a job is running. A busy worker refuses `run`, `load`, `park` and `unload`."
+            "description": "True while a job is running. A busy worker refuses new jobs, memory moves and file deletion."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelFiles"
+            },
+            "description": "On-disk state of the models whose files this worker manages."
           },
           "job": {
             "oneOf": [

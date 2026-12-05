@@ -43,7 +43,7 @@ pub struct ServeConfig {
 }
 
 impl ServeConfig {
-    /// The memory budget, when one was given. Without it no model is ever asked to leave.
+    /// The memory budget given through configuration, if any.
     pub fn budget(&self) -> Option<Budget> {
         Some(Budget { vram_mb: self.vram_budget_mb?, ram_mb: self.ram_budget_mb? })
     }

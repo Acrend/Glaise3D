@@ -14,6 +14,7 @@
 
 mod error;
 pub mod fbx;
+mod files;
 pub mod glb;
 pub mod profile;
 pub mod rigged;
@@ -28,6 +29,9 @@ use tokio::net::TcpListener;
 
 pub use profile::ProfileKind;
 
+/// Default capacity of the simulated GPU, in mebibytes.
+pub const DEFAULT_VRAM_MB: u32 = 16_384;
+
 /// Everything a worker needs to start.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -36,6 +40,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Multiplies every simulated delay: 1.0 is realistic, 0.01 makes tests fast.
     pub speed: f32,
+    /// Total memory of the simulated GPU, in mebibytes.
+    pub vram_total_mb: u32,
 }
 
 /// Serve the protocol on `listener` until `shutdown` completes.

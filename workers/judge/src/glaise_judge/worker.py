@@ -88,6 +88,7 @@ class JudgeWorker(Worker):
             vram_mb=12000,
             ram_mb=3000,
             parked_ram_mb=0,
+            repos=(weights.REPO,),
         )
     ]
 

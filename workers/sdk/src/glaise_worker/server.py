@@ -1,4 +1,4 @@
-"""The HTTP side: eight paths, JSON in and out, errors as a status and an `ErrorInfo` body."""
+"""The HTTP side: HTTP operations, JSON in and out, errors as a status and an `ErrorInfo` body."""
 
 from __future__ import annotations
 
@@ -57,6 +57,8 @@ class _Handler(BaseHTTPRequestHandler):
                 ("GET", "/v1/status"): lambda: engine.status(),
                 ("POST", "/v1/run"): lambda: engine.run(self._json(raw)),
                 ("POST", "/v1/load"): lambda: engine.load(self._json(raw)),
+                ("POST", "/v1/fetch"): lambda: engine.fetch(self._json(raw)),
+                ("POST", "/v1/files/delete"): lambda: engine.delete_files(self._json(raw)),
                 ("POST", "/v1/cancel"): lambda: engine.cancel(),
                 ("POST", "/v1/park"): lambda: engine.park(),
                 ("POST", "/v1/unload"): lambda: engine.unload(),

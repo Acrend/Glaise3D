@@ -16,7 +16,7 @@ Everything else is generated from them.
 
 A running control plane also serves the second document at `/api/v1/openapi.json`.
 
-## Worker protocol
+## Worker protocol 1.2
 
 A worker serves one model family, runs one job at a time and keeps its model between jobs. The
 control plane decides when a worker runs, parks its model in RAM or unloads it; a worker never
@@ -28,20 +28,26 @@ decides that on its own.
 | `GET /v1/status` | Where the model is (GPU, RAM, not loaded) and the current or last job, with its progress |
 | `POST /v1/run` | Start a task. Answers at once; the job is followed through `status` |
 | `POST /v1/load` | Bring a model to the GPU, as a job |
+| `POST /v1/fetch` | Start a `fetch` job to download a model without loading it |
+| `POST /v1/files/delete` | Delete a model's cached files. The worker must be idle and the model out of memory |
 | `POST /v1/cancel` | Ask the running job to stop at its next checkpoint |
 | `POST /v1/park` | Move the model from VRAM to RAM |
 | `POST /v1/unload` | Drop the model from memory |
 | `POST /v1/config` | Set the memory limits the worker must respect |
 
-Three choices are worth knowing:
+Version 1.2 adds optional `reduced_memory` and `download_mb` to each model. Status can include
+the driver's card name, total and free VRAM, and each managed model's file state (`missing`,
+`partial` or `complete`) and disk size. Fetch jobs report their model and progress in status.
+The control plane also accepts version 1.1 workers without those fields or operations.
 
 - **Workers are polled.** The control plane asks for `status` twice a second. A job therefore
   survives a restart of the control plane: it is found again at the next poll. A job that its
   worker no longer knows is reported as `interrupted`, never silently lost.
 - **Files are not sent over HTTP.** The control plane and the workers share a data directory.
   A run request names an output directory inside it; the result lists the files written there.
-- **Memory figures travel with the manifest.** The control plane plans what must leave the GPU
-  from what each worker declares, not from constants in its own code.
+- **Memory figures travel with the manifest.** The control plane plans with the full need when it
+  fits the budget and tries the reduced need when declared. It sends the effective budget through
+  `/v1/config`. Working workers, including workers fetching files, keep their models in place.
 
 ## Public API
 
@@ -49,7 +55,11 @@ All paths start with `/api/v1`.
 
 | Operation | Purpose |
 | --- | --- |
-| `GET /system` | Version, mode (`starting` until every worker has answered, `demo` when one fakes its results, `live` otherwise), the state of each worker and the memory budget, when one is set |
+| `GET /system` | Version, mode, workers, detected hardware, and the active budget and its origin |
+| `PUT /system/budget` | Save a RAM and VRAM budget or clear the saved choice with `{"budget":null}` |
+| `POST /workers/{name}/park`, `POST /workers/{name}/unload` | Move an idle worker's model and return its updated status |
+| `POST /models/{id}/download` | Start downloading model files and return the worker with HTTP 202 |
+| `DELETE /models/{id}/files` | Unload the model if needed, delete its files and return the worker |
 | `GET /tasks` | Every task a job can be created for |
 | `POST /jobs` | Queue a job: a task name, its parameters and, optionally, the steps that follow its success |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |
@@ -59,6 +69,19 @@ All paths start with `/api/v1`.
 | `POST /imports/image` | Bring a picture in: the body is the file (PNG, JPEG or WebP, 64 MB at most) |
 | `GET /events` | Live updates as server-sent events (`job`, `workers`, `deleted`) |
 | `GET /files/jobs/...` | The files a job produced |
+
+System mode is `starting` until every worker has answered, `demo` when one fakes its results,
+and `live` otherwise.
+
+The budget is chosen, configured or detected, in that order. Detection uses the first GPU report
+and Linux's available RAM, counts the memory held by workers, and leaves reserves for the rest
+of the system. Clearing a saved choice restores the configured limits or takes a fresh reading.
+See [ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md).
+
+The worker and model management routes return 404 for an unknown name or identifier and
+409 (`busy`) for a working worker. Downloads appear in `workers` events and worker status.
+Clients can refresh `GET /system` on those events and after their own management requests.
+Downloads have no creation in the job library.
 
 A job is `queued`, then `running`, then `succeeded`, `failed` or `cancelled`. One GPU job runs
 at a time, in arrival order; a job that needs no GPU does not wait behind it.
@@ -99,7 +122,7 @@ beside the model, an artefact of role `views`: one PNG board that shows the mode
 with its colours, then in plain clay. The task `model.review` names a board, optionally the
 picture the model was made from, and answers with a `Review` on the criteria of a model.
 
-Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`,
+Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`, `busy`,
 `out_of_memory`, `model_missing`, `worker_unavailable`, `interrupted`, `internal`) and a `message`
 for people.
 
@@ -108,7 +131,8 @@ for people.
 commercial use takes a boolean parameter `download`, false by default. When the files of the
 model are not on the machine and `download` is false, the job fails at once with this code; the
 interface shows the licence and offers to start the same task again with `download` true. The
-code came with version 1.1 of the worker protocol.
+code came with version 1.1 of the worker protocol. Asking for a download in the Models window
+also grants consent after showing the licence.
 
 The same record defines the tasks of the rig and animation workers. `rig.generate` takes the
 path of a GLB model and writes the artefacts `rig` (the model with a skeleton and skin weights)
@@ -118,8 +142,8 @@ and `fbx`; `animation.generate` takes the path of a rig and a sentence, and writ
 ## Changing a contract
 
 1. Edit the types in `crates/glaise-protocol`.
-2. Run `task protocol:generate`. It rewrites the two documents and the TypeScript types of the
-   interface (`ui/src/lib/api/schema.d.ts`).
+2. Run `task protocol:generate`. It rewrites both OpenAPI documents, the TypeScript types under
+   `ui/src/lib/api/` and the Python types in the worker SDK.
 3. Commit the generated files with the change. CI fails when they are out of date, and reviewers
    read the difference in `protocol/` to see what the change does to the contract.
 
@@ -133,4 +157,4 @@ real files (an SVG picture, a binary glTF model, the same model with a chain of 
 that rocks them) or ready-made answers (three reviews, chosen by the path of the picture). Its
 animation profile asks before its pretended download, as the real worker does. It is what the
 demo runs and what the tests of the control plane drive, so the code path that is tested is the
-one that ships. A real worker replaces it by answering the same eight operations.
+one that ships. A real worker replaces it by answering the same operations.

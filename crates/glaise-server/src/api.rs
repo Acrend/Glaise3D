@@ -23,9 +23,7 @@ use glaise_protocol::api::{
     ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, CreationOrder, Deleted, Event,
     IMPORT_IMAGE_TASK, Job, JobList, JobState, ModelFilter, PictureOrigin, SystemInfo, TaskList,
 };
-use glaise_protocol::common::{
-    Artefact, ErrorCode, ErrorInfo, Lane, MemoryNeed, TaskResult, TimestampMs,
-};
+use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo, Lane, TaskResult, TimestampMs};
 use glaise_protocol::review::Review;
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
@@ -37,7 +35,7 @@ use utoipa::{IntoParams, OpenApi};
 use crate::app::App;
 use crate::config::JOBS_DIR;
 use crate::store::{LibraryQuery, LineDeletion, StoreError};
-use crate::{VERSION, chain, engine};
+use crate::{chain, engine, management};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
 const MAX_LIST_LIMIT: u32 = 500;
@@ -55,6 +53,11 @@ const MAX_FILE_NAME_CHARS: usize = 200;
     ),
     paths(
         system,
+        management::choose_budget,
+        management::park,
+        management::unload,
+        management::download,
+        management::delete_files,
         tasks,
         list_jobs,
         create_job,
@@ -98,6 +101,7 @@ pub fn router(app: Arc<App>) -> Router {
             get(|| async { ([("content-type", "application/json")], openapi_json()) }),
         )
         .route("/api/v1/system", get(system))
+        .merge(management::routes())
         .route("/api/v1/tasks", get(tasks))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{id}", get(get_job).delete(delete_job))
@@ -130,15 +134,7 @@ pub fn router(app: Arc<App>) -> Router {
 /// Version, mode and workers.
 #[utoipa::path(get, path = "/api/v1/system", tag = "system", responses((status = 200, body = SystemInfo)))]
 async fn system(State(app): State<Arc<App>>) -> Json<SystemInfo> {
-    Json(SystemInfo {
-        version: VERSION.to_string(),
-        mode: app.registry.mode(),
-        workers: app.registry.snapshot(),
-        budget: app
-            .config
-            .budget()
-            .map(|budget| MemoryNeed { vram_mb: budget.vram_mb, ram_mb: budget.ram_mb }),
-    })
+    Json(management::system_info(&app))
 }
 
 /// Every task a job can be created for.
@@ -489,7 +485,7 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn new(status: StatusCode, code: ErrorCode, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: StatusCode, code: ErrorCode, message: impl Into<String>) -> Self {
         Self { status, error: ErrorInfo::new(code, message) }
     }
 }

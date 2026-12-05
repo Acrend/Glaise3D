@@ -4,12 +4,11 @@
 //! [`crate::rigged::sway`]); the seed only shifts the rocking.
 //!
 //! The model of the real worker forbids commercial use and is only downloaded when the user
-//! agrees (ADR 0021). The simulation plays the same scene: until one job came with `download`
-//! true, a job without it fails with `model_missing`. What it remembers is an empty file in the
-//! data directory, as the real worker's answer is the model's files on disk.
+//! agrees (ADR 0021). A job without `download` fails with `model_missing` until a fetch or a job
+//! with consent writes the same local marker, which stands in for the files of the model.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use glaise_protocol::common::{ErrorCode, ErrorInfo};
 use serde::Deserialize;
@@ -25,8 +24,6 @@ pub const MODEL: &str = "unimate";
 const MAX_TRIES: u32 = 4;
 const MAX_PROMPT_CHARS: usize = 500;
 const CLIP_SECONDS: f32 = 2.0;
-/// Stands for the files of the model: present once a job was allowed to "download" them.
-const DOWNLOADED: &str = "models/simulated/unimate";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,7 +67,7 @@ impl Params {
 
     /// The reason not to start at all: the model is not there and may not be downloaded.
     pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
-        let missing = !self.download && !downloaded(data_dir).is_file();
+        let missing = !self.download && !crate::files::complete(data_dir, MODEL);
         missing.then(|| {
             ErrorInfo::new(
                 ErrorCode::ModelMissing,
@@ -99,11 +96,7 @@ impl Params {
 
     pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         if self.download {
-            let marker = downloaded(data_dir);
-            if let Some(folder) = marker.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(marker, b"")?;
+            crate::files::set_complete(data_dir, MODEL, true)?;
         }
         let (mesh, colour) = rigged::read(&data_dir.join(&self.rig))?;
         let rig = rigged::rig_for(&mesh);
@@ -125,10 +118,6 @@ impl Params {
         metadata.insert("source_rig".into(), json!(self.rig));
         Ok(Output { artefacts, metadata })
     }
-}
-
-fn downloaded(data_dir: &Path) -> PathBuf {
-    data_dir.join(DOWNLOADED)
 }
 
 pub fn schema() -> Value {

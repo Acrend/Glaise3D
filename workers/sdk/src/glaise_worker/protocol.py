@@ -44,10 +44,16 @@ class CriterionMark:
     mark: int | None = None
 
 
+@dataclass
+class DeleteFilesRequest:
+    model: str | None = None
+
+
 ErrorCode: TypeAlias = Literal[
     'invalid_params',
     'not_found',
     'conflict',
+    'busy',
     'out_of_memory',
     'model_missing',
     'worker_unavailable',
@@ -60,6 +66,22 @@ ErrorCode: TypeAlias = Literal[
 class ErrorInfo:
     code: ErrorCode
     message: str
+
+
+@dataclass
+class FetchRequest:
+    job_id: str
+    model: str | None = None
+
+
+FilesState: TypeAlias = Literal['missing', 'partial', 'complete']
+
+
+@dataclass
+class GpuReport:
+    name: str
+    vram_free_mb: int
+    vram_total_mb: int
 
 
 Lane: TypeAlias = Literal['gpu', 'cpu']
@@ -95,6 +117,7 @@ class MemoryNeed:
 class MemoryReport:
     ram_used_mb: int
     vram_used_mb: int
+    gpu: GpuReport | None = None
 
 
 @dataclass
@@ -104,6 +127,15 @@ class ModelDescriptor:
     memory: MemoryNeed
     parked_ram_mb: int
     title: str
+    download_mb: int | None = None
+    reduced_memory: MemoryNeed | None = None
+
+
+@dataclass
+class ModelFiles:
+    disk_mb: int
+    model: str
+    state: FilesState
 
 
 Placement: TypeAlias = Literal['gpu', 'ram', 'none']
@@ -154,7 +186,7 @@ class TaskResult:
 TimestampMs: TypeAlias = int
 
 
-WorkerJobKind: TypeAlias = Literal['run', 'load']
+WorkerJobKind: TypeAlias = Literal['run', 'load', 'fetch']
 
 
 WorkerJobState: TypeAlias = Literal['running', 'succeeded', 'failed', 'cancelled']
@@ -200,6 +232,7 @@ class WorkerJob:
     state: WorkerJobState
     ended_at: TimestampMs | None = None
     error: ErrorInfo | None = None
+    model: str | None = None
     result: TaskResult | None = None
 
 
@@ -208,5 +241,6 @@ class WorkerStatus:
     busy: bool
     model: ModelStatus
     name: str
+    files: list[ModelFiles] | None = None
     job: WorkerJob | None = None
     memory: MemoryReport | None = None

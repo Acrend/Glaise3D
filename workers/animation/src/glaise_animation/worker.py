@@ -99,6 +99,7 @@ class AnimationWorker(Worker):
             vram_mb=2500,
             ram_mb=6000,
             parked_ram_mb=0,
+            repos=(weights.UNIMATE, weights.TEXT_ENCODER),
         )
     ]
 

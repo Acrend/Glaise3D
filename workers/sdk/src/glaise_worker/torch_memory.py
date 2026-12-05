@@ -15,6 +15,8 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+from .protocol import GpuReport
+
 MIB = 1024 * 1024
 
 
@@ -27,6 +29,23 @@ def _torch() -> Any | None:
     if cuda is None or not hasattr(cuda, "is_available") or not cuda.is_available():
         return None
     return torch
+
+
+def gpu_report() -> GpuReport | None:
+    """Whole-card memory from the driver, once the worker has imported torch."""
+    try:
+        torch = _torch()
+        if torch is None:
+            return None
+        free, total = torch.cuda.mem_get_info()
+        return GpuReport(
+            name=torch.cuda.get_device_name(),
+            vram_total_mb=int(total) // MIB,
+            vram_free_mb=int(free) // MIB,
+        )
+    except (AttributeError, RuntimeError, OSError):
+        # A concurrent CUDA initialisation or a driver failure must not break status.
+        return None
 
 
 def free_vram_mb() -> int:

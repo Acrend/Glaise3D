@@ -27,7 +27,12 @@ async fn start(profile: ProfileKind, speed: f32) -> TestWorker {
     let dir = TempDir::new().expect("temporary directory");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let base = format!("http://{}", listener.local_addr().expect("address"));
-    let config = Config { profile, data_dir: dir.path().to_path_buf(), speed };
+    let config = Config {
+        profile,
+        data_dir: dir.path().to_path_buf(),
+        speed,
+        vram_total_mb: glaise_mock_worker::DEFAULT_VRAM_MB,
+    };
     tokio::spawn(serve(listener, config, std::future::pending()));
     TestWorker { base, dir, http: reqwest::Client::new() }
 }

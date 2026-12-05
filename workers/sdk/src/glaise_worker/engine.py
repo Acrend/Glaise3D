@@ -1,6 +1,6 @@
 """The job life cycle: one job at a time, model placement, cancellation, errors, measurement.
 
-`Engine` implements the eight operations of the protocol as plain methods that take and return
+`Engine` implements the operations of the protocol as plain methods that take and return
 the generated protocol shapes. It knows nothing about HTTP: `server.py` maps these methods to
 paths and `ApiError` to status codes.
 """
@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import memory, params
+from . import gpu, memory, params, weights
 from .errors import Cancelled, InvalidParams, error_info
 from .job import Job, Result
 from .model import Model
@@ -35,6 +35,7 @@ from .protocol import (
     TaskDescriptor,
     TaskResult,
     WorkerJob,
+    WorkerJobKind,
     WorkerManifest,
     WorkerStatus,
 )
@@ -42,7 +43,7 @@ from .worker import TaskSpec, Worker
 
 log = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = ProtocolVersion(major=1, minor=1)
+PROTOCOL_VERSION = ProtocolVersion(major=1, minor=2)
 # When a run has to load its model first, loading takes this share of the progress bar.
 LOADING_SHARE = 0.2
 LOADING_LABEL = "Loading the model"
@@ -73,7 +74,7 @@ class Engine:
         self._placement: Placement = "none"
         self._resident: Model | None = None  # the model that `_placement` talks about
         self._job: WorkerJob | None = None
-        self._operation_running = False  # park or unload in progress: it refuses a run too
+        self._operation_running = False  # a memory or cache operation is in progress
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
 
@@ -113,6 +114,12 @@ class Engine:
                     ),
                     memory=MemoryNeed(vram_mb=m.vram_mb, ram_mb=m.ram_mb),
                     parked_ram_mb=m.parked_ram_mb,
+                    reduced_memory=(
+                        MemoryNeed(vram_mb=m.reduced_vram_mb, ram_mb=m.reduced_ram_mb)
+                        if m.reduced_vram_mb is not None and m.reduced_ram_mb is not None
+                        else None
+                    ),
+                    download_mb=m.download_mb,
                 )
                 for m in self.worker.models
             ],
@@ -125,7 +132,14 @@ class Engine:
 
     def status(self) -> WorkerStatus:
         # The hook runs outside the lock: it may be slow, and must not block a job from ending.
-        vram = self._vram_used_mb()
+        report = MemoryReport(
+            vram_used_mb=self._vram_used_mb(), ram_used_mb=memory.ram_used_mb(), gpu=gpu.report()
+        )
+        files = [
+            weights.model_files(model.id, model.repos)
+            for model in self._models.values()
+            if model.repos
+        ]
         with self._lock:
             resident = self._resident
             job = replace(self._job, progress=replace(self._job.progress)) if self._job else None
@@ -137,7 +151,8 @@ class Engine:
                     id=resident.id if resident and self._placement != "none" else None,
                 ),
                 job=job,
-                memory=MemoryReport(vram_used_mb=vram, ram_used_mb=memory.ram_used_mb()),
+                memory=report,
+                files=files,
             )
 
     def _is_busy(self) -> bool:
@@ -188,6 +203,26 @@ class Engine:
     def load(self, request: Any) -> Accepted:
         body = _object(request)
         job_id = _text(body, "job_id")
+        model = self._requested_model(body)
+        job = self._begin(job_id, "load", loading=self._must_load(model.id))
+        self._start_thread(self._run_load, job, model)
+        return Accepted(job_id=job_id)
+
+    def fetch(self, request: Any) -> Accepted:
+        body = _object(request)
+        job_id = _text(body, "job_id")
+        model = self._managed_model(body)
+        record = self._begin(job_id, "fetch", loading=False, model=model.id)
+        self._start_thread(self._run_fetch, record, model)
+        return Accepted(job_id=job_id)
+
+    def _managed_model(self, body: dict[str, Any]) -> Model:
+        model = self._requested_model(body)
+        if not model.repos:
+            raise _invalid_params(f"this worker does not manage files for {model.id!r}")
+        return model
+
+    def _requested_model(self, body: dict[str, Any]) -> Model:
         wanted = body.get("model")
         if wanted is not None and not isinstance(wanted, str):
             raise _invalid_params("`model` must be text")
@@ -197,16 +232,16 @@ class Engine:
         if model is None:
             known = ", ".join(self._models) or "none"
             raise _invalid_params(f"unknown model {wanted!r}; this worker offers: {known}")
-        job = self._begin(job_id, "load", loading=self._must_load(model.id))
-        self._start_thread(self._run_load, job, model)
-        return Accepted(job_id=job_id)
+        return model
 
     def _must_load(self, model_id: str | None) -> bool:
         with self._lock:
             on_gpu = self._placement == "gpu" and self._resident and self._resident.id == model_id
         return model_id is not None and not on_gpu
 
-    def _begin(self, job_id: str, kind: str, loading: bool) -> WorkerJob:
+    def _begin(
+        self, job_id: str, kind: WorkerJobKind, loading: bool, model: str | None = None
+    ) -> WorkerJob:
         # The first report is already the right stage, so that a poll right after `run` sees it.
         first = (
             Progress(stage="loading", label=LOADING_LABEL, step=0, total=0, fraction=0.0)
@@ -218,7 +253,8 @@ class Engine:
             self._cancel.clear()
             self._job = WorkerJob(
                 id=job_id,
-                kind=kind,  # type: ignore[arg-type]
+                kind=kind,
+                model=model,
                 state="running",
                 progress=first,
                 started_at=_now_ms(),
@@ -251,25 +287,39 @@ class Engine:
                 raise
             self._set_placement(self._resident, "ram")
 
-        return self._memory_operation(park)
+        return self._exclusive_operation(park)
 
     def unload(self) -> Ack:
         def unload() -> None:
             if self._placement == "none":
                 return
-            self._lose_model()
+            self.worker.unload()
+            self._set_placement(None, "none")
+            memory.release_memory()
 
-        return self._memory_operation(unload)
+        return self._exclusive_operation(unload)
 
-    def _memory_operation(self, operation: Any) -> Ack:
+    def delete_files(self, request: Any) -> Ack:
+        model = self._managed_model(_object(request))
+
+        def delete() -> None:
+            if self._resident == model and self._placement != "none":
+                raise ApiError(409, "conflict", "unload the model before deleting its files")
+            weights.delete_repos(model.repos)
+
+        return self._exclusive_operation(delete)
+
+    def _exclusive_operation(self, operation: Any) -> Ack:
         # The worker's hooks may take seconds: mark the worker busy instead of holding the lock.
         with self._lock:
             self._refuse_if_busy()
             self._operation_running = True
         try:
             operation()
+        except ApiError:
+            raise
         except Exception as error:
-            log.exception("memory operation failed")
+            log.exception("worker operation failed")
             raise ApiError(500, "internal", str(error) or type(error).__name__) from error
         finally:
             with self._lock:
@@ -337,6 +387,22 @@ class Engine:
             self._finish(record, started, result=Result())
         except BaseException as error:  # a job that dies silently would stay `running` for ever
             self._finish(record, started, error=error)
+
+    def _run_fetch(self, record: WorkerJob, model: Model) -> None:
+        job = self._new_job(record, self.data_dir)
+        state, info = "succeeded", None
+        try:
+            job.check()
+            weights.ensure(job, model.repos)
+            job.check()
+        except BaseException as error:
+            state, info = self._classify(error)
+        with self._lock:
+            record.ended_at = _now_ms()
+            record.state = state  # type: ignore[assignment]
+            record.error = info
+            if state == "succeeded":
+                record.progress = replace(record.progress, fraction=1.0)
 
     def _bring_to_gpu(self, model_id: str | None, job: Job, share: float) -> bool:
         """Load the model if it is not on the GPU. Returns whether a loading phase took place."""

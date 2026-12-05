@@ -2,6 +2,15 @@
 //!
 //! All paths start with `/api/v1`. Errors are answered with an HTTP error status and an
 //! [`ApiError`] body. Live updates come as server-sent events carrying an [`Event`].
+//!
+//! | Operation | Request | Answer |
+//! | --- | --- | --- |
+//! | `GET /system` | | [`SystemInfo`] |
+//! | `PUT /system/budget` | [`ChooseBudget`] | [`SystemInfo`] |
+//! | `POST /workers/{name}/park` | | [`WorkerInfo`] |
+//! | `POST /workers/{name}/unload` | | [`WorkerInfo`] |
+//! | `POST /models/{id}/download` | | 202 [`WorkerInfo`] |
+//! | `DELETE /models/{id}/files` | | [`WorkerInfo`] |
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -203,7 +212,47 @@ pub struct SystemInfo {
     pub version: String,
     pub mode: Mode,
     pub workers: Vec<WorkerInfo>,
-    /// Memory the application may use, when a limit was set: what the gauges are measured against.
+    /// Memory the application may use: what the gauges are measured against.
+    pub budget: Option<MemoryNeed>,
+    /// Hardware observed by the control plane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware: Option<Hardware>,
+    /// Where the active budget came from, if there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_origin: Option<BudgetOrigin>,
+}
+
+/// The hardware seen at detection time. Individual figures may be unavailable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Hardware {
+    /// Name of the card reported by a worker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<String>,
+    /// Total memory on the card, in mebibytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vram_total_mb: Option<u32>,
+    /// Total system RAM, in mebibytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ram_total_mb: Option<u32>,
+}
+
+/// Source of the active memory budget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetOrigin {
+    /// The user's saved choice.
+    Chosen,
+    /// The limits configured on the server.
+    Configured,
+    /// The estimate from available memory.
+    Detected,
+}
+
+/// Body of `PUT /api/v1/system/budget`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChooseBudget {
+    /// The user's limits, or null to forget them and detect the budget again.
+    #[serde(default)]
     pub budget: Option<MemoryNeed>,
 }
 
@@ -224,7 +273,7 @@ pub struct WorkerInfo {
 pub enum Event {
     /// A job was created or changed (state, progress, result).
     Job { job: Box<Job> },
-    /// A worker became reachable or unreachable, or its model moved.
+    /// The control plane observed a change in workers or their status.
     Workers { workers: Vec<WorkerInfo> },
     /// Jobs were deleted, with their files.
     Deleted { jobs: Vec<String> },

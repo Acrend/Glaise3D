@@ -366,3 +366,102 @@ def test_no_error_means_nothing_to_explain():
 def test_hub_cache_follows_hf_home(tmp_path):
     assert weights.hub_cache() == tmp_path / "hf" / "hub"
     assert weights.repo_dir(Repo("o/m")) == Path(tmp_path / "hf" / "hub" / "models--o--m")
+
+
+def test_status_fetch_and_deletion_work_without_loading(start, monkeypatch):
+    from demo_worker import DemoWorker
+
+    class ManagedWorker(DemoWorker):
+        models = [dataclasses.replace(DemoWorker.models[0], repos=(FIRST, SECOND))]
+
+    fetching = threading.Event()
+    release = threading.Event()
+
+    def pause_after_file(repo, name):
+        if (repo, name) == (FIRST.id, "a.json"):
+            fetching.set()
+            assert release.wait(5)
+
+    hub = FakeHub(on_file=pause_after_file)
+    monkeypatch.setattr(weights, "HubClient", lambda: hub)
+    client = start(ManagedWorker(speed=0.01))
+    model = ManagedWorker.models[0].id
+
+    def files():
+        return client.status()["files"][0]
+
+    assert files() == {"model": model, "state": "missing", "disk_mb": 0}
+    assert hub.listed == []
+    assert client.post("/v1/fetch", {"job_id": "download"}) == (200, {"job_id": "download"})
+    try:
+        assert fetching.wait(5)
+        status = client.status()
+        assert status["busy"]
+        assert status["job"]["kind"] == "fetch"
+        assert files()["state"] == "partial"
+        assert client.post("/v1/files/delete")[0] == 409
+        assert client.post("/v1/park")[0] == 409
+        assert client.run("too-early")[0] == 409
+    finally:
+        release.set()
+
+    job, seen = client.wait()
+    assert job["state"] == "succeeded"
+    assert seen[-1][1] == 1
+    assert client.status()["model"]["placement"] == "none"
+    assert files()["state"] == "complete"
+    assert files()["disk_mb"] == 1
+
+    assert client.post("/v1/load", {"job_id": "load"})[0] == 200
+    assert client.wait()[0]["state"] == "succeeded"
+    assert client.post("/v1/files/delete")[0] == 409
+    assert client.post("/v1/unload")[0] == 200
+    assert client.post("/v1/files/delete")[0] == 200
+    assert client.post("/v1/files/delete")[0] == 200
+    assert files()["state"] == "missing"
+    assert weights.find_local(FIRST) is None
+    assert hub.listed == [FIRST.id, SECOND.id]
+
+
+def test_cancelled_fetch_can_resume_from_the_files_already_on_disk(tmp_path, monkeypatch):
+    from demo_worker import DemoWorker
+
+    from glaise_worker.engine import ApiError, Engine
+
+    class ManagedWorker(DemoWorker):
+        models = [dataclasses.replace(DemoWorker.models[0], repos=(FIRST,))]
+
+    fetching = threading.Event()
+    release = threading.Event()
+
+    def pause_after_file(_repo, name):
+        if name == "a.json":
+            fetching.set()
+            assert release.wait(5)
+
+    hub = FakeHub(on_file=pause_after_file)
+    monkeypatch.setattr(weights, "HubClient", lambda: hub)
+    engine = Engine(ManagedWorker(), tmp_path)
+    engine.fetch({"job_id": "cancelled"})
+    try:
+        assert fetching.wait(5)
+        with pytest.raises(ApiError) as error:
+            engine.delete_files({})
+        assert error.value.status == 409
+        engine.cancel()
+    finally:
+        release.set()
+    engine._thread.join(5)
+    status = engine.status()
+    assert status.job.state == "cancelled"
+    assert status.model.placement == "none"
+    assert status.files[0].state == "partial"
+
+    engine.fetch({"job_id": "resume"})
+    engine._thread.join(5)
+    status = engine.status()
+    assert status.job.state == "succeeded"
+    assert status.files[0].state == "complete"
+    assert hub.downloaded == [(FIRST.id, "a.json"), (FIRST.id, "b.bin")]
+    engine.delete_files({})
+    assert engine.status().files[0].state == "missing"

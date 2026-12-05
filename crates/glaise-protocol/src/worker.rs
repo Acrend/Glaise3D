@@ -10,6 +10,8 @@
 //! | `GET  /v1/status` | | [`WorkerStatus`]: model placement, current or last job |
 //! | `POST /v1/run` | [`RunRequest`] | [`Accepted`], or 409 when busy |
 //! | `POST /v1/load` | [`LoadRequest`] | [`Accepted`]: loading is a job too, it can take minutes |
+//! | `POST /v1/fetch` | [`FetchRequest`] | [`Accepted`]: download files without loading, or 409 when busy |
+//! | `POST /v1/files/delete` | [`DeleteFilesRequest`] | [`Ack`], or 409 when busy or loaded |
 //! | `POST /v1/cancel` | | [`Ack`]: the running job ends as `cancelled` at its next checkpoint |
 //! | `POST /v1/park` | | [`Ack`]: model moved from VRAM to RAM, or 409 when busy |
 //! | `POST /v1/unload` | | [`Ack`]: model dropped from memory, or 409 when busy |
@@ -24,7 +26,7 @@ use utoipa::ToSchema;
 use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, TaskResult, TimestampMs};
 
 /// Version of the protocol these types describe.
-pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 1 };
+pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 2 };
 
 /// Paths of the operations, relative to the worker's base URL.
 pub mod paths {
@@ -32,6 +34,10 @@ pub mod paths {
     pub const STATUS: &str = "/v1/status";
     pub const RUN: &str = "/v1/run";
     pub const LOAD: &str = "/v1/load";
+    /// Download the files of a model.
+    pub const FETCH: &str = "/v1/fetch";
+    /// Delete the files of a model.
+    pub const DELETE_FILES: &str = "/v1/files/delete";
     pub const CANCEL: &str = "/v1/cancel";
     pub const PARK: &str = "/v1/park";
     pub const UNLOAD: &str = "/v1/unload";
@@ -81,6 +87,12 @@ pub struct ModelDescriptor {
     pub memory: MemoryNeed,
     /// RAM the model occupies once parked.
     pub parked_ram_mb: u32,
+    /// Least memory needed when parts of the model take turns on the GPU.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduced_memory: Option<MemoryNeed>,
+    /// Size of the files to download, in mebibytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_mb: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -120,21 +132,61 @@ pub struct ModelStatus {
 }
 
 /// Memory of the worker process as the system reports it, in mebibytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MemoryReport {
     pub vram_used_mb: u32,
     pub ram_used_mb: u32,
+    /// Whole-card figures from the driver, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<GpuReport>,
+}
+
+/// The GPU as seen by the worker's driver.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct GpuReport {
+    /// Name of the card.
+    pub name: String,
+    /// Total memory on the card, in mebibytes.
+    pub vram_total_mb: u32,
+    /// Free memory on the card across all processes, in mebibytes.
+    pub vram_free_mb: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct WorkerStatus {
     pub name: String,
-    /// True while a job is running. A busy worker refuses `run`, `load`, `park` and `unload`.
+    /// True while a job is running. A busy worker refuses new jobs, memory moves and file deletion.
     pub busy: bool,
     pub model: ModelStatus,
     /// The running job, or the last one until another replaces it.
     pub job: Option<WorkerJob>,
     pub memory: Option<MemoryReport>,
+    /// On-disk state of the models whose files this worker manages.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ModelFiles>,
+}
+
+/// The files of one model in the worker's cache.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ModelFiles {
+    /// Identifier of the model in the manifest.
+    pub model: String,
+    /// Whether the files are available locally.
+    pub state: FilesState,
+    /// Space the files occupy, in mebibytes.
+    pub disk_mb: u32,
+}
+
+/// Availability of the model files on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesState {
+    /// No files are present.
+    Missing,
+    /// Some files exist but the model cannot be used offline.
+    Partial,
+    /// The model can be used offline.
+    Complete,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -142,9 +194,12 @@ pub struct WorkerJob {
     /// The identifier the control plane sent with the request.
     pub id: String,
     pub kind: WorkerJobKind,
+    /// The model being fetched, when this is a download.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub state: WorkerJobState,
     pub progress: Progress,
-    /// Present once `state` is `succeeded` (empty for a `load` job).
+    /// Present after a successful run. Load and fetch jobs have no task artefacts.
     pub result: Option<TaskResult>,
     /// Present once `state` is `failed`.
     pub error: Option<ErrorInfo>,
@@ -157,6 +212,8 @@ pub struct WorkerJob {
 pub enum WorkerJobKind {
     Run,
     Load,
+    /// Downloading model files without loading them.
+    Fetch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -194,6 +251,24 @@ pub struct LoadRequest {
     pub model: Option<String>,
 }
 
+/// Start a download without loading the model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FetchRequest {
+    /// Chosen by the control plane; the worker reports the download under this identifier.
+    pub job_id: String,
+    /// Model to download; absent for the worker's default model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+/// Delete local files for a model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct DeleteFilesRequest {
+    /// Model whose files to delete; absent for the worker's default model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
 /// Limits the worker must stay within. Absent fields keep their current value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ConfigRequest {
@@ -210,3 +285,34 @@ pub struct Accepted {
 /// The operation was carried out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Ack {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn protocol_1_1_workers_need_no_new_fields() {
+        let status: WorkerStatus = serde_json::from_value(json!({
+            "name": "image",
+            "busy": false,
+            "model": { "placement": "none" },
+            "job": null,
+            "memory": { "ram_used_mb": 10, "vram_used_mb": 0 }
+        }))
+        .unwrap();
+        assert!(status.files.is_empty());
+        assert!(status.memory.unwrap().gpu.is_none());
+
+        let model: ModelDescriptor = serde_json::from_value(json!({
+            "id": "image",
+            "title": "Image",
+            "licence": { "name": "MIT", "commercial_use": "allowed" },
+            "memory": { "ram_mb": 100, "vram_mb": 200 },
+            "parked_ram_mb": 100
+        }))
+        .unwrap();
+        assert!(model.reduced_memory.is_none());
+        assert!(model.download_mb.is_none());
+    }
+}

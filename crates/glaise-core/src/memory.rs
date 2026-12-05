@@ -10,6 +10,7 @@
 //! The least recently used model leaves first. Figures come from each worker's manifest (measured
 //! peaks), never from constants in this code.
 
+use glaise_protocol::api::BudgetOrigin;
 use glaise_protocol::common::{MemoryNeed, TimestampMs};
 use glaise_protocol::worker::Placement;
 
@@ -18,6 +19,59 @@ use glaise_protocol::worker::Placement;
 pub struct Budget {
     pub vram_mb: u32,
     pub ram_mb: u32,
+}
+
+impl From<MemoryNeed> for Budget {
+    fn from(need: MemoryNeed) -> Self {
+        Self { vram_mb: need.vram_mb, ram_mb: need.ram_mb }
+    }
+}
+
+impl From<Budget> for MemoryNeed {
+    fn from(budget: Budget) -> Self {
+        Self { vram_mb: budget.vram_mb, ram_mb: budget.ram_mb }
+    }
+}
+
+/// A snapshot of memory available to the application, in mebibytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Machine {
+    /// Absent until a worker reports a card.
+    pub vram_total_mb: Option<u32>,
+    pub vram_free_mb: u32,
+    pub vram_held_mb: u32,
+    pub ram_total_mb: u32,
+    pub ram_available_mb: u32,
+    pub ram_held_mb: u32,
+}
+
+/// Reserves space for the system and counts memory our own workers can release.
+pub fn detected_budget(seen: Machine) -> Option<Budget> {
+    let vram_total = seen.vram_total_mb?;
+    let ram_reserve = (seen.ram_total_mb / 10).max(4096);
+    let usable = |free: u32, held: u32, reserve: u32, total: u32| {
+        (u64::from(free) + u64::from(held)).saturating_sub(u64::from(reserve)).min(u64::from(total))
+            as u32
+    };
+    Some(Budget {
+        vram_mb: usable(seen.vram_free_mb, seen.vram_held_mb, 1024, vram_total),
+        ram_mb: usable(seen.ram_available_mb, seen.ram_held_mb, ram_reserve, seen.ram_total_mb),
+    })
+}
+
+/// The first available budget in order of precedence, with its source.
+pub fn budget_in_force(
+    chosen: Option<Budget>,
+    configured: Option<Budget>,
+    detected: Option<Budget>,
+) -> Option<(Budget, BudgetOrigin)> {
+    [
+        (chosen, BudgetOrigin::Chosen),
+        (configured, BudgetOrigin::Configured),
+        (detected, BudgetOrigin::Detected),
+    ]
+    .into_iter()
+    .find_map(|(budget, origin)| budget.map(|budget| (budget, origin)))
 }
 
 /// A model held by a worker other than the one about to work.
@@ -63,6 +117,20 @@ pub struct DoesNotFit {
     pub budget: Budget,
 }
 
+/// Select the peak to plan for, preferring the full model when it fits alone.
+pub fn working_need(
+    full: MemoryNeed,
+    reduced: Option<MemoryNeed>,
+    budget: Budget,
+) -> Result<MemoryNeed, DoesNotFit> {
+    let fits = |need: MemoryNeed| need.vram_mb <= budget.vram_mb && need.ram_mb <= budget.ram_mb;
+    if fits(full) {
+        return Ok(full);
+    }
+    let need = reduced.unwrap_or(full);
+    if fits(need) { Ok(need) } else { Err(DoesNotFit { need, budget }) }
+}
+
 /// The orders that make room for a model needing `need`, given what the `others` hold.
 ///
 /// Returns no order when everything already fits, and an error when the model would not fit
@@ -72,16 +140,14 @@ pub fn make_room(
     others: &[Holder],
     budget: Budget,
 ) -> Result<Vec<Action>, DoesNotFit> {
-    if need.vram_mb > budget.vram_mb || need.ram_mb > budget.ram_mb {
-        return Err(DoesNotFit { need, budget });
-    }
+    working_need(need, None, budget)?;
 
     let mut holders: Vec<Holder> = others.to_vec();
     holders.sort_by_key(|holder| holder.last_used);
 
     // VRAM first: park idle models, least recently used first, until the new one fits.
     for index in 0..holders.len() {
-        if total(&holders, Holder::vram_mb) + need.vram_mb <= budget.vram_mb {
+        if total(&holders, Holder::vram_mb) <= u64::from(budget.vram_mb - need.vram_mb) {
             break;
         }
         if holders[index].placement == Placement::Gpu {
@@ -93,7 +159,7 @@ pub fn make_room(
     // the GPU, least recently used first.
     for parked_first in [Placement::Ram, Placement::Gpu] {
         for index in 0..holders.len() {
-            if total(&holders, Holder::ram_mb) + need.ram_mb <= budget.ram_mb {
+            if total(&holders, Holder::ram_mb) <= u64::from(budget.ram_mb - need.ram_mb) {
                 break;
             }
             if holders[index].placement == parked_first {
@@ -118,8 +184,8 @@ pub fn make_room(
         .collect())
 }
 
-fn total(holders: &[Holder], amount: fn(&Holder) -> u32) -> u32 {
-    holders.iter().map(amount).sum()
+fn total(holders: &[Holder], amount: fn(&Holder) -> u32) -> u64 {
+    holders.iter().map(|holder| u64::from(amount(holder))).sum()
 }
 
 #[cfg(test)]
@@ -150,6 +216,62 @@ mod tests {
 
     fn budget(vram_gb: u32, ram_gb: u32) -> Budget {
         Budget { vram_mb: vram_gb * GB, ram_mb: ram_gb * GB }
+    }
+
+    #[test]
+    fn detection_counts_releasable_memory_and_reserves_space() {
+        let seen = Machine {
+            vram_total_mb: Some(16 * GB),
+            vram_free_mb: 10 * GB,
+            vram_held_mb: 3 * GB,
+            ram_total_mb: 80 * GB,
+            ram_available_mb: 36 * GB,
+            ram_held_mb: 12 * GB,
+        };
+        assert_eq!(detected_budget(seen), Some(budget(12, 40)));
+        assert_eq!(detected_budget(Machine::default()), None);
+        let empty = Machine { vram_total_mb: Some(512), ram_total_mb: 1024, ..Machine::default() };
+        assert_eq!(detected_budget(empty), Some(budget(0, 0)));
+        let capped = Machine { vram_held_mb: u32::MAX, ram_held_mb: u32::MAX, ..seen };
+        assert_eq!(detected_budget(capped), Some(budget(16, 80)));
+        let small = Machine { ram_total_mb: 32 * GB, ram_available_mb: 20 * GB, ..seen };
+        assert_eq!(detected_budget(small), Some(budget(12, 28)));
+    }
+
+    #[test]
+    fn chosen_then_configured_then_detected() {
+        let (chosen, configured, detected) = (budget(1, 2), budget(3, 4), budget(5, 6));
+        assert_eq!(
+            budget_in_force(Some(chosen), Some(configured), Some(detected)),
+            Some((chosen, BudgetOrigin::Chosen))
+        );
+        assert_eq!(
+            budget_in_force(None, Some(configured), Some(detected)),
+            Some((configured, BudgetOrigin::Configured))
+        );
+        assert_eq!(
+            budget_in_force(None, None, Some(detected)),
+            Some((detected, BudgetOrigin::Detected))
+        );
+        assert_eq!(budget_in_force(None, None, None), None);
+    }
+
+    #[test]
+    fn planning_prefers_full_then_reduced_and_reports_the_smallest_failure() {
+        let (full, reduced, limit) = (need(12, 24), need(8, 24), budget(10, 32));
+        assert_eq!(working_need(full, Some(reduced), budget(16, 32)), Ok(full));
+        assert_eq!(working_need(full, Some(reduced), limit), Ok(reduced));
+        let others = [holder("judge", Placement::Gpu, 2, 4, 4)];
+        assert_eq!(
+            make_room(working_need(full, Some(reduced), limit).unwrap(), &others, limit),
+            Ok(vec![])
+        );
+        let too_small = budget(6, 32);
+        assert_eq!(
+            working_need(full, Some(reduced), too_small),
+            Err(DoesNotFit { need: reduced, budget: too_small })
+        );
+        assert_eq!(working_need(full, None, limit), Err(DoesNotFit { need: full, budget: limit }));
     }
 
     #[test]
@@ -225,7 +347,9 @@ mod tests {
             };
             after.iter_mut().find(|holder| &holder.worker == worker).unwrap().placement = placement;
         }
-        assert!(total(&after, Holder::vram_mb) + need.vram_mb <= budget.vram_mb);
-        assert!(total(&after, Holder::ram_mb) + need.ram_mb <= budget.ram_mb);
+        assert!(
+            total(&after, Holder::vram_mb) + u64::from(need.vram_mb) <= u64::from(budget.vram_mb)
+        );
+        assert!(total(&after, Holder::ram_mb) + u64::from(need.ram_mb) <= u64::from(budget.ram_mb));
     }
 }

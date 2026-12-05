@@ -145,6 +145,7 @@ class ShapeWorker(Worker):
             vram_mb=15000,
             ram_mb=34500,
             parked_ram_mb=20000,
+            repos=weights.REPOS,
         )
     ]
 

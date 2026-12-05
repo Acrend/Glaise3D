@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify, broadcast, watch};
 
 use crate::config::ServeConfig;
+use crate::memory::Memory;
 use crate::store::{self, Store};
 use crate::workers::{Registry, WorkerClient};
 use crate::{api, engine};
@@ -27,6 +28,7 @@ pub struct App {
     pub store: Store,
     pub registry: Registry,
     pub client: WorkerClient,
+    pub(crate) memory: std::sync::Mutex<Memory>,
     events: broadcast::Sender<Event>,
     /// Wakes the engine before its next poll: a job arrived, or a cancellation was asked.
     pub wake: Notify,
@@ -48,6 +50,10 @@ impl InFlight {
         self.names().insert(name.to_owned())
     }
 
+    pub fn contains(&self, name: &str) -> bool {
+        self.names().contains(name)
+    }
+
     pub fn end(&self, name: &str) {
         self.names().remove(name);
     }
@@ -66,6 +72,7 @@ impl App {
         let store = Store::open(&database)
             .with_context(|| format!("cannot open the database {}", database.display()))?;
         Ok(Arc::new(Self {
+            memory: Memory::new(store.chosen_budget()?.map(Into::into), config.budget()),
             registry: Registry::new(&config.workers),
             client: WorkerClient::new(WORKER_TIMEOUT)?,
             events: broadcast::channel(EVENT_BACKLOG).0,
@@ -76,6 +83,10 @@ impl App {
             store,
             config,
         }))
+    }
+
+    pub(crate) fn memory(&self) -> std::sync::MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Sends an event to every connected client. Nobody listening is not an error.

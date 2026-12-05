@@ -74,6 +74,7 @@ class RigWorker(Worker):
             vram_mb=4000,
             ram_mb=8000,
             parked_ram_mb=0,
+            repos=(weights.SKINTOKENS, weights.LANGUAGE_MODEL),
         )
     ]
 

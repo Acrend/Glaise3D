@@ -139,6 +139,8 @@ fn image_model() -> ModelDescriptor {
         },
         memory: MemoryNeed { vram_mb: 11_800, ram_mb: 40_000 },
         parked_ram_mb: 20_000,
+        reduced_memory: None,
+        download_mb: Some(8_000),
     }
 }
 
@@ -149,6 +151,8 @@ fn shape_model() -> ModelDescriptor {
         licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
         memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
         parked_ram_mb: 21_000,
+        reduced_memory: None,
+        download_mb: Some(13_000),
     }
 }
 
@@ -163,6 +167,8 @@ fn judge_model() -> ModelDescriptor {
         },
         memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
         parked_ram_mb: 0,
+        reduced_memory: None,
+        download_mb: Some(6_000),
     }
 }
 
@@ -173,6 +179,8 @@ fn rig_model() -> ModelDescriptor {
         licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
         memory: MemoryNeed { vram_mb: 9_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
+        reduced_memory: None,
+        download_mb: Some(4_000),
     }
 }
 
@@ -187,5 +195,7 @@ fn animation_model() -> ModelDescriptor {
         },
         memory: MemoryNeed { vram_mb: 8_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
+        reduced_memory: None,
+        download_mb: Some(3_000),
     }
 }

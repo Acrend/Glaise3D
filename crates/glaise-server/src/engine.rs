@@ -15,17 +15,19 @@ use std::time::{Duration, Instant};
 
 use futures_util::future::join_all;
 use glaise_core::job::{JobEvent, transition};
-use glaise_core::memory::{Action, Holder, make_room};
+use glaise_core::memory::{Action, Holder, make_room, working_need};
 use glaise_core::schedule::{Slot, next_to_start};
 use glaise_protocol::api::{Event, Job, JobState, WorkerInfo};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Lane, Progress, TimestampMs};
 use glaise_protocol::worker::{
-    PROTOCOL, RunRequest, TaskDescriptor, WorkerJobState, WorkerManifest, WorkerStatus,
+    PROTOCOL, RunRequest, TaskDescriptor, WorkerJobKind, WorkerJobState, WorkerManifest,
+    WorkerStatus,
 };
 
 use crate::app::App;
 use crate::chain;
 use crate::config::JOBS_DIR;
+use crate::management::{Operation, start_operation};
 use crate::store;
 use crate::workers::{Entry, WorkerClient, WorkerError};
 
@@ -45,13 +47,14 @@ pub async fn run(app: Arc<App>) {
 async fn turn(app: &Arc<App>) -> store::Result<()> {
     let _turn = app.turn.lock().await;
     refresh_workers(app).await;
+    sync_budget(app).await;
     follow_running_jobs(app)?;
     start_waiting_jobs(app).await
 }
 
 // ─── 1. Workers ──────────────────────────────────────────────────────────────
 
-async fn refresh_workers(app: &App) {
+pub(crate) async fn refresh_workers(app: &App) {
     let before = without_jobs(app.registry.snapshot());
     let entries = app.registry.entries();
     let answers = join_all(entries.iter().map(|entry| ask(&app.client, entry))).await;
@@ -72,14 +75,36 @@ async fn refresh_workers(app: &App) {
                     entry.unreachable_since = Some(Instant::now());
                 }
                 entry.status = None;
+                entry.sent_budget = None;
             }
         });
     }
 
+    app.memory().observe(&app.registry.entries());
     let after = app.registry.snapshot();
     if without_jobs(after.clone()) != before {
         app.announce(Event::Workers { workers: after });
     }
+}
+
+/// Apply new limits to idle workers, and retry after a transient worker error.
+async fn sync_budget(app: &App) {
+    let budget = app.memory().budget().map(|(budget, _)| budget);
+    let entries = app.registry.entries();
+    let pending = entries.iter().filter(|entry| {
+        entry.sent_budget != budget
+            && entry.status.as_ref().is_some_and(|status| !status.busy)
+            && !app.moving_models.contains(&entry.name)
+    });
+    join_all(pending.map(|entry| async move {
+        match app.client.configure(&entry.url, budget).await {
+            Ok(_) => app.registry.update(&entry.name, |entry| entry.sent_budget = budget),
+            Err(error) => {
+                tracing::warn!(worker = %entry.name, %error, "could not set memory budget");
+            }
+        }
+    }))
+    .await;
 }
 
 /// The manifest and the current status of a worker.
@@ -107,11 +132,16 @@ async fn ask(
     Ok((manifest, client.status(&entry.url).await?))
 }
 
-/// What clients are told about workers through `workers` events: everything but the progress of
-/// their job, which already travels with the job itself.
+/// Fetch progress travels with workers, since downloads are outside the creation queue.
+/// Driver-wide free memory fluctuates independently of the frozen budget and worker placement.
 fn without_jobs(mut workers: Vec<WorkerInfo>) -> Vec<WorkerInfo> {
     for status in workers.iter_mut().filter_map(|worker| worker.status.as_mut()) {
-        status.job = None;
+        if status.job.as_ref().is_some_and(|job| job.kind != WorkerJobKind::Fetch) {
+            status.job = None;
+        }
+        if let Some(gpu) = status.memory.as_mut().and_then(|memory| memory.gpu.as_mut()) {
+            gpu.vram_free_mb = 0;
+        }
     }
     workers
 }
@@ -225,10 +255,13 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
             ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker is no longer configured");
         return finish(app, &mut job, JobEvent::Fail, Some(gone));
     };
-    // A worker that does not answer, or is busy loading its model, keeps the job waiting.
-    let Some(status) = entry.status.as_ref().filter(|status| !status.busy) else {
+    // Jobs wait for every worker operation, including downloads and memory moves.
+    if entry.status.as_ref().is_none_or(|status| status.busy)
+        || app.moving_models.contains(&entry.name)
+        || entry.sent_budget != app.memory().budget().map(|(budget, _)| budget)
+    {
         return Ok(());
-    };
+    }
     let Some(task) = entry.task(&job.task) else {
         let withdrawn =
             ErrorInfo::new(ErrorCode::InvalidParams, "its worker no longer offers this task");
@@ -236,15 +269,10 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
     };
 
     // The worker loads its model by itself when the job starts; our part is to make room first.
-    let already_on_gpu = status.model.placement == glaise_protocol::worker::Placement::Gpu;
-    if !already_on_gpu {
-        match make_room_for(app, &entry, task) {
-            Ok(()) => {}
-            Err(Blocked::Wait) => return Ok(()),
-            Err(Blocked::Refuse(error)) => {
-                return finish(app, &mut job, JobEvent::Fail, Some(error));
-            }
-        }
+    match make_room_for(app, &entry, task) {
+        Ok(()) => {}
+        Err(Blocked::Wait) => return Ok(()),
+        Err(Blocked::Refuse(error)) => return finish(app, &mut job, JobEvent::Fail, Some(error)),
     }
 
     let request = RunRequest {
@@ -284,43 +312,34 @@ enum Blocked {
 /// its next poll of the workers, and plans again.
 fn make_room_for(app: &Arc<App>, entry: &Entry, task: &TaskDescriptor) -> Result<(), Blocked> {
     let model = task.model.as_deref().and_then(|id| entry.model(id));
-    let (Some(budget), Some(model)) = (app.config.budget(), model) else {
+    let (Some((budget, _)), Some(model)) = (app.memory().budget(), model) else {
         return Ok(());
     };
-    let orders =
-        make_room(model.memory, &holders(app, &entry.name), budget).map_err(|too_big| {
-            Blocked::Refuse(ErrorInfo::new(ErrorCode::OutOfMemory, too_big.to_string()))
-        })?;
+    let refused = |too_big: glaise_core::memory::DoesNotFit| {
+        let mut message = too_big.to_string();
+        if model.reduced_memory.is_some() {
+            message.push_str(&format!(
+                " in reduced mode; full mode needs {} MB of VRAM and {} MB of RAM",
+                model.memory.vram_mb, model.memory.ram_mb
+            ));
+        }
+        Blocked::Refuse(ErrorInfo::new(ErrorCode::OutOfMemory, message))
+    };
+    let need = working_need(model.memory, model.reduced_memory, budget).map_err(refused)?;
+    let orders = make_room(need, &holders(app, &entry.name), budget).map_err(refused)?;
     if orders.is_empty() {
         return Ok(());
     }
 
     for order in orders {
-        let (name, verb) = match &order {
-            Action::Park(name) => (name, "park"),
-            Action::Unload(name) => (name, "unload"),
+        let (name, operation) = match order {
+            Action::Park(name) => (name, Operation::Park),
+            Action::Unload(name) => (name, Operation::Unload),
         };
-        let Some(other) = app.registry.entry(name) else { continue };
-        // Still busy with an earlier order: its status has not changed yet, do not ask twice.
-        if !app.moving_models.begin(&other.name) {
-            continue;
+        if let Some(other) = app.registry.entry(&name) {
+            // The same reservation and busy checks apply to manual and planned moves.
+            let _ = start_operation(app, other, operation);
         }
-        let app = Arc::clone(app);
-        let wanted_by = entry.name.clone();
-        tokio::spawn(async move {
-            let sent = match order {
-                Action::Park(_) => app.client.park(&other.url).await,
-                Action::Unload(_) => app.client.unload(&other.url).await,
-            };
-            match sent {
-                Ok(_) => tracing::info!(worker = %other.name, verb, "made room for {wanted_by}"),
-                Err(error) => {
-                    tracing::warn!(worker = %other.name, verb, %error, "could not make room; will retry");
-                }
-            }
-            app.moving_models.end(&other.name);
-            app.wake.notify_one();
-        });
     }
     Err(Blocked::Wait)
 }
@@ -330,12 +349,22 @@ fn holders(app: &App, except: &str) -> Vec<Holder> {
     let others = app.registry.entries().into_iter().filter(|entry| entry.name != except);
     others
         .filter_map(|entry| {
-            let held = &entry.status.as_ref()?.model;
+            let status = entry.status.as_ref()?;
+            let held = &status.model;
             let model = entry.model(held.id.as_deref()?)?;
+            let mut memory = entry
+                .sent_budget
+                .and_then(|budget| working_need(model.memory, model.reduced_memory, budget).ok())
+                .unwrap_or(model.memory);
+            if let Some(reported) = &status.memory {
+                // A resident model may still have the placement it chose under an older budget.
+                memory.vram_mb = memory.vram_mb.max(reported.vram_used_mb);
+                memory.ram_mb = memory.ram_mb.max(reported.ram_used_mb);
+            }
             Some(Holder {
                 worker: entry.name.clone(),
                 placement: held.placement,
-                memory: model.memory,
+                memory,
                 parked_ram_mb: model.parked_ram_mb,
                 last_used: entry.last_used,
             })

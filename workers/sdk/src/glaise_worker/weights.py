@@ -18,14 +18,18 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import stat
 import threading
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from .errors import Cancelled, ModelMissing
 from .job import Job
+from .protocol import ModelFiles
 
 POLL_SECONDS = 1.0
 
@@ -144,6 +148,41 @@ def find_local(repo: Repo) -> Path | None:
     if record is None or missing_files(repo, record.revision, record.files):
         return None
     return snapshot_dir(repo, record.revision)
+
+
+def model_files(model: str, repos: Sequence[Repo]) -> ModelFiles:
+    """Summarise the managed cache without contacting the Hub."""
+    seen: set[tuple[int, int]] = set()
+    size = 0
+    for repo in repos:
+        # Blobs include unfinished downloads. Snapshots can also contain real files, for
+        # example on a file system without symlinks. Count targets and hard links only once.
+        for folder in ("blobs", "snapshots"):
+            for directory, _, filenames in os.walk(repo_dir(repo) / folder):
+                for name in filenames:
+                    try:
+                        info = (Path(directory) / name).stat()
+                    except OSError:  # removed or renamed by a download while scanning
+                        continue
+                    key = (info.st_dev, info.st_ino)
+                    if stat.S_ISREG(info.st_mode) and key not in seen:
+                        seen.add(key)
+                        size += info.st_size
+    state = (
+        "complete"
+        if seen and all(find_local(repo) is not None for repo in repos)
+        else ("partial" if seen else "missing")
+    )
+    disk_mb = min((size + 1024**2 - 1) // 1024**2, 2**32 - 1)
+    return ModelFiles(model=model, state=state, disk_mb=disk_mb)
+
+
+def delete_repos(repos: Sequence[Repo]) -> None:
+    """Remove repository folders and the corresponding saved completeness records."""
+    for repo in repos:
+        with suppress(FileNotFoundError):
+            shutil.rmtree(repo_dir(repo))
+        _record_path(repo).unlink(missing_ok=True)
 
 
 def _bytes_on_disk(repo: Repo, revision: str, wanted: list[RepoFile]) -> int:

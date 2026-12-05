@@ -11,12 +11,14 @@ use std::time::{Duration, Instant};
 
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Measure, Progress, TaskResult, TimestampMs};
 use glaise_protocol::worker::{
-    Accepted, Ack, ConfigRequest, LoadRequest, MemoryReport, ModelStatus, Placement, RunRequest,
-    WorkerJob, WorkerJobKind, WorkerJobState, WorkerManifest, WorkerStatus,
+    Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, FilesState, GpuReport,
+    LoadRequest, MemoryReport, ModelFiles, ModelStatus, Placement, RunRequest, WorkerJob,
+    WorkerJobKind, WorkerJobState, WorkerManifest, WorkerStatus,
 };
 
 use crate::Config;
 use crate::error::ApiError;
+use crate::files;
 use crate::profile::Profile;
 use crate::tasks::{Output, SimulatedFailure, Stage, TaskParams, safe_relative};
 
@@ -35,6 +37,7 @@ enum Stop {
 
 struct Inner {
     placement: Placement,
+    parking: bool,
     job: Option<WorkerJob>,
     /// Stored for the control plane's benefit; a mock has nothing to enforce.
     budgets: ConfigRequest,
@@ -44,6 +47,7 @@ pub struct Shared {
     profile: Profile,
     data_dir: PathBuf,
     speed: f32,
+    vram_total_mb: u32,
     cancel: AtomicBool,
     inner: Mutex<Inner>,
 }
@@ -54,9 +58,11 @@ impl Shared {
             profile: Profile::new(config.profile),
             data_dir: config.data_dir.clone(),
             speed: config.speed,
+            vram_total_mb: config.vram_total_mb,
             cancel: AtomicBool::new(false),
             inner: Mutex::new(Inner {
                 placement: Placement::None,
+                parking: false,
                 job: None,
                 budgets: ConfigRequest::default(),
             }),
@@ -88,7 +94,24 @@ impl Shared {
                 placement: inner.placement,
             },
             job: inner.job.clone(),
-            memory: Some(MemoryReport { vram_used_mb: vram, ram_used_mb: ram }),
+            memory: Some(MemoryReport {
+                vram_used_mb: vram,
+                ram_used_mb: ram,
+                gpu: Some(GpuReport {
+                    name: "Simulated GPU".into(),
+                    vram_total_mb: self.vram_total_mb,
+                    vram_free_mb: self.vram_total_mb.saturating_sub(vram),
+                }),
+            }),
+            files: vec![if files::complete(&self.data_dir, &model.id) {
+                ModelFiles {
+                    model: model.id.clone(),
+                    state: FilesState::Complete,
+                    disk_mb: model.download_mb.unwrap_or_default(),
+                }
+            } else {
+                ModelFiles { model: model.id.clone(), state: FilesState::Missing, disk_mb: 0 }
+            }],
         }
     }
 
@@ -129,13 +152,7 @@ impl Shared {
     }
 
     pub fn start_load(self: &Arc<Self>, request: LoadRequest) -> Result<Accepted, ApiError> {
-        let model = self.profile.model();
-        if request.model.as_ref().is_some_and(|m| *m != model.id) {
-            return Err(ApiError::invalid_params(format!(
-                "unknown model, this worker offers `{}`",
-                model.id
-            )));
-        }
+        self.check_model(request.model.as_deref())?;
         let mut stages = Vec::new();
         {
             let mut inner = self.lock();
@@ -150,31 +167,71 @@ impl Shared {
         Ok(Accepted { job_id: request.job_id })
     }
 
+    pub fn start_fetch(self: &Arc<Self>, request: FetchRequest) -> Result<Accepted, ApiError> {
+        self.check_model(request.model.as_deref())?;
+        let stages = [Stage {
+            name: "downloading",
+            label: "Downloading the model",
+            steps: 10,
+            millis: 2400,
+        }];
+        self.begin(&mut self.lock(), &request.job_id, WorkerJobKind::Fetch, &stages)?;
+        let job = self.clone();
+        tokio::spawn(async move {
+            let outcome = job.walk(&stages, None).await.and_then(|()| {
+                files::set_complete(&job.data_dir, &job.profile.model().id, true)
+                    .map(|()| TaskResult::default())
+                    .map_err(|error| internal(format!("cannot record model files: {error}")))
+            });
+            job.finish(outcome);
+        });
+        Ok(Accepted { job_id: request.job_id })
+    }
+
+    pub fn delete_files(&self, request: DeleteFilesRequest) -> Result<Ack, ApiError> {
+        self.check_model(request.model.as_deref())?;
+        let inner = self.lock();
+        refuse_if_busy(&inner)?;
+        if inner.placement != Placement::None {
+            return Err(ApiError::conflict("unload the model before deleting its files"));
+        }
+        files::set_complete(&self.data_dir, &self.profile.model().id, false)
+            .map_err(|error| ApiError::internal(format!("cannot delete model files: {error}")))?;
+        Ok(Ack {})
+    }
+
+    fn check_model(&self, id: Option<&str>) -> Result<(), ApiError> {
+        let model = &self.profile.model().id;
+        if id.is_some_and(|id| id != model) {
+            return Err(ApiError::invalid_params(format!(
+                "unknown model, this worker offers `{model}`"
+            )));
+        }
+        Ok(())
+    }
+
     /// Ask the running job to stop at its next step. Cancelling when nothing runs is harmless,
     /// because a job may well finish between the control plane's decision and its request.
     pub fn cancel(&self) -> Ack {
-        if is_busy(&self.lock()) {
+        if self.lock().job.as_ref().is_some_and(|job| !job.state.is_finished()) {
             self.cancel.store(true, Ordering::SeqCst);
         }
         Ack {}
     }
 
-    /// How long moving the model out of the GPU is made to take: a real worker needs seconds
-    /// for it, and the control plane must not stand still meanwhile.
-    pub fn park_delay(&self) -> Duration {
-        if self.lock().placement == Placement::Gpu {
-            Duration::from_secs_f64(PARK_SECONDS * f64::from(self.speed))
-        } else {
-            Duration::ZERO
+    pub async fn park(&self) -> Result<Ack, ApiError> {
+        {
+            let mut inner = self.lock();
+            refuse_if_busy(&inner)?;
+            if inner.placement != Placement::Gpu {
+                return Ok(Ack {});
+            }
+            inner.parking = true;
         }
-    }
-
-    pub fn park(&self) -> Result<Ack, ApiError> {
-        let mut inner = self.lock();
-        refuse_if_busy(&inner)?;
-        if inner.placement == Placement::Gpu {
-            inner.placement = Placement::Ram;
-        }
+        let parking = Parking(self);
+        tokio::time::sleep(Duration::from_secs_f64(PARK_SECONDS * f64::from(self.speed))).await;
+        self.lock().placement = Placement::Ram;
+        drop(parking);
         Ok(Ack {})
     }
 
@@ -207,6 +264,7 @@ impl Shared {
         inner.job = Some(WorkerJob {
             id: id.to_owned(),
             kind,
+            model: (kind == WorkerJobKind::Fetch).then(|| self.profile.model().id.clone()),
             state: WorkerJobState::Running,
             progress: Progress {
                 stage: first.map_or(LOADING, |s| s.name).to_owned(),
@@ -255,8 +313,16 @@ impl Shared {
                 }
             }
             if stage.name == LOADING {
+                let model = &self.profile.model().id;
+                if model != crate::tasks::animation::MODEL {
+                    files::set_complete(&self.data_dir, model, true)
+                        .map_err(|error| internal(format!("cannot record model files: {error}")))?;
+                }
                 self.lock().placement = Placement::Gpu;
             }
+        }
+        if self.cancel.load(Ordering::SeqCst) {
+            return Err(Stop::Cancelled);
         }
         Ok(())
     }
@@ -329,8 +395,17 @@ fn internal(message: String) -> Stop {
     Stop::Failed(ErrorInfo::new(ErrorCode::Internal, message))
 }
 
+// Release the reservation even if the request handler is cancelled while waiting.
+struct Parking<'a>(&'a Shared);
+
+impl Drop for Parking<'_> {
+    fn drop(&mut self) {
+        self.0.lock().parking = false;
+    }
+}
+
 fn is_busy(inner: &Inner) -> bool {
-    inner.job.as_ref().is_some_and(|j| j.state == WorkerJobState::Running)
+    inner.parking || inner.job.as_ref().is_some_and(|j| j.state == WorkerJobState::Running)
 }
 
 fn refuse_if_busy(inner: &Inner) -> Result<(), ApiError> {
@@ -350,4 +425,45 @@ fn loading_stage(placement: Placement) -> Option<Stage> {
         Placement::None => (4000, 8),
     };
     Some(Stage { name: LOADING, label: "Loading the model", steps, millis })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DEFAULT_VRAM_MB, ProfileKind};
+
+    #[tokio::test]
+    async fn fetching_sets_the_animation_marker_without_loading() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(&Config {
+            profile: ProfileKind::Animation,
+            data_dir: dir.path().to_path_buf(),
+            speed: 0.01,
+            vram_total_mb: DEFAULT_VRAM_MB,
+        });
+        let initial = shared.status();
+        assert_eq!(initial.files[0].state, FilesState::Missing);
+        assert_eq!(initial.memory.unwrap().gpu.unwrap().vram_total_mb, DEFAULT_VRAM_MB);
+        shared.start_fetch(FetchRequest { job_id: "download".into(), model: None }).unwrap();
+        assert!(shared.status().busy);
+        assert!(shared.park().await.is_err());
+        assert!(shared.delete_files(DeleteFilesRequest { model: None }).is_err());
+
+        let complete = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let status = shared.status();
+                if !status.busy {
+                    break status;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(complete.model.placement, Placement::None);
+        assert_eq!(complete.job.unwrap().kind, WorkerJobKind::Fetch);
+        assert_eq!(complete.files[0].state, FilesState::Complete);
+        shared.delete_files(DeleteFilesRequest { model: None }).unwrap();
+        assert_eq!(shared.status().files[0].state, FilesState::Missing);
+    }
 }

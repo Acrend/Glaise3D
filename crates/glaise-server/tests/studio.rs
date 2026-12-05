@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 
 use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
 use glaise_protocol::api::{
-    ApiError, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode, Step,
-    SystemInfo, TaskList,
+    ApiError, BudgetOrigin, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode,
+    Step, SystemInfo, TaskList, WorkerInfo,
 };
-use glaise_protocol::common::ErrorCode;
+use glaise_protocol::common::{ErrorCode, MemoryNeed};
 use glaise_protocol::review::{REVIEW_KEY, Review};
-use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerStatus};
+use glaise_protocol::worker::{
+    FilesState, Placement, WorkerJob, WorkerJobKind, WorkerJobState, WorkerStatus,
+};
 use glaise_server::app::{App, serve};
 use glaise_server::config::{ServeConfig, WorkerAddress};
 use reqwest::StatusCode;
@@ -28,6 +30,8 @@ use tokio::task::JoinHandle;
 const FAST: f32 = 0.03;
 /// Slow enough to cancel, queue behind, or stop the control plane during a job: about 1.6 s cold.
 const SLOW: f32 = 0.15;
+/// Explicit test limits keep unrelated job tests independent of the host memory.
+const TEST_BUDGET: Option<(u32, u32)> = Some((16_000, 64_000));
 /// A test that waits longer than this has hung: fail with what was last seen.
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -53,7 +57,12 @@ struct Studio {
 async fn start_worker(profile: ProfileKind, data_dir: &TempDir, speed: f32) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
     let url = format!("http://{}", listener.local_addr().expect("worker address"));
-    let config = WorkerConfig { profile, data_dir: data_dir.path().to_path_buf(), speed };
+    let config = WorkerConfig {
+        profile,
+        data_dir: data_dir.path().to_path_buf(),
+        speed,
+        vram_total_mb: glaise_mock_worker::DEFAULT_VRAM_MB,
+    };
     tokio::spawn(glaise_mock_worker::serve(listener, config, std::future::pending()));
     url
 }
@@ -139,6 +148,25 @@ impl Studio {
 
     async fn system(&self) -> SystemInfo {
         self.get_json("/api/v1/system").await
+    }
+
+    async fn choose_budget(&self, budget: Option<MemoryNeed>) -> SystemInfo {
+        self.http
+            .put(self.url("/api/v1/system/budget"))
+            .json(&json!({ "budget": budget }))
+            .send()
+            .await
+            .expect("request")
+            .error_for_status()
+            .expect("budget accepted")
+            .json()
+            .await
+            .expect("system info")
+    }
+
+    async fn manage(&self, method: reqwest::Method, path: &str) -> (StatusCode, Value) {
+        let response = self.http.request(method, self.url(path)).send().await.expect("request");
+        (response.status(), response.json().await.expect("a JSON body"))
     }
 
     /// The names of the tasks one worker offers, as `GET /tasks` lists them.
@@ -276,7 +304,7 @@ fn error_of(job: &Job) -> (ErrorCode, String) {
 
 #[tokio::test]
 async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let system = studio.system().await;
     assert_eq!(system.mode, Mode::Demo);
@@ -320,7 +348,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
 
 #[tokio::test]
 async fn an_image_job_goes_from_queued_to_succeeded_and_its_file_can_be_downloaded() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let created = studio.create("image.generate", image_params()).await;
     assert_eq!(created.state, JobState::Queued);
@@ -351,7 +379,7 @@ async fn an_image_job_goes_from_queued_to_succeeded_and_its_file_can_be_download
 
 #[tokio::test]
 async fn a_shape_job_fed_with_the_image_artefact_produces_a_glb() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let (image, shape) = studio.run_chain().await;
     assert_eq!(shape.worker, "shape");
@@ -368,7 +396,7 @@ async fn a_shape_job_fed_with_the_image_artefact_produces_a_glb() {
 
 #[tokio::test]
 async fn a_model_is_exported_again_from_the_latent_its_generation_kept() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let (_, shape) = studio.run_chain().await;
     let artefacts = &shape.result.as_ref().expect("a result").artefacts;
     let latent = artefacts.iter().find(|a| a.role == "latent").expect("a latent artefact");
@@ -398,8 +426,8 @@ async fn with_a_budget_the_idle_model_is_parked_in_ram_to_make_room() {
 }
 
 #[tokio::test]
-async fn without_a_budget_both_models_stay_on_the_gpu() {
-    let studio = Studio::start(FAST, None).await;
+async fn with_enough_memory_both_models_stay_on_the_gpu() {
+    let studio = Studio::start(FAST, Some((32_000, 80_000))).await;
 
     studio.run_chain().await;
 
@@ -423,7 +451,7 @@ async fn a_job_whose_model_exceeds_the_budget_fails_with_out_of_memory() {
 
 #[tokio::test]
 async fn gpu_jobs_run_one_at_a_time_in_arrival_order() {
-    let studio = Studio::start(SLOW, None).await;
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
 
     let mut ids = Vec::new();
     for seed in 0..3 {
@@ -460,7 +488,7 @@ async fn gpu_jobs_run_one_at_a_time_in_arrival_order() {
 
 #[tokio::test]
 async fn a_queued_job_is_cancelled_at_once_and_a_running_one_ends_cancelled() {
-    let studio = Studio::start(SLOW, None).await;
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
 
     let first = studio.create("image.generate", image_params()).await;
     let second = studio.create("image.generate", image_params()).await;
@@ -515,7 +543,7 @@ const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
 #[tokio::test]
 async fn an_imported_picture_is_a_finished_job_that_a_shape_job_can_use() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let (status, body) = studio.import(PNG_START.to_vec(), "my cat.png").await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -540,7 +568,7 @@ async fn an_imported_picture_is_a_finished_job_that_a_shape_job_can_use() {
 
 #[tokio::test]
 async fn the_stored_name_of_an_import_comes_from_its_content_not_from_the_client() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     // A JPEG sent under a name that tries to leave the folder and to pass for a page.
     let jpeg = b"\xff\xd8\xff\xe0\0\x10JFIF".to_vec();
@@ -555,7 +583,7 @@ async fn the_stored_name_of_an_import_comes_from_its_content_not_from_the_client
 
 #[tokio::test]
 async fn a_file_that_is_not_a_picture_is_refused() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     for bytes in [b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec(), Vec::new()] {
         let (status, body) = studio.import(bytes, "drawing.png").await;
@@ -568,7 +596,7 @@ async fn a_file_that_is_not_a_picture_is_refused() {
 
 #[tokio::test]
 async fn a_picture_over_the_size_limit_is_refused_with_a_json_error() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let mut too_large = PNG_START.to_vec();
     too_large.resize(64 * 1024 * 1024 + 1, 0);
@@ -580,7 +608,7 @@ async fn a_picture_over_the_size_limit_is_refused_with_a_json_error() {
 
 #[tokio::test]
 async fn a_job_belongs_to_the_creation_of_the_job_whose_file_it_was_given() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let [image, shape, export] = studio.run_line().await;
 
     assert_eq!((image.parent.as_deref(), image.creation.as_str()), (None, image.id.as_str()));
@@ -603,7 +631,7 @@ async fn a_job_belongs_to_the_creation_of_the_job_whose_file_it_was_given() {
 
 #[tokio::test]
 async fn a_review_of_a_picture_joins_its_creation_and_carries_its_marks() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let image = studio.create("image.generate", image_params()).await;
     let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
     let picture = &image.result.as_ref().expect("a result").artefacts[0].path;
@@ -647,7 +675,7 @@ async fn a_review_of_a_picture_joins_its_creation_and_carries_its_marks() {
 
 #[tokio::test]
 async fn a_review_of_a_model_hangs_under_the_model_and_is_not_the_mark_of_the_picture() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let image = studio.create("image.generate", image_params()).await;
     let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
     let picture = image.result.as_ref().expect("a result").artefacts[0].path.clone();
@@ -697,7 +725,7 @@ async fn a_review_of_a_model_hangs_under_the_model_and_is_not_the_mark_of_the_pi
 
 #[tokio::test]
 async fn the_library_lists_creations_latest_first_and_searches_their_first_job() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let teapot = studio.create("image.generate", image_params()).await;
     studio.wait_for_state(&teapot.id, JobState::Succeeded).await;
     let (status, body) = studio.import(PNG_START.to_vec(), "Holiday cat.png").await;
@@ -736,7 +764,7 @@ async fn the_library_lists_creations_latest_first_and_searches_their_first_job()
 
 #[tokio::test]
 async fn deleting_a_job_deletes_what_was_made_from_it_and_their_files() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let [image, shape, export] = studio.run_line().await;
     let model_file = format!("/api/v1/files/{}", artefact_path(&export));
     assert_eq!(studio.get(&model_file).await.status(), StatusCode::OK);
@@ -773,7 +801,7 @@ async fn deleting_a_job_deletes_what_was_made_from_it_and_their_files() {
 
 #[tokio::test]
 async fn a_line_with_a_job_still_at_work_cannot_be_deleted() {
-    let studio = Studio::start(SLOW, None).await;
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
     let image = studio.create("image.generate", image_params()).await;
     let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
     let shape = studio.create("shape.generate", json!({ "image": artefact_path(&image) })).await;
@@ -795,7 +823,7 @@ async fn a_line_with_a_job_still_at_work_cannot_be_deleted() {
 
 #[tokio::test]
 async fn a_picture_that_was_cancelled_is_not_in_the_library() {
-    let studio = Studio::start(SLOW, None).await;
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
     let image = studio.create("image.generate", image_params()).await;
     assert_eq!(studio.creations("").await.len(), 1, "listed while it may still give a picture");
 
@@ -809,7 +837,7 @@ async fn a_picture_that_was_cancelled_is_not_in_the_library() {
 
 #[tokio::test]
 async fn a_job_cannot_be_cancelled_once_it_has_succeeded() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let job = studio.create("image.generate", image_params()).await;
     studio.wait_for_state(&job.id, JobState::Succeeded).await;
@@ -823,7 +851,7 @@ async fn a_job_cannot_be_cancelled_once_it_has_succeeded() {
 
 #[tokio::test]
 async fn a_simulated_out_of_memory_fails_the_job_with_that_error_code() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let params = json!({ "prompt": "too big", "simulate_failure": "out_of_memory" });
     let job = studio.create("image.generate", params).await;
@@ -836,7 +864,7 @@ async fn a_simulated_out_of_memory_fails_the_job_with_that_error_code() {
 
 #[tokio::test]
 async fn bad_requests_get_a_json_error_with_a_stable_code() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let (status, body) = studio.try_create("music.generate", json!({})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -900,7 +928,7 @@ impl EventStream {
 
 #[tokio::test]
 async fn the_event_stream_opens_with_workers_then_follows_a_job_to_its_end() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let response = studio.get("/api/v1/events").await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -941,7 +969,12 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
     let address = listener.local_addr().expect("worker address");
     let folder = data_dir.path().to_path_buf();
-    let config = move |profile| WorkerConfig { profile, data_dir: folder.clone(), speed: FAST };
+    let config = move |profile| WorkerConfig {
+        profile,
+        data_dir: folder.clone(),
+        speed: FAST,
+        vram_total_mb: glaise_mock_worker::DEFAULT_VRAM_MB,
+    };
     let (stop, stopped) = oneshot::channel::<()>();
     let first =
         tokio::spawn(glaise_mock_worker::serve(listener, config(ProfileKind::Judge), async {
@@ -981,7 +1014,7 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
 
 #[tokio::test]
 async fn a_running_job_survives_a_restart_of_the_control_plane() {
-    let mut studio = Studio::start(SLOW, None).await;
+    let mut studio = Studio::start(SLOW, TEST_BUDGET).await;
 
     let job = studio.create("image.generate", image_params()).await;
     studio.wait_for_state(&job.id, JobState::Running).await;
@@ -997,7 +1030,7 @@ async fn a_running_job_survives_a_restart_of_the_control_plane() {
 
 #[tokio::test]
 async fn a_job_its_worker_has_forgotten_is_interrupted() {
-    let mut studio = Studio::start(SLOW, None).await;
+    let mut studio = Studio::start(SLOW, TEST_BUDGET).await;
 
     let job = studio.create("image.generate", image_params()).await;
     studio.wait_for_state(&job.id, JobState::Running).await;
@@ -1053,7 +1086,7 @@ fn animation_params(rig_path: &str, download: bool) -> Value {
 
 #[tokio::test]
 async fn a_rig_hangs_under_its_model_and_a_clip_under_its_rig() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let (image, shape) = studio.run_chain().await;
     let artefacts = &shape.result.as_ref().expect("a result").artefacts;
     let model = artefacts.iter().find(|a| a.role == "model").expect("a model artefact");
@@ -1094,7 +1127,7 @@ async fn a_rig_hangs_under_its_model_and_a_clip_under_its_rig() {
 
 #[tokio::test]
 async fn an_animation_waits_for_the_users_word_before_it_downloads() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let [_image, _shape, rig] = run_to_rig(&studio).await;
     let rig_result = rig.result.as_ref().expect("a result");
     let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
@@ -1126,7 +1159,7 @@ async fn an_animation_waits_for_the_users_word_before_it_downloads() {
 
 #[tokio::test]
 async fn the_rig_and_fbx_files_are_served_by_the_control_plane() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let [_image, _shape, rig] = run_to_rig(&studio).await;
     let rig_result = rig.result.expect("a result");
     let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
@@ -1145,7 +1178,7 @@ async fn the_rig_and_fbx_files_are_served_by_the_control_plane() {
 
 #[tokio::test]
 async fn a_rig_or_a_clip_with_bad_parameters_fails_with_invalid_params() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
     let [_image, _shape, rig] = run_to_rig(&studio).await;
     let rig_result = rig.result.expect("a result");
     let rig_file = rig_result.artefacts.iter().find(|a| a.role == "rig").expect("a rig artefact");
@@ -1198,7 +1231,7 @@ async fn create_with_steps(studio: &Studio, task: &str, params: Value, then: Vec
 
 #[tokio::test]
 async fn chain_runs_from_a_picture_to_its_clips() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let plan = vec![Step {
         task: "shape.generate".into(),
@@ -1274,7 +1307,7 @@ async fn chain_runs_from_a_picture_to_its_clips() {
 
 #[tokio::test]
 async fn chain_stops_when_its_first_job_is_cancelled() {
-    let studio = Studio::start(SLOW, None).await;
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
 
     let plan = vec![Step {
         task: "shape.generate".into(),
@@ -1298,7 +1331,7 @@ async fn chain_stops_when_its_first_job_is_cancelled() {
 
 #[tokio::test]
 async fn chain_records_a_step_without_its_file_as_failed() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let plan = vec![Step {
         task: "rig.generate".into(),
@@ -1334,7 +1367,7 @@ async fn chain_records_a_step_without_its_file_as_failed() {
 
 #[tokio::test]
 async fn chain_refuses_a_plan_with_an_unknown_task() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     let before = studio.jobs().await.len();
 
@@ -1363,7 +1396,7 @@ async fn chain_refuses_a_plan_with_an_unknown_task() {
 
 #[tokio::test]
 async fn chain_refuses_a_plan_that_is_too_long() {
-    let studio = Studio::start(FAST, None).await;
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
 
     // 33 flat steps of an existing task.
     let steps: Vec<Step> = (0..33)
@@ -1384,4 +1417,112 @@ async fn chain_refuses_a_plan_that_is_too_long() {
         .await
         .expect("request");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_detected_budget_can_be_replaced_and_the_choice_survives_restart() {
+    let mut studio = Studio::start(FAST, None).await;
+    let initial = studio.system().await;
+    let hardware = initial.hardware.expect("detected hardware");
+    assert_eq!(hardware.gpu.as_deref(), Some("Simulated GPU"));
+    assert_eq!(hardware.vram_total_mb, Some(glaise_mock_worker::DEFAULT_VRAM_MB));
+    assert_eq!(initial.budget_origin, Some(BudgetOrigin::Detected));
+    assert_eq!(initial.budget.unwrap().vram_mb, glaise_mock_worker::DEFAULT_VRAM_MB - 1024);
+
+    let choice = MemoryNeed { vram_mb: 12_345, ram_mb: 67_890 };
+    let chosen = studio.choose_budget(Some(choice)).await;
+    assert_eq!(chosen.budget_origin, Some(BudgetOrigin::Chosen));
+    assert_eq!(chosen.budget, Some(choice));
+
+    studio.stop_plane().await;
+    studio.start_plane(TEST_BUDGET).await;
+    assert_eq!(studio.system().await.budget, Some(choice));
+    let configured = studio.choose_budget(None).await;
+    assert_eq!(configured.budget_origin, Some(BudgetOrigin::Configured));
+
+    studio.stop_plane().await;
+    studio.start_plane(None).await;
+    assert_eq!(studio.system().await.budget_origin, Some(BudgetOrigin::Detected));
+    studio.choose_budget(Some(choice)).await;
+    let detected = studio.choose_budget(None).await;
+    assert_eq!(detected.budget_origin, Some(BudgetOrigin::Detected));
+}
+
+#[tokio::test]
+async fn a_user_can_park_and_unload_an_idle_worker() {
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
+    let job = studio.create("image.generate", image_params()).await;
+    studio.wait_for_state(&job.id, JobState::Running).await;
+
+    for action in ["park", "unload"] {
+        let (status, body) =
+            studio.manage(reqwest::Method::POST, &format!("/api/v1/workers/image/{action}")).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "busy");
+    }
+    studio.wait_for_state(&job.id, JobState::Succeeded).await;
+    for (action, placement) in [("park", Placement::Ram), ("unload", Placement::None)] {
+        let (status, body) =
+            studio.manage(reqwest::Method::POST, &format!("/api/v1/workers/image/{action}")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let worker: WorkerInfo = serde_json::from_value(body).unwrap();
+        assert_eq!(worker.status.unwrap().model.placement, placement);
+        assert_eq!(placement_of(&studio.system().await, "image"), placement);
+    }
+    for path in ["/api/v1/workers/unknown/park", "/api/v1/models/unknown/download"] {
+        assert_eq!(studio.manage(reqwest::Method::POST, path).await.0, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
+async fn downloading_queues_work_and_deleting_unloads_the_model() {
+    let studio = Studio::start(0.35, TEST_BUDGET).await;
+    let [_, _, rig] = run_to_rig(&studio).await;
+    let rig_path = &rig
+        .result
+        .as_ref()
+        .unwrap()
+        .artefacts
+        .iter()
+        .find(|artefact| artefact.role == "rig")
+        .unwrap()
+        .path;
+    let animation = worker_status(&studio.http, &studio.animation_url).await;
+    assert_eq!(animation.files[0].state, FilesState::Missing);
+
+    let download = "/api/v1/models/unimate/download";
+    let delete = "/api/v1/models/unimate/files";
+    let (status, body) = studio.manage(reqwest::Method::POST, download).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let worker: WorkerInfo = serde_json::from_value(body).unwrap();
+    let status = worker.status.unwrap();
+    let fetch = status.job.unwrap();
+    assert_eq!(fetch.kind, WorkerJobKind::Fetch);
+    assert_eq!(fetch.model.as_deref(), Some("unimate"));
+    assert_ne!(fetch.id, rig.id);
+    assert_eq!(status.model.placement, Placement::None);
+    let clip = studio.create("animation.generate", animation_params(rig_path, false)).await;
+    assert_eq!(studio.job(&clip.id).await.state, JobState::Queued);
+    for (method, path) in [
+        (reqwest::Method::POST, download),
+        (reqwest::Method::DELETE, delete),
+        (reqwest::Method::POST, "/api/v1/workers/animation/park"),
+        (reqwest::Method::POST, "/api/v1/workers/animation/unload"),
+    ] {
+        assert_eq!(studio.manage(method, path).await.0, StatusCode::CONFLICT);
+    }
+
+    studio.wait_for_state(&clip.id, JobState::Succeeded).await;
+    let animation = worker_status(&studio.http, &studio.animation_url).await;
+    assert_eq!(animation.files[0].state, FilesState::Complete);
+    assert!(animation.files[0].disk_mb > 0);
+    assert_eq!(animation.model.placement, Placement::Gpu);
+    assert_eq!(studio.jobs().await.len(), 4);
+
+    let (status, body) = studio.manage(reqwest::Method::DELETE, delete).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let worker: WorkerInfo = serde_json::from_value(body).unwrap();
+    let status = worker.status.unwrap();
+    assert_eq!(status.model.placement, Placement::None);
+    assert_eq!(status.files[0].state, FilesState::Missing);
 }

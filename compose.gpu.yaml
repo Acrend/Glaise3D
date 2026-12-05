@@ -18,9 +18,8 @@
 #   HF_TOKEN               a Hugging Face token, for the one model that asks for an account:
 #                          TRELLIS.2 reads pictures with DINOv3, which Meta gives to accounts
 #                          that accepted its licence (the documentation says how)
-#   GLAISE_VRAM_BUDGET_MB  unset by default here: without a budget the control plane does no memory
-#   GLAISE_RAM_BUDGET_MB   planning (hardware profiles come in a later milestone). Set them to see
-#                          a model being parked in RAM when another one needs the GPU.
+#   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
+#   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 x-real-worker: &real-worker
   entrypoint: !reset null
   command: !reset []
@@ -40,8 +39,7 @@ x-real-worker: &real-worker
 
 services:
   glaise:
-    # The demo budgets of compose.yaml are dropped; a budget set in the environment still reaches
-    # the control plane (a variable without a value passes the host's, and nothing when unset).
+    # The control plane detects a budget from the GPU and host RAM when the limits are unset.
     environment:
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000
       GLAISE_VRAM_BUDGET_MB:

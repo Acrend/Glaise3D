@@ -18,7 +18,7 @@ use glaise_core::lineage;
 use glaise_protocol::api::{
     CONTROL_PLANE, Creation, CreationOrder, Job, JobState, MODEL_ROLE, ModelFilter, PictureOrigin,
 };
-use glaise_protocol::common::{Lane, TimestampMs};
+use glaise_protocol::common::{Lane, MemoryNeed, TimestampMs};
 use glaise_protocol::review::REVIEW_KEY;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -56,6 +56,12 @@ const MIGRATIONS: &[&str] = &[
     -- The steps a job is followed by when it succeeds, as JSON. Absent: none.
     ALTER TABLE jobs ADD COLUMN then_steps TEXT;
 ",
+    "
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+",
 ];
 
 const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, error, \
@@ -65,7 +71,7 @@ const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, 
 pub enum StoreError {
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
-    #[error("could not encode a job for storage: {0}")]
+    #[error("could not encode a value for storage: {0}")]
     Encoding(#[from] serde_json::Error),
 }
 
@@ -100,6 +106,30 @@ impl Store {
         let store = Self { connection: Mutex::new(connection) };
         store.link_unlinked_jobs()?;
         Ok(store)
+    }
+
+    pub fn chosen_budget(&self) -> Result<Option<MemoryNeed>> {
+        let text: Option<String> = self
+            .connection()
+            .query_row("SELECT value FROM settings WHERE key = 'memory_budget'", [], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(text.as_deref().map(serde_json::from_str).transpose()?)
+    }
+
+    pub fn choose_budget(&self, budget: Option<MemoryNeed>) -> Result<()> {
+        let connection = self.connection();
+        if let Some(budget) = budget {
+            connection.execute(
+                "INSERT INTO settings (key, value) VALUES ('memory_budget', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [serde_json::to_string(&budget)?],
+            )?;
+        } else {
+            connection.execute("DELETE FROM settings WHERE key = 'memory_budget'", [])?;
+        }
+        Ok(())
     }
 
     /// Gives a parent and a creation to the jobs that were stored before lineage existed.
@@ -828,6 +858,22 @@ mod tests {
         assert_eq!(model.parent.as_deref(), Some("teapot"));
         assert_eq!(model.creation, "teapot");
         assert_eq!(reopened.get("teapot").unwrap().expect("the job").creation, "teapot");
+    }
+
+    #[test]
+    fn chosen_budget_persists_until_cleared() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.db");
+        let budget = MemoryNeed { vram_mb: 4096, ram_mb: 8192 };
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.chosen_budget().unwrap(), None);
+        store.choose_budget(Some(budget)).unwrap();
+        drop(store);
+
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.chosen_budget().unwrap(), Some(budget));
+        store.choose_budget(None).unwrap();
+        assert_eq!(Store::open(&path).unwrap().chosen_budget().unwrap(), None);
     }
 
     #[test]

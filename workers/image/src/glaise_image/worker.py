@@ -69,6 +69,7 @@ class ImageWorker(Worker):
             vram_mb=20000,
             ram_mb=10500,
             parked_ram_mb=17000,
+            repos=(weights.REPO,),
         )
     ]
 

@@ -20,6 +20,14 @@ impl ApiError {
         }
     }
 
+    /// 500: a local operation failed.
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            info: ErrorInfo::new(ErrorCode::Internal, message),
+        }
+    }
+
     /// 409: valid request, wrong moment (the worker is busy).
     pub fn conflict(message: impl Into<String>) -> Self {
         Self { status: StatusCode::CONFLICT, info: ErrorInfo::new(ErrorCode::Conflict, message) }

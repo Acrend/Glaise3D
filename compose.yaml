@@ -7,8 +7,8 @@
 #
 # Settings (in the environment or in a `.env` file beside this one):
 #   GLAISE_PORT            port on this machine, 7900 by default
-#   GLAISE_VRAM_BUDGET_MB  VRAM the application may use
-#   GLAISE_RAM_BUDGET_MB   RAM the application may use
+#   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
+#   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 #   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
 name: glaise3d
 
@@ -45,10 +45,9 @@ services:
       - "127.0.0.1:${GLAISE_PORT:-7900}:8080"
     environment:
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000
-      # Smaller than the two simulated models together, so that the demo shows a model being
-      # parked in RAM when the other one needs the GPU.
-      GLAISE_VRAM_BUDGET_MB: ${GLAISE_VRAM_BUDGET_MB:-16000}
-      GLAISE_RAM_BUDGET_MB: ${GLAISE_RAM_BUDGET_MB:-64000}
+      # With both variables unset, detect from the simulated GPU and the host's available RAM.
+      GLAISE_VRAM_BUDGET_MB:
+      GLAISE_RAM_BUDGET_MB:
     volumes:
       - data:/data
 
