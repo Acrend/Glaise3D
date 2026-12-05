@@ -84,8 +84,7 @@ dans le budget, le télécharge et le supprime
 ([ADR 0024](../../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
 Ce qu'elle laisse de côté : un modèle peut déclarer un besoin réduit, que le planificateur
 respecte, mais aucun des vrais modèles n'a été mesuré dans un tel mode : chacun tient dans un
-budget ou n'y tient pas. Les [paliers de mémoire](../../guide/hardware.md) sous 32 Go de VRAM
-restent donc à essayer.
+budget ou n'y tient pas. Les paliers de mémoire sous 32 Go de VRAM restent donc à essayer.
 
 Pour la 0.8.0 : une bibliothèque du prototype est importée depuis l'interface. Chaque image,
 modèle 3D, rig et clip devient un job terminé dont le fichier est copié
