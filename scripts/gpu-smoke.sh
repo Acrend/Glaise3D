@@ -144,7 +144,7 @@ const primitive = gltf.meshes[0].primitives[0];
 const faces = gltf.accessors[primitive.indices].count / 3;
 check(faces > 1000 && faces <= 60000 * 1.05, `the mesh has ${faces} triangles (the game preset asks for 60,000 at most)`);
 check(second.job.result.metadata.face_count === faces, "the worker reported that number of triangles");
-check(gltf.images.length === 2 && gltf.materials[0].pbrMetallicRoughness.baseColorTexture.index === 0, "it carries a base colour and a metallic-roughness texture");
+check(gltf.images.length === 3 && gltf.materials[0].pbrMetallicRoughness.baseColorTexture.index === 0 && gltf.materials[0].normalTexture !== undefined, `it carries a base colour, a metallic-roughness and a normal texture (${gltf.images.length} images)`);
 
 // The same model exported again from its latent, without generating anything.
 const again = await post("/api/v1/jobs", { task: "shape.export", params: { latent: latent.path, preset: "game" } });
