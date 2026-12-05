@@ -42,12 +42,17 @@ export function rigStep(tries: number, withClips: boolean, clipTries: number): S
   ];
 }
 
-export function shapeStep(resolution: Resolution, preset: Preset, rig: Step[] = []): Step[] {
+export function shapeStep(
+  resolution: Resolution,
+  preset: Preset,
+  rig: Step[] = [],
+  options: Record<string, unknown> = {}
+): Step[] {
   const { image: _image, ...params } = shapeParams('', resolution, rig.length ? 'game' : preset);
   return [
     {
       task: SHAPE_TASK,
-      params,
+      params: { ...params, ...options },
       param: 'image',
       role: 'image',
       ...(rig.length > 0 && { then: rig })

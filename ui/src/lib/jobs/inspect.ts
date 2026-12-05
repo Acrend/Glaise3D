@@ -37,11 +37,11 @@ export const viewsOf = (job: Job) => artefactsOf(job).find((artefact) => artefac
  * Rig, clip and FBX are found by role only. `modelOf` falls back on the media type, which a rig
  * and a clip share with a model: it cannot tell the kinds of job apart.
  */
-const byRole = (job: Job, role: string) =>
+export const artByRole = (job: Job, role: string) =>
   artefactsOf(job).find((artefact) => artefact.role === role);
-export const rigOf = (job: Job) => byRole(job, 'rig');
-export const animationOf = (job: Job) => byRole(job, 'animation');
-export const fbxOf = (job: Job) => byRole(job, 'fbx');
+export const rigOf = (job: Job) => artByRole(job, 'rig');
+export const animationOf = (job: Job) => artByRole(job, 'animation');
+export const fbxOf = (job: Job) => artByRole(job, 'fbx');
 
 /**
  * The path of the latent a 3D model can be exported from again: the latent artefact that a
@@ -113,5 +113,5 @@ export function modelOfTask(
 /** The job whose 3D model file (role `model`) is at `path`: what a rig was made from. */
 export function modelJobAt(path: unknown, jobs: readonly Job[]): Job | undefined {
   if (typeof path !== 'string') return undefined;
-  return jobs.find((candidate) => byRole(candidate, 'model')?.path === path);
+  return jobs.find((candidate) => artByRole(candidate, 'model')?.path === path);
 }

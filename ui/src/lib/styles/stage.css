@@ -640,3 +640,45 @@
     }
   }
 }
+
+.viewer-primary,
+.comparison-pane {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+.comparing .canvas-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  right: var(--viewer-inset);
+}
+.comparison-pane {
+  border-inline-start: 1px solid var(--line-strong);
+}
+.comparison-caption {
+  position: absolute;
+  top: 5rem;
+  left: var(--space-2);
+  display: grid;
+  max-width: calc(100% - 2 * var(--space-2));
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-control);
+  color: var(--muted);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+@media (max-width: 980px) {
+  .comparison-caption {
+    top: var(--space-2);
+  }
+  .comparing .canvas-wrap {
+    right: auto;
+  }
+}
+@media (max-width: 980px) and (orientation: landscape) and (max-height: 500px) {
+  .comparing .canvas-wrap {
+    grid-column: 1;
+  }
+}

@@ -1,8 +1,19 @@
 // The form of the Create panel, kept outside the panel so that another part of the screen can
-// fill it: "use these settings" on a finished image puts its prompt, size and seed back there.
-import { EMPTY_DRAFT, type ImageDraft, type ImageSize } from '../jobs/params';
+// fill it: "use these settings" on a finished image puts its prompt, framing, format and seed back there.
+import {
+  DEFINITIONS,
+  FORMATS,
+  FRAMINGS,
+  framingSettingsOf,
+  type FramingSettings
+} from '../jobs/framing';
+import { EMPTY_DRAFT, type ImageDraft } from '../jobs/params';
 
-let draft = $state<ImageDraft>({ ...EMPTY_DRAFT });
+let framing = $state<FramingSettings>(framingSettingsOf());
+let draft = $state<Pick<ImageDraft, 'prompt' | 'seedText'>>({
+  prompt: EMPTY_DRAFT.prompt,
+  seedText: EMPTY_DRAFT.seedText
+});
 
 export const imageDraft = {
   get prompt() {
@@ -11,11 +22,31 @@ export const imageDraft = {
   set prompt(value: string) {
     draft.prompt = value;
   },
-  get size() {
-    return draft.size;
+  get framing() {
+    return framing;
   },
-  set size(value: ImageSize) {
-    draft.size = value;
+  set framing(value: FramingSettings) {
+    framing = value;
+  },
+  restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('glaise3d.framing') ?? 'null');
+      if (!saved) return;
+      framing = {
+        framing: FRAMINGS.find((item) => item === saved.framing) ?? 'auto',
+        format: FORMATS.find((item) => item === saved.format) ?? 'auto',
+        definition: DEFINITIONS.find((item) => item === saved.definition) ?? 'standard'
+      };
+    } catch {
+      // The form still holds its choices for this session.
+    }
+  },
+  save() {
+    try {
+      localStorage.setItem('glaise3d.framing', JSON.stringify(framing));
+    } catch {
+      // The form still holds its choices for this session.
+    }
   },
   get seedText() {
     return draft.seedText;
@@ -25,7 +56,8 @@ export const imageDraft = {
   },
 
   /** Replaces the whole form. */
-  fill(next: ImageDraft) {
-    draft = { ...next };
+  fill(next: ImageDraft, params: Record<string, unknown>) {
+    framing = framingSettingsOf(params);
+    draft = { prompt: next.prompt, seedText: next.seedText };
   }
 };

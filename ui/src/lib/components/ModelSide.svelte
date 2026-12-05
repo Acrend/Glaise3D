@@ -7,13 +7,27 @@
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import CreationLine from './CreationLine.svelte';
+  import PictureLineage from './PictureLineage.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
   import ResultDownloads from './ResultDownloads.svelte';
   import StateBadge from './StateBadge.svelte';
 
-  let { model, line, edit }: { model: Job; line: ReturnType<typeof stageLine>; edit: () => void } =
-    $props();
+  let {
+    model,
+    line,
+    edit,
+    comparison,
+    toggleComparison,
+    compareWith
+  }: {
+    model: Job;
+    line: ReturnType<typeof stageLine>;
+    edit: () => void;
+    comparison?: Job;
+    toggleComparison: () => void;
+    compareWith: (id: string) => void;
+  } = $props();
   const views = $derived(viewsOf(model));
   const cover = $derived(line.picture && imageOf(line.picture));
 </script>
@@ -58,15 +72,45 @@
     <div class="rig-head">
       <h3>{t('versions')}</h3>
       <span class="num">{line.versions.length}</span>
+      {#if line.models.length > 1}
+        <button
+          type="button"
+          class="btn tiny ghost"
+          aria-pressed={!!comparison}
+          title={t('compareHint')}
+          onclick={toggleComparison}
+        >
+          {t(comparison ? 'compareExit' : 'compare')}
+        </button>
+      {/if}
     </div>
+    {#if comparison}
+      <label class="field">
+        <span class="label">{t('compareRight')}</span>
+        <select value={comparison.id} onchange={(event) => compareWith(event.currentTarget.value)}>
+          {#each line.models as candidate, index (candidate.id)}
+            {#if candidate.id !== model.id}
+              <option value={candidate.id}>
+                {index + 1} · {variantLabel(candidate) ?? jobSummary(candidate, jobs.list)}
+              </option>
+            {/if}
+          {/each}
+        </select>
+      </label>
+    {/if}
     <div class="rig-list" id="export-bar">
       {#each line.versions as version, index (version.id)}
         <button
           type="button"
           class="export-pill rig-row"
           class:on={version.id === model.id}
+          class:comparison-target={version.id === comparison?.id}
+          aria-pressed={comparison ? version.id === comparison.id : undefined}
           aria-current={version.id === model.id ? 'true' : undefined}
-          onclick={() => jobs.select(version.id)}
+          onclick={() =>
+            comparison && version.id !== model.id && version.state === 'succeeded'
+              ? compareWith(version.id)
+              : jobs.select(version.id)}
         >
           <b>
             <span class="pill-n num">{index + 1}</span><span>
@@ -90,5 +134,12 @@
       </a>
     </section>
   {/if}
+  {#if line.picture}<PictureLineage job={line.picture} showDerived={false} />{/if}
   <FactsCard job={model} />
 </aside>
+
+<style>
+  .comparison-target {
+    border-color: var(--accent);
+  }
+</style>

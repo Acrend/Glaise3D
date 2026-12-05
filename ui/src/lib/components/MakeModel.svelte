@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    DEFAULT_MODEL_OPTIONS,
+    modelFields,
+    modelOptionsParams,
+    validModelOptions
+  } from '../jobs/model-settings';
+  import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
   import { rigStep } from '../jobs/chain';
@@ -16,6 +23,9 @@
   }: { job: Job; inModel?: boolean; budgetBlocked?: boolean } = $props();
   let resolution = $state<Resolution>(1024);
   let preset = $state<Preset>('all_round');
+  let options = $state({ ...DEFAULT_MODEL_OPTIONS });
+  const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
+  const validOptions = $derived(validModelOptions(options, fields));
   let sending = $state(false);
   let rig = $state(false);
   let rigTries = $state(1);
@@ -33,12 +43,15 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!image || !offered || overBudget || sending) return;
+    if (!image || !offered || overBudget || !validOptions || sending) return;
     sending = true;
     try {
       await jobs.create(
         SHAPE_TASK,
-        shapeParams(image.path, resolution, rig ? 'game' : preset),
+        {
+          ...shapeParams(image.path, resolution, rig ? 'game' : preset),
+          ...modelOptionsParams(options, fields)
+        },
         t('errorCreate'),
         steps
       );
@@ -51,11 +64,12 @@
 <form class="rig-card" id="make-3d" onsubmit={submit}>
   <h3>{t(inModel ? 'newVariant' : 'makeModel')}</h3>
   <ModelSettings bind:resolution bind:preset forRig={rig} />
+  <ModelOptionsFields task={SHAPE_TASK} preset={rig ? 'game' : preset} bind:options />
   <RigChainFields bind:rig bind:rigTries bind:clips bind:clipTries />
   <button
     class="btn primary"
     type="submit"
-    disabled={!offered || overBudget || sending}
+    disabled={!offered || overBudget || !validOptions || sending}
     aria-describedby="make-blocker"
   >
     {t(overBudget ? 'modelDoesNotFit' : 'makeModel')}

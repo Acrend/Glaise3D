@@ -16,15 +16,17 @@
     unreviewed,
     type LibraryView
   } from '../library/creations';
+  import { adjacentTile, isArrow } from '../library/navigation';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
   import { library } from '../state/library.svelte';
   import { system } from '../state/system.svelte';
   import { view } from '../state/view.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import DeleteJob from './DeleteJob.svelte';
   import History from './History.svelte';
   import Icon from './Icon.svelte';
+  import PrototypeImport from './PrototypeImport.svelte';
 
   let {
     showScene,
@@ -36,13 +38,50 @@
 
   let grid = $state(true);
   let deleting = $state<string>();
+  let seen = $state<Set<string>>();
+  const seenKey = 'glaise3d.openedCreations';
+
+  $effect(() => {
+    const id = jobs.selected?.creation;
+    if (id) untrack(() => markOpened(id));
+  });
+
+  function markOpened(id: string) {
+    if (!seen || seen.has(id)) return;
+    seen = new Set([...seen, id]);
+    try {
+      localStorage.setItem(seenKey, JSON.stringify([...seen]));
+    } catch {
+      // Opened creations stay marked for the session.
+    }
+  }
+
+  function navigate(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    if (!isArrow(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+    const button = event.currentTarget;
+    const tiles = [
+      ...(button.closest('.lib-list')?.querySelectorAll<HTMLButtonElement>('.lib-item') ?? [])
+    ];
+    const index = tiles.indexOf(button);
+    const bounds = tiles.map((tile) => {
+      const { x, y, width } = tile.getBoundingClientRect();
+      return { x: x + width / 2, y };
+    });
+    const target = adjacentTile(bounds, index, event.key);
+    if (target === index) return;
+    event.preventDefault();
+    tiles[target]?.focus();
+  }
 
   onMount(() => {
     try {
       grid = localStorage.getItem('glaise3d.libraryView') !== 'list';
+      const stored: unknown = JSON.parse(localStorage.getItem(seenKey) ?? '[]');
+      seen = new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : []);
     } catch {
-      // The grid remains available with storage disabled.
+      seen = new Set();
     }
+    if (jobs.selected?.creation) markOpened(jobs.selected.creation);
     return () => clearTimeout(pending);
   });
 
@@ -127,13 +166,25 @@
 
   /** Shows a creation in the studio, on its most interesting job. */
   function open(creation: Creation) {
+    markOpened(creation.id);
     jobs.show(creation.jobs, jobToOpen(creation)?.id);
     showScene();
   }
 
+  const known = $derived([...jobs.list, ...library.creations.flatMap((creation) => creation.jobs)]);
+
   function title(creation: Creation): string {
     const origin = originOf(creation);
-    return origin ? jobSummary(origin, creation.jobs) : t('historyNoPrompt');
+    return origin ? jobSummary(origin, known) : t('historyNoPrompt');
+  }
+
+  /** Asks for the next page of the library when its last line comes into view. */
+  function nearEnd(element: HTMLElement) {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void library.more(t('errorLoad'));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }
 </script>
 
@@ -239,10 +290,13 @@
           {t('libraryLoading')}
         {:else if items.length === 0}
           {isNarrowed(library.view) ? t('libraryNoMatch') : t('libraryEmpty')}
+        {:else if library.total > items.length}
+          {t('libraryCountOf', { count: items.length, total: library.total })}
         {:else}
           {t('libraryCount', { count: items.length })}
         {/if}
       </p>
+      <PrototypeImport />
       {#if waiting.length}
         <button
           class="btn tiny ghost lib-review"
@@ -278,6 +332,7 @@
               aria-current={current ? 'true' : undefined}
               aria-label={description}
               title={description}
+              onkeydown={navigate}
               onclick={() => open(creation)}
             >
               <span class="lib-thumb">
@@ -286,6 +341,9 @@
                 {:else}
                   <span class="hint">{t('libraryNoPicture')}</span>
                 {/if}
+                {#if seen && !seen.has(creation.id)}<span class="lib-new">
+                    {t('libraryNew')}
+                  </span>{/if}
                 {#if summary.score !== null}
                   <span class="score {verdictOf(summary.score)}" aria-hidden="true">
                     {summary.score}
@@ -339,6 +397,19 @@
           </li>
         {/each}
       </ul>
+      {#if library.total > items.length}
+        <!-- The next page comes when the end of the list scrolls into view; the button is
+             there for the keyboard and when nothing scrolls. -->
+        <button
+          class="btn tiny ghost lib-more"
+          type="button"
+          disabled={library.loadingMore}
+          onclick={() => void library.more(t('errorLoad'))}
+          {@attach nearEnd}
+        >
+          {library.loadingMore ? t('libraryLoading') : t('libraryMore')}
+        </button>
+      {/if}
     {/if}
   </section>
 

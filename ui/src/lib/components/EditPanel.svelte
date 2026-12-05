@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rigOf } from '../jobs/inspect';
+  import { imageOf, rigOf } from '../jobs/inspect';
   import {
     ANIMATION_TASK,
     EMPTY_ANIMATION_DRAFT,
@@ -16,6 +16,8 @@
   import ExportAgain from './ExportAgain.svelte';
   import Icon from './Icon.svelte';
   import MakeModel from './MakeModel.svelte';
+  import PiecesCard from './PiecesCard.svelte';
+  import PictureActions from './PictureActions.svelte';
   import ReviewAction from './ReviewAction.svelte';
   import RigCard from './RigCard.svelte';
 
@@ -28,12 +30,13 @@
   const job = $derived(jobs.selected);
   const tab = $derived(job && tabOf(job));
   const line = $derived(job && stageLine(job, jobs.list));
+  const image = $derived(line?.picture && imageOf(line.picture));
   const rig = $derived(line?.rig && rigOf(line.rig));
 
   function reuse() {
     const picture = line?.picture;
     if (!picture) return;
-    imageDraft.fill(draftOf(picture.params, picture.result?.metadata));
+    imageDraft.fill(draftOf(picture.params, picture.result?.metadata), picture.params);
     generate();
   }
 </script>
@@ -56,6 +59,12 @@
   </div>
   <div class="panel-scroll">
     {#if job && line}
+      {#if tab === 'image' && image}
+        {#key image.path}<PictureActions image={image.path} />{/key}
+      {/if}
+      {#if line.picture && image && (tab === 'image' || tab === 'model')}
+        {#key line.picture.id}<PiecesCard master={line.picture} image={image.path} />{/key}
+      {/if}
       {#if line.picture && tab === 'image'}
         {#key line.picture.id}
           <MakeModel job={line.picture} bind:budgetBlocked={shapeBudgetBlocked} />

@@ -26,6 +26,11 @@
     showLibrary: () => void;
   } = $props();
   const waiting = $derived(jobs.list.filter((job) => job.state === 'queued'));
+  // A chip names the model of a stage: a worker that has none (assembly) gets no chip. One
+  // that was never reached has no manifest yet and keeps its chip, shown as offline.
+  const withModel = $derived(
+    system.workers.filter((worker) => !worker.manifest || worker.manifest.models.length > 0)
+  );
   const activity = $derived(jobs.list.find((job) => job.state === 'running') ?? waiting.at(-1));
 </script>
 
@@ -83,7 +88,7 @@
 
   <div class="sys">
     <ul class="workers" aria-label={t('workersLabel')}>
-      {#each system.workers as worker (worker.name)}<WorkerPill {worker} />{/each}
+      {#each withModel as worker (worker.name)}<WorkerPill {worker} />{/each}
     </ul>
     <MemoryMeters />
   </div>

@@ -16,6 +16,7 @@
   import ImageResult from './ImageResult.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
   import ModelSide from './ModelSide.svelte';
+  import PictureLineage from './PictureLineage.svelte';
   import ModelViewer from './ModelViewer.svelte';
   import ReviewResult from './ReviewResult.svelte';
   import RigSide from './RigSide.svelte';
@@ -50,6 +51,26 @@
           ? job
           : undefined
   );
+  let comparing = $state(false);
+  let right = $state<string>();
+  let comparedCreation = $state<string>();
+  const comparison = $derived(
+    comparing && preview && tab === 'model' && job?.creation === comparedCreation
+      ? (line?.models.find((model) => model.id === right && model.id !== preview?.id) ??
+          line?.models.findLast((model) => model.id !== preview?.id))
+      : undefined
+  );
+
+  function toggleComparison() {
+    if (comparison) {
+      comparing = false;
+      return;
+    }
+    right = undefined;
+    comparedCreation = job?.creation;
+    comparing = true;
+  }
+
   const target = $derived(
     tab === 'model' && line?.model
       ? viewsOf(line.model)
@@ -59,7 +80,8 @@
   );
   const reviewed = $derived(target && latestReview(jobs.list, target.path));
   const licence = $derived(job && lineLicence(job, jobs.list, system.workers));
-  const title = $derived(job && jobSummary(line?.picture ?? job, jobs.list));
+  const origin = $derived(job && jobs.list.find((item) => item.id === job.creation));
+  const title = $derived(job && jobSummary(origin ?? line?.picture ?? job, jobs.list));
   const pending = $derived(job?.state === 'queued' || job?.state === 'running');
 
   function selectTab(next: StageTab) {
@@ -132,11 +154,18 @@
     </div>
   {/if}
 
-  <ModelViewer job={preview} tab={tab === 'image' ? 'model' : tab} {active}>
+  <ModelViewer job={preview} tab={tab === 'image' ? 'model' : tab} {active} {comparison}>
     {#snippet children(play)}
       {#if preview && line}
         {#if tab === 'rig'}<RigSide job={preview} {line} {play} />
-        {:else}<ModelSide model={preview} {line} {edit} />{/if}
+        {:else}<ModelSide
+            model={preview}
+            {line}
+            {edit}
+            {comparison}
+            {toggleComparison}
+            compareWith={(id) => (right = id)}
+          />{/if}
       {/if}
     {/snippet}
   </ModelViewer>
@@ -179,6 +208,7 @@
           {#if reviewing}
             {#key job.id}<ReviewResult {job} />{/key}
           {/if}
+          <PictureLineage job={line.picture} />
           {@render details(job)}
         </aside>
       </ImageResult>

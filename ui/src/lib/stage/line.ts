@@ -2,6 +2,8 @@ import type { Job } from '../api/types';
 import { animationOf, imageOf, modelOf, rigOf } from '../jobs/inspect';
 import {
   ANIMATION_TASK,
+  ASSEMBLY_MERGE_TASK,
+  IMAGE_VIEW_TASK,
   EXPORT_TASK,
   IMAGE_TASKS,
   MODEL_REVIEW_TASK,
@@ -54,15 +56,17 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
   const model = related((job) => MODEL_TASKS.includes(job.task) && !!modelOf(job));
   const variant = model && ancestors(model, byId).find((job) => job.task === SHAPE_TASK);
   const variants = line.filter((job) => job.task === SHAPE_TASK).reverse();
-  const versions = variant
-    ? line
-        .filter(
-          (job) => job.id === variant.id || (job.task === EXPORT_TASK && descends(job, variant))
-        )
-        .reverse()
-    : model
-      ? [model]
-      : [];
+  const versions = line
+    .filter(
+      (job) =>
+        job.task === ASSEMBLY_MERGE_TASK ||
+        job.id === model?.id ||
+        (variant && (job.id === variant.id || (job.task === EXPORT_TASK && descends(job, variant))))
+    )
+    .reverse();
+  const models = line
+    .filter((job) => MODEL_TASKS.includes(job.task) && job.state === 'succeeded' && !!modelOf(job))
+    .reverse();
 
   // A skeleton belongs to the exact export it was built for. Clips belong to that skeleton.
   const rigs = model
@@ -76,6 +80,7 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
     : [];
 
   function jobForTab(tab: StageTab): Job | undefined {
+    if (tab === 'image' && selected.task !== IMAGE_VIEW_TASK && picture) return picture;
     // Reviews open from the score badge. The tab itself returns to its source result.
     return related((job) =>
       tab === 'image'
@@ -86,7 +91,7 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
     );
   }
 
-  return { picture, model, variant, variants, versions, rig, rigs, clips, jobForTab };
+  return { picture, model, variant, variants, versions, models, rig, rigs, clips, jobForTab };
 }
 
 export function previewOf(job: Job) {

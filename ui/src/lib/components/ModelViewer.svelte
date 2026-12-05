@@ -5,6 +5,8 @@
   import { formatDuration } from '../format';
   import type { MessageKey } from '../i18n';
   import { modelUsedBy } from '../jobs/inspect';
+  import { variantLabel, jobSummary } from '../labels';
+  import { jobs } from '../state/jobs.svelte';
   import { RIG_TASK } from '../jobs/params';
   import { previewOf, type StageTab } from '../stage/line';
   import { language, t } from '../state/language.svelte';
@@ -12,6 +14,7 @@
   import { theme } from '../state/theme.svelte';
   import { DEFAULT_VIEW_MODE, VIEW_MODES, startsPlaying, type ViewMode } from '../viewer/logic';
   import type { ModelContent, ModelViewer } from '../viewer/viewer';
+  import ComparisonPane from './ComparisonPane.svelte';
   import Icon from './Icon.svelte';
 
   const MODE_LABELS: Record<ViewMode, MessageKey> = {
@@ -25,15 +28,18 @@
     job,
     tab,
     active,
+    comparison,
     children
   }: {
     job?: Job;
     tab: StageTab;
     active: boolean;
+    comparison?: Job;
     children: Snippet<[() => void]>;
   } = $props();
 
   let host: HTMLDivElement;
+  let wasComparing = false;
   let canvas: HTMLCanvasElement | undefined = $state();
   let needed = $state(false);
   let viewer: ModelViewer | null = $state.raw(null);
@@ -76,10 +82,18 @@
         created = new ModelViewer(element, (value) => (seconds = value));
         const size = () => {
           // The canvas covers the stage. Shift the projection away from the floating cards.
-          const side = host.parentElement?.querySelector('.stage-side')?.getBoundingClientRect();
+          const side = host
+            .closest('.model-viewer')
+            ?.querySelector('.stage-side')
+            ?.getBoundingClientRect();
           const bounds = host.getBoundingClientRect();
-          const inset = side && side.left > bounds.left ? Math.max(0, bounds.right - side.left) : 0;
-          created?.resize(host.clientWidth, host.clientHeight, inset);
+          const comparing = !!comparison;
+          const inset =
+            !comparing && side && side.left > bounds.left
+              ? Math.max(0, bounds.right - side.left)
+              : 0;
+          created?.resize(host.clientWidth, host.clientHeight, inset, comparing || wasComparing);
+          wasComparing = comparing;
         };
         observer = new ResizeObserver(size);
         observer.observe(host);
@@ -181,18 +195,40 @@
   }
 </script>
 
-<section class="view view-{tab} model-viewer" aria-label={t('viewerTitle')} hidden={!url}>
-  <div class="canvas-wrap" bind:this={host} use:animateSwap>
-    {#if needed}
-      <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role (matches the viewer canvas contract, with keyboard orbit controls) -->
-      <canvas bind:this={canvas} tabindex="0" role="img" aria-label={t('viewerLabel')}></canvas>
-    {/if}
-    {#if status === 'loading'}
-      <p class="viewer-message" role="status">{t('viewerLoading')}</p>
-    {:else if status !== 'ready'}
-      <p class="viewer-message error-text" role="alert">
-        {status === 'webgl-unavailable' ? t('viewerNoWebgl') : t('viewerLoadFailed')}
-      </p>
+<section
+  class="view view-{tab} model-viewer"
+  class:comparing={!!comparison}
+  aria-label={t('viewerTitle')}
+  hidden={!url}
+>
+  <div class="canvas-wrap">
+    <div class="viewer-primary" bind:this={host} use:animateSwap>
+      {#if comparison && job}
+        <p class="comparison-caption">
+          <span>{t('compareLeft')}</span>
+          <b>{variantLabel(job) ?? jobSummary(job, jobs.list)}</b>
+        </p>
+      {/if}
+      {#if needed}
+        <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role (matches the viewer canvas contract, with keyboard orbit controls) -->
+        <canvas
+          bind:this={canvas}
+          tabindex="0"
+          role="img"
+          aria-label={t(comparison ? 'compareLeft' : 'viewerLabel')}
+        ></canvas>
+      {/if}
+      {#if status === 'loading'}
+        <p class="viewer-message" role="status">{t('viewerLoading')}</p>
+      {:else if status !== 'ready'}
+        <p class="viewer-message error-text" role="alert">
+          {status === 'webgl-unavailable' ? t('viewerNoWebgl') : t('viewerLoadFailed')}
+        </p>
+      {/if}
+    </div>
+
+    {#if comparison}
+      <ComparisonPane job={comparison} main={viewer} {mode} {grid} {active} />
     {/if}
   </div>
 

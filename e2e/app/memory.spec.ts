@@ -24,7 +24,7 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
     await screenshot(page, testInfo, '32-memory-1-detected');
 
     await memory.getByLabel('VRAM budget (MiB)').fill('1000');
-    await memory.getByLabel('RAM budget (MiB)').fill('64000');
+    await memory.getByLabel('RAM budget (MiB)', { exact: true }).fill('64000');
     await memory.getByRole('button', { name: 'Save budget' }).click();
     await expect(memory.getByRole('status')).toHaveText('Chosen');
     await page.keyboard.press('Escape');

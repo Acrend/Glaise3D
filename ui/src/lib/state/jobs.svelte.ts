@@ -5,6 +5,11 @@ import { applyJob } from '../jobs/reducer';
 let list = $state<Job[]>([]);
 let selectedId = $state<string | null>(null);
 let failure = $state<string | null>(null);
+const deleted = new Set<string>();
+
+function accept(current: Job[], incoming: Job) {
+  return deleted.has(incoming.id) ? current : applyJob(current, incoming);
+}
 
 /** Records why an action failed, to show it next to the controls. */
 function fail(error: unknown, fallback: string) {
@@ -16,7 +21,7 @@ async function adopt(request: Promise<Job>, failureMessage: string) {
   failure = null;
   try {
     const job = await request;
-    list = applyJob(list, job);
+    list = accept(list, job);
     selectedId = job.id;
     return job;
   } catch (error) {
@@ -51,12 +56,13 @@ export const jobs = {
 
   /** Makes the jobs of a creation known here, wherever they are in time, and selects one. */
   show(known: readonly Job[], select: string | undefined) {
-    list = known.reduce(applyJob, list);
-    if (select) selectedId = select;
+    list = known.reduce(accept, list);
+    if (select && !deleted.has(select)) selectedId = select;
   },
 
   /** Forgets jobs that were deleted, here or from another window. */
   forget(ids: readonly string[]) {
+    for (const id of ids) deleted.add(id);
     const selected = list.find((job) => job.id === selectedId);
     list = list.filter((job) => !ids.includes(job.id));
     if (!selected || !ids.includes(selected.id)) return;
@@ -66,14 +72,14 @@ export const jobs = {
 
   /** Applies a job that arrived from the event stream. */
   apply(job: Job) {
-    list = applyJob(list, job);
+    list = accept(list, job);
   },
 
   /** Loads the server's list: at start and after every reconnection. */
   async refresh(failureMessage: string) {
     // Merge rather than assign, so an event that arrived during the request is not lost.
     const fetched = await api.jobs(failureMessage);
-    list = fetched.reduce(applyJob, list);
+    list = fetched.reduce(accept, list);
   },
 
   /** Creates a job and selects it. Returns whether it worked; the reason is in `failure`. */
@@ -102,7 +108,7 @@ export const jobs = {
     for (const params of each) {
       try {
         const job = await api.createJob(task, params, failureMessage, then);
-        list = applyJob(list, job);
+        list = accept(list, job);
         created.push(job);
       } catch (error) {
         fail(error, failureMessage);
@@ -131,7 +137,7 @@ export const jobs = {
   async cancel(id: string, failureMessage: string) {
     failure = null;
     try {
-      list = applyJob(list, await api.cancelJob(id, failureMessage));
+      list = accept(list, await api.cancelJob(id, failureMessage));
       return true;
     } catch (error) {
       fail(error, failureMessage);

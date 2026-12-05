@@ -2,6 +2,12 @@
 // `params_schema` that each worker publishes.
 
 export const IMAGE_TASK = 'image.generate';
+export const IMAGE_EDIT_TASK = 'image.edit';
+export const IMAGE_CHARACTER_TASK = 'image.character';
+export const IMAGE_VIEW_TASK = 'image.view';
+export const IMAGE_PIECE_TASK = 'image.piece';
+export const ASSEMBLY_PLACE_TASK = 'assembly.place';
+export const ASSEMBLY_MERGE_TASK = 'assembly.merge';
 export const SHAPE_TASK = 'shape.generate';
 /** Not started with parameters: the interface sends the file itself (see `api.importImage`). */
 export const IMPORT_TASK = 'image.import';
@@ -17,8 +23,15 @@ export const ANIMATION_TASK = 'animation.generate';
 export const REVIEW_TASKS: readonly string[] = [REVIEW_TASK, MODEL_REVIEW_TASK];
 
 /** Tasks whose result is a picture, and tasks whose result is a 3D model. */
-export const IMAGE_TASKS: readonly string[] = [IMAGE_TASK, IMPORT_TASK];
-export const MODEL_TASKS: readonly string[] = [SHAPE_TASK, EXPORT_TASK];
+export const IMAGE_TASKS: readonly string[] = [
+  IMAGE_TASK,
+  IMPORT_TASK,
+  IMAGE_EDIT_TASK,
+  IMAGE_CHARACTER_TASK,
+  IMAGE_PIECE_TASK,
+  IMAGE_VIEW_TASK
+];
+export const MODEL_TASKS: readonly string[] = [SHAPE_TASK, EXPORT_TASK, ASSEMBLY_MERGE_TASK];
 
 /** Image sizes offered to the user, as width and height in pixels. */
 export const IMAGE_SIZES = {
@@ -44,10 +57,14 @@ export function parseSeed(text: string): { seed?: number } | 'invalid' {
 
 export function imageParams(
   prompt: string,
-  size: ImageSize,
+  size: ImageSize | undefined,
   seed?: number
 ): Record<string, unknown> {
-  return { prompt: prompt.trim(), ...IMAGE_SIZES[size], ...(seed === undefined ? {} : { seed }) };
+  return {
+    prompt: prompt.trim(),
+    ...(size && IMAGE_SIZES[size]),
+    ...(seed === undefined ? {} : { seed })
+  };
 }
 
 /** How many images one click may ask for: several let a person keep the best before going 3D. */
@@ -61,7 +78,7 @@ export type BatchSize = (typeof BATCH_SIZES)[number];
  */
 export function imageBatch(
   prompt: string,
-  size: ImageSize,
+  size: ImageSize | undefined,
   seed: number | undefined,
   count: BatchSize
 ): Record<string, unknown>[] {

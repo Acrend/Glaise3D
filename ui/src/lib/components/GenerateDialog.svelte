@@ -5,31 +5,25 @@
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
     BATCH_SIZES,
-    IMAGE_SIZES,
     IMAGE_TASK,
     PICTURE_ACCEPT,
     SHAPE_TASK,
     imageBatch,
     parseSeed,
-    type BatchSize,
-    type ImageSize
+    type BatchSize
   } from '../jobs/params';
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
-  import type { MessageKey } from '../i18n';
-  import { tick } from 'svelte';
+  import { pictureParams } from '../jobs/framing';
+  import { modelFields, modelOptionsParams, validModelOptions } from '../jobs/model-settings';
+  import FramingFields from './FramingFields.svelte';
+  import ModelOptionsFields from './ModelOptionsFields.svelte';
+  import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
   import ModelSettings from './ModelSettings.svelte';
   import RigChainFields from './RigChainFields.svelte';
-
-  const SIZE_LABELS = {
-    square: 'sizeSquare',
-    portrait: 'sizePortrait',
-    landscape: 'sizeLandscape'
-  } as const satisfies Record<ImageSize, MessageKey>;
-  const SIZES = Object.keys(IMAGE_SIZES) as ImageSize[];
 
   // The prompt, the size and the seed live in `imageDraft`: a finished image can fill them.
   let { onCreated, dialogOpen = $bindable(false) }: { onCreated: () => void; dialogOpen: boolean } =
@@ -70,12 +64,29 @@
   const afterShape = $derived(
     settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
   );
+  const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
+  const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
   const afterImage = $derived(
-    settings.model ? shapeStep(settings.resolution, settings.preset, afterShape) : []
+    settings.model
+      ? shapeStep(
+          settings.resolution,
+          settings.preset,
+          afterShape,
+          modelOptionsParams(settings.options, fields)
+        )
+      : []
   );
   const summary = $derived(chainSummary(afterImage));
   const busy = $derived(sending || importing !== null);
 
+  let framingLoaded = $state(false);
+  onMount(() => {
+    imageDraft.restore();
+    framingLoaded = true;
+  });
+  $effect(() => {
+    if (framingLoaded) imageDraft.save();
+  });
   $effect(() => saveChainSettings(settings));
 
   const seed = $derived(parseSeed(imageDraft.seedText));
@@ -97,9 +108,13 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || blocker || blockedByBudget || seed === 'invalid') return;
+    if (busy || blocker || blockedByBudget || !validOptions || seed === 'invalid') return;
     sending = true;
-    const batch = imageBatch(imageDraft.prompt, imageDraft.size, seed.seed, count);
+    const params = pictureParams(imageDraft.prompt, imageDraft.framing);
+    const batch = imageBatch(imageDraft.prompt, undefined, seed.seed, count).map((job) => ({
+      ...job,
+      ...params
+    }));
     const created = await jobs.createMany(IMAGE_TASK, batch, t('errorCreate'), true, afterImage);
     if (created.length === batch.length) finish();
     else if (created.length) onCreated();
@@ -107,7 +122,7 @@
   }
 
   async function importPicture(file: File) {
-    if (busy || chainOverBudget) return;
+    if (busy || chainOverBudget || !validOptions) return;
     importing = file.name;
     const [shape] = afterImage;
     try {
@@ -214,17 +229,7 @@
             rows="4"></textarea>
         </div>
 
-        <fieldset class="field sizes">
-          <legend class="label">{t('sizeLegend')}</legend>
-          <div class="seg">
-            {#each SIZES as option (option)}
-              <label class:on={imageDraft.size === option}>
-                <input type="radio" name="size" value={option} bind:group={imageDraft.size} />
-                {t(SIZE_LABELS[option])}
-              </label>
-            {/each}
-          </div>
-        </fieldset>
+        <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
 
         <div class="grid2">
           <div class="field">
@@ -264,7 +269,7 @@
           class="visually-hidden"
           type="file"
           accept={PICTURE_ACCEPT}
-          disabled={busy || chainOverBudget}
+          disabled={busy || chainOverBudget || !validOptions}
           aria-describedby="picture-help"
           onchange={pick}
         />
@@ -294,6 +299,11 @@
           forRig={settings.rig}
           prefix="chain-"
         />
+        <ModelOptionsFields
+          task={SHAPE_TASK}
+          preset={settings.rig ? 'game' : settings.preset}
+          bind:options={settings.options}
+        />
         <RigChainFields
           bind:rig={settings.rig}
           bind:rigTries={settings.rigTries}
@@ -317,7 +327,7 @@
             form="generate-form"
             class="btn primary"
             type="submit"
-            disabled={blockedByBudget || !!blocker || seed === 'invalid' || busy}
+            disabled={blockedByBudget || !!blocker || !validOptions || seed === 'invalid' || busy}
             aria-describedby="create-blocker"
           >
             {t(blockedByBudget ? 'modelDoesNotFit' : 'generateImage')}<Icon name="arrow" />

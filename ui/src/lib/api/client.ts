@@ -109,6 +109,29 @@ export const api = {
 
   importImage,
 
+  async job(id: string, failure: string): Promise<Job | null> {
+    const request = client.GET('/api/v1/jobs/{id}', { params: { path: { id } } });
+    return unwrap(
+      request.then((result) => (result.response.status === 404 ? { data: null } : result)),
+      failure
+    );
+  },
+
+  derived: async (source: string, failure: string): Promise<Creation[]> =>
+    (
+      await unwrap(
+        client.GET('/api/v1/creations', {
+          params: { query: { source, limit: 500 } }
+        }),
+        failure
+      )
+    ).creations,
+
+  prototypeLibrary: (failure: string) => unwrap(client.GET('/api/v1/imports/prototype'), failure),
+
+  importPrototype: (limit: number, failure: string) =>
+    unwrap(client.POST('/api/v1/imports/prototype', { body: { limit } }), failure),
+
   cancelJob: (id: string, failure: string) =>
     unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure),
 
@@ -117,15 +140,21 @@ export const api = {
     (await unwrap(client.DELETE('/api/v1/jobs/{id}', { params: { path: { id } } }), failure)).jobs,
 
   /** The library as a view asks for it: searched, filtered and ordered by the server. */
-  creations: async (view: LibraryView, failure: string): Promise<Creation[]> => {
+  /** One page of the library, from `offset` on, with how many creations the view holds. */
+  creations: async (
+    view: LibraryView,
+    failure: string,
+    offset = 0
+  ): Promise<{ creations: Creation[]; total: number }> => {
     const query = {
       ...(view.search.trim() === '' ? {} : { search: view.search.trim() }),
       ...(view.picture === 'all' ? {} : { picture: view.picture }),
       ...(view.models === 'all' ? {} : { models: view.models }),
-      sort: view.order
+      sort: view.order,
+      ...(offset > 0 && { offset })
     };
-    return (await unwrap(client.GET('/api/v1/creations', { params: { query } }), failure))
-      .creations;
+    const page = await unwrap(client.GET('/api/v1/creations', { params: { query } }), failure);
+    return { creations: page.creations, total: page.total ?? page.creations.length };
   },
 
   creation: (id: string, failure: string) =>

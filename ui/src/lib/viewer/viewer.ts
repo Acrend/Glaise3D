@@ -102,7 +102,12 @@ export class ModelViewer {
   private abort: AbortController | null = null;
   private disposed = false;
 
-  private readonly onControlsChange = () => this.requestRender();
+  private cameraPeer: ModelViewer | undefined;
+  private syncingCamera = false;
+  private readonly onControlsChange = () => {
+    this.requestRender();
+    if (!this.syncingCamera) this.cameraPeer?.copyCamera(this);
+  };
   private readonly onVisibilityChange = () => this.syncRendering();
 
   /** Throws a `webgl` ViewerError when the browser gives no WebGL context. */
@@ -358,13 +363,57 @@ export class ModelViewer {
     this.requestRender();
   }
 
+  /** Follows the other model's angle and relative zoom, even if its bounds differ. */
+  private copyCamera(other: ModelViewer): void {
+    if (this.disposed) return;
+    const frame = (viewer: ModelViewer) => ({
+      center: viewer.frame.center.toArray(),
+      radius: viewer.frame.radius
+    });
+    const view = followFrame(
+      frame(other),
+      frame(this),
+      other.camera.position.toArray(),
+      other.controls.target.toArray()
+    );
+    this.syncingCamera = true;
+    this.placeCamera(new Vector3(...view.position), new Vector3(...view.target));
+    this.syncingCamera = false;
+  }
+
+  linkCamera(peer: ModelViewer): () => void {
+    this.cameraPeer = peer;
+    peer.cameraPeer = this;
+    this.controls.enableDamping = false;
+    peer.controls.enableDamping = false;
+    peer.copyCamera(this);
+    return () => {
+      this.cameraPeer = undefined;
+      peer.cameraPeer = undefined;
+      this.controls.enableDamping = true;
+      peer.controls.enableDamping = true;
+    };
+  }
+
   /** Follows the size of the element around the canvas. */
-  resize(width: number, height: number, sideInset: number): void {
+  resize(width: number, height: number, sideInset: number, adaptZoom = false): void {
     if (width < 1 || height < 1) return;
     this.renderer.setSize(width, height, false);
     const inset = Math.min(sideInset, width - 1);
+    const previousAspect = this.frameAspect;
     this.frameAspect = (width - inset) / height;
     this.camera.setViewOffset(width, height, inset / 2, 0, width, height);
+    if (adaptZoom && this.source && previousAspect > 0) {
+      const before = frameDistance(this.frame.radius, FIELD_OF_VIEW, previousAspect);
+      const after = frameDistance(this.frame.radius, FIELD_OF_VIEW, this.frameAspect);
+      const target = this.controls.target.clone();
+      const position = this.camera.position
+        .clone()
+        .sub(target)
+        .multiplyScalar(after / before)
+        .add(target);
+      this.placeCamera(position, target);
+    }
     this.requestRender();
   }
 

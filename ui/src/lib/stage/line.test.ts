@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Job } from '../api/types';
 import {
   ANIMATION_TASK,
+  ASSEMBLY_MERGE_TASK,
+  IMAGE_CHARACTER_TASK,
+  IMAGE_VIEW_TASK,
   EXPORT_TASK,
   IMAGE_TASK,
   IMPORT_TASK,
@@ -104,4 +107,20 @@ describe('stage tabs and creation lines', () => {
     const queued: Job = { ...otherVariant, state: 'queued', result: null };
     expect(stageLine(image, [image, queued]).jobForTab('model')).toBe(queued);
   });
+});
+
+it('keeps a character set and the assembled model on the correct tabs', () => {
+  const front = job('15', IMAGE_CHARACTER_TASK, undefined, 'image');
+  const back = job('16', IMAGE_VIEW_TASK, front, 'image');
+  const base = job('17', SHAPE_TASK, front, 'model');
+  const merged = job('18', ASSEMBLY_MERGE_TASK, front, 'model');
+  const skeleton = job('19', RIG_TASK, merged, 'rig');
+  const creation = [front, back, base, merged, skeleton];
+  expect(stageLine(back, creation).picture).toBe(back);
+  expect(stageLine(skeleton, creation).picture).toBe(front);
+  expect(stageLine(base, creation).versions).toEqual([base, merged]);
+  expect(stageLine(merged, creation).models).toEqual([base, merged]);
+  expect(stageLine(merged, creation).rigs).toEqual([skeleton]);
+  expect(stageLine(front, creation).jobForTab('model')).toBe(merged);
+  expect(tabOf(merged)).toBe('model');
 });

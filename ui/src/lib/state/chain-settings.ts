@@ -1,3 +1,4 @@
+import { modelOptionsOf, type ModelOptions } from '../jobs/model-settings';
 import {
   ANIMATION_TRIES,
   PRESETS,
@@ -11,6 +12,7 @@ const STORAGE_KEY = 'glaise3d.chain';
 
 interface ChainSettings {
   model: boolean;
+  options: ModelOptions;
   rig: boolean;
   clips: boolean;
   resolution: Resolution;
@@ -28,6 +30,7 @@ export function readChainSettings(): ChainSettings {
   }
   return {
     model: saved?.model === true,
+    options: modelOptionsOf(saved?.options),
     rig: saved?.rig === true,
     clips: saved?.clips === true,
     resolution: RESOLUTIONS.find((option) => option === saved?.resolution) ?? 1024,

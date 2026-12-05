@@ -3,12 +3,27 @@
   import type { Job } from '../api/types';
   import type { MessageKey } from '../i18n';
   import { factText, shownFacts } from '../jobs/facts';
-  import { PRESET_LABELS } from '../labels';
+  import { FRAMING_LABELS, PIECE_LABELS, PRESET_LABELS, VIEW_LABELS } from '../labels';
   import { language, t } from '../state/language.svelte';
 
   // Facts a worker is known to report. Any other key is shown as it came.
   const FACT_LABELS: Record<string, MessageKey> = {
     prompt: 'promptLabel',
+    framing: 'framingLegend',
+    prompt_sent: 'metaPromptSent',
+    imported_from: 'prototypeSource',
+    role: 'metaPictureRole',
+    view: 'metaPictureView',
+    mirror: 'metaMirror',
+    key: 'metaKeyColour',
+    normal_map: 'normalMap',
+    straighten: 'straighten',
+    reproject: 'reproject',
+    instruction: 'instructionLabel',
+    subject: 'characterSubject',
+    precision: 'characterPrecision',
+    pose: 'poseLabel',
+    keep_held: 'keepHeld',
     seed: 'metaSeed',
     resolution: 'metaResolution',
     width: 'metaWidth',
@@ -38,6 +53,24 @@
     // A preset is a keyword of the protocol: show the words the forms use for it.
     if (key === 'preset' && (value === 'all_round' || value === 'game')) {
       return t(PRESET_LABELS[value]);
+    }
+    if (key === 'imported_from' && value === 'prototype') return t('prototypeOrigin');
+    if (typeof value === 'string') {
+      const labels =
+        key === 'framing'
+          ? FRAMING_LABELS
+          : key === 'view'
+            ? VIEW_LABELS
+            : key === 'role'
+              ? PIECE_LABELS
+              : undefined;
+      const label = (labels as Record<string, MessageKey> | undefined)?.[value];
+      if (label) return t(label);
+      if (key === 'pose') {
+        if (value === 'a') return t('poseA');
+        if (value === 't') return t('poseT');
+        if (value === 'original') return t('poseOriginal');
+      }
     }
     if (typeof value === 'boolean') return value ? t('yes') : t('no');
     return factText(key, value, language.current);

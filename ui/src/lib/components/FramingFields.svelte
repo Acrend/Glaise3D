@@ -1,0 +1,123 @@
+<script lang="ts">
+  import {
+    FORMATS,
+    FRAMINGS,
+    heldObject,
+    resolveFraming,
+    type FramingSettings
+  } from '../jobs/framing';
+  import { FRAMING_LABELS } from '../labels';
+  import { t } from '../state/language.svelte';
+
+  let { settings = $bindable(), prompt }: { settings: FramingSettings; prompt: string } = $props();
+  const resolved = $derived(resolveFraming(prompt, settings.framing));
+  const held = $derived(heldObject(prompt, settings.framing));
+  const formatLabels = {
+    auto: 'imageFormatAuto',
+    square: 'imageFormatSquare',
+    portrait: 'imageFormatPortrait',
+    landscape: 'imageFormatLandscape'
+  } as const;
+  const hints = {
+    object: 'framingObjectHint',
+    character: 'framingCharacterHint',
+    creature: 'framingCreatureHint',
+    none: 'framingNoneHint'
+  } as const;
+
+  function formatLabel(format: (typeof FORMATS)[number]) {
+    if (settings.definition === 'standard' && format === 'square') return t('sizeSquare');
+    if (settings.definition === 'standard' && format === 'landscape') return t('sizeLandscape');
+    return t(formatLabels[format]);
+  }
+</script>
+
+<fieldset class="field">
+  <legend class="label">{t('framingLegend')}</legend>
+  <p class="hint">{t('framingHint')}</p>
+  <div class="framing-options">
+    {#each FRAMINGS as option (option)}
+      <label class:on={settings.framing === option}>
+        <input
+          type="radio"
+          name="framing"
+          value={option}
+          bind:group={settings.framing}
+          aria-label={t(FRAMING_LABELS[option])}
+        />
+        <b>{t(FRAMING_LABELS[option])}</b>
+        <small>
+          {option === 'auto'
+            ? prompt.trim()
+              ? '→ ' + t(FRAMING_LABELS[resolved])
+              : t('framingByPrompt')
+            : t(hints[option])}
+        </small>
+      </label>
+    {/each}
+  </div>
+  {#if held}
+    <p class="held-warning" role="status">
+      <strong>{t('heldWord', { word: held })}</strong>
+      {t('heldWarning')}
+    </p>
+  {/if}
+</fieldset>
+
+<fieldset class="field sizes">
+  <legend class="label">{t('imageFormat')}</legend>
+  <div class="seg">
+    {#each FORMATS as format (format)}
+      <label class:on={settings.format === format}>
+        <input type="radio" name="size" value={format} bind:group={settings.format} />
+        {formatLabel(format)}
+      </label>
+    {/each}
+  </div>
+</fieldset>
+
+<div class="field">
+  <label class="label" for="image-definition">{t('imageDefinition')}</label>
+  <select id="image-definition" bind:value={settings.definition}>
+    <option value="standard">{t('imageStandard')}</option>
+    <option value="high">{t('imageHigh')}</option>
+  </select>
+</div>
+
+<style>
+  .framing-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  .framing-options label {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    cursor: pointer;
+  }
+
+  .framing-options label.on {
+    border-color: var(--accent);
+  }
+
+  small {
+    grid-column: 2;
+    color: var(--muted);
+  }
+
+  .sizes .seg {
+    flex-wrap: wrap;
+  }
+
+  .held-warning {
+    padding: var(--space-2) var(--space-3);
+    border-inline-start: 2px solid var(--accent);
+    background: var(--surface-2);
+  }
+</style>

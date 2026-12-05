@@ -50,6 +50,10 @@ export const system = {
     connected = value;
   },
 
+  schema(taskName: string) {
+    return tasks.find((candidate) => candidate.task.name === taskName)?.task.params_schema;
+  },
+
   /** True when a task exists and the worker that offers it can be reached. */
   offers(taskName: string): boolean {
     const task = tasks.find((candidate) => candidate.task.name === taskName);

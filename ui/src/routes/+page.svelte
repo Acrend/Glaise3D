@@ -95,6 +95,7 @@
   function shortcuts(event: KeyboardEvent) {
     if (
       dialogOpen ||
+      document.querySelector('dialog[open]') ||
       system.panel !== null ||
       event.repeat ||
       event.altKey ||

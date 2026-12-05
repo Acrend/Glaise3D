@@ -10,7 +10,7 @@ import type {
   PictureOrigin
 } from '../api/types';
 import { artefactsOf, imageOf, jobPrompt, modelOf } from '../jobs/inspect';
-import { IMPORT_TASK } from '../jobs/params';
+import { ASSEMBLY_PLACE_TASK, IMAGE_CHARACTER_TASK, IMPORT_TASK } from '../jobs/params';
 import { applyJob, hasEnded } from '../jobs/reducer';
 import { latestReview, reviewedPath } from '../jobs/review';
 
@@ -224,10 +224,16 @@ export function unreviewed(
  * picture), otherwise its latest result, otherwise its latest job.
  */
 export function jobToOpen(creation: Creation): Job | undefined {
-  const newestFirst = [...creation.jobs].reverse();
+  const newestFirst = [...creation.jobs]
+    .reverse()
+    .filter((job) => job.task !== ASSEMBLY_PLACE_TASK);
+  const front = newestFirst.find(
+    (job) => job.task === IMAGE_CHARACTER_TASK && job.state === 'succeeded'
+  );
   return (
     newestFirst.find((job) => !hasEnded(job.state)) ??
     newestFirst.find((job) => job.state === 'succeeded' && modelOf(job)) ??
+    front ??
     newestFirst.find((job) => job.state === 'succeeded' && artefactsOf(job).length > 0) ??
     newestFirst.find((job) => job.state === 'succeeded') ??
     newestFirst[0]
