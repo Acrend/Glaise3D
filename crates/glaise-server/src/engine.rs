@@ -24,6 +24,7 @@ use glaise_protocol::worker::{
 };
 
 use crate::app::App;
+use crate::chain;
 use crate::config::JOBS_DIR;
 use crate::store;
 use crate::workers::{Entry, WorkerClient, WorkerError};
@@ -185,7 +186,8 @@ pub(crate) fn finish(
             job.error = error;
             job.progress = None;
             job.ended_at = Some(TimestampMs::now());
-            app.record(job)
+            app.record(job)?;
+            if state == JobState::Succeeded { chain::continue_after(app, job) } else { Ok(()) }
         }
         Err(impossible) => {
             tracing::error!(job = %job.id, %impossible, "ignored an impossible change of job state");

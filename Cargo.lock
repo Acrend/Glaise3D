@@ -335,6 +335,7 @@ name = "glaise-core"
 version = "0.0.0"
 dependencies = [
  "glaise-protocol",
+ "serde_json",
  "thiserror",
 ]
 

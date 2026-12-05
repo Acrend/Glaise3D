@@ -52,10 +52,14 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX jobs_by_parent ON jobs (parent);
     CREATE INDEX jobs_of_creation ON jobs (creation);
 ",
+    "
+    -- The steps a job is followed by when it succeeds, as JSON. Absent: none.
+    ALTER TABLE jobs ADD COLUMN then_steps TEXT;
+",
 ];
 
 const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, error, \
-                       created_at, started_at, ended_at, parent, creation";
+                       created_at, started_at, ended_at, parent, creation, then_steps";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -345,7 +349,7 @@ fn insert(connection: &Connection, job: &Job, lane: Lane) -> Result<()> {
     connection.execute(
         &format!(
             "INSERT INTO jobs ({COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
         ),
         params![
             job.id,
@@ -362,6 +366,7 @@ fn insert(connection: &Connection, job: &Job, lane: Lane) -> Result<()> {
             job.ended_at.map(|at| at.0),
             job.parent,
             job.creation,
+            optional_json(&Some(&job.then).filter(|steps| !steps.is_empty()))?,
         ],
     )?;
     Ok(())
@@ -414,6 +419,7 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<(Job, Lane)> {
         parent: row.get(12)?,
         // Absent only while the store opens, before old jobs are linked.
         creation: row.get::<_, Option<String>>(13)?.unwrap_or_default(),
+        then: read_optional_json(row, 14)?.unwrap_or_default(),
     };
     let lane = decode(3, from_keyword(&row.get::<_, String>(3)?))?;
     Ok((job, lane))
@@ -468,6 +474,7 @@ fn from_keyword<T: DeserializeOwned>(word: &str) -> serde_json::Result<T> {
 
 #[cfg(test)]
 mod tests {
+    use glaise_protocol::api::Step;
     use glaise_protocol::common::{ErrorCode, ErrorInfo, Progress};
     use serde_json::json;
 
@@ -488,6 +495,7 @@ mod tests {
             ended_at: None,
             parent: None,
             creation: id.to_string(),
+            then: Vec::new(),
         }
     }
 
@@ -510,6 +518,13 @@ mod tests {
     fn a_job_comes_back_as_it_was_stored() {
         let store = Store::in_memory().unwrap();
         let mut stored = job("a", 10);
+        stored.then = vec![Step {
+            task: "shape.generate".into(),
+            params: json!({ "preset": "game" }),
+            param: "image".into(),
+            role: "image".into(),
+            then: Vec::new(),
+        }];
         store.insert(&stored, Lane::Gpu).unwrap();
         assert_eq!(store.get("a").unwrap(), Some(stored.clone()));
         assert_eq!(store.get("missing").unwrap(), None);

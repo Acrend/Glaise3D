@@ -69,6 +69,32 @@ pub struct Job {
     /// The creation the job belongs to: the identifier of the first job of its line (its own
     /// when it has no parent).
     pub creation: String,
+    /// What the control plane will create when this job succeeds (see [`Step`]). Nothing of it
+    /// is created when the job fails or is cancelled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Step>,
+}
+
+/// A job to create when another one succeeds, on a file that job made.
+///
+/// Steps make a chain that needs no client to stay open: a picture, then its 3D model, then a
+/// rig, then clips. Each step names the task, its own parameters, and which file of the job
+/// before it goes into which parameter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Step {
+    /// Task name of the job to create, for example `shape.generate`.
+    pub task: String,
+    /// Its parameters, without the file it is given.
+    #[schema(value_type = Object)]
+    pub params: Value,
+    /// Name of the parameter that receives the file, for example `image`.
+    pub param: String,
+    /// Role of the artefact of the finished job to give, for example `image` or `model`.
+    pub role: String,
+    /// What to create in turn when the job of this step succeeds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(no_recursion)]
+    pub then: Vec<Step>,
 }
 
 /// A picture and everything that was made from it.
@@ -135,6 +161,9 @@ pub struct CreateJob {
     pub task: String,
     #[schema(value_type = Object)]
     pub params: Value,
+    /// Jobs to create when this one succeeds, each given a file of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Step>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -174,6 +203,8 @@ pub struct SystemInfo {
     pub version: String,
     pub mode: Mode,
     pub workers: Vec<WorkerInfo>,
+    /// Memory the application may use, when a limit was set: what the gauges are measured against.
+    pub budget: Option<MemoryNeed>,
 }
 
 /// A configured worker as the control plane last saw it.
@@ -203,5 +234,3 @@ pub enum Event {
 pub struct ApiError {
     pub error: ErrorInfo,
 }
-    /// Memory the application may use, when a limit was set: what the gauges are measured against.
-    pub budget: Option<MemoryNeed>,

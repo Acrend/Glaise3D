@@ -203,6 +203,8 @@ export interface components {
         CreateJob: {
             params: Record<string, unknown>;
             task: string;
+            /** @description Jobs to create when this one succeeds, each given a file of it. */
+            then?: components["schemas"]["Step"][];
         };
         /** @description A picture and everything that was made from it. */
         Creation: {
@@ -292,6 +294,11 @@ export interface components {
             state: components["schemas"]["JobState"];
             /** @description Task name, for example `image.generate`. */
             task: string;
+            /**
+             * @description What the control plane will create when this job succeeds (see [`Step`]). Nothing of it
+             *     is created when the job fails or is cancelled.
+             */
+            then?: components["schemas"]["Step"][];
             /**
              * @description Name of the worker that offers the task, or `glaise` for what the control plane does
              *     itself (importing a picture).
@@ -430,7 +437,27 @@ export interface components {
         };
         /** @enum {string} */
         Severity: "blocking" | "major" | "minor";
+        /**
+         * @description A job to create when another one succeeds, on a file that job made.
+         *
+         *     Steps make a chain that needs no client to stay open: a picture, then its 3D model, then a
+         *     rig, then clips. Each step names the task, its own parameters, and which file of the job
+         *     before it goes into which parameter.
+         */
+        Step: {
+            /** @description Name of the parameter that receives the file, for example `image`. */
+            param: string;
+            /** @description Its parameters, without the file it is given. */
+            params: Record<string, unknown>;
+            /** @description Role of the artefact of the finished job to give, for example `image` or `model`. */
+            role: string;
+            /** @description Task name of the job to create, for example `shape.generate`. */
+            task: string;
+            /** @description What to create in turn when the job of this step succeeds. */
+            then?: components["schemas"]["Step"][];
+        };
         SystemInfo: {
+            budget?: components["schemas"]["MemoryNeed"] | null;
             mode: components["schemas"]["Mode"];
             /** @description Version of the control plane, for example `0.1.0`. */
             version: string;
@@ -457,7 +484,6 @@ export interface components {
         };
         /** @description What a finished task hands back. */
         TaskResult: {
-            budget?: components["schemas"]["MemoryNeed"] | null;
             artefacts: components["schemas"]["Artefact"][];
             measure?: components["schemas"]["Measure"] | null;
             /** @description Task-specific facts worth keeping with the result (seed, resolution, face count). */

@@ -4,6 +4,7 @@
 //! functions what to do, and carries it out. That keeps every decision testable without a
 //! worker, a GPU or a clock.
 //!
+//! - [`chain`]: which jobs follow a job that succeeded.
 //! - [`job`]: which state a job may move to.
 //! - [`schedule`]: which waiting jobs may start now.
 //! - [`memory`]: which models must leave the GPU or the RAM before another one works.
@@ -11,6 +12,7 @@
 //! - [`lineage`]: which job a new job is made from.
 //! - [`review`]: how the marks of a quality review become one mark out of 100.
 
+pub mod chain;
 pub mod job;
 pub mod lineage;
 pub mod memory;

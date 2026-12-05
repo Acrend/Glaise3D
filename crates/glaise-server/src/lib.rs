@@ -15,6 +15,7 @@
 
 pub mod api;
 pub mod app;
+mod chain;
 pub mod config;
 pub mod engine;
 pub mod store;

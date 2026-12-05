@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
 use glaise_protocol::api::{
-    ApiError, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode, SystemInfo,
-    TaskList,
+    ApiError, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode, Step,
+    SystemInfo, TaskList,
 };
 use glaise_protocol::common::ErrorCode;
 use glaise_protocol::review::{REVIEW_KEY, Review};
@@ -1179,4 +1179,209 @@ async fn a_rig_or_a_clip_with_bad_parameters_fails_with_invalid_params() {
     let failed = studio.wait_for_state(&job.id, JobState::Failed).await;
     let (code, _) = error_of(&failed);
     assert_eq!(code, ErrorCode::InvalidParams);
+}
+
+/// Posts a job with steps (`then`) and returns the answer as it came.
+async fn create_with_steps(studio: &Studio, task: &str, params: Value, then: Vec<Step>) -> Job {
+    let response = studio
+        .http
+        .post(studio.url("/api/v1/jobs"))
+        .json(&json!({ "task": task, "params": params, "then": then }))
+        .send()
+        .await
+        .expect("request");
+    let status = response.status();
+    let body: Value = response.json().await.expect("a JSON body");
+    assert_eq!(status, StatusCode::CREATED, "creating {task} with steps: {body}");
+    serde_json::from_value(body).expect("a job")
+}
+
+#[tokio::test]
+async fn chain_runs_from_a_picture_to_its_clips() {
+    let studio = Studio::start(FAST, None).await;
+
+    let plan = vec![Step {
+        task: "shape.generate".into(),
+        params: json!({}),
+        param: "image".into(),
+        role: "image".into(),
+        then: vec![Step {
+            task: "rig.generate".into(),
+            params: json!({ "tries": 1 }),
+            param: "model".into(),
+            role: "model".into(),
+            then: vec![
+                Step {
+                    task: "animation.generate".into(),
+                    params: json!({ "prompt": "a slow turntable", "tries": 1, "loop": false, "download": true }),
+                    param: "rig".into(),
+                    role: "rig".into(),
+                    then: vec![],
+                },
+                Step {
+                    task: "animation.generate".into(),
+                    params: json!({ "prompt": "a fast spin", "tries": 1, "loop": false, "download": true }),
+                    param: "rig".into(),
+                    role: "rig".into(),
+                    then: vec![],
+                },
+            ],
+        }],
+    }];
+
+    let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
+    // The first job lists its step in `then`.
+    assert!(!first.then.is_empty(), "the first job should list its step in then");
+
+    // Wait until the creation holds five jobs that all succeeded.
+    let started = Instant::now();
+    loop {
+        let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", first.id)).await;
+        if creation.jobs.len() == 5 && creation.jobs.iter().all(|j| j.state == JobState::Succeeded)
+        {
+            break;
+        }
+        assert!(started.elapsed() < PATIENCE, "the chain did not finish: {:?}", creation.jobs);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", first.id)).await;
+    let jobs = &creation.jobs;
+    assert_eq!(jobs.len(), 5);
+
+    // Check the tasks.
+    let tasks: Vec<&str> = jobs.iter().map(|j| j.task.as_str()).collect();
+    assert_eq!(
+        tasks,
+        [
+            "image.generate",
+            "shape.generate",
+            "rig.generate",
+            "animation.generate",
+            "animation.generate"
+        ]
+    );
+
+    // Each job is made from the job before it; the two clips are both made from the rig.
+    let parents: Vec<Option<&str>> = jobs.iter().map(|job| job.parent.as_deref()).collect();
+    let id = |index: usize| Some(jobs[index].id.as_str());
+    assert_eq!(parents, [None, id(0), id(1), id(2), id(2)]);
+
+    // The shape job's `image` parameter is the path of the picture's `image` artefact.
+    let image_artefact = &jobs[0].result.as_ref().expect("a result").artefacts[0];
+    assert_eq!(jobs[1].params["image"], json!(image_artefact.path));
+}
+
+#[tokio::test]
+async fn chain_stops_when_its_first_job_is_cancelled() {
+    let studio = Studio::start(SLOW, None).await;
+
+    let plan = vec![Step {
+        task: "shape.generate".into(),
+        params: json!({}),
+        param: "image".into(),
+        role: "image".into(),
+        then: vec![],
+    }];
+
+    let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
+    let (status, _) = studio.cancel(&first.id).await;
+    assert_eq!(status, StatusCode::OK);
+    studio.wait_for_end(&first.id).await;
+
+    // No job whose parent is that job exists.
+    let jobs = studio.jobs().await;
+    let children: Vec<&Job> =
+        jobs.iter().filter(|j| j.parent.as_deref() == Some(first.id.as_str())).collect();
+    assert!(children.is_empty(), "no job should be created after cancellation: {children:?}");
+}
+
+#[tokio::test]
+async fn chain_records_a_step_without_its_file_as_failed() {
+    let studio = Studio::start(FAST, None).await;
+
+    let plan = vec![Step {
+        task: "rig.generate".into(),
+        params: json!({ "tries": 1 }),
+        param: "model".into(),
+        role: "model".into(),
+        then: vec![],
+    }];
+
+    let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
+
+    // Wait until a job with that parent exists.
+    let started = Instant::now();
+    let child;
+    loop {
+        let jobs = studio.jobs().await;
+        if let Some(found) =
+            jobs.into_iter().find(|j| j.parent.as_deref() == Some(first.id.as_str()))
+        {
+            child = found;
+            break;
+        }
+        assert!(started.elapsed() < PATIENCE, "the failed step was never recorded");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    assert_eq!(child.state, JobState::Failed);
+    let (code, _) = error_of(&child);
+    assert_eq!(code, ErrorCode::InvalidParams);
+    assert_eq!(child.worker, "glaise");
+    assert_eq!(child.creation, first.creation);
+}
+
+#[tokio::test]
+async fn chain_refuses_a_plan_with_an_unknown_task() {
+    let studio = Studio::start(FAST, None).await;
+
+    let before = studio.jobs().await.len();
+
+    let plan = vec![Step {
+        task: "nobody.offers".into(),
+        params: json!({}),
+        param: "image".into(),
+        role: "image".into(),
+        then: vec![],
+    }];
+
+    let response = studio
+        .http
+        .post(studio.url("/api/v1/jobs"))
+        .json(&json!({ "task": "image.generate", "params": image_params(), "then": plan }))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: ApiError = response.json().await.expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::InvalidParams);
+
+    // No job was created.
+    assert_eq!(studio.jobs().await.len(), before);
+}
+
+#[tokio::test]
+async fn chain_refuses_a_plan_that_is_too_long() {
+    let studio = Studio::start(FAST, None).await;
+
+    // 33 flat steps of an existing task.
+    let steps: Vec<Step> = (0..33)
+        .map(|_| Step {
+            task: "shape.generate".into(),
+            params: json!({}),
+            param: "image".into(),
+            role: "image".into(),
+            then: vec![],
+        })
+        .collect();
+
+    let response = studio
+        .http
+        .post(studio.url("/api/v1/jobs"))
+        .json(&json!({ "task": "image.generate", "params": image_params(), "then": steps }))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

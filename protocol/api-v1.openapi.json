@@ -532,6 +532,13 @@
           },
           "task": {
             "type": "string"
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "Jobs to create when this one succeeds, each given a file of it."
           }
         }
       },
@@ -840,6 +847,13 @@
           "task": {
             "type": "string",
             "description": "Task name, for example `image.generate`."
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "What the control plane will create when this job succeeds (see [`Step`]). Nothing of it\nis created when the job fails or is cancelled."
           },
           "worker": {
             "type": "string",
@@ -1164,6 +1178,41 @@
           "minor"
         ]
       },
+      "Step": {
+        "type": "object",
+        "description": "A job to create when another one succeeds, on a file that job made.\n\nSteps make a chain that needs no client to stay open: a picture, then its 3D model, then a\nrig, then clips. Each step names the task, its own parameters, and which file of the job\nbefore it goes into which parameter.",
+        "required": [
+          "task",
+          "params",
+          "param",
+          "role"
+        ],
+        "properties": {
+          "param": {
+            "type": "string",
+            "description": "Name of the parameter that receives the file, for example `image`."
+          },
+          "params": {
+            "type": "object",
+            "description": "Its parameters, without the file it is given."
+          },
+          "role": {
+            "type": "string",
+            "description": "Role of the artefact of the finished job to give, for example `image` or `model`."
+          },
+          "task": {
+            "type": "string",
+            "description": "Task name of the job to create, for example `shape.generate`."
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "What to create in turn when the job of this step succeeds."
+          }
+        }
+      },
       "SystemInfo": {
         "type": "object",
         "required": [
@@ -1172,6 +1221,17 @@
           "workers"
         ],
         "properties": {
+          "budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "Memory the application may use, when a limit was set: what the gauges are measured against."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "$ref": "#/components/schemas/Mode"
           },
@@ -1221,17 +1281,6 @@
         }
       },
       "TaskInfo": {
-          "budget": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MemoryNeed",
-                "description": "Memory the application may use, when a limit was set: what the gauges are measured against."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
         "type": "object",
         "description": "A task a client may ask for, with the worker that offers it.",
         "required": [

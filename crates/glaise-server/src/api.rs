@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream, StreamExt};
+use glaise_core::chain::{all_steps, check_plan};
 use glaise_core::job::JobEvent;
 use glaise_core::picture;
 use glaise_protocol::api::{
@@ -36,7 +37,7 @@ use utoipa::{IntoParams, OpenApi};
 use crate::app::App;
 use crate::config::JOBS_DIR;
 use crate::store::{LibraryQuery, LineDeletion, StoreError};
-use crate::{VERSION, engine};
+use crate::{VERSION, chain, engine};
 
 const DEFAULT_LIST_LIMIT: u32 = 100;
 const MAX_LIST_LIMIT: u32 = 500;
@@ -133,11 +134,11 @@ async fn system(State(app): State<Arc<App>>) -> Json<SystemInfo> {
         version: VERSION.to_string(),
         mode: app.registry.mode(),
         workers: app.registry.snapshot(),
-    })
         budget: app
             .config
             .budget()
             .map(|budget| MemoryNeed { vram_mb: budget.vram_mb, ram_mb: budget.ram_mb }),
+    })
 }
 
 /// Every task a job can be created for.
@@ -183,23 +184,18 @@ async fn create_job(
             "params must be an object",
         ));
     }
-    // Version 7 identifiers sort by creation time, which keeps files and logs in order.
-    let id = uuid::Uuid::now_v7().simple().to_string();
-    let job = Job {
-        id: id.clone(),
-        task: request.task,
-        params: request.params,
-        state: JobState::Queued,
-        worker: offer.worker,
-        progress: None,
-        result: None,
-        error: None,
-        created_at: TimestampMs::now(),
-        started_at: None,
-        ended_at: None,
-        parent: None,
-        creation: id,
-    };
+    check_plan(&request.then).map_err(|error| {
+        Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, error.to_string())
+    })?;
+    // A step whose task nobody offers would only fail later, when the user has stopped looking.
+    if let Some(step) = all_steps(&request.then)
+        .into_iter()
+        .find(|step| app.registry.find_task(&step.task).is_none())
+    {
+        let message = format!("no reachable worker offers the task {:?}", step.task);
+        return Err(Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, message));
+    }
+    let job = chain::new_job(request.task, request.params, request.then, offer.worker);
     // A job given a file of another job joins the creation of that job: the store links it.
     let job = app.store.insert_linked(job, offer.task.lane)?;
     app.announce(Event::Job { job: Box::new(job.clone()) });
@@ -439,6 +435,7 @@ async fn import_image(
         ended_at: Some(now),
         parent: None,
         creation: id.clone(),
+        then: Vec::new(),
     };
     // The lane only orders jobs that wait, and this one never does.
     app.store.insert(&job, Lane::Cpu)?;
