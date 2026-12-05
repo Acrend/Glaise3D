@@ -213,7 +213,7 @@ impl Params {
                 facts.insert("mirror".into(), json!(piece.role.mirror()));
                 if piece.role == Role::Hair && piece.prompt.is_none() {
                     // The colour of the mannequin that carries the hair, removed afterwards.
-                    facts.insert("key".into(), json!("bright green"));
+                    facts.insert("key".into(), json!("green"));
                 }
                 Self {
                     caption: what.map_or(piece.role.label().into(), |what| {
@@ -396,7 +396,7 @@ mod tests {
 
         let hair =
             Params::parse(PIECE_TASK, &json!({ "image": SOURCE, "role": "hair" }), dir.path());
-        assert_eq!(hair.unwrap().facts["key"], "bright green");
+        assert_eq!(hair.unwrap().facts["key"], "green");
     }
 
     #[test]

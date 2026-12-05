@@ -1,6 +1,6 @@
 #!/bin/sh
 # Smoke test of what version 0.6.0 and 0.7.0 added, through the public API of the running GPU
-# stack only: a detected memory budget, a framed character, an edited picture, two pieces with
+# stack only: a detected memory budget, a framed character, an edited picture, three pieces with
 # their 3D models (a chosen number of faces, a normal map), their placement against a model of
 # the whole character, their merge, and the review of the assembled model on its board.
 #
@@ -101,9 +101,10 @@ const edit = await run("the edit of the picture", {
 });
 check(edit.source === master.id && edit.creation === edit.id && !edit.parent, "the edit starts a creation and names the picture as its source");
 
-// 4. Two pieces, each followed by its 3D model at 20,000 faces.
+// 4. Three pieces, each followed by its 3D model at 20,000 faces. The hair is drawn on a
+// mannequin of a plain colour, whose name travels from the image worker to the assembly.
 const pieces = [];
-for (const role of ["body", "head_hair"]) {
+for (const role of ["body", "head", "hair"]) {
   const piece = await run(`the picture of the piece ${role}`, {
     task: "image.piece",
     params: { image: picture.path, role, seed: 11 },
@@ -146,7 +147,8 @@ const place = await run("the placement", {
 check(place.creation === master.id, "the placement belongs to the creation of the character");
 const placementFile = await fetch(new URL(`/api/v1/files/${artefact(place, "placement").path}`, base));
 const placement = await placementFile.json();
-check(placement.pieces.length === 2 && placement.pieces.every((p) => p.matrix.length === 16), `two pieces are placed (${placement.fit?.method ?? place.result.metadata.method})`);
+check(pieces[2].piece.result.metadata.key, `the hair names the colour of its mannequin (${pieces[2].piece.result.metadata.key})`);
+check(placement.pieces.length === 3 && placement.pieces.every((p) => p.matrix.length === 16), `three pieces are placed (${placement.fit?.method ?? place.result.metadata.method})`);
 const method = placement.fit?.method ?? place.result.metadata.method;
 check(method === "block" || method === "image", `the head was placed by measuring (${method}), not by usual proportions`);
 for (const placed of placement.pieces) console.log(`     ${placed.role}: position ${placed.position.map((v) => v.toFixed(2))}, scale ${placed.scale.toFixed(2)}, ${placed.note}`);

@@ -22,7 +22,7 @@ from glaise_assembly import atlas, block_fit, facing, image_fit, keycolour, merg
 from glaise_assembly.placement import PieceInput, place
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text())
-KEY = "bright green"
+KEY = "green"
 
 
 def close(a, b, tol: float = 1e-9) -> bool:

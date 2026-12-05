@@ -25,7 +25,7 @@ const hair: ReadyPiece = {
   role: 'hair',
   picture: { ...arm.picture, id: 'hair' },
   model: 'hair.glb',
-  key: 'bright green'
+  key: 'green'
 };
 const inputs = [arm, hair];
 const reply = {
@@ -79,7 +79,7 @@ describe('assembly requests and drafts', () => {
       block: 'latest.glb',
       pieces: [
         { id: 'arm', role: 'arm', model: 'arm.glb', cutout: 'cutout.png' },
-        { id: 'hair', role: 'hair', model: 'hair.glb', key: 'bright green' }
+        { id: 'hair', role: 'hair', model: 'hair.glb', key: 'green' }
       ]
     });
   });
@@ -89,7 +89,7 @@ describe('assembly requests and drafts', () => {
     expect(parts.map((part) => part.id)).toEqual(['arm:0', 'arm:1', 'hair:0']);
     const params = mergeParams('master.png', parts, 2048);
     expect(params.pieces[1]?.matrix).toEqual([-1, 0, 0, -0.22, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-    expect(params.pieces[2]?.key).toBe('bright green');
+    expect(params.pieces[2]?.key).toBe('green');
     expect(placedParts({ pieces: [reply.pieces[0]] }, inputs)).toEqual([]);
   });
 

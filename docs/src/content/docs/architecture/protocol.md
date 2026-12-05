@@ -140,7 +140,8 @@ draws the front view of one person of a photograph, in an A pose, a T pose or th
 photograph; `image.view` draws the back or a side of that front view and stays in its creation.
 `image.piece` draws one piece of a character alone (a body, a head, hair, a limb, a garment or
 an object), and says in its metadata whether the piece exists twice (`mirror`) and, for hair,
-the plain colour (`key`) the head under it was painted with.
+the plain colour (`key`: `green`, `magenta` or `blue`) the head under it was painted with; the
+assembly tasks take that name as it is.
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 500,000), `normal_map` (the detail the reduction loses is baked into a normal map) and

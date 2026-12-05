@@ -87,13 +87,13 @@ def test_push_pull_keeps_the_islands_and_fills_the_rest():
 def test_merged_hair_carries_no_key_colour(files, tmp_path):
     pieces = [
         merge.MergePiece(files["body"], np.eye(4)),
-        merge.MergePiece(files["hair"], np.eye(4), "hair", "bright green", files["hair_cutout"]),
+        merge.MergePiece(files["hair"], np.eye(4), "hair", "green", files["hair_cutout"]),
     ]
     stats = merge.merge(pieces, tmp_path / "out.glb", 1024)
     merged = trimesh.load(tmp_path / "out.glb", force="mesh", process=False)
     texture = np.asarray(merged.visual.material.baseColorTexture.convert("RGB"))
     hair_band = texture[:, stats["bands"][0] :] / 255.0
-    assert not keycolour.is_key(hair_band, "bright green").any()
+    assert not keycolour.is_key(hair_band, "green").any()
     hair = meshes.load_mesh(files["hair"])
     assert stats["faces"] < len(meshes.load_mesh(files["body"]).faces) + len(hair.faces)
 
@@ -151,7 +151,7 @@ def test_without_the_picture_everything_comes_from_proportions(files):
 
 def test_cutout_view_removes_the_key(files):
     image = np.asarray(Image.open(files["hair_cutout"]))
-    assert keycolour.is_key(image[..., :3][image[..., 3] > 0] / 255.0, "bright green").any()
-    rgb, alpha = image_fit.cutout_view(files["hair_cutout"], 288, "bright green")
+    assert keycolour.is_key(image[..., :3][image[..., 3] > 0] / 255.0, "green").any()
+    rgb, alpha = image_fit.cutout_view(files["hair_cutout"], 288, "green")
     colours = rgb / np.maximum(alpha, 1e-3)[..., None]
-    assert not keycolour.is_key(colours[alpha > 0.9], "bright green").any()
+    assert not keycolour.is_key(colours[alpha > 0.9], "green").any()

@@ -40,7 +40,7 @@ Role = Literal[
     "garment",
     "object",
 ]
-Key = Literal["bright green", "bright magenta", "bright pure blue"]
+Key = Literal["green", "magenta", "blue"]
 
 _KEY_HELP = "Key colour of the hair mannequin the piece was drawn on, when it was"
 

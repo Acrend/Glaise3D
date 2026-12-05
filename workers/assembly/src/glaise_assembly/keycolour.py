@@ -25,9 +25,10 @@ from PIL import Image
 
 from .colours import base_colour_texture, hsv, hue_distance, signed_hue_offset, texels_at
 
-# Key colours a mannequin can be painted in: the name the image model was given, and its hue in
-# degrees.
-KEYS = {"bright green": 120.0, "bright magenta": 300.0, "bright pure blue": 240.0}
+# Key colours a mannequin can be painted in, and their hue in degrees. The names are the ones
+# the image worker reports in the metadata of a hair piece (`key`), which a client passes on
+# as it is.
+KEYS = {"green": 120.0, "magenta": 300.0, "blue": 240.0}
 
 # Side of the 3D colour table of a palette (12 levels per channel).
 PALETTE_LEVELS = 12
