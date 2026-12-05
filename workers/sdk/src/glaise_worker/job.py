@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .errors import Cancelled
+from .errors import Cancelled, InvalidParams
 from .protocol import Artefact, Progress
 
 
@@ -80,6 +80,21 @@ class Job:
         """Raise `Cancelled` when the control plane asked to stop. Call it between heavy steps."""
         if self._cancel.is_set():
             raise Cancelled
+
+    def input_file(self, path: str, name: str) -> Path:
+        """The file a parameter names, for a task that reads what another job wrote.
+
+        `path` is relative to the data directory, as artefacts are (`name` is the parameter, for
+        the error message). Anything that leaves the data directory is refused, a symbolic link
+        included: a request must not be able to make a worker read an arbitrary file.
+        """
+        root = self.data_dir.resolve()
+        file = (root / path).resolve()
+        if Path(path).is_absolute() or root not in file.parents:
+            raise InvalidParams(f"`{name}` must be a path inside the data directory, got `{path}`")
+        if not file.is_file():
+            raise InvalidParams(f"`{name}`: no file `{path}` in the data directory")
+        return file
 
     def artefact(self, role: str, path: str | Path, media_type: str | None = None) -> Artefact:
         """Describe a file you wrote. It must be inside the data directory."""

@@ -18,7 +18,8 @@ import pytest
 from demo_worker import DemoWorker
 from jsonschema import Draft202012Validator
 
-from glaise_worker import Worker, create_server
+from glaise_worker import Job, Worker, create_server
+from glaise_worker.protocol import Progress
 
 OPENAPI = json.loads(
     (Path(__file__).resolve().parents[3] / "protocol" / "worker-v1.openapi.json").read_text()
@@ -128,3 +129,11 @@ def fast(start) -> Client:
 def slow(start) -> Client:
     """A demo worker whose jobs take about a second: time to cancel or to collide with one."""
     return start(speed=0.4)
+
+
+def make_job(tmp_path: Path, cancel: threading.Event | None = None) -> tuple[Job, list[Progress]]:
+    """A job whose reports are collected in a list; `tmp_path` is its data directory."""
+    seen: list[Progress] = []
+    output = tmp_path / "jobs" / "j"
+    output.mkdir(parents=True, exist_ok=True)
+    return Job("j", tmp_path, output, cancel or threading.Event(), seen.append), seen

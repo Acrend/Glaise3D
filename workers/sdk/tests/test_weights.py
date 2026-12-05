@@ -1,0 +1,346 @@
+"""File selection, completeness and the download loop, with a fake Hub and a temporary cache."""
+
+from __future__ import annotations
+
+import dataclasses
+import sys
+import threading
+import types
+from pathlib import Path
+
+import pytest
+from conftest import make_job
+
+from glaise_worker import Cancelled, Job, weights
+from glaise_worker.protocol import Progress
+from glaise_worker.weights import Listing, ModelUnavailable, Repo, RepoFile
+
+# ─── Selection ──────────────────────────────────────────────────────────────────────────────────
+
+REPOSITORY = [
+    RepoFile("model_index.json", 10),
+    RepoFile("README.md", 5),
+    RepoFile("model_index.json.bak", 3),
+    RepoFile("vae/config.json", 40),
+    RepoFile("vae/diffusion.safetensors", 60),
+    RepoFile("vae_extra/config.json", 7),
+    RepoFile("assets/teapot.png", 99),
+]
+
+
+def test_a_repository_without_a_filter_wants_everything():
+    repo = Repo("o/m")
+    assert all(repo.wants(f.name) for f in REPOSITORY)
+
+
+def test_folders_are_prefixes_and_files_are_exact_paths():
+    repo = Repo("o/m", folders=("vae/",), files=("model_index.json",))
+    names = [f.name for f in weights.select_files(repo, REPOSITORY)]
+    # "vae_extra/" does not start with "vae/", and "model_index.json.bak" is not the file asked for
+    assert names == ["model_index.json", "vae/config.json", "vae/diffusion.safetensors"]
+
+
+def test_a_folder_prefix_may_stop_inside_a_name():
+    repo = Repo("o/m", folders=("vae",))
+    assert [f.name for f in weights.select_files(repo, REPOSITORY)] == [
+        "vae/config.json",
+        "vae/diffusion.safetensors",
+        "vae_extra/config.json",
+    ]
+
+
+def test_only_files_wanted_by_exact_name():
+    repo = Repo("o/m", files=("README.md",))
+    assert [f.name for f in weights.select_files(repo, REPOSITORY)] == ["README.md"]
+
+
+# ─── The download, against a fake Hub ───────────────────────────────────────────────────────────
+
+CONTENT = {
+    "o/first": ("rev1", [RepoFile("a.json", 10), RepoFile("b.bin", 30), RepoFile("skip.md", 99)]),
+    "o/second": ("rev2", [RepoFile("c.json", 20), RepoFile("d.bin", 40)]),
+}
+FIRST = Repo("o/first", files=("a.json", "b.bin"), revision="rev1")
+SECOND = Repo("o/second", revision="rev2")
+
+
+class FakeHub:
+    """Writes files where the real cache would, one at a time, and can react after each file."""
+
+    def __init__(self, on_file=None) -> None:
+        self.listed: list[str] = []
+        self.downloaded: list[tuple[str, str]] = []
+        self.on_file = on_file
+
+    def list_files(self, repo: Repo) -> Listing:
+        self.listed.append(repo.id)
+        revision, files = CONTENT[repo.id]
+        return Listing(revision, files)
+
+    def download(self, repo: Repo, name: str, revision: str) -> None:
+        size = {f.name: f.size for f in CONTENT[repo.id][1]}[name]
+        target = weights.snapshot_dir(repo, revision) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * size)
+        self.downloaded.append((repo.id, name))
+        if self.on_file:
+            self.on_file(repo.id, name)
+
+
+@pytest.fixture(autouse=True)
+def cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    monkeypatch.setattr(weights, "POLL_SECONDS", 0.01)
+    return tmp_path / "hf"
+
+
+def test_nothing_is_found_locally_in_an_empty_cache():
+    assert weights.find_local(FIRST) is None
+
+
+def test_a_full_download_is_found_again_without_the_network(tmp_path):
+    job, seen = make_job(tmp_path)
+    hub = FakeHub()
+    [path] = weights.ensure(job, [FIRST], hub)
+    assert path == weights.snapshot_dir(FIRST, "rev1")
+    assert hub.downloaded == [("o/first", "a.json"), ("o/first", "b.bin")]  # not skip.md
+    assert seen[-1].fraction == 1.0 and "Downloading the model" in seen[-1].label
+
+    second = FakeHub()
+    second.list_files = lambda repo: pytest.fail("the network was used")
+    assert weights.ensure(job, [FIRST], second) == [path]
+    assert weights.find_local(FIRST) == path
+
+
+def test_a_complete_cache_reports_no_progress(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    job, seen = make_job(tmp_path)
+    weights.ensure(job, [FIRST], FakeHub())
+    assert seen == []
+
+
+def test_a_missing_file_is_the_only_one_fetched_again(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    (weights.snapshot_dir(FIRST, "rev1") / "a.json").unlink()
+    assert weights.find_local(FIRST) is None  # the folder exists, the model is not complete
+
+    hub = FakeHub()
+    weights.ensure(make_job(tmp_path)[0], [FIRST], hub)
+    assert hub.downloaded == [("o/first", "a.json")]
+    assert weights.find_local(FIRST) is not None
+
+
+def test_a_file_with_the_wrong_size_counts_as_missing(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    (weights.snapshot_dir(FIRST, "rev1") / "b.bin").write_bytes(b"cut")
+    assert weights.find_local(FIRST) is None
+    hub = FakeHub()
+    weights.ensure(make_job(tmp_path)[0], [FIRST], hub)
+    assert hub.downloaded == [("o/first", "b.bin")]
+
+
+def test_a_damaged_record_is_ignored(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    record = weights._record_path(FIRST)
+    record.write_text("{not json", encoding="utf-8")
+    assert weights.find_local(FIRST) is None
+    record.write_text('{"revision": "rev1"}', encoding="utf-8")  # a key is missing
+    assert weights.find_local(FIRST) is None
+
+
+def test_the_record_is_ignored_when_the_wanted_selection_changed(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    assert weights.find_local(FIRST) is not None
+    assert weights.find_local(dataclasses.replace(FIRST, files=("a.json",))) is None
+    assert weights.find_local(dataclasses.replace(FIRST, folders=("sub/",))) is None
+
+
+def test_the_record_is_ignored_when_the_pinned_revision_changed(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    assert weights.find_local(dataclasses.replace(FIRST, revision="rev9")) is None
+    # Without a pin, whatever revision was downloaded is acceptable.
+    assert weights.find_local(dataclasses.replace(FIRST, revision=None)) is not None
+
+
+def test_the_record_of_a_repository_does_not_serve_another(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    assert weights.find_local(SECOND) is None
+
+
+def test_two_repositories_with_one_complete_list_only_the_other(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [FIRST], FakeHub())
+    hub = FakeHub()
+    folders = weights.ensure(make_job(tmp_path)[0], [FIRST, SECOND], hub)
+    assert hub.listed == ["o/second"]
+    assert hub.downloaded == [("o/second", "c.json"), ("o/second", "d.bin")]
+    assert folders == [weights.snapshot_dir(FIRST, "rev1"), weights.snapshot_dir(SECOND, "rev2")]
+
+
+def test_the_folders_come_back_in_the_order_of_the_repositories(tmp_path):
+    weights.ensure(make_job(tmp_path)[0], [SECOND], FakeHub())  # the second is the complete one
+    folders = weights.ensure(make_job(tmp_path)[0], [SECOND, FIRST], FakeHub())
+    assert folders == [weights.snapshot_dir(SECOND, "rev2"), weights.snapshot_dir(FIRST, "rev1")]
+    again = weights.ensure(make_job(tmp_path)[0], [FIRST, SECOND], FakeHub())
+    assert again == [weights.snapshot_dir(FIRST, "rev1"), weights.snapshot_dir(SECOND, "rev2")]
+
+
+def test_progress_never_goes_down_and_ends_at_one_over_all_repositories(tmp_path):
+    job, seen = make_job(tmp_path)
+    weights.ensure(job, [FIRST, SECOND], FakeHub())
+    fractions = [p.fraction for p in seen]
+    assert fractions == sorted(fractions)
+    assert fractions[0] == 0.0 and fractions[-1] == 1.0
+    assert {p.stage for p in seen} == {"downloading"}
+    # 40 of 100 expected bytes are on disk once the first repository is done.
+    assert any(abs(f - 0.4) < 1e-9 for f in fractions)
+
+
+def test_the_progress_follows_a_file_that_is_being_written(tmp_path):
+    reached = threading.Event()
+    seen: list[Progress] = []
+
+    def publish(progress: Progress) -> None:
+        seen.append(progress)
+        if abs(progress.fraction - 0.75) < 1e-9:
+            reached.set()
+
+    output = tmp_path / "jobs" / "j"
+    output.mkdir(parents=True)
+    job = Job("j", tmp_path, output, threading.Event(), publish)
+
+    class Slow(FakeHub):
+        def download(self, repo, name, revision):
+            # Large files are written in the store shared by every repository.
+            partial = weights.hub_cache() / "blobs" / "ab" / "abc.incomplete"
+            partial.parent.mkdir(parents=True, exist_ok=True)
+            partial.write_bytes(b"x" * 20)  # half of the 30 expected for this file
+            assert reached.wait(timeout=10), "the growing file was not reported"
+            partial.unlink()
+            super().download(repo, name, revision)
+
+    repo = Repo("o/first", files=("a.json", "b.bin"), revision="rev1")
+    done = weights.snapshot_dir(repo, "rev1") / "a.json"  # 10 bytes of the 40 are already there
+    done.parent.mkdir(parents=True)
+    done.write_bytes(b"x" * 10)
+    weights.ensure(job, [repo], Slow())
+    assert seen[-1].fraction == 1.0
+
+
+def test_unfinished_bytes_are_counted_in_the_repository_and_in_the_shared_store():
+    repo = Repo("o/m")
+    assert weights._unfinished_bytes(repo) == 0  # no folder at all
+    own = weights.repo_dir(repo) / "blobs"
+    own.mkdir(parents=True)
+    (own / "one.incomplete").write_bytes(b"x" * 5)
+    assert weights._unfinished_bytes(repo) == 5
+    shared = weights.hub_cache() / "blobs" / "ab" / "cd"
+    shared.mkdir(parents=True)
+    (shared / "two.incomplete").write_bytes(b"x" * 7)  # in a sub-folder
+    assert weights._unfinished_bytes(repo) == 12
+
+
+def test_finished_blobs_are_not_unfinished_bytes():
+    repo = Repo("o/m")
+    own = weights.repo_dir(repo) / "blobs"
+    shared = weights.hub_cache() / "blobs" / "ab"
+    for folder in (own, shared):
+        folder.mkdir(parents=True)
+        (folder / "0123abcd").write_bytes(b"x" * 100)  # a finished blob has no suffix
+        (folder / "notes.incomplete.txt").write_bytes(b"x" * 100)
+    assert weights._unfinished_bytes(repo) == 0
+
+
+def test_a_file_created_at_full_length_but_not_written_counts_for_nothing():
+    repo = Repo("o/m")
+    shared = weights.hub_cache() / "blobs" / "ab"
+    shared.mkdir(parents=True)
+    with (shared / "big.incomplete").open("wb") as file:
+        file.truncate(50_000_000)  # sparse: no block is allocated yet
+    assert weights._unfinished_bytes(repo) < 1_000_000
+
+
+def test_cancellation_between_files_keeps_the_finished_files_and_the_next_ensure_resumes(tmp_path):
+    cancel = threading.Event()
+    job, _ = make_job(tmp_path, cancel)
+    hub = FakeHub(on_file=lambda repo, name: cancel.set())  # asked to stop during the first file
+    with pytest.raises(Cancelled):
+        weights.ensure(job, [FIRST], hub)
+    assert hub.downloaded == [("o/first", "a.json")]  # the next file did not start
+    assert weights.find_local(FIRST) is None
+    assert (weights.snapshot_dir(FIRST, "rev1") / "a.json").is_file()
+
+    resumed = FakeHub()
+    [path] = weights.ensure(make_job(tmp_path)[0], [FIRST], resumed)
+    assert resumed.downloaded == [("o/first", "b.bin")]
+    assert weights.find_local(FIRST) == path
+
+
+def test_cancellation_during_the_last_file_is_still_raised(tmp_path):
+    cancel = threading.Event()
+    hub = FakeHub(on_file=lambda repo, name: cancel.set() if name == "b.bin" else None)
+    with pytest.raises(Cancelled):
+        weights.ensure(make_job(tmp_path, cancel)[0], [FIRST], hub)
+    assert len(hub.downloaded) == 2
+
+
+def test_an_error_in_the_download_thread_is_raised_in_the_job_thread(tmp_path):
+    class Broken(FakeHub):
+        def download(self, repo, name, revision):
+            raise ConnectionError("offline")
+
+    with pytest.raises(ConnectionError, match="offline"):
+        weights.ensure(make_job(tmp_path)[0], [FIRST], Broken())
+    assert weights.find_local(FIRST) is None
+
+
+# ─── Gated repositories ─────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def fake_hub_library(monkeypatch):
+    """A `huggingface_hub.errors` with the one class the SDK looks for: the library is not here."""
+    library = types.ModuleType("huggingface_hub")
+    errors = types.ModuleType("huggingface_hub.errors")
+
+    class GatedRepoError(Exception):
+        pass
+
+    errors.GatedRepoError = GatedRepoError
+    library.errors = errors
+    monkeypatch.setitem(sys.modules, "huggingface_hub", library)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.errors", errors)
+    return GatedRepoError
+
+
+def test_a_gated_repository_is_explained_with_its_name_and_where_to_ask(fake_hub_library):
+    repo = Repo("meta/dino", access_url="https://example.org/meta/dino")
+    refusal = fake_hub_library("403")
+    with pytest.raises(ModelUnavailable) as raised, weights._explained(repo):
+        raise refusal
+    message = str(raised.value)
+    assert "meta/dino" in message and "https://example.org/meta/dino" in message
+    assert "HF_TOKEN" in message
+    assert raised.value.__cause__ is refusal
+
+
+def test_a_gated_repository_without_a_page_points_to_its_hub_page(fake_hub_library):
+    with (
+        pytest.raises(ModelUnavailable, match=r"https://huggingface\.co/meta/dino"),
+        weights._explained(Repo("meta/dino")),
+    ):
+        raise fake_hub_library("403")
+
+
+def test_other_errors_pass_through_the_explanation(fake_hub_library):
+    with pytest.raises(ConnectionError), weights._explained(Repo("meta/dino")):
+        raise ConnectionError("offline")
+
+
+def test_no_error_means_nothing_to_explain():
+    with weights._explained(Repo("meta/dino")):
+        pass  # the library is not even looked for
+
+
+def test_hub_cache_follows_hf_home(tmp_path):
+    assert weights.hub_cache() == tmp_path / "hf" / "hub"
+    assert weights.repo_dir(Repo("o/m")) == Path(tmp_path / "hf" / "hub" / "models--o--m")

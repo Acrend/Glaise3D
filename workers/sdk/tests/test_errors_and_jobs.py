@@ -73,6 +73,43 @@ def test_artefact_refuses_files_outside_the_data_dir(tmp_path):
         job.artefact("x", data / "link.txt", "text/plain")
 
 
+def test_input_file_accepts_a_file_inside_the_data_dir(tmp_path):
+    job, _ = make_job(tmp_path)
+    (tmp_path / "jobs/a").mkdir(parents=True)
+    (tmp_path / "jobs/a/in.png").write_bytes(b"png")
+    assert job.input_file("jobs/a/in.png", "image") == (tmp_path / "jobs/a/in.png").resolve()
+
+
+def test_input_file_refuses_what_leaves_the_data_dir(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret")
+    (data / "link.txt").symlink_to(outside)  # a link inside that leads out
+    job, _ = make_job(data)
+    for bad in ["../outside.txt", "jobs/../../outside.txt", str(outside), "link.txt"]:
+        with pytest.raises(InvalidParams, match="`image`"):
+            job.input_file(bad, "image")
+
+
+def test_input_file_refuses_a_directory_and_a_missing_file(tmp_path):
+    job, _ = make_job(tmp_path)
+    (tmp_path / "jobs/a").mkdir(parents=True)
+    with pytest.raises(InvalidParams, match="`latent`"):
+        job.input_file("jobs/a", "latent")
+    with pytest.raises(InvalidParams, match=r"`latent`.*nothing\.npz"):
+        job.input_file("jobs/a/nothing.npz", "latent")
+    with pytest.raises(InvalidParams, match="`latent`"):
+        job.input_file(".", "latent")  # the data directory itself
+
+
+def test_input_file_follows_a_link_that_stays_inside(tmp_path):
+    job, _ = make_job(tmp_path)
+    (tmp_path / "real.bin").write_bytes(b"1")
+    (tmp_path / "alias.bin").symlink_to(tmp_path / "real.bin")
+    assert job.input_file("alias.bin", "x") == (tmp_path / "real.bin").resolve()
+
+
 def test_progress_never_goes_down_and_check_raises_once_cancelled(tmp_path):
     cancel = threading.Event()
     job, seen = make_job(tmp_path, cancel)

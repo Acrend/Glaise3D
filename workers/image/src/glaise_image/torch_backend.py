@@ -8,17 +8,11 @@ backend, and the tests give it a fake one.
 
 from __future__ import annotations
 
-import sys
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-MIB = 1024 * 1024
-
-
-def _torch_if_loaded() -> Any | None:
-    """torch when something already imported it. Status requests must not be the one to do it."""
-    return sys.modules.get("torch")
+from glaise_worker import torch_memory
 
 
 class TorchBackend:
@@ -28,13 +22,6 @@ class TorchBackend:
         from diffusers import Flux2KleinPipeline
 
         return Flux2KleinPipeline.from_pretrained(path, dtype=torch.bfloat16)
-
-    def free_vram_mb(self) -> int:
-        """What the driver says is free on the GPU, whoever uses the rest."""
-        import torch
-
-        free, _total = torch.cuda.mem_get_info()
-        return free // MIB
 
     def make_generator(self, seed: int) -> Any:
         import torch
@@ -46,24 +33,19 @@ class TorchBackend:
 
         return torch.inference_mode()
 
+    # The memory figures are the SDK's: they answer 0 until torch was imported, so a status
+    # request never loads it.
+    def free_vram_mb(self) -> int:
+        return torch_memory.free_vram_mb()
+
     def empty_cache(self) -> None:
-        torch = _torch_if_loaded()
-        if torch is not None and torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        torch_memory.empty_cache()
 
     def reserved_mb(self) -> int:
-        torch = _torch_if_loaded()
-        if torch is None or not torch.cuda.is_available():
-            return 0
-        return torch.cuda.memory_reserved() // MIB
+        return torch_memory.reserved_mb()
 
     def reset_peak(self) -> None:
-        torch = _torch_if_loaded()
-        if torch is not None and torch.cuda.is_available():
-            torch.cuda.reset_peak_memory_stats()
+        torch_memory.reset_peak()
 
     def peak_reserved_mb(self) -> int:
-        torch = _torch_if_loaded()
-        if torch is None or not torch.cuda.is_available():
-            return 0
-        return torch.cuda.max_memory_reserved() // MIB
+        return torch_memory.peak_reserved_mb()

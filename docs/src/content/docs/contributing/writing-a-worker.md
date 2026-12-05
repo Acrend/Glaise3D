@@ -82,6 +82,39 @@ class ImageWorker(Worker):
 - Stores the memory budgets as `self.vram_budget_mb` and `self.ram_budget_mb` and calls
   `on_config()` when they change.
 
+## Helpers for the usual chores
+
+Three things every model worker ends up needing are in the SDK, so that they are written and
+tested once. The image and the shape workers use all three.
+
+**A file given as a parameter.** `job.input_file(params.image, "image")` returns the path of a
+file another job produced. It refuses, with `invalid_params` and the name of the parameter, an
+absolute path, a path that leaves the data directory (also through a link) and a file that does
+not exist.
+
+**The model's files.** `glaise_worker.weights` downloads from the Hugging Face Hub what is
+missing and nothing else:
+
+```python
+from glaise_worker.weights import Repo, ensure
+
+REPOS = [Repo("microsoft/TRELLIS.2-4B", folders=("ckpts/",), files=("pipeline.json",),
+              revision="af44b45f2e35a493886929c6d786e563ec68364d")]
+
+def load(self, model, job):
+    (folder,) = ensure(job, REPOS)   # reports progress, honours a cancellation between files
+```
+
+A repository counts as present only when every wanted file is there with its expected size, and
+once it is, `ensure` does not touch the network. Pin `revision` when the repository holds code
+that is executed. A gated repository fails with a sentence that tells the user where to ask for
+access. The worker lists `huggingface_hub` in its own dependencies: the SDK imports it only when
+a download starts.
+
+**GPU memory.** `glaise_worker.torch_memory` gives `reserved_mb()`, `reset_peak()`,
+`peak_reserved_mb()`, `free_vram_mb()` and `empty_cache()` for a model that runs on PyTorch. It
+never imports PyTorch itself: it uses the one your worker has imported and answers zero before.
+
 ## Run and test a worker
 
 ```sh
@@ -96,7 +129,7 @@ Do the same for yours: copy `workers/sdk/tests/conftest.py` and assert what your
 
 | Command | Effect |
 | --- | --- |
-| `task test:python` | pytest on Python 3.10 and on the newest supported Python |
+| `task test:python` | pytest on the SDK (Python 3.10 and the newest supported one) and on each worker |
 | `task lint:python` | ruff, and a check that the generated `protocol.py` is current |
 | `task fmt` | Formats Rust, interface and Python |
 
@@ -107,7 +140,7 @@ Do the same for yours: copy `workers/sdk/tests/conftest.py` and assert what your
 - **One job at a time.** Do not start threads that outlive your task, and call `job.progress` or
   `job.check` often enough that a cancellation is honoured within a second or two.
 - **Never write outside the data directory.** Write in `job.output_dir`; `job.artefact` refuses a
-  file anywhere else. Read inputs only from paths below `job.data_dir`.
+  file anywhere else. Read inputs through `job.input_file`.
 - **Report licences honestly.** Users see the name and the commercial-use flag of each model. When
   in doubt, choose `conditional` and link the text.
 - **Declare real memory figures.** The control plane plans what must leave the GPU from them.
