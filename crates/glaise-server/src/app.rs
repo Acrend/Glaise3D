@@ -1,5 +1,6 @@
 //! Shared state of the control plane, and start-up.
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,7 +33,28 @@ pub struct App {
     /// Held by whoever changes jobs, so that the engine and a request handler never decide the
     /// fate of the same job at the same time.
     pub turn: Mutex<()>,
+    /// The workers that were asked to park or unload their model and have not answered yet.
+    pub moving_models: InFlight,
     stopping: watch::Sender<bool>,
+}
+
+/// Names of things that are being done right now, so that nobody starts them a second time.
+#[derive(Default)]
+pub struct InFlight(std::sync::Mutex<HashSet<String>>);
+
+impl InFlight {
+    /// Marks `name` as started. False when it already was: the caller must not start it again.
+    pub fn begin(&self, name: &str) -> bool {
+        self.names().insert(name.to_owned())
+    }
+
+    pub fn end(&self, name: &str) {
+        self.names().remove(name);
+    }
+
+    fn names(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 impl App {
@@ -49,6 +71,7 @@ impl App {
             events: broadcast::channel(EVENT_BACKLOG).0,
             wake: Notify::new(),
             turn: Mutex::new(()),
+            moving_models: InFlight::default(),
             stopping: watch::channel(false).0,
             store,
             config,

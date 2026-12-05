@@ -24,6 +24,8 @@ use crate::tasks::{Output, SimulatedFailure, Stage, TaskParams, safe_relative};
 const LOADING: &str = "loading";
 /// Resident memory of the bare worker process, as the simulated report shows it when idle.
 const BASE_RAM_MB: u32 = 300;
+/// Parking a model takes this long at speed 1.
+const PARK_SECONDS: f64 = 4.0;
 
 /// Why a job stopped before its end.
 enum Stop {
@@ -147,6 +149,16 @@ impl Shared {
             self.cancel.store(true, Ordering::SeqCst);
         }
         Ack {}
+    }
+
+    /// How long moving the model out of the GPU is made to take: a real worker needs seconds
+    /// for it, and the control plane must not stand still meanwhile.
+    pub fn park_delay(&self) -> Duration {
+        if self.lock().placement == Placement::Gpu {
+            Duration::from_secs_f64(PARK_SECONDS * f64::from(self.speed))
+        } else {
+            Duration::ZERO
+        }
     }
 
     pub fn park(&self) -> Result<Ack, ApiError> {

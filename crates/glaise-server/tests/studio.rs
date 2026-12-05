@@ -393,6 +393,27 @@ async fn a_queued_job_is_cancelled_at_once_and_a_running_one_ends_cancelled() {
 }
 
 #[tokio::test]
+async fn a_job_is_cancelled_at_once_while_a_model_is_being_parked() {
+    let studio = Studio::start(SLOW, Some((16_000, 64_000))).await;
+    let image = studio.create("image.generate", image_params()).await;
+    let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
+
+    // The shape model needs the room the image model takes: the image worker is asked to park
+    // it, which takes that worker a while (0.6 s at this speed).
+    let shape = studio.create("shape.generate", json!({ "image": artefact_path(&image) })).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let (status, body) = studio.cancel(&shape.id).await;
+    assert_eq!(status, StatusCode::OK);
+    let answer: Job = serde_json::from_value(body).expect("a job");
+    assert_eq!(answer.state, JobState::Cancelled);
+
+    // The answer came while the model was still on its way out: nobody waited for it.
+    let still_parking = worker_status(&studio.http, &studio.image_url).await;
+    assert_eq!(still_parking.model.placement, Placement::Gpu);
+}
+
+#[tokio::test]
 async fn a_job_cannot_be_cancelled_once_it_has_succeeded() {
     let studio = Studio::start(FAST, None).await;
 

@@ -10,6 +10,7 @@
 //! simply found again at the next turn. What *may* happen is decided by `glaise-core`; this
 //! module only gathers the facts and carries the decisions out.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::future::join_all;
@@ -28,7 +29,7 @@ use crate::store;
 use crate::workers::{Entry, WorkerClient, WorkerError};
 
 /// Runs until its task is aborted.
-pub async fn run(app: std::sync::Arc<App>) {
+pub async fn run(app: Arc<App>) {
     loop {
         if let Err(error) = turn(&app).await {
             tracing::error!(%error, "the engine could not complete its turn");
@@ -40,7 +41,7 @@ pub async fn run(app: std::sync::Arc<App>) {
     }
 }
 
-async fn turn(app: &App) -> store::Result<()> {
+async fn turn(app: &Arc<App>) -> store::Result<()> {
     let _turn = app.turn.lock().await;
     refresh_workers(app).await;
     follow_running_jobs(app)?;
@@ -191,7 +192,7 @@ pub(crate) fn finish(
 
 // ─── 3. Waiting jobs ─────────────────────────────────────────────────────────
 
-async fn start_waiting_jobs(app: &App) -> store::Result<()> {
+async fn start_waiting_jobs(app: &Arc<App>) -> store::Result<()> {
     let queue = app.store.active()?;
     let slots = |state: JobState| -> Vec<Slot<'_>> {
         let in_state = queue.iter().filter(move |(job, _)| job.state == state);
@@ -212,7 +213,7 @@ async fn start_waiting_jobs(app: &App) -> store::Result<()> {
 }
 
 /// Hands a job to its worker. A job that cannot start yet is left in the queue for the next turn.
-async fn start(app: &App, mut job: Job) -> store::Result<()> {
+async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
     let Some(entry) = app.registry.entry(&job.worker) else {
         let gone =
             ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker is no longer configured");
@@ -231,7 +232,7 @@ async fn start(app: &App, mut job: Job) -> store::Result<()> {
     // The worker loads its model by itself when the job starts; our part is to make room first.
     let already_on_gpu = status.model.placement == glaise_protocol::worker::Placement::Gpu;
     if !already_on_gpu {
-        match make_room_for(app, &entry, task).await {
+        match make_room_for(app, &entry, task) {
             Ok(()) => {}
             Err(Blocked::Wait) => return Ok(()),
             Err(Blocked::Refuse(error)) => {
@@ -268,8 +269,14 @@ enum Blocked {
     Refuse(ErrorInfo),
 }
 
-/// Parks or unloads the models of other workers until the model of `task` fits the budget.
-async fn make_room_for(app: &App, entry: &Entry, task: &TaskDescriptor) -> Result<(), Blocked> {
+/// Asks other workers to park or unload their model until the model of `task` fits the budget.
+///
+/// Moving a model out of the GPU takes a worker seconds, sometimes tens of seconds. The orders
+/// are therefore sent from tasks of their own and the job waits in the queue meanwhile: the
+/// engine's turn ends at once, so cancelling a job or queuing another is never held up by a
+/// model on the move. When an order is answered the engine is woken, sees the new placement at
+/// its next poll of the workers, and plans again.
+fn make_room_for(app: &Arc<App>, entry: &Entry, task: &TaskDescriptor) -> Result<(), Blocked> {
     let model = task.model.as_deref().and_then(|id| entry.model(id));
     let (Some(budget), Some(model)) = (app.config.budget(), model) else {
         return Ok(());
@@ -278,6 +285,9 @@ async fn make_room_for(app: &App, entry: &Entry, task: &TaskDescriptor) -> Resul
         make_room(model.memory, &holders(app, &entry.name), budget).map_err(|too_big| {
             Blocked::Refuse(ErrorInfo::new(ErrorCode::OutOfMemory, too_big.to_string()))
         })?;
+    if orders.is_empty() {
+        return Ok(());
+    }
 
     for order in orders {
         let (name, verb) = match &order {
@@ -285,19 +295,28 @@ async fn make_room_for(app: &App, entry: &Entry, task: &TaskDescriptor) -> Resul
             Action::Unload(name) => (name, "unload"),
         };
         let Some(other) = app.registry.entry(name) else { continue };
-        let sent = match order {
-            Action::Park(_) => app.client.park(&other.url).await,
-            Action::Unload(_) => app.client.unload(&other.url).await,
-        };
-        match sent {
-            Ok(_) => tracing::info!(worker = %other.name, verb, "made room for {}", entry.name),
-            Err(error) => {
-                tracing::warn!(worker = %other.name, verb, %error, "could not make room; will retry");
-                return Err(Blocked::Wait);
-            }
+        // Still busy with an earlier order: its status has not changed yet, do not ask twice.
+        if !app.moving_models.begin(&other.name) {
+            continue;
         }
+        let app = Arc::clone(app);
+        let wanted_by = entry.name.clone();
+        tokio::spawn(async move {
+            let sent = match order {
+                Action::Park(_) => app.client.park(&other.url).await,
+                Action::Unload(_) => app.client.unload(&other.url).await,
+            };
+            match sent {
+                Ok(_) => tracing::info!(worker = %other.name, verb, "made room for {wanted_by}"),
+                Err(error) => {
+                    tracing::warn!(worker = %other.name, verb, %error, "could not make room; will retry");
+                }
+            }
+            app.moving_models.end(&other.name);
+            app.wake.notify_one();
+        });
     }
-    Ok(())
+    Err(Blocked::Wait)
 }
 
 /// The models the other workers hold, as the memory planner wants them.

@@ -97,6 +97,7 @@ async fn cancel(State(shared): App) -> Json<Ack> {
     responses((status = 200, body = Ack), (status = 409, description = "The worker is busy", body = ErrorInfo))
 )]
 async fn park(State(shared): App) -> Result<Json<Ack>, ApiError> {
+    tokio::time::sleep(shared.park_delay()).await;
     shared.park().map(Json)
 }
 
