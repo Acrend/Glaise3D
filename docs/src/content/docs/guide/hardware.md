@@ -144,6 +144,31 @@ What these runs showed:
 The figures come from one run each, three for the image models: they say what to expect, not
 a distribution.
 
+### The cleaning of an export, 6 December 2026
+
+The same generation exported with and without the removal of the hidden walls
+([ADR 0038](../decisions/0038-an-export-drops-the-walls-nobody-sees.md)), on the RTX 5090, a
+1024 grid, two models (a knight and a wooden robot), each export run once:
+
+| Export | Walls kept | Walls removed (default) |
+| --- | --- | --- |
+| Game, 60,000 triangles | 10 to 12 s | 13 to 16 s |
+| All-round, 500,000 triangles | 21 to 26 s | 24 to 33 s |
+| 2,000,000 triangles | not run | 60 to 130 s |
+
+- The search found 692,000 to 720,000 hidden triangles among the 1.5 million of the
+  intermediate mesh (46 to 48 %), in 3.5 to 5 s. For the export of 2 million triangles it ran
+  on 6 million and took 15 to 20 s.
+- The peak of VRAM did not move: 3.2 to 4.4 GB of PyTorch memory with or without it.
+- The files came out about a tenth lighter for the same number of triangles (9.6 MB instead
+  of 10.7 MB for the game export of the knight).
+- An export without its hidden walls has open edges: 1,300 to 1,800 on a game export, 5,000 to
+  7,800 on an all-round one (0 to 2,600 before). With **Close the openings** every export of
+  the series came out with none, for 1,400 to 3,700 more triangles and about a second: the game
+  export, the Rig preset at 50,000 triangles and an export of 20,000 triangles.
+- Looked at side by side, the game export of the knight shows the features of the face and
+  the rivets of the armour that the same budget blurred before, and no hole.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are

@@ -4,7 +4,7 @@
   import type { Job } from '../api/types';
   import { clipSteps } from '../jobs/chain';
   import { faceCountOf, latentOf, modelOf } from '../jobs/inspect';
-  import { RIG_TASK, RIG_TRIES, isHeavyForRig, rigParams } from '../jobs/params';
+  import { RIG_TASK, RIG_TRIES, isHeavyForRig, isOpenForRig, rigParams } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -20,6 +20,8 @@
   const model = $derived(modelOf(job));
   // A hint, not a block: a heavy model can still be rigged, it just works less well.
   const heavy = $derived(isHeavyForRig(faceCountOf(job.result?.metadata)));
+  // Skin weights leak through an opening: an export that kept some can be made again, closed.
+  const open = $derived(isOpenForRig(job.result?.metadata.open_edge_count));
 
   const steps = $derived(clips ? clipSteps(clipTries) : []);
   const overBudget = $derived(system.overBudget(RIG_TASK, steps));
@@ -43,6 +45,10 @@
     {#if heavy}
       <!-- Exporting again needs the generation it came from: an assembled character has none. -->
       <p class="hint">{t(latentOf(job) ? 'rigHeavyHint' : 'rigHeavyGeneralHint')}</p>
+    {/if}
+    <!-- Closing the openings is an export again, which needs the generation the model came from. -->
+    {#if open && latentOf(job)}
+      <p class="hint">{t('rigOpenHint')}</p>
     {/if}
     <div class="row">
       <div>

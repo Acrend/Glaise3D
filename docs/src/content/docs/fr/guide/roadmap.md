@@ -125,6 +125,12 @@ workflows qui règlent ces choix pour une taille de carte, et reçoit le jeton H
 certains modèles demandent ([ADR
 0032](../../decisions/0032-a-hugging-face-token-entered-in-the-interface.md)).
 
+Le nettoyage d'un export est revenu aussi ([ADR
+0038](../../decisions/0038-an-export-drops-the-walls-nobody-sees.md)) : les parois qu'aucune
+caméra ne voit, qui prenaient la moitié des triangles et de la texture de chaque fichier, sont
+retirées, les miettes partent sous une part choisie de la surface, et un modèle fait pour un rig
+a ses ouvertures rebouchées.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases déclenchées par un tag | Le site est en ligne et un tag poussé par le propriétaire publie une release |

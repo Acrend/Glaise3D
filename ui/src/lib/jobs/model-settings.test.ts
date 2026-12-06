@@ -14,7 +14,10 @@ const exportProperties = {
   texture_size: { enum: [null, 1024, 2048, 4096] },
   smoothing: { minimum: 0, maximum: 40 },
   sharpness: { minimum: 0, maximum: 1 },
-  crisp_metal: { type: 'boolean' }
+  crisp_metal: { type: 'boolean' },
+  remove_hidden_walls: { type: 'boolean', default: true },
+  loose_pieces: { minimum: 0, maximum: 0.02, default: 0.001 },
+  close_openings: { type: 'boolean', default: false }
 };
 
 const generationProperties = {
@@ -29,6 +32,9 @@ const advancedOptions = {
   smoothing: 8,
   sharpness: 0.35,
   crispMetal: true,
+  removeHiddenWalls: false,
+  loosePieces: 0.015,
+  closeOpenings: true,
   geometrySteps: 12,
   geometryGuidance: 7.5
 };
@@ -95,6 +101,7 @@ describe('shape options from the task manifest', () => {
       properties: {
         smoothing: { minimum: 2, maximum: 9 },
         sharpness: { minimum: 0.15, maximum: 0.45 },
+        loose_pieces: { minimum: 0.01, maximum: 0.018 },
         geometry_steps: { minimum: 8, maximum: 24 },
         geometry_guidance: { minimum: 2.5, maximum: 9 }
       }
@@ -107,6 +114,8 @@ describe('shape options from the task manifest', () => {
       { smoothing: 2.5 },
       { sharpness: 0.1 },
       { sharpness: 0.5 },
+      { loosePieces: 0.009 },
+      { loosePieces: 0.019 },
       { geometrySteps: 7 },
       { geometrySteps: 25 },
       { geometrySteps: 12.5 },
@@ -124,6 +133,7 @@ describe('shape options from the task manifest', () => {
           texture_size: {},
           smoothing: { maximum: 30 },
           sharpness: {},
+          loose_pieces: {},
           geometry_steps: {},
           geometry_guidance: { minimum: 2 }
         }
@@ -132,6 +142,7 @@ describe('shape options from the task manifest', () => {
       textureSize: [1024, 2048, 4096],
       smoothing: { min: 0, max: 30 },
       sharpness: { min: 0, max: 1 },
+      loosePieces: { min: 0, max: 0.02 },
       geometrySteps: { min: 4, max: 50 },
       geometryGuidance: { min: 2, max: 12 }
     });
@@ -140,7 +151,15 @@ describe('shape options from the task manifest', () => {
   it('serializes and validates geometry settings only when the schema offers them', () => {
     const exportFields = modelFields({ properties: exportProperties });
     const generateFields = modelFields({ properties: generationProperties });
-    const exportParams = { texture_size: 1024, smoothing: 8, sharpness: 0.35, crisp_metal: true };
+    const exportParams = {
+      texture_size: 1024,
+      smoothing: 8,
+      sharpness: 0.35,
+      crisp_metal: true,
+      remove_hidden_walls: false,
+      loose_pieces: 0.015,
+      close_openings: true
+    };
     expect(exportFields.geometrySteps).toBeUndefined();
     expect(exportFields.geometryGuidance).toBeUndefined();
     expect(modelOptionsParams(advancedOptions, exportFields)).toEqual(exportParams);
@@ -158,6 +177,14 @@ describe('shape options from the task manifest', () => {
     expect(modelOptionsParams(advancedOptions, stepsOnly)).toEqual({ geometry_steps: 12 });
     const guidanceOnly = modelFields({ properties: { geometry_guidance: {} } });
     expect(modelOptionsParams(advancedOptions, guidanceOnly)).toEqual({ geometry_guidance: 7.5 });
+  });
+
+  it('only closes a model automatically for a rig when the worker offers the setting', () => {
+    const fields = modelFields({ properties: exportProperties });
+    expect(modelOptionsParams(DEFAULT_MODEL_OPTIONS, fields, true)).toEqual({
+      close_openings: true
+    });
+    expect(modelOptionsParams(DEFAULT_MODEL_OPTIONS, modelFields(undefined), true)).toEqual({});
   });
 });
 

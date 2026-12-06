@@ -206,6 +206,23 @@ const fr: Messages = {
   modelAdvanced: 'Avancé',
   modelAdvancedModified: 'modifié',
   modelAdvancedReset: 'Réinitialiser',
+  modelCleaning: 'Nettoyage',
+  modelRemoveHiddenWalls: 'Retirer les parois cachées',
+  modelRemoveHiddenWallsHint:
+    'Retire les triangles qu’aucune caméra ne voit : la peau intérieure, ce que les vêtements recouvrent. Environ la moitié du maillage, que la surface visible récupère.',
+  modelLoosePieces: 'Miettes',
+  modelLoosePiecesHint:
+    'Retire les morceaux détachés plus petits que cette part de la surface. 0 ne retire que la poussière.',
+  modelLoosePiecesExact: 'Miettes (%)',
+  modelLoosePiecesMore: 'Augmenter le seuil des miettes',
+  modelLoosePiecesLess: 'Diminuer le seuil des miettes',
+  modelCloseOpenings: 'Reboucher les ouvertures',
+  modelCloseOpeningsHint:
+    'Rebouche toutes les ouvertures du maillage, pour un rig ou une impression. Ce qui se voit ne change pas.',
+  modelHiddenWallsKept: 'Parois cachées gardées',
+  modelOpeningsClosed: 'Ouvertures rebouchées',
+  metaHiddenFaces: 'Triangles cachés retirés',
+  metaOpenEdges: 'Arêtes ouvertes',
   modelSmoothing: 'Lissage',
   modelSmoothingHint: 'Enlève le grain des voxels. Un lissage trop fort efface les petits détails.',
   modelSharpness: 'Netteté de la texture',
@@ -649,9 +666,11 @@ const fr: Messages = {
     'Un rig donne au modèle un squelette et les poids de peau qui l’y attachent, pour qu’il puisse être mis en pose et animé.',
   rigAsk: 'Rigger ce modèle',
   rigHeavyHint:
-    'Un rig donne de meilleurs résultats sur un modèle léger. Exportez d’abord ce modèle à nouveau avec le réglage jeu.',
+    'Un rig donne de meilleurs résultats sur un modèle léger. Exportez d’abord ce modèle à nouveau avec le préréglage Rig.',
   rigHeavyGeneralHint:
     'Un rig donne de meilleurs résultats sur un modèle léger. Celui-ci a beaucoup de faces : le rig peut être moins réussi.',
+  rigOpenHint:
+    'Ce modèle a des ouvertures, par lesquelles les poids de peau débordent. Exportez-le d’abord à nouveau avec le préréglage Rig : il les rebouche.',
   rigReady: 'Rig prêt',
   animationReady: 'Animation prête',
   triesLabel: 'Essais',

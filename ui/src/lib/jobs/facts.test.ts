@@ -3,6 +3,7 @@ import {
   FACT_LABELS,
   factText,
   reprojectionAccepted,
+  shapeCleaningFacts,
   shapeSettingFacts,
   shownFacts
 } from './facts';
@@ -29,6 +30,8 @@ describe('factText', () => {
   it('separates the thousands of a count, in the language of the interface', () => {
     expect(factText('face_count', 499998, 'en')).toBe('499,998');
     expect(factText('raw_face_count', 1234567, 'fr')).toMatch(/^1\s234\s567$/);
+    expect(factText('hidden_face_count', 1234, 'en')).toBe('1,234');
+    expect(factText('open_edge_count', 1234, 'fr')).toMatch(/^1\s234$/);
     expect(factText('texture_size', 1024, 'en')).toBe('1,024');
     expect(factText('sharpness', 0.35, 'fr')).toBe('0,35');
   });
@@ -39,6 +42,8 @@ describe('factText', () => {
 
   it('shows a coverage as a percentage', () => {
     expect(factText('uv_coverage', 0.558, 'en')).toBe('56%');
+    expect(factText('loose_pieces', 0.0015, 'en')).toBe('0.15%');
+    expect(factText('loose_pieces', 0.0015, 'fr')).toMatch(/^0,15\s%$/);
   });
 
   it('shows the length of a clip in seconds', () => {
@@ -59,7 +64,10 @@ describe('shapeSettingFacts', () => {
     texture_size: 2048,
     smoothing: 0,
     sharpness: 0,
-    crisp_metal: false
+    crisp_metal: false,
+    remove_hidden_walls: true,
+    loose_pieces: 0.001,
+    close_openings: false
   };
 
   it('omits neutral settings and tolerates older results', () => {
@@ -86,13 +94,23 @@ describe('shapeSettingFacts', () => {
       face_count: 60000,
       smoothing: 8,
       sharpness: 0.25,
-      crisp_metal: true
+      crisp_metal: true,
+      remove_hidden_walls: false,
+      loose_pieces: 0,
+      close_openings: true
     };
     expect(shapeSettingFacts('shape.export', metadata, {})).toEqual([
       ['smoothing', 8],
       ['sharpness', 0.25],
-      ['crisp_metal', true]
+      ['crisp_metal', true],
+      ['remove_hidden_walls', true],
+      ['loose_pieces', 0],
+      ['close_openings', true]
     ]);
+    // Asked for, the closing that left open edges says no.
+    expect(
+      shapeSettingFacts('shape.export', { ...metadata, open_edge_count: 12 }, {})
+    ).toContainEqual(['close_openings', false]);
     expect(shownFacts(metadata, 'shape.export')).toEqual([
       ['preset', 'game'],
       ['face_count', 60000]
@@ -122,7 +140,13 @@ const REPORTED: Record<string, Record<string, unknown>> = {
     crisp_metal: false,
     face_count: 499_998,
     vertex_count: 250_100,
-    yaw_degrees: 12.5
+    yaw_degrees: 12.5,
+    remove_hidden_walls: true,
+    loose_pieces: 0.001,
+    close_openings: false,
+    hidden_face_count: 700_000,
+    open_edge_count: 84,
+    closing_face_count: 0
   },
   'assembly.place': { pieces: 4, method: 'head', seconds: 3.1 },
   'assembly.merge': {
@@ -175,5 +199,27 @@ describe('the facts the workers report', () => {
     expect(reprojectionAccepted({ accepted: true, iou: 0.9 })).toBe(true);
     expect(reprojectionAccepted({ accepted: false, skipped: 'turned_off' })).toBe(false);
     expect(reprojectionAccepted('odd')).toBeUndefined();
+  });
+});
+
+describe('shapeCleaningFacts', () => {
+  it('shows reported counts, including zero open edges', () => {
+    const metadata = {
+      face_count: 60000,
+      hidden_face_count: 90000,
+      open_edge_count: 0,
+      closing_face_count: 84
+    };
+    expect(shapeCleaningFacts('shape.export', metadata)).toEqual([
+      ['hidden_face_count', 90000],
+      ['open_edge_count', 0]
+    ]);
+    expect(shapeCleaningFacts('shape.generate', { open_edge_count: 84 })).toEqual([
+      ['open_edge_count', 84]
+    ]);
+    expect(shapeCleaningFacts('shape.generate', {})).toEqual([]);
+    expect(shapeCleaningFacts('assembly.merge', metadata)).toEqual([]);
+    expect(shownFacts(metadata, 'shape.export')).toEqual([['face_count', 60000]]);
+    expect(factText('open_edge_count', 0, 'en')).toBe('0');
   });
 });

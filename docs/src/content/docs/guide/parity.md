@@ -44,9 +44,10 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | All-round preset (500,000 triangles, 4K) and game preset (60,000, 2K) | Done |
-| Rig preset (50,000 triangles, openings closed) | Done as a preset of the interface: the game export at 50,000 faces. The worker has no third export preset: every export is already one closed skin ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)), and the chain rigs the game export |
+| Rig preset (50,000 triangles, openings closed) | Done as a preset of the interface: the game export at 50,000 faces with its openings closed. The worker has no third export preset: closing the openings is a setting of any export ([ADR 0038](../decisions/0038-an-export-drops-the-walls-nobody-sees.md)), and the chain asks for it before a rig |
 | The source picture projected onto the texture | Done by a search of the camera without gradients; the repainted back and side views are not ported |
 | A number of triangles chosen freely; normal map | Done, up to 4,000,000 triangles (the prototype stopped at 500,000) |
+| Hidden walls removed, loose pieces removed, openings closed | Done, under **Advanced**: the walls no camera sees are removed from every export unless turned off (they were half of each file), loose pieces go below a chosen share of the surface, and the openings are closed on request ([ADR 0038](../decisions/0038-an-export-drops-the-walls-nobody-sees.md)). The watertight reconstruction for printing is not ported |
 | Quad retopology | Not done. Drop proposed for 1.0: it needs Blender in the shape worker |
 | Neural low-poly (LATO.2), relief refinement (Hi3D) | Drop proposed: both were experimental in the prototype |
 | Refined or grafted head; back and sides painted again | Drop proposed: kept "on demand" only in the prototype, minutes per model, and they need the duels below |

@@ -84,10 +84,17 @@ describe('model presets', () => {
 
   it('are recognised in the form they set, and only there', () => {
     const options = applyModelPreset(rig.value, DEFAULT_MODEL_OPTIONS);
-    expect(options).toMatchObject({ count: 'custom', faces: 50000, textureSize: undefined });
+    expect(options).toMatchObject({
+      count: 'custom',
+      faces: 50000,
+      textureSize: undefined,
+      closeOpenings: true
+    });
     expect(matchesModelPreset(rig.value, 'game', 1024, options)).toBe(true);
     expect(matchesModelPreset(game.value, 'game', 1024, options)).toBe(false);
     expect(matchesModelPreset(rig.value, 'game', 1024, { ...options, faces: 50001 })).toBe(false);
+    expect(applyModelPreset(allRound.value, options).closeOpenings).toBe(false);
+    expect(applyModelPreset(game.value, options).closeOpenings).toBe(false);
   });
 
   it('follow the export preset when their numbers are its own', () => {
@@ -98,7 +105,8 @@ describe('model presets', () => {
   });
 
   it('are saved from the form with the defaults spelled out, and read back', () => {
-    const options = { ...DEFAULT_MODEL_OPTIONS, smoothing: 5, geometrySteps: 25 };
+    const cleaning = { removeHiddenWalls: false, loosePieces: 0.005, closeOpenings: true };
+    const options = { ...DEFAULT_MODEL_OPTIONS, ...cleaning, smoothing: 5, geometrySteps: 25 };
     const saved = modelPresetOf('game', 1536, options);
     expect(saved).toMatchObject({
       preset: 'game',
@@ -106,6 +114,7 @@ describe('model presets', () => {
       textureSize: 2048,
       resolution: 1536,
       smoothing: 5,
+      ...cleaning,
       geometrySteps: 25,
       geometryGuidance: null
     });
@@ -114,7 +123,25 @@ describe('model presets', () => {
     expect(matchesModelPreset(saved, 'game', 1536, options)).toBe(true);
     expect(matchesModelPreset(saved, 'game', 1024, options)).toBe(false);
     const again = applyModelPreset(saved, DEFAULT_MODEL_OPTIONS);
-    expect(again).toMatchObject({ smoothing: 5, geometrySteps: 25, geometryGuidance: undefined });
+    expect(again).toMatchObject({
+      ...cleaning,
+      smoothing: 5,
+      geometrySteps: 25,
+      geometryGuidance: undefined
+    });
+  });
+
+  it('ignores malformed optional cleaning settings in a saved preset', () => {
+    const older = { preset: 'game', faces: 60000, textureSize: 2048 };
+    expect(parseModelPreset(older)).toEqual(older);
+    expect(
+      parseModelPreset({
+        ...older,
+        removeHiddenWalls: 'false',
+        loosePieces: '0.001',
+        closeOpenings: null
+      })
+    ).toEqual(older);
   });
 
   it('ignore the resolution in a form that has none', () => {

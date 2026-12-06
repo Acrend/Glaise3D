@@ -244,3 +244,8 @@ export function animationDraftOf(params: unknown): AnimationDraft {
 export function isHeavyForRig(faceCount: unknown): boolean {
   return typeof faceCount === 'number' && faceCount > RIG_FACE_LIMIT;
 }
+
+/** Whether a 3D model reports openings, through which the skin weights of a rig leak. */
+export function isOpenForRig(openEdgeCount: unknown): boolean {
+  return typeof openEdgeCount === 'number' && openEdgeCount > 0;
+}

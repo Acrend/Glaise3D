@@ -113,6 +113,11 @@ TRELLIS.2, and RMBG-2.0 beside BiRefNet for the cut-out ([ADR
 set these choices for a size of card, and takes the Hugging Face token that some models ask for
 ([ADR 0032](../decisions/0032-a-hugging-face-token-entered-in-the-interface.md)).
 
+The cleaning of an export is back as well ([ADR
+0038](../decisions/0038-an-export-drops-the-walls-nobody-sees.md)): the walls no camera sees,
+which were half of the triangles and of the texture of every file, are removed, loose pieces go
+below a chosen share of the surface, and a model made for a rig has its openings closed.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, releases cut by a tag | The site is live and a tag pushed by the owner publishes a release |

@@ -8,6 +8,7 @@
     presetTextureSize,
     type ModelOptions
   } from '../jobs/model-settings';
+  import { factText } from '../jobs/facts';
   import type { Preset, Resolution } from '../jobs/params';
   import { CARE_LEVELS, careOf, careSteps } from '../jobs/presets';
   import { language, t } from '../state/language.svelte';
@@ -16,6 +17,7 @@
   import Icon from './Icon.svelte';
   import ModelPresetBar from './ModelPresetBar.svelte';
   import PresetButtons from './PresetButtons.svelte';
+  import SliderField from './SliderField.svelte';
 
   // `onPreset` and `onResolution` let the named presets set what the form above keeps (the export
   // preset, the resolution); a form that has no resolution leaves `resolution` out.
@@ -23,6 +25,7 @@
     task,
     preset,
     resolution,
+    forRig = false,
     options = $bindable(),
     onPreset,
     onResolution
@@ -30,6 +33,7 @@
     task: string;
     preset: Preset;
     resolution?: Resolution;
+    forRig?: boolean;
     options: ModelOptions;
     onPreset: (preset: Preset) => void;
     onResolution?: (resolution: Resolution) => void;
@@ -45,15 +49,21 @@
       hint: t('careSteps', { count: level.steps })
     }))
   );
+  const hasCleaning = $derived(
+    fields.removeHiddenWalls || fields.loosePieces || fields.closeOpenings
+  );
   const hasAdvanced = $derived(
-    fields.textureSize ||
+    hasCleaning ||
+      fields.textureSize ||
       fields.smoothing ||
       fields.sharpness ||
       fields.crispMetal ||
       fields.geometrySteps ||
       fields.geometryGuidance
   );
-  const modified = $derived(Object.keys(advancedModelOptionsParams(options, fields)).length > 0);
+  const modified = $derived(
+    Object.keys(advancedModelOptionsParams(options, fields, forRig)).length > 0
+  );
   // An omitted override is valid even when the schema excludes zero from its explicit values.
   const smoothingInput = $derived(
     options.smoothing === 0 &&
@@ -65,6 +75,14 @@
 
   function resetAdvanced() {
     Object.assign(options, DEFAULT_ADVANCED_MODEL_OPTIONS);
+  }
+
+  function percent(share: number): number {
+    return Number((share * 100).toPrecision(15));
+  }
+
+  function setLoosePieces(value: number) {
+    options.loosePieces = Number((value / 100).toPrecision(15));
   }
 </script>
 
@@ -135,6 +153,68 @@
           <Icon name="chevron" />
         </summary>
         <div class="advanced-body">
+          {#if hasCleaning}
+            <fieldset class="cleaning">
+              <legend class="label">{t('modelCleaning')}</legend>
+              {#if fields.removeHiddenWalls}
+                <div>
+                  <label class="chain-toggle">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      bind:checked={options.removeHiddenWalls}
+                      aria-describedby={`${id}-hidden-walls-hint`}
+                    />
+                    {t('modelRemoveHiddenWalls')}
+                  </label>
+                  <p class="hint" id={`${id}-hidden-walls-hint`}>
+                    {t('modelRemoveHiddenWallsHint')}
+                  </p>
+                </div>
+              {/if}
+              {#if fields.loosePieces}
+                <div class="field">
+                  <label class="label" for={`${id}-loose-pieces`}>{t('modelLoosePieces')}</label>
+                  <SliderField
+                    id={`${id}-loose-pieces`}
+                    value={percent(options.loosePieces)}
+                    min={percent(fields.loosePieces.min)}
+                    max={percent(fields.loosePieces.max)}
+                    fieldStep={0.05}
+                    exact
+                    unit="%"
+                    sliderLabel={t('modelLoosePieces')}
+                    fieldLabel={t('modelLoosePiecesExact')}
+                    increaseLabel={t('modelLoosePiecesMore')}
+                    decreaseLabel={t('modelLoosePiecesLess')}
+                    valueText={factText('loose_pieces', options.loosePieces, language.current)}
+                    describedby={`${id}-loose-pieces-hint`}
+                    oninput={setLoosePieces}
+                    oncommit={setLoosePieces}
+                  />
+                  <p class="hint" id={`${id}-loose-pieces-hint`}>{t('modelLoosePiecesHint')}</p>
+                </div>
+              {/if}
+              {#if fields.closeOpenings}
+                <div>
+                  <label class="chain-toggle">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      bind:checked={
+                        () => forRig || options.closeOpenings,
+                        (value) => (options.closeOpenings = value)
+                      }
+                      disabled={forRig}
+                      aria-describedby={`${id}-close-openings-hint`}
+                    />
+                    {t('modelCloseOpenings')}
+                  </label>
+                  <p class="hint" id={`${id}-close-openings-hint`}>{t('modelCloseOpeningsHint')}</p>
+                </div>
+              {/if}
+            </fieldset>
+          {/if}
           {#if fields.textureSize}
             <div class="field">
               <label class="label" for={`${id}-texture-size`}>{t('metaTextureSize')}</label>
@@ -268,6 +348,16 @@
 
   .advanced-body > button {
     justify-self: start;
+  }
+
+  .cleaning {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0 0 var(--space-2);
+    border: 0;
+    border-bottom: 1px solid var(--line);
   }
 
   .sharpness-label {

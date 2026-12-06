@@ -81,7 +81,7 @@
           settings.resolution,
           settings.preset,
           afterShape,
-          modelOptionsParams(settings.options, fields)
+          modelOptionsParams(settings.options, fields, settings.rig)
         )
       : []
   );
@@ -352,6 +352,7 @@
         />
         <ModelOptionsFields
           task={SHAPE_TASK}
+          forRig={settings.rig}
           preset={settings.rig ? 'game' : settings.preset}
           resolution={settings.resolution}
           bind:options={settings.options}

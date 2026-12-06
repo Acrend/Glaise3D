@@ -30,6 +30,8 @@ const MIN_FACES: u32 = 2_000;
 const MAX_FACES: u32 = 4_000_000;
 const TEXTURE_SIZES: [u32; 3] = [1024, 2048, 4096];
 const MAX_SMOOTHING: u32 = 40;
+const MAX_LOOSE_PIECES: f64 = 0.02;
+const SIMULATED_OPEN_EDGES: u32 = 84;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +57,12 @@ pub struct Params {
     sharpness: f64,
     #[serde(default)]
     crisp_metal: bool,
+    #[serde(default = "yes")]
+    remove_hidden_walls: bool,
+    #[serde(default = "default_loose_pieces")]
+    loose_pieces: f64,
+    #[serde(default)]
+    close_openings: bool,
     geometry_steps: Option<u32>,
     geometry_guidance: Option<f64>,
     pub simulate_failure: Option<SimulatedFailure>,
@@ -62,6 +70,10 @@ pub struct Params {
 
 fn yes() -> bool {
     true
+}
+
+fn default_loose_pieces() -> f64 {
+    0.001
 }
 
 /// The choices about the file change nothing in the simulated model: they are checked, and
@@ -82,6 +94,9 @@ struct Fine {
     smoothing: u32,
     sharpness: f64,
     crisp_metal: bool,
+    remove_hidden_walls: bool,
+    loose_pieces: f64,
+    close_openings: bool,
 }
 
 impl Fine {
@@ -99,6 +114,12 @@ impl Fine {
         if !(0.0..=1.0).contains(&self.sharpness) {
             return Err(format!("`sharpness` must be between 0 and 1, got {}", self.sharpness));
         }
+        if !(0.0..=MAX_LOOSE_PIECES).contains(&self.loose_pieces) {
+            return Err(format!(
+                "`loose_pieces` must be between 0 and {MAX_LOOSE_PIECES}, got {}",
+                self.loose_pieces
+            ));
+        }
         Ok(())
     }
 
@@ -108,6 +129,22 @@ impl Fine {
         metadata.insert("smoothing".into(), json!(self.smoothing));
         metadata.insert("sharpness".into(), json!(self.sharpness));
         metadata.insert("crisp_metal".into(), json!(self.crisp_metal));
+        metadata.insert("remove_hidden_walls".into(), json!(self.remove_hidden_walls));
+        metadata.insert("loose_pieces".into(), json!(self.loose_pieces));
+        metadata.insert("close_openings".into(), json!(self.close_openings));
+        let open_edges = if self.remove_hidden_walls {
+            metadata.insert("hidden_face_count".into(), metadata["face_count"].clone());
+            SIMULATED_OPEN_EDGES
+        } else {
+            0
+        };
+        if self.close_openings {
+            metadata.insert("closing_face_count".into(), json!(open_edges));
+        }
+        metadata.insert(
+            "open_edge_count".into(),
+            json!(if self.close_openings { 0 } else { open_edges }),
+        );
     }
 }
 
@@ -166,6 +203,9 @@ impl Params {
             smoothing: self.smoothing,
             sharpness: self.sharpness,
             crisp_metal: self.crisp_metal,
+            remove_hidden_walls: self.remove_hidden_walls,
+            loose_pieces: self.loose_pieces,
+            close_openings: self.close_openings,
         }
     }
 
@@ -251,6 +291,12 @@ pub struct ExportParams {
     sharpness: f64,
     #[serde(default)]
     crisp_metal: bool,
+    #[serde(default = "yes")]
+    remove_hidden_walls: bool,
+    #[serde(default = "default_loose_pieces")]
+    loose_pieces: f64,
+    #[serde(default)]
+    close_openings: bool,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -261,6 +307,9 @@ impl ExportParams {
             smoothing: self.smoothing,
             sharpness: self.sharpness,
             crisp_metal: self.crisp_metal,
+            remove_hidden_walls: self.remove_hidden_walls,
+            loose_pieces: self.loose_pieces,
+            close_openings: self.close_openings,
         }
     }
 
@@ -430,6 +479,23 @@ pub fn export_schema() -> Value {
                 "type": "boolean",
                 "default": false
             },
+            "remove_hidden_walls": {
+                "description": "Remove the triangles no camera around the model can see (the inner skin, what clothes cover): about half of them, which the visible surface then gets.",
+                "type": "boolean",
+                "default": true
+            },
+            "loose_pieces": {
+                "description": "Loose pieces smaller than this share of the surface are removed. 0 removes only dust.",
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": MAX_LOOSE_PIECES,
+                "default": default_loose_pieces()
+            },
+            "close_openings": {
+                "description": "Fill every opening left in the mesh, whatever its size: for a rig or a print. What is seen of the model does not change.",
+                "type": "boolean",
+                "default": false
+            },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -507,6 +573,23 @@ pub fn schema() -> Value {
             },
             "crisp_metal": {
                 "description": "Push an undecided metal map to metal or not metal: stylised subjects stop shining like chrome.",
+                "type": "boolean",
+                "default": false
+            },
+            "remove_hidden_walls": {
+                "description": "Remove the triangles no camera around the model can see (the inner skin, what clothes cover): about half of them, which the visible surface then gets.",
+                "type": "boolean",
+                "default": true
+            },
+            "loose_pieces": {
+                "description": "Loose pieces smaller than this share of the surface are removed. 0 removes only dust.",
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": MAX_LOOSE_PIECES,
+                "default": default_loose_pieces()
+            },
+            "close_openings": {
+                "description": "Fill every opening left in the mesh, whatever its size: for a rig or a print. What is seen of the model does not change.",
                 "type": "boolean",
                 "default": false
             },
@@ -672,16 +755,70 @@ mod tests {
             "sharpness": 0.5, "crisp_metal": true, "geometry_steps": 25, "faces": MAX_FACES
         });
         let params = Params::parse(&fine, dir.path()).unwrap();
-        let mut metadata = Map::new();
-        params.fine().report(&mut metadata, "game");
+        let metadata = params.write(dir.path(), Path::new("jobs/j")).unwrap().metadata;
         assert_eq!(metadata["texture_size"], 1024);
         assert_eq!(metadata["smoothing"], 8);
         assert_eq!(metadata["crisp_metal"], true);
         let plain = Params::parse(&json!({"image": "in.png", "preset": "game"}), dir.path());
-        let mut metadata = Map::new();
-        plain.unwrap().fine().report(&mut metadata, "game");
+        let metadata = plain.unwrap().write(dir.path(), Path::new("jobs/j")).unwrap().metadata;
         assert_eq!(metadata["texture_size"], 2048);
         assert_eq!(metadata["sharpness"], 0.0);
+    }
+
+    #[test]
+    fn both_tasks_report_the_cleaning_settings_and_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("in.png"), b"x").unwrap();
+        let output_dir = Path::new("jobs/j");
+        let output = dir.path().join(output_dir);
+        std::fs::create_dir_all(&output).unwrap();
+        for (settings, remove, loose, close, open, closing) in [
+            (json!({}), true, 0.001, false, 84, None),
+            (json!({"remove_hidden_walls": false, "loose_pieces": 0}), false, 0.0, false, 0, None),
+            (json!({"close_openings": true, "loose_pieces": 0.02}), true, 0.02, true, 0, Some(84)),
+            (
+                json!({"remove_hidden_walls": false, "loose_pieces": 0.01, "close_openings": true}),
+                false,
+                0.01,
+                true,
+                0,
+                Some(0),
+            ),
+        ] {
+            let mut generate = settings.clone();
+            generate["image"] = json!("in.png");
+            let params = Params::parse(&generate, dir.path()).unwrap();
+            let generated = params.write(&output, output_dir).unwrap();
+            let mut export = settings;
+            export["latent"] = json!(output_dir.join(LATENT_FILE));
+            let params = ExportParams::parse(&export, dir.path()).unwrap();
+            let exported = params.write(dir.path(), &output, output_dir).unwrap();
+
+            for metadata in [generated.metadata, exported.metadata] {
+                assert_eq!(metadata["remove_hidden_walls"], remove);
+                assert_eq!(metadata["loose_pieces"], loose);
+                assert_eq!(metadata["close_openings"], close);
+                assert_eq!(metadata["open_edge_count"], open);
+                assert_eq!(
+                    metadata.get("hidden_face_count"),
+                    remove.then_some(&metadata["face_count"])
+                );
+                let closing = closing.map(|count| json!(count));
+                assert_eq!(metadata.get("closing_face_count"), closing.as_ref());
+            }
+        }
+    }
+
+    #[test]
+    fn both_tasks_refuse_a_loose_piece_share_outside_the_bounds() {
+        let dir = tempfile::tempdir().unwrap();
+        for share in [-0.001, 0.021] {
+            let generate = json!({"image": "in.png", "loose_pieces": share});
+            let export = json!({"latent": "latent.json", "loose_pieces": share});
+            let expected = format!("`loose_pieces` must be between 0 and 0.02, got {share}");
+            assert_eq!(Params::parse(&generate, dir.path()).unwrap_err(), expected);
+            assert_eq!(ExportParams::parse(&export, dir.path()).unwrap_err(), expected);
+        }
     }
 
     #[test]

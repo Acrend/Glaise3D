@@ -219,3 +219,42 @@ test('Export again submits advanced texture and smoothing settings', async ({ pa
   await expect(card.getByText('Smoothing', { exact: true })).toBeVisible();
   await expect(card.getByText('8', { exact: true })).toBeVisible();
 });
+
+test('Export again reports the changed cleaning settings on the new version', async ({ page }, testInfo) => {
+  const stage = page.getByRole('region', { name: 'Result' });
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(
+    `A cleaning export teapot, ${testInfo.project.name} ${Date.now()}`,
+  );
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  await form.locator('summary').filter({ hasText: 'Advanced' }).click();
+  const cleaning = form.getByRole('group', { name: 'Cleaning' });
+  const removeWalls = cleaning.getByRole('switch', { name: 'Remove hidden walls' });
+  const closeOpenings = cleaning.getByRole('switch', { name: 'Close the openings' });
+  const loosePieces = cleaning.getByRole('slider', { name: 'Loose pieces' });
+  await expect(removeWalls).toBeVisible();
+  await expect(removeWalls).toBeChecked();
+  await expect(closeOpenings).toBeVisible();
+  await expect(closeOpenings).not.toBeChecked();
+  await expect(loosePieces).toBeVisible();
+  await expect(loosePieces).toHaveValue('0.1');
+  await expect(cleaning.getByRole('spinbutton', { name: 'Loose pieces (%)' })).toHaveValue('0.1');
+  await closeOpenings.check();
+  await removeWalls.uncheck();
+  await screenshot(page, testInfo, '41-cleaning');
+
+  await form.getByRole('button', { name: 'Export again' }).click();
+  await showSceneOnPhone(page);
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  const card = stage.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText('Openings closed', { exact: true })).toBeVisible();
+  await expect(card.getByText('Hidden walls kept', { exact: true })).toBeVisible();
+  await expect(card.getByText('Open edges', { exact: true })).toBeVisible();
+});
