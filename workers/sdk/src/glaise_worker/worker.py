@@ -103,6 +103,15 @@ class Worker:
     def unload(self) -> None:
         """Drop the model from memory. It may be called when nothing is loaded. Default: nothing."""
 
+    def model_gone(self) -> bool:
+        """True when the model the SDK placed on the GPU is no longer there. Default: False.
+
+        Override it when the model lives in something that can stop on its own, such as a child
+        process that a cancellation kills or that the system ends: the SDK then reports no model
+        and calls `load` again before the next job that needs it.
+        """
+        return False
+
     def on_config(self) -> None:
         """Called after the budgets changed: adjust what you can (batch sizes, offloading)."""
 

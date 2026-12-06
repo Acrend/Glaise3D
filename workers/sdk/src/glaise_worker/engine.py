@@ -150,15 +150,17 @@ class Engine:
             if managed
             else None
         )
+        gone = self._model_gone()
         with self._lock:
             resident = self._resident
+            placement = "none" if gone and self._placement == "gpu" else self._placement
             job = replace(self._job, progress=replace(self._job.progress)) if self._job else None
             return WorkerStatus(
                 name=self.worker.name,
                 busy=self._is_busy(),
                 model=ModelStatus(
-                    placement=self._placement,
-                    id=resident.id if resident and self._placement != "none" else None,
+                    placement=placement,
+                    id=resident.id if resident and placement != "none" else None,
                 ),
                 job=job,
                 memory=report,
@@ -175,6 +177,13 @@ class Engine:
         except Exception:
             log.exception("vram_used_mb() failed; reporting 0")
             return 0
+
+    def _model_gone(self) -> bool:
+        try:
+            return bool(self.worker.model_gone())
+        except Exception:
+            log.exception("model_gone() failed; trusting the placement")
+            return False
 
     def _vram_peak_mb(self) -> int:
         try:
@@ -263,7 +272,7 @@ class Engine:
     def _must_load(self, model_id: str | None) -> bool:
         with self._lock:
             on_gpu = self._placement == "gpu" and self._resident and self._resident.id == model_id
-        return model_id is not None and not on_gpu
+        return model_id is not None and not (on_gpu and not self._model_gone())
 
     def _begin(
         self, job_id: str, kind: WorkerJobKind, loading: bool, model: str | None = None
@@ -461,7 +470,10 @@ class Engine:
         with self._lock:
             resident, placement = self._resident, self._placement
         if resident == model and placement == "gpu":
-            return False
+            if not self._model_gone():
+                return False
+            self._lose_model()  # it stopped on its own: clear what is left, then load it again
+            resident = None
         if resident is not None and resident != model and placement != "none":
             self._lose_model()  # another model occupies the worker: it leaves first
             # The peak of the job is what its own model needs, not what the one before held.

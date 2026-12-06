@@ -119,3 +119,36 @@ def test_a_legacy_task_can_still_take_model_as_a_file_parameter(tmp_path):
     job = engine.status().job
     assert job.state == "succeeded", job.error
     assert job.result.metadata["source"] == "previous.glb"
+
+
+def test_a_model_that_stopped_on_its_own_is_reported_gone_and_loaded_again(tmp_path):
+    # A model living in a child process can stop while the SDK counts it on the GPU (the judge's
+    # llama-server after a cancellation): `model_gone` lets the worker say so.
+    class ChildWorker(DemoWorker):
+        def __init__(self):
+            super().__init__(speed=0.02)
+            self.loads = []
+            self.gone = False
+
+        def load(self, model: Model, job: Job) -> None:
+            self.loads.append(model.id)
+            self.gone = False
+            super().load(model, job)
+
+        def model_gone(self) -> bool:
+            return self.gone
+
+    worker = ChildWorker()
+    engine = Engine(worker, tmp_path)
+    engine.run(run_request("first"))
+    engine._thread.join(5)
+    assert engine.status().model.placement == "gpu"
+
+    worker.gone = True
+    assert (engine.status().model.placement, engine.status().model.id) == ("none", None)
+    engine.run(run_request("second"))
+    engine._thread.join(5)
+    status = engine.status()
+    assert status.job.state == "succeeded", status.job.error
+    assert worker.loads == ["demo-model", "demo-model"]
+    assert status.model.placement == "gpu"
