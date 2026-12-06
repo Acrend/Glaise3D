@@ -6,9 +6,11 @@ sidebar:
 ---
 
 > [!NOTE]
-> This page is a plan, not a decision. [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md)
-> keeps the form of the packages open until 1.0.0. When the first step starts, a new record will
-> fix the choices made here and supersede it.
+> This page is a plan. What is decided is in
+> [ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes
+> [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
+> engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
+> archives.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
 Docker Compose. A native package removes Docker from what a user must install. Linux comes first:
@@ -96,7 +98,7 @@ and keeps its log.
 
 - Outcome: one command starts everything, once the engines exist.
 - Work: a launcher in `glaise-server` (which worker, which command, which port), a pure rule in
-  `glaise-core` for restarts, and the record that supersedes ADR 0014.
+  `glaise-core` for restarts.
 
 ### Step 3: engines installed from the interface
 
@@ -147,8 +149,8 @@ anything on the maintainer's own.
 
 ### What the owner must decide or provide for Linux
 
-- **Accept the record** that supersedes ADR 0014 when step 2 starts (Docker stops being the only
-  way to start workers).
+- **Accepted:** ADR 0037 supersedes ADR 0014. Step 2 still changes how workers start: Docker
+  stops being the only way.
 - **The publication of compiled wheels and binaries** in the release: their licences allow it
   (flash-attn BSD, llama.cpp MIT, Blender GPL as a separate program, as in the images), but it makes
   the release publish more than images.
@@ -199,10 +201,10 @@ One issue per step or track, in the order they are meant to be taken:
 
 | Order | Issue | Step or track |
 | --- | --- | --- |
-| 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives |
+| 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives (done in #31) |
 | 2 | [#21](https://github.com/Acrend/Glaise3D/issues/21) | Windows W1: the GPU path through WSL 2 |
 | 3 | [#22](https://github.com/Acrend/Glaise3D/issues/22) | macOS M1: the Mac as a client of a GPU machine |
-| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers, with the record that supersedes ADR 0014 |
+| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers |
 | 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
 | 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
 | 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |

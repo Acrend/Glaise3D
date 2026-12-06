@@ -130,12 +130,13 @@ set these choices for a size of card, and takes the Hugging Face token that some
 The [parity page](parity.md) follows the checklist line by line: what is done, in which version
 the rest is planned, and what is proposed to be left out of 1.0.
 
-After 1.0.0: installable packages for Linux, Windows and macOS. Their form is deliberately [left
-open](../decisions/0014-desktop-packaging-stays-open.md) until the application runs well in
-containers. The [native packages](../architecture/native-packages.md) page plans Linux first, as one
-small package (an AppImage first) whose engines, PyTorch and the CUDA libraries, are installed from
-the interface like the models, and lists the tracks open for Windows (WSL 2 first) and macOS (a
-client of a GPU machine first, then what Metal can run).
+Installable packages for Linux, Windows and macOS: Linux comes first, before 1.0.0 ([ADR
+0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes [ADR
+0014](../decisions/0014-desktop-packaging-stays-open.md)). Each release already carries the demo as
+a Linux archive that runs without Docker. The [native packages](../architecture/native-packages.md)
+page plans the rest: one small package (an AppImage first) whose engines, PyTorch and the CUDA
+libraries, are installed from the interface like the models, and the tracks open for Windows (WSL 2
+first) and macOS (a client of a GPU machine first, then what Metal can run).
 
 Candidates looked at and not started, none of them decided:
 
