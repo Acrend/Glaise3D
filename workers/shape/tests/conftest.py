@@ -78,7 +78,7 @@ def backend() -> FakeBackend:
 
 @pytest.fixture
 def folders(tmp_path: Path) -> Folders:
-    return Folders(*(tmp_path / name for name in ("trellis", "decoder", "encoder", "cut_out")))
+    return Folders(*(tmp_path / name for name in ("trellis", "decoder", "encoder")))
 
 
 @pytest.fixture
@@ -92,7 +92,9 @@ def worker(backend: FakeBackend, folders: Folders, weight_reads: list[int]) -> S
         weight_reads.append(1)
         return folders
 
-    return ShapeWorker(backend=backend, find_weights=find_weights)
+    worker = ShapeWorker(backend=backend, find_weights=find_weights)
+    worker._cutouts.cut = lambda selected, image, job: backend.cut_out(None, image)
+    return worker
 
 
 def make_job(tmp_path: Path, cancel: threading.Event | None = None) -> tuple[Job, list[Progress]]:

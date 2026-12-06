@@ -62,13 +62,13 @@ def is_cut_out(image: Image.Image) -> bool:
     return float((alpha < 128).mean()) >= MIN_TRANSPARENT_SHARE
 
 
-def frame_subject(cut_out: Image.Image, side: int = MODEL_SIDE) -> Image.Image:
+def frame_subject(cut_out: Image.Image, side: int = MODEL_SIDE, *, pad: float = 1.0) -> Image.Image:
     """From a cut-out RGBA picture, the square RGB picture the model reads.
 
     The square is that of `subject_square`, reduced to `side` at most. The colours are multiplied
     by the transparency, which leaves the subject on black.
     """
-    square = subject_square(cut_out)
+    square = subject_square(cut_out, pad=pad)
     if square.width > side:
         square = square.resize((side, side), Image.Resampling.LANCZOS)
 
@@ -80,7 +80,7 @@ def frame_subject(cut_out: Image.Image, side: int = MODEL_SIDE) -> Image.Image:
 def kept_cut_out(cut_out: Image.Image, side: int = KEPT_CUT_OUT_SIDE) -> Image.Image:
     """The RGBA square of the subject, reduced to `side` at most: what the export projects.
 
-    It is framed exactly as the picture the model reads, so the model fills it the same way.
+    The square stays tight around the subject, including when Pixal3D reads a padded frame.
     """
     square = subject_square(cut_out)
     if square.width > side:
@@ -88,7 +88,7 @@ def kept_cut_out(cut_out: Image.Image, side: int = KEPT_CUT_OUT_SIDE) -> Image.I
     return square
 
 
-def subject_square(cut_out: Image.Image) -> Image.Image:
+def subject_square(cut_out: Image.Image, *, pad: float = 1.0) -> Image.Image:
     """The RGBA square centred on the subject and as large as its longest side.
 
     It may reach outside the picture, where it is transparent.
@@ -102,6 +102,7 @@ def subject_square(cut_out: Image.Image) -> Image.Image:
     extent = max(int(columns.max()) - int(columns.min()), int(rows.max()) - int(rows.min())) + 1
     # Round the corner once and add the extent: rounding both ends could make the box one pixel
     # wider or narrower than it is tall (halves round to even), and the picture must be square.
+    extent = round(extent * pad)
     left = round(centre_x - extent / 2)
     top = round(centre_y - extent / 2)
     box = (left, top, left + extent, top + extent)

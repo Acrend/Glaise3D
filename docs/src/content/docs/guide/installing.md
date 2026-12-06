@@ -126,7 +126,10 @@ token in your Hugging Face settings, and start the application with it:
 HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
-The token is used for that download and nothing else.
+The same token can download BRIA RMBG-2.0 if its account has accepted access on the
+[BRIA model page](https://huggingface.co/briaai/RMBG-2.0). BiRefNet is the default background
+remover. To use the non-commercial RMBG-2.0 weights, download them through the Models window
+and select `cutout: rmbg-2.0` for `shape.generate`.
 
 ## What the first start downloads
 

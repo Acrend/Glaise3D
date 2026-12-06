@@ -29,8 +29,6 @@ OnStep = Callable[[str, int, int], None]
 # TRELLIS.2 names its three sizes this way. The two larger ones first sample the shape at 512,
 # then refine it ("cascade").
 PIPELINE_TYPES = {512: "512", 1024: "1024_cascade", 1536: "1536_cascade"}
-# Side of the square the cut-out model reads.
-CUT_OUT_SIDE = 1024
 
 
 @dataclass(frozen=True)
@@ -40,10 +38,43 @@ class Folders:
     trellis: Path  # microsoft/TRELLIS.2-4B: pipeline.json and ckpts/
     structure_decoder: Path  # microsoft/TRELLIS-image-large: one decoder TRELLIS.2 reuses
     image_encoder: Path  # facebook/dinov3-vitl16-pretrain-lvd1689m
-    cut_out: Path  # ZhengPeng7/BiRefNet
 
 
-class TrellisBackend:
+class Backend:
+    """Memory operations shared by the low-VRAM shape pipelines."""
+
+    def to_gpu(self, pipe: Any) -> None:
+        """Nothing to move: each network goes to the GPU for its own step (see the module)."""
+
+    def to_ram(self, pipe: Any) -> None:
+        """Bring back whatever a stopped job left on the GPU, and empty PyTorch's cache."""
+        for network in self._networks(pipe):
+            network.to("cpu")
+        gc.collect()
+        torch_memory.empty_cache()
+
+    def _decode(self, pipe: Any, latent: Latent, sparse_tensor: Any) -> Any:
+        import torch
+
+        try:
+            with torch.inference_mode():
+                shape = sparse_tensor(
+                    feats=torch.from_numpy(latent.shape).cuda(),
+                    coords=torch.from_numpy(latent.coords).cuda(),
+                )
+                texture = shape.replace(torch.from_numpy(latent.texture).cuda())
+                return pipe.decode_latent(shape, texture, latent.grid_size)[0]
+        except BaseException:
+            self.to_ram(pipe)
+            raise
+
+    def release(self) -> None:
+        """After a job: drop what Python no longer references and empty PyTorch's cache."""
+        gc.collect()
+        torch_memory.empty_cache()
+
+
+class TrellisBackend(Backend):
     def open_pipeline(self, folders: Folders) -> Any:
         """Read every network into RAM. Nothing goes to the GPU yet."""
         # TRELLIS.2 reads these when it is imported. The image sets them too; they are repeated
@@ -51,7 +82,6 @@ class TrellisBackend:
         os.environ.setdefault("ATTN_BACKEND", "sdpa")
         os.environ.setdefault("SPARSE_CONV_BACKEND", "flex_gemm")
         import torch
-        from transformers import AutoModelForImageSegmentation
         from trellis2 import models
         from trellis2.modules import image_feature_extractor
         from trellis2.pipelines import Trellis2ImageTo3DPipeline, samplers
@@ -66,7 +96,7 @@ class TrellisBackend:
         args = json.loads((folders.trellis / "pipeline.json").read_text(encoding="utf-8"))["args"]
         networks = {}
         for name, where in args["models"].items():
-            networks[name] = models.from_pretrained(str(_checkpoint(folders, where)))
+            networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
         pipe = Trellis2ImageTo3DPipeline(networks)
         for stage in ("sparse_structure", "shape_slat", "tex_slat"):
             sampler = args[f"{stage}_sampler"]
@@ -83,62 +113,8 @@ class TrellisBackend:
         pipe.low_vram = True
         pipe._device = torch.device("cuda")  # where each network goes for its own step
 
-        # TRELLIS.2 closes the holes of the raw mesh with CuMesh right after decoding. CuMesh
-        # allocates GPU memory by itself and cannot reuse what PyTorch keeps in its cache: the
-        # cache is emptied between the two (the prototype ran out of memory there otherwise).
-        decode_textures = pipe.decode_tex_slat
-
-        def decode_textures_then_release(*args: Any, **kwargs: Any) -> Any:
-            decoded = decode_textures(*args, **kwargs)
-            gc.collect()
-            torch.cuda.empty_cache()
-            return decoded
-
-        pipe.decode_tex_slat = decode_textures_then_release
-
-        # The repository of the cut-out model holds its own code, which transformers runs: the
-        # folder is a revision pinned in `weights.py`, never "the latest".
-        pipe.glaise_cut_out = AutoModelForImageSegmentation.from_pretrained(
-            str(folders.cut_out), trust_remote_code=True
-        ).eval()
+        release_before_cumesh(pipe)
         return pipe
-
-    def to_gpu(self, pipe: Any) -> None:
-        """Nothing to move: each network goes to the GPU for its own step (see the module)."""
-
-    def to_ram(self, pipe: Any) -> None:
-        """Bring back whatever a stopped job left on the GPU, and empty PyTorch's cache."""
-        for network in _networks(pipe):
-            network.to("cpu")
-        gc.collect()
-        torch_memory.empty_cache()
-
-    def cut_out(self, pipe: Any, picture: Any) -> Any:
-        """An RGB picture in, the same picture with the subject's transparency (RGBA) out."""
-        import numpy as np
-        import torch
-        import torch.nn.functional as F
-        from PIL import Image
-
-        network = pipe.glaise_cut_out
-        pixels = torch.from_numpy(np.asarray(picture.convert("RGB"))).permute(2, 0, 1).float() / 255
-        mean = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
-        deviation = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
-        batch = F.interpolate(
-            pixels.unsqueeze(0), size=(CUT_OUT_SIDE, CUT_OUT_SIDE), mode="bilinear", antialias=True
-        )
-        batch = (batch - mean) / deviation
-        network.to("cuda")
-        try:
-            with torch.inference_mode():
-                opacity = network(batch.to("cuda"))[-1].sigmoid().float().cpu()
-        finally:
-            network.to("cpu")
-        opacity = F.interpolate(opacity, size=(picture.height, picture.width), mode="bilinear")
-        alpha = Image.fromarray((opacity[0, 0].clamp(0, 1) * 255).round().byte().numpy(), "L")
-        result = picture.convert("RGB").copy()
-        result.putalpha(alpha)
-        return result
 
     def generate(
         self,
@@ -163,7 +139,7 @@ class TrellisBackend:
         # TRELLIS.2 reports its sampling loops through tqdm, which it imports in this module:
         # ours takes its place for the time of this run.
         upstream_tqdm = flow_euler.tqdm
-        flow_euler.tqdm = _progress_reporter(on_step)
+        flow_euler.tqdm = progress_reporter(on_step)
         try:
             with torch.inference_mode():
                 meshes, (shape_latent, texture_latent, grid_size) = pipe.run(
@@ -180,35 +156,17 @@ class TrellisBackend:
             raise
         finally:
             flow_euler.tqdm = upstream_tqdm
-        latent = Latent(
-            shape=shape_latent.feats.float().cpu().numpy(),
-            texture=texture_latent.feats.float().cpu().numpy(),
-            coords=shape_latent.coords.cpu().numpy(),
-            grid_size=int(grid_size),
-        )
+        latent = Latent.from_sample(shape_latent, texture_latent, grid_size)
         return meshes[0], latent
 
     def decode(self, pipe: Any, latent: Latent) -> Any:
         """The mesh and its volume again, from a saved latent: seconds instead of a generation."""
-        import torch
         from trellis2.modules.sparse import SparseTensor
 
-        try:
-            with torch.inference_mode():
-                shape = SparseTensor(
-                    feats=torch.from_numpy(latent.shape).cuda(),
-                    coords=torch.from_numpy(latent.coords).cuda(),
-                )
-                texture = shape.replace(torch.from_numpy(latent.texture).cuda())
-                return pipe.decode_latent(shape, texture, latent.grid_size)[0]
-        except BaseException:
-            self.to_ram(pipe)
-            raise
+        return self._decode(pipe, latent, SparseTensor)
 
-    def release(self) -> None:
-        """After a job: drop what Python no longer references and empty PyTorch's cache."""
-        gc.collect()
-        torch_memory.empty_cache()
+    def _networks(self, pipe: Any) -> list[Any]:
+        return [*pipe.models.values(), pipe.image_cond_model]
 
 
 @dataclass
@@ -219,16 +177,34 @@ class Latent:
     texture: Any  # [N, C] features of the texture latent
     coords: Any  # [N, 4] batch index and voxel of each feature
     grid_size: int  # 512, 1024 or 1536
+    engine: str | None = None  # absent for TRELLIS.2 and older files
+    camera: dict[str, float] | None = None
+
+    @classmethod
+    def from_sample(cls, shape: Any, texture: Any, grid_size: int, **metadata: Any) -> Latent:
+        return cls(
+            shape=shape.feats.float().cpu().numpy(),
+            texture=texture.feats.float().cpu().numpy(),
+            coords=shape.coords.cpu().numpy(),
+            grid_size=int(grid_size),
+            **metadata,
+        )
 
     def save(self, path: Path) -> None:
         import numpy as np
 
+        metadata = {}
+        if self.engine is not None:
+            metadata["engine"] = self.engine
+        if self.camera is not None:
+            metadata["camera"] = json.dumps(self.camera)
         np.savez_compressed(
             path,
             shape=self.shape,
             texture=self.texture,
             coords=self.coords,
             grid_size=self.grid_size,
+            **metadata,
         )
 
     @staticmethod
@@ -242,10 +218,12 @@ class Latent:
                 texture=stored["texture"],
                 coords=stored["coords"],
                 grid_size=int(stored["grid_size"]),
+                engine=str(stored["engine"]) if "engine" in stored else None,
+                camera=json.loads(str(stored["camera"])) if "camera" in stored else None,
             )
 
 
-def _checkpoint(folders: Folders, where: str) -> Path:
+def checkpoint(folders: Folders, where: str) -> Path:
     """The path (without extension) of a checkpoint named in pipeline.json.
 
     Most are relative to TRELLIS.2's own repository ("ckpts/name"). One is written as
@@ -257,11 +235,20 @@ def _checkpoint(folders: Folders, where: str) -> Path:
     return folders.structure_decoder / inside
 
 
-def _networks(pipe: Any) -> list[Any]:
-    return [*pipe.models.values(), pipe.image_cond_model, pipe.glaise_cut_out]
+def release_before_cumesh(pipe: Any) -> None:
+    """Empty PyTorch's cache before CuMesh starts allocating memory from CUDA directly."""
+    decode_textures = pipe.decode_tex_slat
+
+    def decode_textures_then_release(*args: Any, **kwargs: Any) -> Any:
+        decoded = decode_textures(*args, **kwargs)
+        gc.collect()
+        torch_memory.empty_cache()
+        return decoded
+
+    pipe.decode_tex_slat = decode_textures_then_release
 
 
-def _progress_reporter(on_step: OnStep) -> Any:
+def progress_reporter(on_step: OnStep) -> Any:
     """A stand-in for tqdm that forwards each step of a sampling loop to `on_step`."""
 
     class Reporter:
