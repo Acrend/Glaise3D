@@ -196,6 +196,10 @@ beside the model, an artefact of role `views`: one PNG board that shows the mode
 with its colours, then in plain clay. The task `model.review` names a board, optionally the
 picture the model was made from, and answers with a `Review` on the criteria of a model.
 
+Both review tasks accept an optional `params.model` in `POST /api/v1/jobs`. The default is
+`qwen3.5-9b`. Choose `gemma-4-12b` or `qwen3.8-27b` for another opinion. The judge worker stops
+the current llama.cpp server before loading a different judge.
+
 Errors carry a stable `code` for programs (`invalid_params`, `not_found`, `conflict`, `busy`,
 `out_of_memory`, `model_missing`, `worker_unavailable`, `interrupted`, `unauthorized`,
 `forbidden`, `too_many_attempts`, `internal`) and a `message` for people. `unauthorized`,

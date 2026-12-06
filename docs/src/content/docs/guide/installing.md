@@ -141,6 +141,12 @@ job needs it, into the `models` volume; later starts reuse it.
 That makes about 44 GB for the whole chain. The picture, 3D model, review and rig sizes come
 from the header of `compose.gpu.yaml`, the animation size from the README.
 
+The judge also offers Gemma 4 12B (about 13 GB to download) and Qwen3.8 27B (about 21 GB).
+Both weights use Apache-2.0. Select them for either review task through the
+[API](../architecture/protocol.md#public-api), or manage their files in the Models window.
+The first use of a cache copied from the prototype needs access to Hugging Face to verify the
+files and record that the cache is complete. Matching files are reused.
+
 **UniMate forbids commercial use**, and so does what it makes. It is therefore never downloaded
 on its own: the interface asks for your agreement first, on a screen titled "The animation model
 must be downloaded first", with the button "Download and animate". What a result may be used

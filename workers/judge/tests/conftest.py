@@ -50,14 +50,16 @@ class FakeServer:
     def __init__(self, answer: Any = None) -> None:
         self.alive = False
         self.started: list[tuple[Path, Path]] = []
+        self.contexts: list[int] = []
         self.stopped = 0
         self.bodies: list[dict[str, Any]] = []
         self.text = json.dumps(GOOD_ANSWER if answer is None else answer)
 
-    def start(self, model: Path, projector: Path, check: Any) -> None:
+    def start(self, model: Path, projector: Path, check: Any, *, context_tokens: int) -> None:
         check()
         self.alive = True
         self.started.append((model, projector))
+        self.contexts.append(context_tokens)
 
     def stop(self) -> None:
         self.alive = False

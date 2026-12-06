@@ -54,7 +54,9 @@ class LlamaServer:
     def alive(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
-    def command(self, model: Path, projector: Path) -> list[str]:
+    def command(
+        self, model: Path, projector: Path, *, context_tokens: int = CONTEXT_TOKENS
+    ) -> list[str]:
         return [
             self._binary,
             "--model", str(model),
@@ -62,7 +64,7 @@ class LlamaServer:
             "--host", "127.0.0.1",
             "--port", str(self._port),
             "--n-gpu-layers", "999",  # every layer on the GPU
-            "--ctx-size", str(CONTEXT_TOKENS),
+            "--ctx-size", str(context_tokens),
             "--parallel", "1",  # one review at a time: the whole context is for it
             "--jinja",  # the model's own chat template
             "--no-webui",
@@ -77,12 +79,14 @@ class LlamaServer:
         projector: Path,
         check: Callable[[], None],
         timeout_s: float = START_TIMEOUT_S,
+        *,
+        context_tokens: int = CONTEXT_TOKENS,
     ) -> None:
         """Start the server and wait until the model answers. `check` raises to cancel."""
         self.stop()
         self._last_lines.clear()
         self._process = self._popen(
-            self.command(model, projector),
+            self.command(model, projector, context_tokens=context_tokens),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

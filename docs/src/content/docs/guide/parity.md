@@ -60,7 +60,8 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | --- | --- |
 | A local vision model marks criteria from 0 to 10; a mark out of 100, capped by serious defects | Done |
 | Boards of six views, with the colours and in clay | Done, by the fast renderer |
-| Several judges; boards drawn by Blender | Drop proposed: the smallest judge is the only one that fits beside the other models, and the prototype measured the same verdicts on both kinds of boards |
+| Several judges | Both review tasks offer Qwen3.5 9B by default, Gemma 4 12B, and Qwen3.8 27B through the API. Only one judge is loaded at a time. |
+| Boards drawn by Blender | Drop proposed: the prototype measured the same verdicts on both kinds of boards |
 | Duels against the starting export after a refinement | Drop proposed, with the refinements they guarded |
 
 ## Rig and animation
