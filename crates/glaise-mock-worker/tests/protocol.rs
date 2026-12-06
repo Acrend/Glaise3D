@@ -337,6 +337,20 @@ fn glb_json(glb: &[u8]) -> Value {
 }
 
 #[tokio::test]
+async fn the_simulated_shape_models_carry_the_conditions_of_the_real_ones() {
+    use glaise_protocol::worker::CommercialUse;
+    let worker = start(ProfileKind::Shape, FAST).await;
+    let response =
+        worker.http.get(format!("{}/v1/manifest", worker.base)).send().await.expect("request");
+    let manifest: WorkerManifest = response.json().await.expect("manifest");
+    for id in ["trellis-2-4b", "pixal3d"] {
+        let model = manifest.models.iter().find(|model| model.id == id).expect("shape model");
+        assert_eq!(model.licence.name, "MIT, with DINOv3 under the DINOv3 License");
+        assert_eq!(model.licence.commercial_use, CommercialUse::Conditional);
+    }
+}
+
+#[tokio::test]
 async fn rig_and_animation_manifests_deserialise_and_speak_protocol_one() {
     use glaise_protocol::worker::CommercialUse;
     for (profile, name, task, model, commercial_use) in [
