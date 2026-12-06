@@ -70,9 +70,11 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Feature of the prototype | In the rewrite |
 | --- | --- |
 | Rig by SkinTokens, one to three tries with the best kept, smoothed weights | Done |
-| Rig by UniRig | Drop proposed: SkinTokens scored better on nine models of nine |
+| Rig by UniRig | Available through `rig.generate` with `model: "unirig"` and the GLB path in `source_model`. SkinTokens remains the default. |
 | Clips from a sentence, several tries ranked by measured defects, loop, the full set (idle, walk, run, jump, attack) | Clips from a sentence, one to four tries ranked by measured defects, loop: done. The animation model is not free for commercial use: it is downloaded only when the user agrees. The full set in one go: done |
 | Cloth with spring bones | Drop proposed: still "running-in" in the prototype |
+
+UniRig can omit bones such as tails and wings. A new seed can produce a different skeleton.
 
 ## Pieces and assembly
 

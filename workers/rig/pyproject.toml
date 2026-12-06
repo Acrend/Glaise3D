@@ -5,13 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "glaise-rig"
 version = "0.0.0"
-description = "Rig worker of Glaise3D: a skeleton and skin weights for a 3D model, with SkinTokens."
+description = "Rig worker of Glaise3D: a skeleton and skin weights with SkinTokens or UniRig."
 license = "Apache-2.0"
 # The same Python as the tool it starts (see tool/pyproject.toml), so that the image holds one.
 requires-python = ">=3.11,<3.12"
-# SkinTokens runs as a child process in an environment of its own (tool/): no machine-learning
-# library is needed here. numpy and scipy measure a rig and retouch its weights; the Hub library
-# downloads the model's files. Versions are pinned by uv.lock, not here.
+# SkinTokens and UniRig run in their own environments (tool/ and unirig-tool/). NumPy and SciPy
+# measure a rig and retouch its weights. The Hub library downloads the model's files.
 dependencies = [
   "glaise-worker",
   "huggingface_hub[hf_xet]",
@@ -22,8 +21,7 @@ dependencies = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/glaise_rig"]
 
-# The unit tests need neither a GPU nor SkinTokens: the child process is replaced by a fake, and
-# the measures run on small rigs written by the tests.
+# The unit tests replace the GPU tools with fakes and measure small rigs written by the tests.
 [dependency-groups]
 test = ["pytest>=8", "numpy", "scipy"]
 

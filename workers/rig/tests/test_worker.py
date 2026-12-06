@@ -19,15 +19,19 @@ def rig(worker, tmp_path, model, cancel=None, job_id="j", **params):
     return worker.rig(parse(RigParams, {"model": model, **params}), job), seen
 
 
-def test_the_manifest_names_the_worker_its_model_and_its_task(tmp_path):
+def test_the_manifest_names_the_worker_its_models_and_its_task(tmp_path):
     manifest = Engine(RigWorker(), tmp_path).manifest()
     assert manifest.name == "rig"
-    assert [(m.id, m.licence.name, m.licence.commercial_use) for m in manifest.models] == [
-        ("skintokens", "MIT", "allowed")
+    assert [(m.id, m.role, m.licence.name, m.licence.commercial_use) for m in manifest.models] == [
+        ("skintokens", "rig", "MIT", "allowed"),
+        ("unirig", "rig", "MIT", "allowed"),
     ]
     (task,) = manifest.tasks
     assert (task.name, task.model) == ("rig.generate", "skintokens")
-    assert task.params_schema["required"] == ["model"]
+    assert task.models == ["skintokens", "unirig"]
+    assert task.params_schema["required"] == ["source_model"]
+    choice = task.params_schema["properties"]["model"]
+    assert (choice["enum"], choice["default"]) == (["skintokens", "unirig"], "skintokens")
     tries = task.params_schema["properties"]["tries"]
     assert (tries["minimum"], tries["maximum"], tries["default"]) == (1, 3, 1)
 
