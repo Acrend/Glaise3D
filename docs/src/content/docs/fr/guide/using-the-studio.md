@@ -118,7 +118,8 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
   sont 12 et 7,5) : plus de pas affinent les formes et allongent le calcul en proportion. Vider
   **Lissage**, **Pas de géométrie** ou **Guidage de la géométrie** revient à la valeur du modèle.
   **Réinitialiser** les remet tous à zéro, et la fiche d'identité d'un modèle montre ceux avec
-  lesquels il a été fait.
+  lesquels il a été fait. Sa carte **Informations** donne les faces demandées et obtenues, la
+  rotation appliquée pour le redresser, et si l'image a été projetée sur la texture.
 
 Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvelle variante 3D** ouvre
 **Éditer** sur le formulaire qui en fait une, le focus sur son premier choix, **Finesse de la
