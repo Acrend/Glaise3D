@@ -84,6 +84,10 @@ English and French home pages share the landing in `docs/src/landing/`. See the
 [documentation record](../decisions/0013-documentation-with-astro-starlight.md#landing-page)
 for the landing files and the source of its measurement figures.
 
+The documentation pages take the fonts and the palette of the landing from
+`docs/src/styles/custom.css`: Starlight's colour variables for both themes, then a few rules for
+titles, tables and asides.
+
 ## Labels
 
 | Label | Meaning |

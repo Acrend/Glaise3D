@@ -1,12 +1,235 @@
-/* Glaise3D brand colour: the clay orange of the prototype's interface. */
+/* Glaise3D documentation theme. Same type and palette as the landing page and the studio:
+   Fraunces for titles, Manrope for text, JetBrains Mono for code; clay orange on warm greys.
+   Starlight reads the --sl-* variables; the rules below only adjust what variables cannot. */
+
+/* ---------- Palette ---------- */
+
+/* Dark theme (Starlight's default): the night clay of the landing page. */
 :root {
-  --sl-color-accent-low: #4a2110;
-  --sl-color-accent: #e0703a;
-  --sl-color-accent-high: #f6c9b2;
+  --sl-color-accent-low: #47200f;
+  --sl-color-accent: #e8743b;
+  --sl-color-accent-high: #fbc9a4;
+  --sl-color-white: #f6ece4;
+  --sl-color-gray-1: #efe3d9;
+  --sl-color-gray-2: #cbbdb2;
+  --sl-color-gray-3: #a79a90;
+  --sl-color-gray-4: #5e514a;
+  --sl-color-gray-5: #2e2623;
+  --sl-color-gray-6: #1a1513;
+  --sl-color-black: #0d0a09;
+  --sl-color-bg-sidebar: #110d0c;
+
+  --sl-font: 'Manrope Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+  --glaise-font-title: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --glaise-radius: 12px;
+  --glaise-current: rgba(232, 116, 59, 0.16);
+  --glaise-glow: rgba(232, 116, 59, 0.1);
 }
 
+/* Light theme: the same clay on warm paper. */
 :root[data-theme='light'] {
   --sl-color-accent-low: #f9dccd;
   --sl-color-accent: #b9501d;
   --sl-color-accent-high: #5c2a11;
+  --sl-color-white: #241812;
+  --sl-color-gray-1: #2f221b;
+  --sl-color-gray-2: #45362d;
+  --sl-color-gray-3: #75645a;
+  --sl-color-gray-4: #a8978b;
+  --sl-color-gray-5: #d9cbc0;
+  --sl-color-gray-6: #efe6de;
+  --sl-color-gray-7: #f7f0ea;
+  --sl-color-black: #fdf9f5;
+  --sl-color-bg-sidebar: #f7f0ea;
+  --glaise-current: #f9dccd;
+  --glaise-glow: rgba(232, 116, 59, 0.08);
+}
+
+/* A faint clay light in the top corner, as on the landing page. */
+body {
+  background:
+    radial-gradient(900px 480px at 88% -8%, var(--glaise-glow), transparent 70%) no-repeat,
+    var(--sl-color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #c5552b;
+  color: #fff;
+}
+
+/* ---------- Header and sidebar ---------- */
+
+/* The page shows through the header, blurred enough that its text cannot be read there. */
+header.header {
+  background-color: color-mix(in srgb, var(--sl-color-bg-nav) 88%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+
+.site-title {
+  font-family: var(--glaise-font-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sl-color-white);
+}
+
+/* Section names of the sidebar read as labels, not as links. */
+.sidebar-content summary .large {
+  font-size: var(--sl-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+
+.sidebar-content a {
+  border-radius: 8px;
+}
+
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background-color: var(--glaise-current);
+  color: var(--sl-color-accent-high);
+  font-weight: 650;
+}
+
+/* ---------- Titles ---------- */
+
+h1,
+h2,
+h3,
+.sl-markdown-content :is(h1, h2, h3) {
+  font-family: var(--glaise-font-title);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+h1#_top {
+  font-size: clamp(2.1rem, 1.5rem + 2vw, 2.9rem);
+  line-height: 1.1;
+}
+
+/* A second-level title opens a part of the page: a line and some air above it.
+   Starlight wraps a title and its anchor link, so the line belongs to the wrapper. */
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+  margin-top: 2.6rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--sl-color-hairline-light);
+}
+
+/* ---------- Text ---------- */
+
+.sl-markdown-content {
+  line-height: 1.7;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 0.2s;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  text-decoration-color: currentColor;
+}
+
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+  padding: 0.15em 0.4em;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 6px;
+  font-size: 0.86em;
+}
+
+.sl-markdown-content blockquote:not(:where(.not-content *)) {
+  border-inline-start: 3px solid var(--sl-color-accent);
+  color: var(--sl-color-gray-2);
+}
+
+.sl-markdown-content img:not(:where(.not-content *)) {
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: var(--glaise-radius);
+}
+
+/* ---------- Tables ---------- */
+
+/* A table is a framed card: a quiet header row, thin lines, figures that line up. */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: var(--glaise-radius);
+  border-spacing: 0;
+  font-size: var(--sl-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  background-color: var(--sl-color-gray-6);
+  font-size: var(--sl-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-2);
+}
+
+/* Markdown needs a header row even when the table has no column titles: hide the empty one. */
+.sl-markdown-content thead:not(:has(th:not(:empty))):not(:where(.not-content *)) {
+  display: none;
+}
+
+.sl-markdown-content tr:last-child > td:not(:where(.not-content *)) {
+  border-bottom: 0;
+}
+
+.sl-markdown-content tbody tr:hover > td:not(:where(.not-content *)) {
+  background-color: color-mix(in srgb, var(--sl-color-gray-6) 55%, transparent);
+}
+
+/* ---------- Blocks ---------- */
+
+.starlight-aside {
+  border-radius: var(--glaise-radius);
+}
+
+.expressive-code .frame {
+  --ec-brdRad: var(--glaise-radius);
+}
+
+.sl-markdown-content .mermaid {
+  padding: 1rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: var(--glaise-radius);
+  overflow-x: auto;
+}
+
+.pagination-links a {
+  border-radius: var(--glaise-radius);
+  transition:
+    border-color 0.2s,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pagination-links a:hover {
+  border-color: var(--sl-color-accent);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pagination-links a:hover {
+    transform: none;
+  }
+}
+
+/* A note is the most common aside: it takes the clay of the site instead of Starlight's blue. */
+.starlight-aside--note {
+  --sl-color-asides-text-accent: var(--sl-color-accent-high);
+  border-color: var(--sl-color-accent);
+  background-color: var(--sl-color-accent-low);
 }
