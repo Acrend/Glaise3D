@@ -152,6 +152,18 @@ check(again.response.ok, `export job created on the latent (HTTP ${again.respons
 const third = await finish(again.body.id, 20 * 60000);
 check(third.job.state === "succeeded", `export job succeeded in ${seconds(third.seconds)}${third.job.error ? ": " + third.job.error.message : ""}`);
 
+// Once more above the all-round preset, with every fine setting away from its neutral value.
+const fineAsked = await post("/api/v1/jobs", {
+  task: "shape.export",
+  params: { latent: latent.path, faces: 1000000, texture_size: 2048, smoothing: 6, sharpness: 0.4, crisp_metal: true },
+});
+check(fineAsked.response.ok, `fine export job created (HTTP ${fineAsked.response.status})`);
+const fine = await finish(fineAsked.body.id, 20 * 60000);
+check(fine.job.state === "succeeded", `fine export job succeeded in ${seconds(fine.seconds)}${fine.job.error ? ": " + fine.job.error.message : ""}`);
+const fineFacts = fine.job.result.metadata;
+check(fineFacts.face_count > 800000 && fineFacts.face_count <= 1000000, `it keeps about a million triangles (${fineFacts.face_count})`);
+check(fineFacts.texture_size === 2048 && fineFacts.smoothing === 6 && fineFacts.sharpness === 0.4 && fineFacts.crisp_metal === true, "it reports the fine settings it used");
+
 // The picture reviewed by the vision model: marks and words, no file.
 const asked = await post("/api/v1/jobs", {
   task: "image.review",
