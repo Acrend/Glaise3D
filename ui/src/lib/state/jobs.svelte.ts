@@ -1,6 +1,6 @@
 import { api } from '../api/client';
 import type { Job, Step } from '../api/types';
-import { applyJob } from '../jobs/reducer';
+import { applyJob, missingJobs } from '../jobs/reducer';
 import { withStepChoices } from '../models/choices';
 import { system } from './system.svelte';
 
@@ -9,8 +9,35 @@ let selectedId = $state<string | null>(null);
 let failure = $state<string | null>(null);
 const deleted = new Set<string>();
 
+// While the list of jobs is fetched again, the jobs that the event stream or a request of this
+// window delivered are noted: they exist even when the list was made before them. One set per
+// refresh in flight.
+const watching = new Set<Set<string>>();
+
 function accept(current: Job[], incoming: Job) {
   return deleted.has(incoming.id) ? current : applyJob(current, incoming);
+}
+
+/** Accepts a job the server has just sent: from the event stream or as the answer to a request. */
+function arrived(current: Job[], incoming: Job) {
+  for (const fresh of watching) fresh.add(incoming.id);
+  return accept(current, incoming);
+}
+
+// How many jobs are asked about at once, after a reconnection, when the list cannot tell.
+const LOOKUPS_AT_ONCE = 4;
+
+/** The jobs among `ids` that the server no longer knows. */
+async function vanished(ids: readonly string[], failureMessage: string): Promise<string[]> {
+  const found: string[] = [];
+  for (let start = 0; start < ids.length; start += LOOKUPS_AT_ONCE) {
+    const batch = ids.slice(start, start + LOOKUPS_AT_ONCE);
+    const answers = await Promise.all(batch.map((id) => api.job(id, failureMessage)));
+    batch.forEach((id, index) => {
+      if (answers[index] === null) found.push(id);
+    });
+  }
+  return found;
 }
 
 /** Records why an action failed, to show it next to the controls. */
@@ -23,7 +50,7 @@ async function adopt(request: Promise<Job>, failureMessage: string) {
   failure = null;
   try {
     const job = await request;
-    list = accept(list, job);
+    list = arrived(list, job);
     selectedId = job.id;
     return job;
   } catch (error) {
@@ -74,14 +101,27 @@ export const jobs = {
 
   /** Applies a job that arrived from the event stream. */
   apply(job: Job) {
-    list = accept(list, job);
+    list = arrived(list, job);
   },
 
   /** Loads the server's list: at start and after every reconnection. */
   async refresh(failureMessage: string) {
-    // Merge rather than assign, so an event that arrived during the request is not lost.
-    const fetched = await api.jobs(failureMessage);
-    list = fetched.reduce(accept, list);
+    const fresh = new Set<string>();
+    watching.add(fresh);
+    try {
+      // Merge rather than assign, so an event that arrived during the request is not lost.
+      const fetched = await api.jobs(failureMessage);
+      list = fetched.reduce(accept, list);
+      // A job deleted while the stream was down sent its `deleted` event to nobody: forget it now,
+      // the same way, so a selection on it falls back on its parent. A job shown from the library
+      // may be older than the list covers: the server is asked about it.
+      const { gone, unsure } = missingJobs(list, fetched, fresh);
+      if (gone.length) this.forget(gone);
+      const lost = await vanished(unsure, failureMessage);
+      if (lost.length) this.forget(lost);
+    } finally {
+      watching.delete(fresh);
+    }
   },
 
   /** Creates a job and selects it. Returns whether it worked; the reason is in `failure`. */
@@ -116,7 +156,7 @@ export const jobs = {
     for (const params of each) {
       try {
         const job = await api.createJob(task, { ...selected, ...params }, failureMessage, steps);
-        list = accept(list, job);
+        list = arrived(list, job);
         created.push(job);
       } catch (error) {
         fail(error, failureMessage);
@@ -145,7 +185,7 @@ export const jobs = {
   async cancel(id: string, failureMessage: string) {
     failure = null;
     try {
-      list = accept(list, await api.cancelJob(id, failureMessage));
+      list = arrived(list, await api.cancelJob(id, failureMessage));
       return true;
     } catch (error) {
       fail(error, failureMessage);
