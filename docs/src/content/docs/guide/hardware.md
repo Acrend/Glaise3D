@@ -89,10 +89,54 @@ What these runs do not show:
 - **No real card of 8, 12 or 16 GB has run any of it.**
 
 The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
-placement; the shape model 10.5 GB, or 5.8 GB for grids up to 1024. The planner takes the full
-need when the budget allows and the reduced one otherwise
+placement; the shape model 15.5 GB since the runs below, or 5.8 GB for grids up to 1024. The
+planner takes the full need when the budget allows and the reduced one otherwise
 ([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
 Method and earlier figures are on the [performance page](../architecture/performance.md).
+
+### Every model of a role, 6 December 2026
+
+On the reference machine, without a budget, through the public API: three prompts per image
+model at 1024 by 1024 (seed 7), the three pictures of the default model turned into 3D by each
+engine at the default settings, one of those models rigged by each rigger, one picture reviewed
+by each judge. The first job after a change of model includes its loading. VRAM is the peak
+reserved by PyTorch in the worker; a dash means the model runs in a child process whose peak
+the worker does not see.
+
+| Model | First job | Next jobs | VRAM peak | RAM peak |
+| --- | --- | --- | --- | --- |
+| FLUX.2 klein 4B | 1.2 s (already loaded) | 1.1 s | 18.1 GB | not measured cold |
+| FLUX.2 klein 4B NF4 | 8.1 s | 2.9 s | 3.0 GB | 10.5 GB |
+| FLUX.2 klein 4B Q8_0 | 8.1 s | 5.0 to 5.5 s | 8.0 GB | 17.5 GB |
+| FLUX.2 klein 4B Q4_K_M | 6.7 s | 5.0 s | 8.0 GB | 15.7 GB |
+| FLUX 3 Klein | 33.8 s | 21.5 to 23.2 s | 18.3 GB | 48.7 GB |
+| FLUX 3 Klein NVFP4 | 24.3 s | 22.7 s | 18.3 GB | 45.4 GB |
+| FLUX 3 Klein FP8R | 22.2 s | 20.5 s | 18.3 GB | 45.3 GB |
+| Qwen-Image 2.1 Turbo | 25.0 s | 14.5 s | 16.8 GB | 38.0 GB |
+| TRELLIS.2 4B | 179 s | 101 s | 7.5 to 13.0 GB | 25.0 GB |
+| Pixal3D | 88 s | 56 to 72 s | 15.6 GB | 35.6 GB |
+| SkinTokens | 85 s | | — | — |
+| UniRig | 159 s | | — | — |
+| Qwen3.5 9B (judge) | 2.7 s (already loaded) | 2.4 s | 9.2 GB held | |
+| Gemma 4 12B (judge) | 16.2 s | 3.4 s | 13.5 GB held | |
+| Qwen3.8 27B (judge) | 18.9 s | 5.4 s | 21.0 GB held | |
+
+What these runs showed:
+
+- **The lighter versions of FLUX.2 klein save memory, not time** on a card that holds the
+  original: they are three to five times slower per picture.
+- **The versions of FLUX 3 Klein differ little** in time and not at all in VRAM: the files are
+  smaller on disk, and the pipeline holds the same working set.
+- **One TRELLIS.2 job of three ran out of memory**, beside a judge that the planner had let
+  stay on the card because the shape model declared 10.5 GB. It now declares 15.5 GB.
+- **The NVFP4 file of FLUX.2 klein drew only noise** (the judge gave its pictures 7 to 33 out
+  of 100, and 100 to every other model's). It is no longer offered. The GGUF files of FLUX 3
+  Klein and of Qwen-Image fail to load and are not offered either.
+- **The judge does not rank these models**: it gave 100 to every sound picture and model, so
+  it catches a broken result and not a difference of quality.
+
+The figures come from one run each, three for the image models: they say what to expect, not
+a distribution.
 
 ## What stands between the prototype and the minimum tier
 
