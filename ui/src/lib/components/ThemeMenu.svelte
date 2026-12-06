@@ -3,7 +3,7 @@
   import { access } from '../state/access.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import { theme, THEMES } from '../state/theme.svelte';
+  import { SKINS, theme, THEMES } from '../state/theme.svelte';
 
   const name = $derived(THEMES.find(([id]) => id === theme.current)?.[1] ?? 'Atelier');
   let open = $state(false);
@@ -49,6 +49,32 @@
     <span class="swatch"></span><span id="theme-name">{t(`theme${name}`)}</span>
   </button>
   <div class="theme-menu" id="theme-menu" hidden={!open}>
+    <h4>{t('themeSkin')}</h4>
+    <div class="skins">
+      {#each SKINS as id (id)}
+        <button
+          type="button"
+          class="skin-opt"
+          class:on={theme.skin === id}
+          aria-pressed={theme.skin === id}
+          onclick={() => theme.setSkin(id)}
+        >
+          <span class="skin-ico" data-skin-ico={id}><i></i><i></i></span>
+          <span>
+            {t(id === 'atelier' ? 'skinAtelier' : id === 'planche' ? 'skinPlanche' : 'skinGalet')}
+            <small>
+              {t(
+                id === 'atelier'
+                  ? 'skinAtelierTone'
+                  : id === 'planche'
+                    ? 'skinPlancheTone'
+                    : 'skinGaletTone'
+              )}
+            </small>
+          </span>
+        </button>
+      {/each}
+    </div>
     <h4>{t('themePalette')}</h4>
     {#each THEMES as [id, label] (id)}
       <button

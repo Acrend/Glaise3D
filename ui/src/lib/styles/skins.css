@@ -1,0 +1,156 @@
+/* Skins. A skin sets the shapes (corner radius through --r, shadows) and the type of the
+   headings; the palette (tokens.css) sets the colours. The two are chosen apart:
+   html[data-skin] x html[data-theme]. Body text keeps its font: the widths of the top bar are
+   checked with it. Atelier is the default and needs no rule. */
+
+/* Planche: technical drawing. Sharp corners, monospaced capitals, crisp lines, no blur. */
+[data-skin='planche'] {
+  --r: 0.2;
+  --r-pill: 3px;
+  --font-title: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --shadow: 0 0 0 1px var(--line-strong), 6px 6px 0 rgb(0 0 0 / 28%);
+}
+[data-skin='planche'] .brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-skin='planche'] .empty h1 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+[data-skin='planche'] .rig-head > b,
+[data-skin='planche'] .block-head h2,
+[data-skin='planche'] .lib-head b {
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+[data-skin='planche'] .rig-card,
+[data-skin='planche'] .variant,
+[data-skin='planche'] .rig-row,
+[data-skin='planche'] .chip,
+[data-skin='planche'] .btn:not(.primary),
+[data-skin='planche'] .seg {
+  border-color: var(--line-strong);
+}
+[data-skin='planche'] .rig-card,
+[data-skin='planche'] .variant,
+[data-skin='planche'] .toolbar,
+[data-skin='planche'] .seg.pill {
+  backdrop-filter: none;
+  background: var(--surface);
+}
+[data-skin='planche'] .btn.primary {
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+}
+[data-skin='planche'] .swatch {
+  border-radius: 2px;
+}
+
+/* Galet: all rounded. Large radii, bold sans headings, cards resting on a soft shadow. */
+[data-skin='galet'] {
+  --r: 1.55;
+  --font-title: 'Manrope Variable', system-ui, sans-serif;
+}
+[data-skin='galet'] .brand-name {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+[data-skin='galet'] .empty h1 {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+[data-skin='galet'] .rig-card,
+[data-skin='galet'] .gen-modal .block,
+[data-skin='galet'] .toolbar {
+  border-color: transparent;
+  box-shadow:
+    0 8px 26px rgb(0 0 0 / 20%),
+    0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent);
+}
+[data-skin='galet'] .btn.primary {
+  background: linear-gradient(180deg, var(--accent-hover), var(--accent));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+[data-skin='galet'] .rig-row,
+[data-skin='galet'] .variant {
+  border-color: color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+/* The skin choice in the theme menu: a little drawing of each shape. */
+.theme-menu .skins {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.skin-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: calc(10px * var(--r));
+  border: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+}
+.skin-opt:hover {
+  background: var(--surface-2);
+}
+.skin-opt.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.skin-opt small {
+  display: block;
+  font-weight: 400;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.skin-ico {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 26px;
+}
+.skin-ico i {
+  display: block;
+  width: 26px;
+  height: 22px;
+  border: 1.5px solid var(--muted);
+  background: var(--surface-2);
+}
+.skin-ico i + i {
+  width: 18px;
+  height: 10px;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.skin-ico[data-skin-ico='atelier'] i {
+  border-radius: 6px;
+}
+.skin-ico[data-skin-ico='atelier'] i + i {
+  border-radius: 99px;
+}
+.skin-ico[data-skin-ico='planche'] i {
+  border-radius: 0;
+}
+.skin-ico[data-skin-ico='planche'] i + i {
+  border-radius: 0;
+  box-shadow: 2px 2px 0 var(--muted);
+}
+.skin-ico[data-skin-ico='galet'] i {
+  border-radius: 11px;
+}
+.skin-ico[data-skin-ico='galet'] i + i {
+  border-radius: 99px;
+  height: 12px;
+}

@@ -3,6 +3,7 @@
   import { language, t } from '../state/language.svelte';
   import { memoryPanel } from '../state/memory-panel.svelte';
   import type { Snippet } from 'svelte';
+  import SliderField from './SliderField.svelte';
 
   let {
     kind,
@@ -104,32 +105,28 @@
 
   {#if limit !== undefined}
     <div class="budget">
-      <label class="budget-head" for={meter.total && ceiling > 0 ? `${kind}-budget` : undefined}>
+      <div class="budget-head">
         <span>{t('memoryLimit')}</span>
         <b class="num">{size(limit)}</b>
-      </label>
+      </div>
       {#if meter.total && ceiling > 0}
-        <input
+        <SliderField
           id={`${kind}-budget`}
-          type="range"
-          min="0"
-          max={ceiling}
-          step="1"
           value={limit}
-          style:--range-progress={`${(100 * limit) / ceiling}%`}
-          aria-label={t('memoryLimitForKind', { kind: label })}
-          aria-valuetext={size(limit)}
-          aria-describedby={`${kind}-budget-remaining`}
-          aria-disabled={saving}
-          onpointerdown={(event) => {
-            if (saving) event.preventDefault();
-          }}
-          oninput={(event) => {
-            if (saving) event.currentTarget.valueAsNumber = limit;
-            else draft = event.currentTarget.valueAsNumber;
-          }}
-          onchange={(event) => void commit(event.currentTarget.valueAsNumber)}
-          onpointercancel={() => (draft = undefined)}
+          max={ceiling}
+          scale={1024}
+          fieldStep={kind === 'vram' ? 0.5 : 1}
+          unit={t('memoryUnit')}
+          sliderLabel={t('memoryLimitForKind', { kind: label })}
+          fieldLabel={t('memoryLimitExact', { kind: label })}
+          increaseLabel={t('memoryLimitMore', { kind: label })}
+          decreaseLabel={t('memoryLimitLess', { kind: label })}
+          valueText={size(limit)}
+          describedby={`${kind}-budget-remaining`}
+          busy={saving}
+          oninput={(raw) => (draft = raw)}
+          oncommit={(raw) => void commit(raw)}
+          oncancel={() => (draft = undefined)}
           onkeydown={changeWithKeys}
         />
         <p id={`${kind}-budget-remaining`}>
@@ -220,52 +217,6 @@
   .budget-head {
     font-weight: 600;
   }
-  input {
-    --track: linear-gradient(
-      to right,
-      var(--m) 0 var(--range-progress),
-      var(--surface-3) var(--range-progress) 100%
-    );
-    appearance: none;
-    width: 100%;
-    height: 16px;
-    margin: 3px 0;
-    padding: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  input::-webkit-slider-runnable-track {
-    height: 7px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-pill);
-    background: var(--track);
-  }
-  input::-moz-range-track {
-    box-sizing: border-box;
-    height: 7px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-pill);
-    background: var(--track);
-  }
-  input::-webkit-slider-thumb {
-    appearance: none;
-    width: 15px;
-    height: 15px;
-    margin-top: -5px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--m);
-  }
-  input::-moz-range-thumb {
-    width: 15px;
-    height: 15px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--m);
-  }
-  input[aria-disabled='true'] {
-    cursor: wait;
-  }
   .budget p {
     color: var(--muted);
     font-size: 11.5px;
@@ -273,11 +224,5 @@
   h4 {
     margin: 4px 0 0;
     color: var(--m);
-  }
-  @media (max-width: 980px) {
-    input {
-      min-height: 24px;
-      margin-block: 0;
-    }
   }
 </style>
