@@ -97,6 +97,8 @@
   color: var(--muted);
   letter-spacing: 0.05em;
   margin-bottom: 5px;
+  white-space: nowrap;
+  gap: 6px;
 }
 .meter-head b {
   color: var(--text);
@@ -370,26 +372,93 @@
 .meters {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 2px;
   flex: none;
   margin-left: 4px;
 }
 .meter {
   flex: none;
-  padding: 6px 0 8px;
-  min-width: 104px;
+  width: 162px;
+  padding: 6px 9px 8px;
+  border: 1px solid transparent;
+  border-radius: calc(11px * var(--r));
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.meter-head {
-  white-space: nowrap;
-  gap: 6px;
+.meters[data-open='true'] .meter {
+  border-color: color-mix(in srgb, var(--m) 55%, var(--line));
+  background: var(--surface-2);
 }
-.meter .fill {
-  background: var(--m);
+.meters .meter:is(:hover, :focus-visible, [data-active='true']) {
+  border-color: var(--m);
+  background: color-mix(in srgb, var(--m) 13%, var(--surface-2));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--m) 20%, transparent);
+}
+.meter:is(:hover, :focus-visible, [data-active='true']) .meter-head > span {
+  color: var(--m);
+}
+.meter .memory-bar {
+  transition:
+    height 0.15s,
+    margin 0.15s;
+}
+.meter:is(:hover, :focus-visible) .memory-bar {
+  height: 8px;
+  margin-bottom: -2px;
+}
+.meter[data-over='true'] .num {
+  color: var(--danger);
 }
 .meter .mk {
   width: 7px;
   height: 7px;
   margin-right: 5px;
+}
+.memory-bar {
+  position: relative;
+  display: flex;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.memory-bar > i {
+  flex: none;
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.memory-fill {
+  background: var(--m);
+}
+.memory-other {
+  background: var(--muted);
+  opacity: 0.5;
+}
+.memory-reserve {
+  background: repeating-linear-gradient(135deg, var(--faint) 0 2px, transparent 2px 5px);
+}
+.memory-bar .memory-reserve {
+  position: absolute;
+  inset: 0 0 0 auto;
+  opacity: 0.85;
+}
+[data-over='true'] .memory-bar .memory-fill {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--danger) 0 4px,
+    color-mix(in srgb, var(--danger) 45%, var(--surface)) 4px 7px
+  );
+}
+.memory-section-title {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .theme-menu h4 {
   grid-column: 1 / -1;
@@ -480,8 +549,14 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
 }
 .chip-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
 }
 .sys .chip {
@@ -505,7 +580,7 @@
 @container sys (min-width: 820px) {
   .sys .chip {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
     grid-template-areas: 'icon kind tag' 'model model model';
     column-gap: 6px;
     row-gap: 4px;
@@ -550,36 +625,64 @@
     text-overflow: ellipsis;
   }
 }
-/* Five named chips and the gauges need about 660px. With less the chips keep their icon and
-   their dot; the name stays in the tooltip and for screen readers. Without this the chips,
-   which are aligned to the right, spill over the buttons on their left. */
-@container sys (max-width: 670px) {
-  .sys .chip .chip-kind {
+/* Leave room for both gauges when another worker appears during startup. */
+@container sys (max-width: 860px) {
+  .workers:has(.chip:nth-child(6)) .chip .chip-kind {
     display: none;
   }
 }
-@container sys (max-width: 939px) {
-  .meters {
-    gap: 10px;
+@container sys (max-width: 740px) {
+  .sys .chip .chip-kind {
+    display: none;
   }
   .meter {
-    min-width: 64px;
-    padding: 0;
+    width: 138px;
+    padding-inline: 7px;
+  }
+  .meter-unit {
+    display: none;
+  }
+}
+@container sys (max-width: 560px) {
+  .meter {
+    width: 118px;
+    padding-inline: 5px;
+  }
+  .meter-head {
+    gap: 3px;
+  }
+  .meter .mk {
+    margin-right: 3px;
+  }
+  .meter-head,
+  .meter-head b {
+    font-size: 10.5px;
+  }
+}
+@container sys (max-width: 480px) {
+  .meter {
+    width: 80px;
+    padding-block: 4px 6px;
   }
   .meter-head {
     flex-direction: column;
     align-items: flex-start;
-    gap: 1px;
+    gap: 0;
     margin-bottom: 3px;
-  }
-  .meter-head b {
-    font-size: 10.5px;
   }
 }
 @container sys (max-width: 819px) {
   .sys .chip {
     padding: 0 8px;
     gap: 5px;
+  }
+}
+@container sys (max-width: 410px) {
+  .sys .chip {
+    padding-inline: 5px;
+  }
+  .sys .chip .dot {
+    display: none;
   }
 }
 @media (min-width: 981px) and (max-width: 1679px) {

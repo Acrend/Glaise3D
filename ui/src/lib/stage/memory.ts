@@ -1,22 +1,65 @@
 import type { MemoryNeed, ModelDescriptor, SystemInfo, WorkerInfo } from '../api/types';
 
-export function memoryMeters(workers: readonly WorkerInfo[], budget: SystemInfo['budget']) {
-  let vram = 0;
-  let ram = 0;
+export const memoryKinds = ['vram', 'ram'] as const;
+export type MemoryKind = (typeof memoryKinds)[number];
+
+export function memoryMeters(
+  workers: readonly WorkerInfo[],
+  budget: SystemInfo['budget'],
+  hardware: SystemInfo['hardware'],
+  mode: SystemInfo['mode'] | undefined
+) {
+  let vram: number | undefined;
+  let ram: number | undefined;
+  let gpu;
   for (const worker of workers) {
-    if (!worker.reachable || !worker.status?.memory) continue;
-    vram += worker.status.memory.vram_used_mb;
-    ram += worker.status.memory.ram_used_mb;
+    const report = worker.status?.memory;
+    if (!worker.reachable || !report) continue;
+    vram = (vram ?? 0) + report.vram_used_mb;
+    ram = (ram ?? 0) + report.ram_used_mb;
+    if (report.gpu && (!hardware?.gpu || report.gpu.name === hardware.gpu)) gpu ??= report.gpu;
   }
-  return { vram: meter(vram, budget?.vram_mb), ram: meter(ram, budget?.ram_mb) };
+  const capacity = hardware?.vram_total_mb ?? gpu?.vram_total_mb;
+  const cardUsed =
+    mode === 'live' && gpu && gpu.vram_total_mb === capacity
+      ? gpu.vram_total_mb - gpu.vram_free_mb
+      : undefined;
+  // The simulator reports free VRAM per worker. Only a live driver can give whole-card usage.
+  const other =
+    cardUsed !== undefined &&
+    vram !== undefined &&
+    cardUsed >= vram &&
+    workers.every((worker) => worker.reachable && worker.status?.memory)
+      ? cardUsed - vram
+      : undefined;
+  return {
+    vram: meter(vram, capacity, budget?.vram_mb, other),
+    ram: meter(ram, hardware?.ram_total_mb ?? undefined, budget?.ram_mb)
+  };
 }
 
-function meter(used: number, total?: number) {
+export function memoryReserve(total: number, limit: number) {
+  return Math.max(0, total - limit);
+}
+
+function meter(glaise?: number, total?: number, limit?: number, other?: number) {
+  const used = glaise === undefined ? undefined : glaise + (other ?? 0);
+  const reserve =
+    total !== undefined && limit !== undefined ? memoryReserve(total, limit) : undefined;
+  const percent = (amount?: number) =>
+    total && amount ? Math.min(100, (100 * amount) / total) : 0;
   return {
     used,
+    glaise,
     total,
-    fraction: total === undefined ? 0 : total > 0 ? Math.min(1, used / total) : Number(used > 0),
-    over: total !== undefined && used > total
+    limit,
+    other,
+    reserve,
+    usedPercent: percent(used),
+    glaisePercent: percent(glaise),
+    otherPercent: percent(other),
+    reservePercent: percent(reserve),
+    over: limit !== undefined && glaise !== undefined && glaise > limit
   };
 }
 

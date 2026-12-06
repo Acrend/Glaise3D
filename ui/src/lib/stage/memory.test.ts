@@ -16,6 +16,7 @@ function worker(name: string, reachable: boolean, vram: number, ram: number): Wo
 }
 
 describe('memory meters', () => {
+  const hardware = { gpu: 'GPU', vram_total_mb: 4096, ram_total_mb: 4096 };
   const workers = [
     worker('image', true, 1024, 512),
     worker('shape', true, 512, 2048),
@@ -23,25 +24,45 @@ describe('memory meters', () => {
     { name: 'review', reachable: true }
   ];
 
-  it('sums only reachable reports and clamps an over-budget bar', () => {
-    expect(memoryMeters(workers, { vram_mb: 3072, ram_mb: 2048 })).toEqual({
-      vram: { used: 1536, total: 3072, fraction: 0.5, over: false },
-      ram: { used: 2560, total: 2048, fraction: 1, over: true }
+  it('sums reachable reports against physical capacity and hatches the reserve', () => {
+    expect(memoryMeters(workers, { vram_mb: 3072, ram_mb: 2048 }, hardware, 'demo')).toMatchObject({
+      vram: { used: 1536, total: 4096, usedPercent: 37.5, reservePercent: 25, over: false },
+      ram: { used: 2560, total: 4096, usedPercent: 62.5, reservePercent: 50, over: true }
     });
   });
 
-  it('reports usage with an empty bar when there is no budget', () => {
-    expect(memoryMeters(workers, null).vram).toEqual({
+  it('shows physical usage without a limit and preserves unknown measurements', () => {
+    expect(memoryMeters(workers, null, hardware, 'live').vram).toMatchObject({
       used: 1536,
-      total: undefined,
-      fraction: 0,
+      usedPercent: 37.5,
+      reserve: undefined,
       over: false
     });
+    expect(memoryMeters([], null, hardware, 'live').vram.used).toBeUndefined();
+    expect(memoryMeters(workers, null, null, 'live').vram.usedPercent).toBe(0);
   });
 
-  it('handles a zero limit without dividing by zero', () => {
-    expect(memoryMeters(workers, { vram_mb: 0, ram_mb: 0 }).vram.fraction).toBe(1);
-    expect(memoryMeters([], { vram_mb: 0, ram_mb: 0 }).vram.fraction).toBe(0);
+  it('uses the live driver for other programs, excluding simulated or incomplete figures', () => {
+    const image = worker('image', true, 1024, 512);
+    image.status!.memory!.gpu = { name: 'GPU', vram_total_mb: 4096, vram_free_mb: 2048 };
+    expect(memoryMeters([image], null, hardware, 'live').vram).toMatchObject({
+      used: 2048,
+      glaise: 1024,
+      other: 1024,
+      otherPercent: 25
+    });
+    expect(memoryMeters([image], null, hardware, 'demo').vram.other).toBeUndefined();
+    expect(memoryMeters([image, workers[2]!], null, hardware, 'live').vram.other).toBeUndefined();
+  });
+
+  it('keeps the zero budget and clamps the bar to physical capacity', () => {
+    const smallCard = { ...hardware, vram_total_mb: 1024 };
+    expect(memoryMeters(workers, { vram_mb: 0, ram_mb: 0 }, smallCard, 'demo').vram).toMatchObject({
+      limit: 0,
+      usedPercent: 100,
+      reservePercent: 100,
+      over: true
+    });
   });
 });
 

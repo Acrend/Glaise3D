@@ -2,6 +2,7 @@
   import { jobs } from '../state/jobs.svelte';
   import { system } from '../state/system.svelte';
   import { t } from '../state/language.svelte';
+  import { memoryPanel } from '../state/memory-panel.svelte';
   import BrandMark from './BrandMark.svelte';
   import DemoBadge from './DemoBadge.svelte';
   import Icon from './Icon.svelte';
@@ -96,7 +97,7 @@
       aria-haspopup="dialog"
       aria-expanded={system.panel === 'memory'}
       aria-controls="memory-dialog"
-      onclick={() => system.openPanel('memory')}
+      onclick={(event) => memoryPanel.pin(event.currentTarget)}
     >
       <Icon name="memory" />
     </button>

@@ -1,60 +1,51 @@
 <script lang="ts">
-  import { memoryMeters } from '../stage/memory';
+  import { memoryKinds, memoryMeters } from '../stage/memory';
   import { language, t } from '../state/language.svelte';
+  import { memoryPanel } from '../state/memory-panel.svelte';
   import { system } from '../state/system.svelte';
 
-  const meters = $derived(memoryMeters(system.workers, system.budget));
-  const memoryTypes = [
-    ['vram', 'memoryVram'],
-    ['ram', 'memoryRam']
-  ] as const;
+  const meters = $derived(
+    memoryMeters(system.workers, system.budget, system.hardware, system.mode)
+  );
   const digits = $derived(new Intl.NumberFormat(language.current, { maximumFractionDigits: 1 }));
+
+  function display(amount: number | undefined) {
+    return amount === undefined ? t('memoryUnavailable') : digits.format(amount / 1024);
+  }
 </script>
 
-<div class="meters">
-  {#each memoryTypes as [id, label] (id)}
-    {@const meter = meters[id]}
-    {@const used = digits.format(meter.used / 1024)}
-    {@const value =
-      meter.total === undefined ? used : `${used} / ${digits.format(meter.total / 1024)}`}
+<div class="meters" data-open={memoryPanel.open}>
+  {#each memoryKinds as kind (kind)}
+    {@const meter = meters[kind]}
+    {@const label = t(kind === 'vram' ? 'memoryVram' : 'memoryRam')}
+    {@const value = t('memoryUsed', { used: display(meter.used), total: display(meter.total) })}
+    {@const name = t('memoryGauge', { kind: label, value, unit: t('memoryUnit') })}
     <button
       type="button"
       class="meter"
       aria-haspopup="dialog"
       aria-controls="memory-dialog"
-      aria-expanded={system.panel === 'memory'}
-      aria-label={`${t(label)} ${value} ${t('memoryUnit')}`}
-      onclick={() => system.openPanel('memory')}
-      data-mem={id}
-      data-over={meter.over ? '1' : '0'}
-      title={`${t(label)} ${value} ${t('memoryUnit')}`}
+      aria-expanded={memoryPanel.open}
+      aria-label={name}
+      data-mem={kind}
+      data-active={memoryPanel.open && memoryPanel.highlight === kind}
+      data-over={meter.over}
+      title={name}
+      onpointerenter={(event) => memoryPanel.hover(kind, event.currentTarget, event)}
+      onpointerleave={memoryPanel.leave}
+      onclick={(event) => {
+        if (memoryPanel.pinned) memoryPanel.close();
+        else memoryPanel.pin(event.currentTarget, kind);
+      }}
     >
       <span class="meter-head">
-        <span><i class="mk"></i>{t(label)}</span>
-        <b class="num">{value} <i class="u">{t('memoryUnit')}</i></b>
+        <span><i class="mk"></i>{label}</span>
+        <b class="num">{value} <span class="meter-unit">{t('memoryUnit')}</span></b>
       </span>
-      <span class="bar" aria-hidden="true">
-        <i class="fill" style:width={`${meter.fraction * 100}%`}></i>
+      <span class="memory-bar" aria-hidden="true">
+        <i class="memory-fill" style:width={`${meter.usedPercent}%`}></i>
+        <i class="memory-reserve" style:width={`${meter.reservePercent}%`}></i>
       </span>
     </button>
   {/each}
 </div>
-
-<style>
-  .meter {
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    background: transparent;
-    text-align: start;
-    color: var(--text);
-    padding-inline: 5px;
-  }
-  .meter:hover,
-  .meter[aria-expanded='true'] {
-    border-color: var(--m);
-    background: var(--surface-2);
-  }
-  .meter .bar {
-    display: block;
-  }
-</style>

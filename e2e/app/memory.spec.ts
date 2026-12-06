@@ -11,6 +11,9 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
   const budgetUrl = '/api/v1/system/budget';
   const reset = await request.put(budgetUrl, { data: { budget: null } });
   expect(reset.ok()).toBe(true);
+  const detected = (await reset.json()) as SystemInfo;
+  const budget = async () =>
+    ((await (await request.get('/api/v1/system')).json()) as SystemInfo).budget;
   try {
     await page.goto('/');
     const openMemory =
@@ -23,10 +26,16 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
     await expect(memory.getByRole('status')).toHaveText('Detected');
     await screenshot(page, testInfo, '32-memory-1-detected');
 
-    await memory.getByLabel('VRAM budget (MiB)').fill('1000');
-    await memory.getByLabel('RAM budget (MiB)', { exact: true }).fill('64000');
-    await memory.getByRole('button', { name: 'Save budget' }).click();
+    const vram = memory.getByRole('slider', { name: 'Limit for Glaise (VRAM)' });
+    const ram = memory.getByRole('slider', { name: 'Limit for Glaise (RAM)' });
+    await vram.press('Home');
     await expect(memory.getByRole('status')).toHaveText('Chosen');
+    await expect(ram).toHaveAttribute('aria-disabled', 'false');
+    await ram.press('ArrowLeft');
+    await expect.poll(budget).toEqual({
+      vram_mb: 0,
+      ram_mb: detected.budget!.ram_mb - 1024,
+    });
     await page.keyboard.press('Escape');
     await expect(memory).toBeHidden();
     await expect(openMemory).toBeFocused();
@@ -41,14 +50,8 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
     await page.keyboard.press('Escape');
 
     await openMemory.click();
-    await memory.getByLabel('VRAM budget (MiB)').fill('16000');
-    await memory.getByRole('button', { name: 'Save budget' }).click();
-    await expect
-      .poll(async () => {
-        const current = (await (await request.get('/api/v1/system')).json()) as SystemInfo;
-        return current.budget?.vram_mb;
-      })
-      .toBe(16000);
+    await vram.press('End');
+    await expect.poll(async () => (await budget())?.vram_mb).toBe(detected.hardware?.vram_total_mb);
     await memory.getByRole('button', { name: 'Close' }).click();
     await openGenerate(page);
     await generate.getByRole('button', { name: 'Generate image' }).click();
@@ -59,16 +62,22 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
     ).toBeVisible();
 
     await openMemory.click();
-    const image = memory.getByRole('listitem', { name: 'image', exact: true });
-    const park = image.getByRole('button', { name: 'Park' });
-    const unload = image.getByRole('button', { name: 'Unload' });
-    await expect(image.getByText('model on GPU', { exact: true })).toBeVisible();
+    const imageIn = (list: string) =>
+      memory
+        .getByRole('list', { name: list, exact: true })
+        .getByRole('listitem', { name: 'image', exact: true });
+    const gpuImage = imageIn('In VRAM');
+    const ramImage = imageIn('In RAM');
+    const diskImage = imageIn('On disk only');
+    const park = gpuImage.getByRole('button', { name: 'Park in RAM' });
+    const unload = ramImage.getByRole('button', { name: 'Unload' });
+    await expect(gpuImage).toBeVisible();
     await park.click();
-    await expect(image.getByText('model in RAM', { exact: true })).toBeVisible();
+    await expect(ramImage).toBeVisible();
     await screenshot(page, testInfo, '32-memory-2-parked');
     await unload.click();
-    await expect(image.getByText('model not loaded', { exact: true })).toBeVisible();
-    await expect(unload).toBeDisabled();
+    await expect(diskImage).toBeVisible();
+    await expect(diskImage.getByRole('button')).toHaveCount(0);
     await memory.getByRole('button', { name: 'Use automatic budget' }).click();
     await expect(memory.getByRole('status')).toHaveText('Detected');
     await expectNoHorizontalScroll(page);

@@ -9,7 +9,7 @@
     title,
     subtitle,
     children
-  }: { panel: 'memory' | 'models'; title: string; subtitle?: string; children: Snippet } = $props();
+  }: { panel: 'models'; title: string; subtitle?: string; children: Snippet } = $props();
 
   let dialog: HTMLDialogElement;
   let returnTo: HTMLElement | null = null;
@@ -37,7 +37,6 @@
   bind:this={dialog}
   id={`${panel}-dialog`}
   class="management-dialog"
-  class:memory-popover={panel === 'memory'}
   aria-labelledby={`${panel}-dialog-title`}
   onclick={backdrop}
   onclose={closed}
@@ -76,16 +75,6 @@
   .management-dialog::backdrop {
     background: rgb(0 0 0 / 55%);
   }
-  .memory-popover {
-    position: fixed;
-    inset: 64px 14px auto auto;
-    margin: 0;
-    width: min(720px, calc(100vw - 28px));
-    height: min(36rem, calc(100dvh - 78px));
-  }
-  .memory-popover::backdrop {
-    background: transparent;
-  }
   .management-body {
     flex: 1;
     min-height: 0;
@@ -95,8 +84,7 @@
     padding: 16px 20px 20px;
   }
   @media (max-width: 700px) {
-    .management-dialog,
-    .memory-popover {
+    .management-dialog {
       position: fixed;
       inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
       margin: 0;
@@ -104,9 +92,6 @@
       max-width: none;
       height: auto;
       max-height: none;
-    }
-    .memory-popover::backdrop {
-      background: rgb(0 0 0 / 55%);
     }
     .management-body {
       padding: 12px;
