@@ -9,7 +9,7 @@ bug reports from machines other than the reference one (see the
 [worker protocol](docs/src/content/docs/architecture/protocol.md).
 
 A French presentation of the project is in [README.fr.md](README.fr.md). Contributions are in
-English. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+English.
 
 ## Ground rules
 
