@@ -48,7 +48,7 @@
       <BrandMark />
       <h1 class="brand-name" id="access-title">{t('brandName')}</h1>
     </div>
-    <p class="hint">{t('accessPrompt')}</p>
+    <p class="gate-lead">{t('accessPrompt')}</p>
     <div class="field">
       <label class="label" for="access-token">{t('accessToken')}</label>
       <input
@@ -73,30 +73,35 @@
     flex: 1;
     display: grid;
     place-items: center;
-    padding: 16px;
+    min-height: 0;
+    padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4)
+      max(var(--space-4), env(safe-area-inset-bottom));
     overflow: auto;
+    background: radial-gradient(120% 90% at 50% 30%, var(--stage-a), var(--stage-b));
   }
   .access-card {
-    width: min(380px, 100%);
+    width: min(26rem, 100%);
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 28px;
+    gap: var(--space-4);
+    padding: clamp(1rem, 5vw, 2rem);
     background: var(--surface);
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-strong);
     border-radius: var(--r-card);
     box-shadow: var(--shadow);
     animation: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .brand h1 {
-    font-weight: 560;
+  .gate-lead {
+    color: var(--muted);
+    font-size: 0.9375rem;
   }
   input {
-    width: 100%;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: calc(10px * var(--r));
-    padding: 9px 11px;
+    min-height: 42px;
+    font-size: 1rem;
+  }
+  .access-card #access-error {
+    display: block;
+    min-height: 2lh;
   }
   input[aria-invalid='true'] {
     border-color: var(--danger);

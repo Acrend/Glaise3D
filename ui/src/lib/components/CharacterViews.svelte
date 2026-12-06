@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
   import { viewOf } from '../jobs/derived-pictures';
@@ -7,6 +8,7 @@
   import { VIEW_LABELS, stateLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
 
   let { job }: { job: Job } = $props();
   const views = $derived(
@@ -18,6 +20,19 @@
       )
       .sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id))
   );
+  async function open(id: string, button: HTMLButtonElement) {
+    const stage = button.closest('.stage');
+    const focused = document.activeElement === button;
+    jobs.select(id);
+    if (!focused) return;
+    await tick();
+    const selected = stage?.querySelector<HTMLButtonElement>(
+      '.character-views button[aria-pressed="true"]'
+    );
+    (selected ?? stage?.querySelector<HTMLButtonElement>('#stage-tabs button.on'))?.focus({
+      preventScroll: true
+    });
+  }
 </script>
 
 {#if views.length}
@@ -28,11 +43,14 @@
         type="button"
         class:on={job.id === view.id}
         aria-pressed={job.id === view.id}
-        onclick={() => jobs.select(view.id)}
+        onclick={(event) => void open(view.id, event.currentTarget)}
       >
-        {#if image}<img src={fileUrl(image.path)} alt="" loading="lazy" />{/if}
-        <span>{t(VIEW_LABELS[viewOf(view)])}</span>
-        {#if !image}<small>{stateLabel(view.state)}</small>{/if}
+        <span class="view-thumb">
+          {#if image}<img src={fileUrl(image.path)} alt="" loading="lazy" />
+          {:else}<Icon name={view.state === 'failed' ? 'warning' : 'image'} />{/if}
+        </span>
+        <span class="view-name">{t(VIEW_LABELS[viewOf(view)])}</span>
+        {#if !image}<small class="visually-hidden">{stateLabel(view.state)}</small>{/if}
       </button>
     {/each}
   </div>
@@ -43,34 +61,65 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-1);
+    min-width: 0;
   }
   button {
     display: grid;
     justify-items: center;
-    gap: var(--space-1);
+    gap: 2px;
+    min-width: 0;
     padding: var(--space-1);
-    min-width: 4.25rem;
     border: 1px solid var(--line);
     border-radius: var(--r-control);
     background: var(--surface);
+    color: var(--muted);
+    transition:
+      border-color 0.15s,
+      background 0.15s;
+  }
+  button:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
   }
   button.on {
-    border-color: var(--accent);
+    border-color: var(--c-image);
+    background: color-mix(in srgb, var(--c-image) 12%, var(--surface));
+    color: var(--text);
+  }
+  .view-thumb {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: clamp(2.1rem, 7dvh, 3.75rem);
+    border-radius: calc(6px * var(--r));
+    overflow: hidden;
+    background: var(--surface-2);
+    color: var(--c-image);
   }
   img {
-    width: 2.4rem;
-    height: 3.6rem;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
     object-fit: contain;
   }
-  span,
-  small {
-    font-size: 0.75rem;
+  .view-name {
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    text-align: center;
+  }
+  @media (min-width: 981px) {
+    button {
+      width: 4.5rem;
+    }
   }
   @media (max-width: 980px) {
     .character-views {
       flex-direction: row;
+      flex-wrap: wrap;
+    }
+    button {
+      flex: 0 1 4.3rem;
     }
   }
 </style>

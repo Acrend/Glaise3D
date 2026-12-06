@@ -1,17 +1,22 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Job } from '../api/types';
   import { hasEnded } from '../jobs/reducer';
   import { descendantCount, lineOf } from '../library/creations';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
+  import StudioDialog from './StudioDialog.svelte';
 
   let {
     job,
     confirmImmediately = false,
+    compact = false,
     onClose
   }: {
     job: Job;
     confirmImmediately?: boolean;
+    compact?: boolean;
     onClose?: () => void;
   } = $props();
 
@@ -19,6 +24,7 @@
   let asking = $state(confirmImmediately);
   const questionId = $props.id();
   let deleting = $state(false);
+  let trigger = $state<HTMLButtonElement>();
 
   /** How many other results go with this one. */
   const also = $derived(descendantCount(jobs.list, job.id));
@@ -35,9 +41,11 @@
     close();
   }
 
-  function close() {
+  async function close() {
     asking = false;
     onClose?.();
+    await tick();
+    trigger?.focus();
   }
 
   /** The question appears where the button was: move the keyboard there, on the safe answer. */
@@ -46,9 +54,46 @@
   }
 </script>
 
-{#if !asking}
+{#if compact || confirmImmediately}
+  {#if compact}
+    <button
+      type="button"
+      class="icon-btn small compact-delete"
+      aria-label={t('deleteAction')}
+      aria-haspopup="dialog"
+      title={t(atWork ? 'deleteAtWork' : 'deleteAction')}
+      disabled={atWork}
+      bind:this={trigger}
+      onclick={() => (asking = true)}
+    >
+      <Icon name="delete" />
+    </button>
+  {/if}
+  {#if asking}
+    <StudioDialog title={t('deleteQuestion')} {close} returnFocus={trigger}>
+      {#if also > 0}<p>{t('deleteAlso', { count: also })}</p>{/if}
+      {#snippet footer()}
+        <div class="row">
+          <!-- svelte-ignore a11y_autofocus (focus the safe answer when the modal opens) -->
+          <button type="button" class="btn ghost" autofocus onclick={close}>
+            {t('deleteKeep')}
+          </button>
+          <button type="button" class="btn ghost danger" disabled={deleting} onclick={remove}>
+            {t('deleteConfirm')}
+          </button>
+        </div>
+      {/snippet}
+    </StudioDialog>
+  {/if}
+{:else if !asking}
   <div class="row">
-    <button type="button" class="btn ghost" disabled={atWork} onclick={() => (asking = true)}>
+    <button
+      type="button"
+      class="btn ghost"
+      disabled={atWork}
+      bind:this={trigger}
+      onclick={() => (asking = true)}
+    >
       {t('deleteAction')}
     </button>
     {#if atWork}
@@ -93,6 +138,13 @@
 
   .danger {
     border-color: var(--danger);
+    color: var(--danger);
+  }
+  .compact-delete {
+    width: 100%;
+    height: 32px;
+  }
+  .compact-delete:hover {
     color: var(--danger);
   }
 </style>

@@ -9,6 +9,8 @@
     close,
     children,
     footer,
+    returnFocus,
+    flush = false,
     wide = false
   }: {
     title: string;
@@ -16,6 +18,8 @@
     close: () => void;
     children: Snippet;
     footer?: Snippet;
+    returnFocus?: HTMLElement;
+    flush?: boolean;
     wide?: boolean;
   } = $props();
 
@@ -23,7 +27,7 @@
   const heading = $props.id();
 
   onMount(() => {
-    const previous = document.activeElement;
+    const previous = returnFocus ?? document.activeElement;
     dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
@@ -53,7 +57,7 @@
       <Icon name="close" />
     </button>
   </header>
-  <div class="gen-body">{@render children()}</div>
+  <div class="gen-body" class:flush>{@render children()}</div>
   {#if footer}<footer class="panel-foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -64,7 +68,13 @@
   }
 
   .wide {
-    width: min(1120px, calc(100vw - 24px));
+    width: min(73.75rem, calc(100vw - 48px));
+  }
+
+  .flush {
+    gap: 0;
+    padding: 0;
+    overscroll-behavior: contain;
   }
 
   @media (max-width: 980px) {

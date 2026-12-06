@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { fileUrl } from '../api/client';
   import { readDraft, saveDraft } from '../assembly/draft';
   import { ASSEMBLY_LIMIT, ATLAS_SIZES, mergeParams, type AssemblyPart } from '../assembly/pieces';
@@ -18,11 +18,13 @@
     masterId,
     master,
     parts,
+    returnFocus,
     close
   }: {
     masterId: string;
     master: string;
     parts: AssemblyPart[];
+    returnFocus?: HTMLElement;
     close: () => void;
   } = $props();
 
@@ -30,6 +32,8 @@
   let selected = $state<string | undefined>(untrack(() => draft.parts[0]?.id));
   let mode = $state<AssemblyMode>('translate');
   let canvas: HTMLCanvasElement;
+  let partList: HTMLUListElement;
+  let restoreButton = $state<HTMLButtonElement>();
   let scene = $state.raw<AssemblyScene | undefined>();
   let errors = $state<string[]>([]);
   let noWebgl = $state(false);
@@ -99,11 +103,15 @@
     scene?.apply(id, transform);
   }
 
-  function remove(id: string) {
+  async function remove(id: string) {
+    const index = draft.parts.findIndex((part) => part.id === id);
     draft.parts = draft.parts.filter((part) => part.id !== id);
     errors = errors.filter((failed) => failed !== id);
     if (selected === id) selected = draft.parts[0]?.id;
     scene?.remove(id);
+    await tick();
+    const buttons = partList.querySelectorAll<HTMLButtonElement>('.part');
+    (buttons[Math.min(index, buttons.length - 1)] ?? restoreButton)?.focus();
   }
 
   async function loadParts(instance: AssemblyScene, entries: AssemblyPart[]) {
@@ -124,9 +132,15 @@
     const existing = new Map(draft.parts.map((part) => [part.id, part]));
     const missing = parts.filter((part) => !existing.has(part.id));
     const instance = scene;
+    const wasFocused = document.activeElement === restoreButton;
     draft.parts = parts.map((part) => existing.get(part.id) ?? part);
     selected ??= draft.parts[0]?.id;
-    await loadParts(instance, missing);
+    const loadingParts = loadParts(instance, missing);
+    await tick();
+    if (mounted && wasFocused && document.activeElement === document.body) {
+      partList.querySelector<HTMLButtonElement>('.part[aria-pressed="true"]')?.focus();
+    }
+    await loadingParts;
     if (mounted) instance.frameAll();
   }
 
@@ -148,7 +162,7 @@
   }
 </script>
 
-<StudioDialog title={t('assemble')} subtitle={t('assemblyHint')} {close} wide>
+<StudioDialog title={t('assemble')} subtitle={t('assemblyHint')} {close} {returnFocus} wide flush>
   <div class="assembly-layout">
     <div class="assembly-viewport">
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role (canvas displays the assembly scene) -->
@@ -156,26 +170,38 @@
       {#if loading}<p class="viewer-message" role="status">{t('viewerLoading')}</p>
       {:else if noWebgl}<p class="viewer-message error-text" role="alert">
           {t('viewerNoWebgl')}
-        </p>{/if}
+        </p>
+      {:else if part}
+        <p class="selection-chip" title={title(part)}>
+          <Icon name="model" />
+          <span>{title(part)}</span>
+        </p>
+      {/if}
     </div>
     <div class="assembly-side">
       <p class="hint">{t('assemblySelectHint')}</p>
-      <ul class="assembly-list">
+      <ul class="assembly-list" bind:this={partList}>
         {#each draft.parts as item (item.id)}
           <li class:on={selected === item.id}>
             <button
               type="button"
               class="part"
+              aria-label={title(item)}
               aria-pressed={selected === item.id}
+              title={title(item)}
               onclick={() => (selected = item.id)}
             >
-              {#if item.thumbnail}<img src={fileUrl(item.thumbnail)} alt="" />{/if}
+              <span class="part-thumb">
+                {#if item.thumbnail}<img src={fileUrl(item.thumbnail)} alt="" />
+                {:else}<Icon name="model" />{/if}
+              </span>
               <span>
                 <b>{title(item)}</b>
                 {#if errors.includes(item.id)}<small class="error-text">
                     {t('viewerLoadFailed')}
                   </small>{/if}
               </span>
+              {#if selected === item.id}<Icon name="check" />{/if}
             </button>
             <button
               type="button"
@@ -194,6 +220,7 @@
           type="button"
           class="btn tiny ghost"
           disabled={loading || sending || !scene}
+          bind:this={restoreButton}
           onclick={restoreParts}
         >
           {t('assemblyRestoreParts')}
@@ -214,8 +241,8 @@
       {/if}
     </div>
   </div>
-  {#if jobs.failure}<p class="error-text" role="alert">{jobs.failure}</p>{/if}
   {#snippet footer()}
+    {#if jobs.failure}<p class="error-text" role="alert">{jobs.failure}</p>{/if}
     <div class="assembly-foot">
       <p class="hint">
         {tooFew
@@ -224,7 +251,7 @@
             ? t('assemblyLimit', { count: ASSEMBLY_LIMIT })
             : t('assemblyCount', { count: draft.parts.length })}
       </p>
-      <label class="field">
+      <label class="atlas">
         <span class="label">{t('assemblyAtlas')}</span>
         <select bind:value={draft.atlas}>
           {#each ATLAS_SIZES as size (size)}<option value={size}>
@@ -233,7 +260,7 @@
         </select>
       </label>
       <button class="btn primary" type="button" disabled={!canMerge} onclick={merge}>
-        {t('assemblyMerge')}
+        {t('assemblyMerge')}<Icon name="arrow" />
       </button>
     </div>
   {/snippet}
@@ -242,19 +269,14 @@
 <style>
   .assembly-layout {
     display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(15rem, 3fr);
-    gap: var(--space-4);
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 27%);
+    height: clamp(18rem, calc(100dvh - 11rem), 37.5rem);
   }
   .assembly-viewport {
-    position: sticky;
-    top: 0;
-    height: min(60vh, 37rem);
-    min-height: 15rem;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--r-control);
-    background: var(--surface-2);
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    background: radial-gradient(circle at 50% 40%, var(--surface-2), var(--bg));
   }
   canvas {
     display: block;
@@ -262,66 +284,157 @@
     height: 100%;
     touch-action: none;
   }
+  .selection-chip {
+    position: absolute;
+    inset: auto var(--space-3) var(--space-3) auto;
+    max-width: calc(100% - 2 * var(--space-3));
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+  .selection-chip :global(svg) {
+    color: var(--accent);
+    width: 14px;
+    height: 14px;
+  }
+  .selection-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .assembly-side {
     display: grid;
-    gap: var(--space-3);
+    align-content: start;
+    gap: var(--space-2);
     min-width: 0;
+    padding: var(--space-4);
+    border-inline-start: 1px solid var(--line);
+    overflow: auto;
   }
   .assembly-list {
     display: grid;
     gap: var(--space-1);
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    max-height: 13rem;
-    overflow-y: auto;
   }
   li {
     display: flex;
     align-items: center;
+    gap: var(--space-2);
     padding: var(--space-1);
     border-radius: var(--r-control);
     border: 1px solid var(--line);
+    transition:
+      border-color 0.15s,
+      background 0.15s;
+  }
+  li:hover {
+    border-color: var(--line-strong);
   }
   li.on {
     border-color: var(--accent);
-    background: var(--surface-2);
+    background: var(--accent-soft);
   }
   .part {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     flex: 1;
-    text-align: start;
     min-width: 0;
-    overflow-wrap: anywhere;
+    text-align: start;
+    border: 0;
+    border-radius: var(--r-control);
+    background: transparent;
+    padding: 0;
+  }
+  .part-thumb {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    aspect-ratio: 1;
+    flex: none;
+    overflow: hidden;
+    border-radius: calc(7px * var(--r));
+    background: var(--surface-2);
   }
   .part img {
-    width: 2rem;
-    height: 2rem;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    border-radius: var(--r-control);
   }
+  .part > span:not(.part-thumb) {
+    min-width: 0;
+    flex: 1;
+  }
+  .part b,
   .part small {
     display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .part b {
+    white-space: nowrap;
+    font-size: 0.8125rem;
+  }
+  .part > :global(svg) {
+    width: 15px;
+    height: 15px;
+    color: var(--accent);
   }
   .assembly-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr);
+    align-items: center;
     gap: var(--space-3);
   }
-  .assembly-foot p {
-    flex: 1 1 12rem;
+  .atlas {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
-  @media (max-width: 720px) {
+  .atlas select {
+    width: auto;
+  }
+  .assembly-foot .btn {
+    white-space: normal;
+    min-height: 42px;
+    height: auto;
+    padding-block: 6px;
+  }
+  @media (max-width: 760px) {
     .assembly-layout {
+      height: auto;
       grid-template-columns: minmax(0, 1fr);
     }
     .assembly-viewport {
-      position: relative;
-      height: min(37dvh, 22rem);
-      min-height: 10rem;
+      height: clamp(10rem, 39dvh, 23rem);
+    }
+    .assembly-side {
+      padding: var(--space-3);
+      border-inline-start: 0;
+      border-top: 1px solid var(--line);
+      overflow: visible;
+    }
+    .assembly-foot {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-1) var(--space-2);
+    }
+    .assembly-foot .hint {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 360px) {
+    .atlas {
+      flex-direction: column;
+      align-items: start;
+      gap: 0;
+    }
+    .assembly-foot .btn :global(svg) {
+      display: none;
     }
   }
 </style>

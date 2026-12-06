@@ -87,7 +87,7 @@
 <style>
   .framing-options {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
     gap: var(--space-2);
   }
 
@@ -100,10 +100,29 @@
     border: 1px solid var(--line);
     border-radius: var(--r-control);
     cursor: pointer;
+    background: var(--surface-2);
+    transition:
+      background 0.15s,
+      border-color 0.15s;
+  }
+
+  .framing-options input {
+    accent-color: var(--k, var(--accent));
+    margin: 0;
+  }
+
+  .framing-options label:hover {
+    border-color: var(--line-strong);
+  }
+
+  .framing-options label:has(:focus-visible) {
+    outline: 2px solid var(--k, var(--accent));
+    outline-offset: 2px;
   }
 
   .framing-options label.on {
-    border-color: var(--accent);
+    border-color: var(--k, var(--accent));
+    background: color-mix(in srgb, var(--k, var(--accent)) 12%, var(--surface));
   }
 
   small {
@@ -117,7 +136,14 @@
 
   .held-warning {
     padding: var(--space-2) var(--space-3);
-    border-inline-start: 2px solid var(--accent);
-    background: var(--surface-2);
+    border-inline-start: 3px solid var(--warn);
+    border-radius: var(--r-control);
+    background: color-mix(in srgb, var(--warn) 9%, var(--surface-2));
+  }
+  @media (max-width: 560px) {
+    .sizes .seg {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

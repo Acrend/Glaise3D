@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Job } from '../api/types';
   import { ASSEMBLY_LIMIT, hasPieceModel, piecesOf, readyPieces } from '../assembly/pieces';
   import { derivedCreations } from '../jobs/derived-pictures';
@@ -14,6 +15,13 @@
   let { master, image }: { master: Job; image: string } = $props();
   const creations = $derived(derivedCreations(jobs.list, master.id));
   const pieces = $derived(piecesOf(creations));
+  // A chained 3D job can arrive later. Keep the cards in picture order as their badges update.
+  const tiles = $derived(
+    [...pieces].sort(
+      (a, b) =>
+        b.picture.created_at - a.picture.created_at || b.picture.id.localeCompare(a.picture.id)
+    )
+  );
   const finished = $derived(pieces.filter(hasPieceModel));
   const distinct = $derived(readyPieces(finished));
   const defaults = $derived((distinct.length >= 2 ? distinct : finished).slice(0, ASSEMBLY_LIMIT));
@@ -28,6 +36,14 @@
   }
   const blocked = $derived(system.overBudget(IMAGE_PIECE_TASK));
   let open = $state(false);
+  let card = $state<HTMLElement>();
+  let splitButton = $state<HTMLButtonElement>();
+
+  async function restoreTileFocus(id: string) {
+    await tick();
+    if (pieces.some((piece) => piece.picture.id === id)) return;
+    (card?.querySelector<HTMLButtonElement>('.piece-open') ?? splitButton)?.focus();
+  }
   // A 3D model of the whole character, made or on its way.
   const needsBlock = $derived(
     !jobs.list.some(
@@ -40,11 +56,13 @@
 </script>
 
 {#if system.offers(IMAGE_PIECE_TASK) || pieces.length}
-  <section class="rig-card" aria-label={t('pieces')}>
+  <section class="rig-card" aria-label={t('pieces')} bind:this={card}>
     <h3>{t('pieces')}</h3>
     {#if pieces.length}
       <div class="piece-tiles">
-        {#each pieces as piece (piece.picture.id)}<PieceTile {piece} />{/each}
+        {#each tiles as piece (piece.picture.id)}
+          <PieceTile {piece} onDeleteClose={() => void restoreTileFocus(piece.picture.id)} />
+        {/each}
       </div>
       <p class="hint">
         {t('assemblyReadyCount', {
@@ -76,6 +94,7 @@
         type="button"
         class="btn ghost"
         aria-haspopup="dialog"
+        bind:this={splitButton}
         disabled={blocked}
         onclick={() => {
           jobs.clearFailure();
@@ -103,7 +122,7 @@
 
   .piece-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(5rem, 30%)), 1fr));
     gap: var(--space-2);
   }
 </style>

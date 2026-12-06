@@ -12,11 +12,11 @@
 
   const ICON = { allowed: 'check', conditional: 'warning', forbidden: 'forbidden' } as const;
 
-  let { use }: { use: CommercialUse } = $props();
+  let { use, compact = false }: { use: CommercialUse; compact?: boolean } = $props();
 </script>
 
 <!-- Three looks that differ in border, fill and icon, so the verdict never depends on colour. -->
-<span class="badge {use}">
+<span class="badge {use}" class:compact>
   <Icon name={ICON[use]} />
   {t(TEXT[use])}
 </span>
@@ -30,6 +30,18 @@
     border-radius: var(--r-control);
     font-size: 0.8125rem;
     font-weight: 600;
+  }
+
+  .compact {
+    max-width: 100%;
+    gap: 5px;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    overflow-wrap: normal;
+  }
+  .compact :global(svg) {
+    width: 14px;
+    height: 14px;
   }
 
   .allowed {

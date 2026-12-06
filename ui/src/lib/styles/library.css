@@ -35,6 +35,11 @@
   text-align: left;
   width: 100%;
 }
+.lib-item {
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
 .lib-item:hover {
   background: var(--surface-2);
 }
@@ -53,6 +58,8 @@
   overflow: hidden;
 }
 .lib-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -174,15 +181,18 @@
 .lib-list {
   outline: none;
   align-content: start;
+  scrollbar-gutter: stable;
+  min-height: 0;
 }
 .lib-list[data-view='grid'] {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 98px), 1fr));
   gap: 8px;
 }
 .lib-list[data-view='grid'] .lib-item {
   grid-template-columns: 1fr;
   gap: 0;
+  min-width: 0;
   padding: 3px;
   align-items: start;
 }
@@ -325,6 +335,10 @@
   display: flex;
   padding: 5px 3px 2px;
 }
+.layout[data-lib='wide'] .lib-list[data-view='grid'] .lib-tags {
+  min-height: 2rem;
+  align-content: start;
+}
 .layout[data-lib='wide'] .lib-filters {
   flex-flow: row wrap;
   align-items: center;
@@ -383,8 +397,32 @@
   font-size: 0.67rem;
 }
 
-/* The next page of a long library. */
+/* The paging control stays in place while the list adds more thumbnails. */
+.lib-paging {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
 .lib-more {
-  display: block;
-  margin: 12px auto 4px;
+  min-width: min(100%, 8rem);
+}
+.lib-more .pending-ring {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.lib-more[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: wait;
+}
+@media (min-width: 981px) and (max-width: 1280px) {
+  .layout:not([data-lib='wide']) .lib-more {
+    min-width: 0;
+  }
+  .layout:not([data-lib='wide']) .lib-more-label {
+    display: none;
+  }
 }

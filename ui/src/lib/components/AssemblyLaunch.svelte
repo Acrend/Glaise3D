@@ -24,6 +24,9 @@
   let open = $state(false);
   let working = $state(false);
   let failure = $state<string>();
+  let placeButton = $state<HTMLButtonElement>();
+  let resumeButton = $state<HTMLButtonElement>();
+  let opener = $state<HTMLElement>();
   const response = $derived(jobs.list.find((job) => job.id === pending));
   const offered = $derived(
     system.offers(ASSEMBLY_PLACE_TASK) && system.offers(ASSEMBLY_MERGE_TASK)
@@ -58,6 +61,7 @@
 
   async function place() {
     if (!offered || working || ready.length < 2 || ready.length > ASSEMBLY_LIMIT) return;
+    opener = placeButton;
     working = true;
     failure = undefined;
     inputs = ready;
@@ -78,7 +82,8 @@
       type="button"
       class="btn primary"
       aria-haspopup="dialog"
-      disabled={working || ready.length > ASSEMBLY_LIMIT}
+      aria-disabled={working || ready.length > ASSEMBLY_LIMIT}
+      bind:this={placeButton}
       onclick={place}
     >
       {t('assemble')}
@@ -87,7 +92,11 @@
         type="button"
         class="btn ghost"
         aria-haspopup="dialog"
-        onclick={() => (open = true)}
+        bind:this={resumeButton}
+        onclick={() => {
+          opener = resumeButton;
+          open = true;
+        }}
       >
         {t('assemblyResume')}
       </button>{/if}
@@ -104,6 +113,7 @@
     masterId={master.id}
     master={image}
     parts={placed}
+    returnFocus={opener}
     close={() => (open = false)}
   />{/if}
 
@@ -113,5 +123,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+  [aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  [role='status'] {
+    flex-basis: 100%;
   }
 </style>

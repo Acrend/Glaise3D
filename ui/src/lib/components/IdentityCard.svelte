@@ -25,7 +25,9 @@
       <b>{t('detailsTitle')}</b><Icon name="chevron" />
     </summary>
     <section class="fiche-body" aria-labelledby="identity-title">
-      {#if model}
+      {#if job.task.startsWith('assembly.')}
+        <p class="hint">{t('modelFreeAssembly')}</p>
+      {:else if model}
         <dl class="facts">
           <dt>{t('detailsModel')}</dt>
           <dd>
@@ -35,8 +37,8 @@
 
           <dt>{t('detailsLicence')}</dt>
           <dd class="licence">
-            <span>{model.licence.name}</span>
-            <LicenceBadge use={model.licence.commercial_use} />
+            <span class="licence-name">{model.licence.name}</span>
+            <LicenceBadge use={model.licence.commercial_use} compact />
             {#if model.licence.url}
               <a href={model.licence.url} target="_blank" rel="noopener noreferrer">
                 {t('licenceLink')}
@@ -54,7 +56,7 @@
         <dl class="facts">
           <dt>{t('detailsUse')}</dt>
           <dd class="licence">
-            <LicenceBadge use={licence.use} />
+            <LicenceBadge use={licence.use} compact />
             <!-- Named only when it is not the model of this very job, which is shown above. -->
             {#if licence.from.id !== job.id}
               <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
@@ -87,8 +89,8 @@
 <style>
   .facts {
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--space-2) var(--space-4);
+    grid-template-columns: fit-content(44%) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
     align-items: baseline;
   }
 
@@ -103,7 +105,7 @@
   }
 
   .id {
-    margin-left: var(--space-2);
+    display: block;
     font-family: var(--font-num);
     font-size: 0.8125rem;
     color: var(--muted);
@@ -111,8 +113,13 @@
 
   .licence {
     display: flex;
+    grid-column: 1 / -1;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-2);
+    padding-bottom: var(--space-1);
+  }
+  .licence-name {
+    flex-basis: 100%;
   }
 </style>

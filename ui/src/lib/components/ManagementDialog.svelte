@@ -4,8 +4,12 @@
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
 
-  let { panel, title, children }: { panel: 'memory' | 'models'; title: string; children: Snippet } =
-    $props();
+  let {
+    panel,
+    title,
+    subtitle,
+    children
+  }: { panel: 'memory' | 'models'; title: string; subtitle?: string; children: Snippet } = $props();
 
   let dialog: HTMLDialogElement;
   let returnTo: HTMLElement | null = null;
@@ -38,12 +42,15 @@
   onclick={backdrop}
   onclose={closed}
 >
-  <div class="gen-head">
-    <div><h2 id={`${panel}-dialog-title`}>{title}</h2></div>
+  <header class="gen-head">
+    <div>
+      <h2 id={`${panel}-dialog-title`}>{title}</h2>
+      {#if subtitle}<small>{subtitle}</small>{/if}
+    </div>
     <button class="icon-btn" type="button" aria-label={t('close')} onclick={() => dialog.close()}>
       <Icon name="close" />
     </button>
-  </div>
+  </header>
   <div class="management-body">
     {@render children()}
   </div>
@@ -51,8 +58,8 @@
 
 <style>
   .management-dialog {
-    width: min(1050px, calc(100vw - 32px));
-    max-height: min(850px, calc(100dvh - 40px));
+    width: min(70rem, calc(100vw - 48px));
+    height: min(42rem, calc(100dvh - 48px));
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--line-strong);
@@ -64,6 +71,7 @@
   .management-dialog[open] {
     display: flex;
     flex-direction: column;
+    animation: rise 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .management-dialog::backdrop {
     background: rgb(0 0 0 / 55%);
@@ -73,7 +81,7 @@
     inset: 64px 14px auto auto;
     margin: 0;
     width: min(720px, calc(100vw - 28px));
-    max-height: calc(100dvh - 78px);
+    height: min(36rem, calc(100dvh - 78px));
   }
   .memory-popover::backdrop {
     background: transparent;
@@ -82,6 +90,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     padding: 16px 20px 20px;
   }

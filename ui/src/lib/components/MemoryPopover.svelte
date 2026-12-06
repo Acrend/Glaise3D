@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { BudgetOrigin, MemoryNeed, Placement } from '../api/types';
   import type { MessageKey } from '../i18n';
   import { memoryMeters } from '../stage/memory';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import Icon from './Icon.svelte';
   import ManagementDialog from './ManagementDialog.svelte';
 
   const origins = {
@@ -49,6 +51,7 @@
   }
 
   async function save(budget: MemoryNeed | null) {
+    if (saving) return;
     saving = true;
     failure = '';
     try {
@@ -69,7 +72,9 @@
     }
   }
 
-  async function move(action: 'park' | 'unload', name: string) {
+  async function move(action: 'park' | 'unload', name: string, button: HTMLButtonElement) {
+    const row = button.closest('li');
+    const wasFocused = document.activeElement === button;
     pending = [...pending, name];
     failure = '';
     try {
@@ -78,6 +83,12 @@
       failure = error instanceof Error ? error.message : t('memoryActionFailed');
     } finally {
       pending = pending.filter((worker) => worker !== name);
+      await tick();
+      if (wasFocused && document.activeElement === document.body && system.panel === 'memory') {
+        (row?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? row)?.focus({
+          preventScroll: true
+        });
+      }
     }
   }
 </script>
@@ -91,53 +102,67 @@
       </span>
     </div>
     <div class="memory-columns">
-      <div class="memory-stat" data-mem="vram">
-        <div class="stat-head">
-          <strong>{t('memoryVram')}</strong>
-          <span class="num">{size(system.hardware?.vram_total_mb)}</span>
+      {#snippet budgetField(kind: 'vram' | 'ram')}
+        {@const isVram = kind === 'vram'}
+        {@const label = t(isVram ? 'memoryVram' : 'memoryRam')}
+        {@const meter = meters[kind]}
+        {@const capacity = isVram ? system.hardware?.vram_total_mb : system.hardware?.ram_total_mb}
+        <div class="memory-stat" data-mem={kind} data-over={meter.over ? '1' : '0'}>
+          <div class="stat-head">
+            <strong><i aria-hidden="true"></i>{label}</strong>
+            <span class="num">
+              {t('memoryUsed', { used: size(meter.used), budget: size(meter.total) })}
+            </span>
+          </div>
+          <span class="hardware">
+            {isVram ? (system.hardware?.gpu ?? t('memoryGpuUnknown')) : t('memorySystemRam')}
+            {#if capacity != null}<span> · {size(capacity)}</span>{/if}
+          </span>
+          <progress class="inline-progress" max={1} value={meter.fraction} aria-label={label}
+          ></progress>
+          <label class="field budget-field" for={`${kind}-budget`}>
+            <span class="label">{t(isVram ? 'budgetVramMb' : 'budgetRamMb')}</span>
+            <span class="number-field">
+              {#if isVram}
+                <input
+                  id="vram-budget"
+                  type="number"
+                  min="0"
+                  max="4294967295"
+                  step="1"
+                  required
+                  readonly={saving}
+                  oninput={() => (editing = true)}
+                  bind:value={vram}
+                />
+              {:else}
+                <input
+                  id="ram-budget"
+                  type="number"
+                  min="0"
+                  max="4294967295"
+                  step="1"
+                  required
+                  readonly={saving}
+                  oninput={() => (editing = true)}
+                  bind:value={ram}
+                />
+              {/if}
+            </span>
+          </label>
         </div>
-        <span class="hardware">{system.hardware?.gpu ?? t('memoryGpuUnknown')}</span>
-        <progress max={1} value={meters.vram.fraction} aria-label={t('memoryVram')}></progress>
-        <label for="vram-budget">{t('budgetVramMb')}</label>
-        <input
-          id="vram-budget"
-          type="number"
-          min="0"
-          max="4294967295"
-          step="1"
-          required
-          disabled={saving}
-          oninput={() => (editing = true)}
-          bind:value={vram}
-        />
-      </div>
-      <div class="memory-stat" data-mem="ram">
-        <div class="stat-head">
-          <strong>{t('memoryRam')}</strong>
-          <span class="num">{size(system.hardware?.ram_total_mb)}</span>
-        </div>
-        <span class="hardware">{t('memorySystemRam')}</span>
-        <progress max={1} value={meters.ram.fraction} aria-label={t('memoryRam')}></progress>
-        <label for="ram-budget">{t('budgetRamMb')}</label>
-        <input
-          id="ram-budget"
-          type="number"
-          min="0"
-          max="4294967295"
-          step="1"
-          required
-          disabled={saving}
-          oninput={() => (editing = true)}
-          bind:value={ram}
-        />
-      </div>
+      {/snippet}
+      {@render budgetField('vram')}
+      {@render budgetField('ram')}
     </div>
     <div class="actions">
-      <button class="btn tiny primary" type="submit" disabled={saving}>{t('budgetSave')}</button>
+      <button class="btn tiny primary" type="submit" aria-disabled={saving}>
+        {t('budgetSave')}
+      </button>
       <button
         class="btn tiny ghost"
         type="button"
-        disabled={saving}
+        aria-disabled={saving}
         onclick={() => void save(null)}
       >
         {t('budgetReset')}
@@ -154,7 +179,8 @@
       {@const title = model?.title ?? status?.model.id ?? worker.manifest?.models[0]?.title}
       {@const placement = status?.model.placement ?? 'none'}
       {@const blocked = !status || status.busy || pending.includes(worker.name)}
-      <li data-where={placement} aria-label={worker.name}>
+      <li data-where={status ? placement : 'offline'} aria-label={worker.name} tabindex="-1">
+        <Icon name={!status ? 'warning' : placement === 'none' ? 'disk' : 'memory'} />
         <div class="worker-model">
           <strong>{worker.name}</strong>
           {#if title}<span>{title}</span>{/if}
@@ -177,7 +203,7 @@
             class="btn tiny ghost"
             type="button"
             disabled={blocked || placement !== 'gpu' || model?.parked_ram_mb === 0}
-            onclick={() => void move('park', worker.name)}
+            onclick={(event) => void move('park', worker.name, event.currentTarget)}
           >
             {t('memoryPark')}
           </button>
@@ -185,7 +211,7 @@
             class="btn tiny ghost"
             type="button"
             disabled={blocked || placement === 'none'}
-            onclick={() => void move('unload', worker.name)}
+            onclick={(event) => void move('unload', worker.name, event.currentTarget)}
           >
             {t('memoryUnload')}
           </button>
@@ -197,13 +223,12 @@
 
 <style>
   h3 {
-    margin: 0;
     font-size: 15px;
   }
   .budget,
   .memory-workers {
     display: grid;
-    gap: 10px;
+    gap: var(--space-2);
   }
   .budget-head,
   .stat-head,
@@ -211,7 +236,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .budget-head,
   .stat-head {
@@ -227,50 +252,77 @@
   .memory-columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--space-3);
   }
   .memory-stat {
     display: grid;
-    gap: 5px;
+    gap: var(--space-1);
     align-content: start;
-    border: 1px solid color-mix(in srgb, var(--m), var(--line) 55%);
-    border-radius: var(--r-control);
-    background: color-mix(in srgb, var(--m) 5%, var(--surface-2));
-    padding: 10px 12px;
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--m) 45%, var(--line));
+    border-radius: var(--r-card);
+    background: color-mix(in srgb, var(--m) 5%, var(--surface));
   }
   .stat-head strong,
-  .placement {
+  .placement,
+  .memory-workers li > :global(svg) {
     color: var(--m, var(--muted));
   }
-  .hardware,
-  label {
+  .stat-head strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .stat-head strong i {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .hardware {
     color: var(--muted);
     font-size: 12px;
+    overflow-wrap: anywhere;
   }
   progress {
-    width: 100%;
-    height: 7px;
-    accent-color: var(--m);
-    margin: 3px 0;
+    --progress-color: var(--m);
+    margin-block: 4px;
+  }
+  [data-over='1'] progress {
+    --progress-color: var(--danger);
+  }
+  [data-over='1'] .stat-head .num {
+    color: var(--danger);
+  }
+  .budget-field {
+    padding-top: var(--space-2);
+    border-top: 1px dashed color-mix(in srgb, var(--m) 32%, var(--line));
+  }
+  .number-field input:focus {
+    border-color: var(--m);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--m) 20%, transparent);
+  }
+  .budget .actions [aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   .workers-title {
-    margin: 16px 0 8px;
-  }
-  .memory-workers {
-    list-style: none;
-    padding: 0;
-    margin: 0;
+    margin: var(--space-4) 0 var(--space-2);
   }
   .memory-workers li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: var(--space-2);
     align-items: center;
-    border: 1px solid var(--line);
-    border-inline-start: 2px solid var(--m, var(--line-strong));
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--m, var(--line)) 35%, var(--line));
+    border-inline-start: 3px solid var(--m, var(--line-strong));
     border-radius: var(--r-control);
-    background: var(--surface-2);
-    padding: 8px 10px;
+    background: color-mix(in srgb, var(--m, var(--surface-2)) 8%, var(--surface-2));
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
   .worker-model,
   .worker-memory {
@@ -283,11 +335,14 @@
     font-size: 12px;
   }
   @media (max-width: 600px) {
+    .memory-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .memory-workers li {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
     }
     .memory-workers .actions {
-      grid-column: 1 / -1;
+      grid-column: 2 / -1;
     }
   }
 </style>

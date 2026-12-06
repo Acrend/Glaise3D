@@ -108,6 +108,9 @@ svg {
 }
 textarea,
 .field > input[type='text'],
+.field > input[type='number'],
+.field > input[type='password'],
+.number-field > input,
 select {
   width: 100%;
   background: var(--surface-2);
@@ -117,6 +120,69 @@ select {
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
+}
+.number-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  position: relative;
+}
+.number-field > input {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.number-field > span {
+  flex: none;
+  color: var(--muted);
+}
+.suggestion-chip {
+  min-height: 28px;
+  padding: 3px 9px;
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.suggestion-chip:hover,
+.suggestion-chip.on {
+  border-color: var(--k, var(--accent));
+  background: color-mix(in srgb, var(--k, var(--accent)) 12%, var(--surface));
+  color: var(--text);
+}
+.inline-progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.inline-progress::-webkit-progress-bar {
+  background: var(--surface-3);
+}
+.inline-progress::-webkit-progress-value {
+  background: var(--progress-color, var(--accent));
+  transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.inline-progress::-moz-progress-bar {
+  background: var(--progress-color, var(--accent));
+}
+.inline-progress:indeterminate {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-3) 0 5px,
+    var(--line-strong) 5px 10px
+  );
+}
+.inline-progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
 }
 textarea {
   resize: vertical;

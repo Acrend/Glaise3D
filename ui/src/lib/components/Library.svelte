@@ -22,7 +22,7 @@
   import { library } from '../state/library.svelte';
   import { system } from '../state/system.svelte';
   import { view } from '../state/view.svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import DeleteJob from './DeleteJob.svelte';
   import History from './History.svelte';
   import Icon from './Icon.svelte';
@@ -38,6 +38,7 @@
 
   let grid = $state(true);
   let deleting = $state<string>();
+  let list = $state<HTMLUListElement>();
   let seen = $state<Set<string>>();
   const seenKey = 'glaise3d.openedCreations';
 
@@ -178,7 +179,30 @@
     return origin ? jobSummary(origin, known) : t('historyNoPrompt');
   }
 
-  /** Asks for the next page of the library when its last line comes into view. */
+  async function showMore(button: HTMLButtonElement) {
+    if (library.loadingMore) return;
+    const count = items.length;
+    const currentView = library.view;
+    await library.more(t('errorLoad'));
+    await tick();
+    const focused = document.activeElement;
+    if (library.view !== currentView || (focused !== button && focused !== document.body)) return;
+    list?.querySelectorAll<HTMLButtonElement>('.lib-item')[count]?.focus();
+  }
+
+  async function closeDelete(id: string) {
+    deleting = undefined;
+    await tick();
+    const item = document.getElementById(`lib-title-${id}`);
+    const entry = item?.closest('.lib-entry');
+    (
+      entry?.querySelector<HTMLButtonElement>('.lib-del:not(:disabled)') ??
+      list?.querySelector<HTMLButtonElement>('.lib-item') ??
+      document.getElementById('library-search')
+    )?.focus({ preventScroll: true });
+  }
+
+  /** Keeps visibility-triggered paging alongside the explicit button. */
   function nearEnd(element: HTMLElement) {
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void library.more(t('errorLoad'));
@@ -315,7 +339,7 @@
     </div>
 
     {#if items.length}
-      <ul class="lib-list" data-view={grid ? 'grid' : 'list'} role="list">
+      <ul class="lib-list" data-view={grid ? 'grid' : 'list'} role="list" bind:this={list}>
         {#each items as { day, creation } (creation.id)}
           {@const cover = coverOf(creation)}
           {@const summary = summaryOf(creation)}
@@ -376,7 +400,11 @@
             </button>
             {#if view.current === 'library' && origin}
               {#if deleting === creation.id}
-                <DeleteJob job={origin} confirmImmediately onClose={() => (deleting = undefined)} />
+                <DeleteJob
+                  job={origin}
+                  confirmImmediately
+                  onClose={() => void closeDelete(creation.id)}
+                />
               {:else}
                 <button
                   class="icon-btn small lib-del"
@@ -398,17 +426,21 @@
         {/each}
       </ul>
       {#if library.total > items.length}
-        <!-- The next page comes when the end of the list scrolls into view; the button is
-             there for the keyboard and when nothing scrolls. -->
-        <button
-          class="btn tiny ghost lib-more"
-          type="button"
-          disabled={library.loadingMore}
-          onclick={() => void library.more(t('errorLoad'))}
-          {@attach nearEnd}
-        >
-          {library.loadingMore ? t('libraryLoading') : t('libraryMore')}
-        </button>
+        <footer class="lib-paging">
+          <button
+            class="btn tiny ghost lib-more"
+            type="button"
+            aria-label={t('libraryMore')}
+            title={t('libraryMore')}
+            aria-disabled={library.loadingMore}
+            onclick={(event) => void showMore(event.currentTarget)}
+            {@attach nearEnd}
+          >
+            <span class="lib-more-label">{t('libraryMore')}</span>
+            {#if library.loadingMore}<span class="pending-ring" aria-hidden="true"></span>
+            {:else}<Icon name="chevron" />{/if}
+          </button>
+        </footer>
       {/if}
     {/if}
   </section>

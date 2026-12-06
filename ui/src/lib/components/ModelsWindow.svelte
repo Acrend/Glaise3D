@@ -33,35 +33,44 @@
   );
 </script>
 
-<ManagementDialog panel="models" title={t('modelsTitle')}>
+<ManagementDialog panel="models" title={t('modelsTitle')} subtitle={t('modelsManageHint')}>
   {#if models.length === 0}<p class="hint" role="status">{t('modelsEmpty')}</p>{/if}
-  {#each stages as [stage, label] (stage)}
-    {@const group = models.filter((entry) => entry.stage === stage)}
-    {#if group.length}
-      <section class="model-group" aria-labelledby={`models-stage-${stage}`}>
-        <h3 id={`models-stage-${stage}`}>{t(label)}</h3>
-        <div class="model-grid">
-          {#each group as { model, worker } (worker.name + '/' + model.id)}
-            <ManagedModel {worker} {model} />
-          {/each}
-        </div>
-      </section>
-    {/if}
-  {/each}
+  <div class="model-catalogue">
+    {#each stages as [stage, label] (stage)}
+      {@const group = models.filter((entry) => entry.stage === stage)}
+      {#if group.length}
+        <section class="model-group" aria-labelledby={`models-stage-${stage}`}>
+          <h3 id={`models-stage-${stage}`}>{t(label)}</h3>
+          <div class="model-grid">
+            {#each group as { model, worker } (worker.name + '/' + model.id)}
+              <ManagedModel {worker} {model} />
+            {/each}
+          </div>
+        </section>
+      {/if}
+    {/each}
+  </div>
 </ManagementDialog>
 
 <style>
-  .model-group + .model-group {
-    margin-top: 16px;
+  .model-catalogue {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .model-group {
+    min-width: 0;
   }
   h3 {
-    font-size: 13px;
+    margin-bottom: var(--space-2);
     color: var(--muted);
-    margin: 0 0 6px;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
   }
   .model-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-    gap: 10px;
+    gap: var(--space-2);
   }
 </style>
