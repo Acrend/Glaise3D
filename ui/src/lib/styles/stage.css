@@ -199,7 +199,7 @@
   flex: 1;
   width: clamp(140px, 12cqw, 240px);
   min-width: 140px;
-  accent-color: var(--c-rig);
+  --fill: var(--c-rig);
 }
 #rig-time {
   min-width: 6ch;
@@ -411,24 +411,16 @@
 }
 .lic-pop details[open] > summary {
   margin-bottom: 0;
-  border-color: var(--line-strong);
 }
+/* The badge inside is the chip: the summary only makes it clickable, so there is one outline. */
 .lic-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 13px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-  backdrop-filter: blur(10px);
-  font-size: 12.5px;
-  color: var(--muted);
   white-space: nowrap;
 }
-.lic-chip:hover {
-  border-color: var(--line-strong);
+[open] > .lic-chip {
+  opacity: 0.85;
 }
 .lic-body {
   position: absolute;

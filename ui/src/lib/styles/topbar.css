@@ -371,18 +371,13 @@
 }
 .meters {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: stretch;
   flex: none;
   margin-left: 4px;
-}
-.meter {
-  flex: none;
-  width: 162px;
-  padding: 6px 9px 8px;
-  border: 1px solid transparent;
-  border-radius: calc(11px * var(--r));
-  background: transparent;
+  padding: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: calc(12px * var(--r));
+  background: var(--surface);
   color: var(--text);
   text-align: start;
   transition:
@@ -390,16 +385,38 @@
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.meters[data-open='true'] .meter {
-  border-color: color-mix(in srgb, var(--m) 55%, var(--line));
-  background: var(--surface-2);
+.meters:hover,
+.meters:focus-visible,
+.meters[data-open='true'] {
+  border-color: var(--text);
 }
-.meters .meter:is(:hover, :focus-visible, [data-active='true']) {
-  border-color: var(--m);
-  background: color-mix(in srgb, var(--m) 13%, var(--surface-2));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--m) 20%, transparent);
+.meters:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-.meter:is(:hover, :focus-visible, [data-active='true']) .meter-head > span {
+.meter {
+  flex: none;
+  min-width: 158px;
+  padding: 6px 13px 8px 11px;
+  border-radius: calc(10px * var(--r));
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.meter + .meter {
+  position: relative;
+}
+.meter + .meter::before {
+  content: '';
+  position: absolute;
+  inset: 7px auto 7px 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+.meter:is(:hover, [data-active='true']) {
+  background: color-mix(in srgb, var(--m) 14%, var(--surface-2));
+}
+.meter:is(:hover, [data-active='true']) .meter-head > span {
   color: var(--m);
 }
 .meter .memory-bar {
@@ -407,7 +424,7 @@
     height 0.15s,
     margin 0.15s;
 }
-.meter:is(:hover, :focus-visible) .memory-bar {
+.meter:hover .memory-bar {
   height: 8px;
   margin-bottom: -2px;
 }
@@ -614,8 +631,8 @@
     display: none;
   }
   .meter {
-    width: 138px;
-    padding-inline: 7px;
+    min-width: 138px;
+    padding-inline: 9px 11px;
   }
   .meter-unit {
     display: none;
@@ -623,8 +640,8 @@
 }
 @container sys (max-width: 560px) {
   .meter {
-    width: 118px;
-    padding-inline: 5px;
+    min-width: 112px;
+    padding-inline: 7px 9px;
   }
   .meter-head {
     gap: 3px;
@@ -639,7 +656,7 @@
 }
 @container sys (max-width: 480px) {
   .meter {
-    width: 80px;
+    min-width: 84px;
     padding-block: 4px 6px;
   }
   .meter-head {

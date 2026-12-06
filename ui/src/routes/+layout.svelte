@@ -4,12 +4,14 @@
   import '@fontsource-variable/fraunces';
   import '../lib/styles/tokens.css';
   import '../lib/styles/base.css';
+  import '../lib/styles/controls.css';
   import '../lib/styles/topbar.css';
   import '../lib/styles/layout.css';
   import '../lib/styles/stage.css';
   import '../lib/styles/library.css';
   import '../lib/styles/cards.css';
   import '../lib/styles/dialogs.css';
+  import '../lib/styles/skins.css';
   import '../lib/styles/phone.css';
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
