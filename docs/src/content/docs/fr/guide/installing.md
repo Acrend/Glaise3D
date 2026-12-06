@@ -111,7 +111,7 @@ Tous sont facultatifs.
 | `GLAISE_MOCK_SPEED` | `1` | Multiplie les durées simulées. Démo uniquement |
 | `GLAISE_PROTOTYPE_LIBRARY` | aucun | Un dossier de cette machine qui contient une bibliothèque du prototype (son dossier `items`, son dossier de données ou son dépôt). L'interface propose alors de l'importer. Il est monté en lecture seule |
 | `GLAISE_MODELS_DIR` | le volume `models` | Où sont rangés les modèles : un dossier de cette machine. Vrais workers uniquement |
-| `HF_TOKEN` | aucun | Un jeton Hugging Face, pour le seul modèle qui demande un compte (voir plus bas). Vrais workers uniquement |
+| `HF_TOKEN` | aucun | Un jeton Hugging Face, pour les modèles qui demandent un compte (voir plus bas) ; il peut aussi être saisi dans la fenêtre Modèles. Vrais workers uniquement |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | Le nom du volume qui contient la bibliothèque. Changez-le pour tenir un essai à l'écart de votre bibliothèque |
 
 Le budget mémoire peut aussi se lire et se changer dans l'interface ; voyez le panneau mémoire
@@ -122,7 +122,13 @@ dans [Utiliser l'atelier](using-the-studio.md).
 TRELLIS.2 lit l'image avec DINOv3, que Meta ne donne qu'aux comptes qui ont accepté sa licence.
 Acceptez-la sur la
 [page du modèle](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), créez un
-jeton en lecture dans vos réglages Hugging Face, puis lancez l'application avec lui :
+jeton en lecture dans vos réglages Hugging Face, puis donnez-le à l'application. Le plus simple
+est la section **Compte Hugging Face** de la fenêtre Modèles : elle liste les modèles qui
+demandent un accès, explique en trois étapes quoi faire, et garde le jeton sur cette machine,
+dans le dossier de données de Glaise, jusqu'à ce que vous le retiriez. Les workers l'utilisent
+aussitôt, sans redémarrage.
+
+L'autre voie est l'environnement, utilisé quand rien n'est saisi dans la fenêtre :
 
 ```sh
 HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up

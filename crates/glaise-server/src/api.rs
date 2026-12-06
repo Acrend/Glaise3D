@@ -58,6 +58,9 @@ const MAX_FILE_NAME_CHARS: usize = 200;
         crate::access::enter,
         crate::access::leave,
         system,
+        crate::hugging_face::state,
+        crate::hugging_face::set,
+        crate::hugging_face::forget,
         management::choose_budget,
         management::park,
         management::unload,
@@ -109,6 +112,7 @@ pub fn router(app: Arc<App>) -> Router {
         )
         .route("/api/v1/system", get(system))
         .merge(management::routes())
+        .merge(crate::hugging_face::routes())
         .route("/api/v1/tasks", get(tasks))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{id}", get(get_job).delete(delete_job))

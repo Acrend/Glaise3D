@@ -77,6 +77,7 @@ pub(crate) async fn refresh_workers(app: &App) {
                 }
                 entry.status = None;
                 entry.sent_budget = None;
+                entry.sent_hugging_face = None;
             }
         });
     }
@@ -91,17 +92,49 @@ pub(crate) async fn refresh_workers(app: &App) {
 /// Apply new limits to idle workers, and retry after a transient worker error.
 async fn sync_budget(app: &App) {
     let budget = app.memory().budget().map(|(budget, _)| budget);
+    let (change, token) = app.hugging_face.for_workers();
     let entries = app.registry.entries();
     let pending = entries.iter().filter(|entry| {
-        entry.sent_budget != budget
+        (entry.sent_budget != budget || entry.sent_hugging_face != Some(change))
             && entry.status.as_ref().is_some_and(|status| !status.busy)
             && !app.moving_models.contains(&entry.name)
     });
-    join_all(pending.map(|entry| async move {
-        match app.client.configure(&entry.url, budget).await {
-            Ok(_) => app.registry.update(&entry.name, |entry| entry.sent_budget = budget),
-            Err(error) => {
-                tracing::warn!(worker = %entry.name, %error, "could not set memory budget");
+    join_all(pending.map(|entry| {
+        let token = token.clone();
+        async move {
+            match app.client.configure(&entry.url, budget, token).await {
+                Ok(_) => app.registry.update(&entry.name, |entry| {
+                    entry.sent_budget = budget;
+                    entry.sent_hugging_face = Some(change);
+                }),
+                Err(error) => {
+                    tracing::warn!(worker = %entry.name, %error, "could not configure the worker");
+                }
+            }
+        }
+    }))
+    .await;
+}
+
+/// Tells every reachable worker about the Hugging Face token right now, busy or not: a download
+/// that has just been refused for want of a token is retried by the user within seconds. A worker
+/// that does not answer is told by [`sync_budget`] when it is back.
+pub(crate) async fn send_hugging_face_token(app: &App) {
+    let budget = app.memory().budget().map(|(budget, _)| budget);
+    let (change, token) = app.hugging_face.for_workers();
+    let reachable: Vec<Entry> =
+        app.registry.entries().into_iter().filter(|entry| entry.status.is_some()).collect();
+    join_all(reachable.iter().map(|entry| {
+        let token = token.clone();
+        async move {
+            match app.client.configure(&entry.url, budget, token).await {
+                Ok(_) => app.registry.update(&entry.name, |entry| {
+                    entry.sent_budget = budget;
+                    entry.sent_hugging_face = Some(change);
+                }),
+                Err(error) => {
+                    tracing::warn!(worker = %entry.name, %error, "could not send the token");
+                }
             }
         }
     }))
@@ -260,6 +293,7 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
     if entry.status.as_ref().is_none_or(|status| status.busy)
         || app.moving_models.contains(&entry.name)
         || entry.sent_budget != app.memory().budget().map(|(budget, _)| budget)
+        || entry.sent_hugging_face != Some(app.hugging_face.for_workers().0)
     {
         return Ok(());
     }

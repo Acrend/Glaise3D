@@ -32,6 +32,7 @@ CommercialUse: TypeAlias = Literal['allowed', 'conditional', 'forbidden']
 
 @dataclass
 class ConfigRequest:
+    hugging_face_token: str | None = None
     ram_budget_mb: int | None = None
     vram_budget_mb: int | None = None
 
@@ -130,6 +131,7 @@ class ModelDescriptor:
     memory: MemoryNeed
     parked_ram_mb: int
     title: str
+    access_url: str | None = None
     download_mb: int | None = None
     reduced_memory: MemoryNeed | None = None
     role: str | None = None

@@ -11,6 +11,7 @@
 //! - [`api`]: the public HTTP API and its OpenAPI document.
 //! - [`access`]: the access gate in front of the API, when the application is opened to another
 //!   machine.
+//! - [`hugging_face`]: the Hugging Face token the user may enter in the interface.
 //! - [`app`]: shared state and start-up.
 //!
 //! The rules themselves (job states, scheduling, memory planning) are in `glaise-core`.
@@ -21,6 +22,7 @@ pub mod app;
 mod chain;
 pub mod config;
 pub mod engine;
+pub mod hugging_face;
 mod management;
 mod memory;
 mod prototype;

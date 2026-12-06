@@ -33,6 +33,21 @@ from .protocol import ModelFiles
 
 POLL_SECONDS = 1.0
 
+# The token the user entered in the interface, sent by the control plane with `config`. Without
+# it the Hub library finds what the environment gives it (`HF_TOKEN`), as it always did. Never
+# logged, never part of a message.
+_token: str | None = None
+
+
+def set_token(token: str | None) -> None:
+    """Remember the token for the next calls to the Hub; None goes back to the environment."""
+    global _token
+    _token = token or None
+
+
+def current_token() -> str | None:
+    return _token
+
 
 @dataclass(frozen=True)
 class Repo:
@@ -317,7 +332,9 @@ class HubClient:
         from huggingface_hub import HfApi
 
         with _explained(repo):
-            info = HfApi().model_info(repo.id, revision=repo.revision, files_metadata=True)
+            info = HfApi(token=current_token()).model_info(
+                repo.id, revision=repo.revision, files_metadata=True
+            )
         files = [RepoFile(s.rfilename, s.size or 0) for s in info.siblings or []]
         return Listing(info.sha or repo.revision or "main", files)
 
@@ -325,7 +342,9 @@ class HubClient:
         from huggingface_hub import hf_hub_download
 
         with _explained(repo):
-            hf_hub_download(repo.id, name, revision=revision, cache_dir=hub_cache())
+            hf_hub_download(
+                repo.id, name, revision=revision, cache_dir=hub_cache(), token=current_token()
+            )
 
 
 class _explained:
@@ -347,5 +366,5 @@ class _explained:
             raise ModelUnavailable(
                 f"{self.repo.id} is only given to accounts that accepted its licence. Ask for "
                 f"access at {where}, then give the application a Hugging Face token of that "
-                "account (HF_TOKEN) and try again."
+                "account (in the Models window, or as HF_TOKEN) and try again."
             ) from error

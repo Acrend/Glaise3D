@@ -109,7 +109,7 @@ one is optional.
 | `GLAISE_MOCK_SPEED` | `1` | Multiplies the simulated durations. Demo only |
 | `GLAISE_PROTOTYPE_LIBRARY` | none | A folder of this machine that holds a library of the prototype (its `items` folder, its data directory or its checkout). The interface then offers to import it. It is mounted read-only |
 | `GLAISE_MODELS_DIR` | the `models` volume | Where models are stored: a folder of this machine. Real workers only |
-| `HF_TOKEN` | none | A Hugging Face token, for the one model that asks for an account (see below). Real workers only |
+| `HF_TOKEN` | none | A Hugging Face token, for the models that ask for an account (see below); it can also be entered in the Models window. Real workers only |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | The name of the volume that holds the library. Change it to keep a test away from your library |
 
 The memory budget can also be read and changed in the interface; see the memory panel in
@@ -120,7 +120,12 @@ The memory budget can also be read and changed in the interface; see the memory 
 TRELLIS.2 reads the picture with DINOv3, which Meta gives only to accounts that accepted its
 licence. Accept it on the
 [model's page](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), create a read
-token in your Hugging Face settings, and start the application with it:
+token in your Hugging Face settings, and give it to the application. The simplest way is the
+**Hugging Face account** section of the Models window: it lists the models that ask for access,
+says what to do in three steps, and keeps the token on this machine, in the data folder of
+Glaise, until you remove it. The workers use it at once, with no restart.
+
+The other way is the environment, which is used when nothing is entered in the window:
 
 ```sh
 HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up

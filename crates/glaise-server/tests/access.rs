@@ -35,6 +35,7 @@ fn config(data_dir: &Path, listen: SocketAddr, token: Option<&str>) -> ServeConf
         poll_ms: 20,
         worker_grace_s: 1,
         access_token: token.map(str::to_owned),
+        hugging_face_token: None,
         published_address: Some(if token.is_some() { "0.0.0.0" } else { "127.0.0.1" }.into()),
     }
 }

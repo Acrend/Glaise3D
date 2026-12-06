@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use glaise_core::memory::Budget;
+use glaise_protocol::common::Secret;
 
 #[derive(Debug, Clone, clap::Args)]
 pub struct ServeConfig {
@@ -51,6 +52,11 @@ pub struct ServeConfig {
     /// of processes.
     #[arg(long, env = "GLAISE_ACCESS_TOKEN", hide_env_values = true)]
     pub access_token: Option<String>,
+
+    /// The Hugging Face token of the environment. The workers read the same variable themselves;
+    /// the control plane only needs it to tell the interface that a token is set.
+    #[arg(long, env = "HF_TOKEN", hide_env_values = true, hide = true)]
+    pub hugging_face_token: Option<Secret>,
 
     /// The address of this machine the application is published on (in a container, the
     /// address of the host, not `GLAISE_LISTEN`); the address of `GLAISE_LISTEN` when absent.

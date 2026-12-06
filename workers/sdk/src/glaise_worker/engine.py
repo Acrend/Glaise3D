@@ -127,6 +127,7 @@ class Engine:
                     variant_of=m.variant_of,
                     variant=m.variant,
                     summary=m.summary,
+                    access_url=next((r.access_url for r in m.repos if r.access_url), None),
                 )
                 for m in self.worker.models
             ],
@@ -357,6 +358,11 @@ class Engine:
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise _invalid_params(f"`{key}` must be a whole number of mebibytes")
             setattr(self.worker, key, value)
+        # Unlike a budget, an absent token is a message: the user removed it.
+        token = body.get("hugging_face_token")
+        if token is not None and not isinstance(token, str):
+            raise _invalid_params("`hugging_face_token` must be a string")
+        weights.set_token(token)
         try:
             self.worker.on_config()
         except Exception as error:

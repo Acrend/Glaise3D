@@ -8,6 +8,7 @@
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import ManagementDialog from './ManagementDialog.svelte';
+  import HuggingFaceToken from './HuggingFaceToken.svelte';
   import ManagedModel from './ManagedModel.svelte';
   import ModelUse from './ModelUse.svelte';
   import WorkflowCard from './WorkflowCard.svelte';
@@ -48,6 +49,8 @@
     {#if system.mode === 'demo'}
       <p class="demo-notice"><strong>{t('modelsDemoTitle')}</strong> {t('modelsDemoText')}</p>
     {/if}
+
+    <HuggingFaceToken />
 
     {#if workflows.length}
       <section aria-labelledby="workflows-title">

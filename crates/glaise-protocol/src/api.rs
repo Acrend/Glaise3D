@@ -11,6 +11,9 @@
 //! | `POST /workers/{name}/unload` | | [`WorkerInfo`] |
 //! | `POST /models/{id}/download` | | 202 [`WorkerInfo`] |
 //! | `DELETE /models/{id}/files` | | [`WorkerInfo`] |
+//! | `GET /settings/hugging-face` | | [`HuggingFaceState`] |
+//! | `PUT /settings/hugging-face` | [`SetHuggingFaceToken`] | [`HuggingFaceState`] |
+//! | `DELETE /settings/hugging-face` | | [`HuggingFaceState`] |
 //! | `GET /access` | | [`AccessState`] |
 //! | `POST /access` | [`AccessRequest`] | 204, and a session cookie when the gate is on |
 //! | `DELETE /access` | | 204 |
@@ -19,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use crate::common::{ErrorInfo, MemoryNeed, Progress, TaskResult, TimestampMs};
+use crate::common::{ErrorInfo, MemoryNeed, Progress, Secret, TaskResult, TimestampMs};
 use crate::worker::{TaskDescriptor, WorkerManifest, WorkerStatus};
 
 /// Life of a job in the control plane's queue.
@@ -303,6 +306,32 @@ pub struct ChooseBudget {
     /// The user's limits, or null to forget them and detect the budget again.
     #[serde(default)]
     pub budget: Option<MemoryNeed>,
+}
+
+/// Where the Hugging Face token the workers use comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HuggingFaceSource {
+    /// The user entered it in the interface.
+    Interface,
+    /// The control plane found `HF_TOKEN` in its environment.
+    Environment,
+}
+
+/// Whether a Hugging Face token is set. The token itself is never given back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct HuggingFaceState {
+    pub configured: bool,
+    /// Null when no token is set.
+    pub source: Option<HuggingFaceSource>,
+}
+
+/// Body of `PUT /api/v1/settings/hugging-face`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SetHuggingFaceToken {
+    /// A token of the Hub, such as `hf_...`: not empty, no whitespace.
+    #[schema(value_type = String)]
+    pub token: Secret,
 }
 
 /// A configured worker as the control plane last saw it.

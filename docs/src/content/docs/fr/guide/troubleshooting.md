@@ -71,8 +71,9 @@ interdit l'usage commercial : il n'est téléchargé que si vous êtes d'accord.
 **Que faire :** dans l'écran d'animation, appuyez sur « Télécharger et animer », ou ouvrez la
 fenêtre Modèles et appuyez sur **Télécharger** pour le modèle. Un téléchargement peut échouer
 (« Le téléchargement a échoué. ») ou être annulé : relancez-le. TRELLIS.2 a aussi besoin d'un
-jeton Hugging Face (`HF_TOKEN`) une fois la licence de DINOv3 acceptée, voyez
-l'[installation](installing.md).
+jeton Hugging Face une fois la licence de DINOv3 acceptée : saisissez-le dans la fenêtre Modèles
+(« Ajouter votre jeton Hugging Face » sous un téléchargement refusé) ou définissez `HF_TOKEN`,
+voyez l'[installation](installing.md).
 
 ## Un worker apparaît injoignable
 

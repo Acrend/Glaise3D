@@ -141,6 +141,7 @@ mod tests {
             unreachable_since: None,
             last_used: Default::default(),
             sent_budget: None,
+            sent_hugging_face: None,
         };
         let mut memory = Memory::new(None, None).into_inner().unwrap();
         memory.observe(std::slice::from_ref(&entry));

@@ -65,8 +65,9 @@ so it is only downloaded when you agree.
 
 **What to do:** in the animation screen press "Download and animate", or open the Models window
 and press **Download** for the model. A download may fail ("The download failed.") or be
-cancelled: start it again. TRELLIS.2 also needs a Hugging Face token (`HF_TOKEN`) once you have
-accepted the licence of DINOv3, see [Installing](installing.md).
+cancelled: start it again. TRELLIS.2 also needs a Hugging Face token once you have
+accepted the licence of DINOv3: enter it in the Models window ("Add your Hugging Face token" under
+a refused download) or set `HF_TOKEN`, see [Installing](installing.md).
 
 ## A worker shows as unreachable
 

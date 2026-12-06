@@ -729,6 +729,82 @@
         }
       }
     },
+    "/api/v1/settings/hugging-face": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Whether a Hugging Face token is set, and where it comes from. Never the token.",
+        "operationId": "state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Store the token the workers use for the Hub, and send it to them at once.",
+        "operationId": "set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHuggingFaceToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty token, or one with spaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Forget the stored token: the workers go back to their own environment.",
+        "operationId": "forget",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HuggingFaceState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system": {
       "get": {
         "tags": [
@@ -1322,6 +1398,37 @@
           }
         }
       },
+      "HuggingFaceSource": {
+        "type": "string",
+        "description": "Where the Hugging Face token the workers use comes from.",
+        "enum": [
+          "interface",
+          "environment"
+        ]
+      },
+      "HuggingFaceState": {
+        "type": "object",
+        "description": "Whether a Hugging Face token is set. The token itself is never given back.",
+        "required": [
+          "configured"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HuggingFaceSource",
+                "description": "Null when no token is set."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ImportPrototype": {
         "type": "object",
         "description": "Body of `POST /api/v1/imports/prototype`.",
@@ -1603,6 +1710,13 @@
           "parked_ram_mb"
         ],
         "properties": {
+          "access_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Page of the model where the user accepts its terms, when the Hub gates its files behind\nan account (and a token, in the interface). Absent for a model anyone may download."
+          },
           "download_mb": {
             "type": [
               "integer",
@@ -1897,6 +2011,19 @@
           "summary": {
             "type": "string",
             "description": "One sentence of verdict."
+          }
+        }
+      },
+      "SetHuggingFaceToken": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/settings/hugging-face`.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "A token of the Hub, such as `hf_...`: not empty, no whitespace."
           }
         }
       },

@@ -4,6 +4,37 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
+/// A secret text, such as an access token of a model hub. It serialises as a plain string, and
+/// its `Debug` form hides it, so that a log line or a test failure never shows it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// The text itself. Call it only where the secret is really used.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for Secret {
+    type Err = std::convert::Infallible;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Ok(Self::new(text))
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("<redacted>")
+    }
+}
+
 /// A point in time: milliseconds since the Unix epoch, UTC.
 #[derive(
     Debug,
@@ -132,4 +163,17 @@ pub struct TaskResult {
     #[schema(value_type = Object)]
     pub metadata: Map<String, Value>,
     pub measure: Option<Measure>,
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_hides_itself_in_debug_output_but_not_on_the_wire() {
+        let secret = Secret::new("hf_abc");
+        assert_eq!(format!("{secret:?}"), "<redacted>");
+        assert_eq!(serde_json::to_string(&secret).unwrap(), "\"hf_abc\"");
+        assert_eq!(serde_json::from_str::<Secret>("\"hf_abc\"").unwrap().expose(), "hf_abc");
+    }
 }
