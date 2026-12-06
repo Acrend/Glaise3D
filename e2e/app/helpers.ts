@@ -127,11 +127,10 @@ export async function showHistory(page: Page, name = 'History') {
 export async function switchLanguage(page: Page, name: 'English' | 'Français') {
   await page
     .getByRole('button', {
-      name: /Language and colour palette|Langue et palette de couleurs/,
+      name: /^(Language|Langue)\s*:/,
     })
     .click();
-  await page.getByRole('button', { name, exact: true }).click();
-  await page.keyboard.press('Escape');
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
 }
 
 /** A solid backdrop keeps the viewer's drawing check independent of the stage gradient. */

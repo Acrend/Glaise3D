@@ -1,12 +1,26 @@
 import { en, type MessageKey, type Messages } from './en';
-import { fr } from './fr';
 
 export type { MessageKey } from './en';
 
-export const LANGUAGES = ['en', 'fr'] as const;
-export type Language = (typeof LANGUAGES)[number];
+const files = import.meta.glob<Messages>(['./*.ts', '!./en.ts', '!./index.ts', '!./*.test.ts'], {
+  eager: true,
+  import: 'default'
+});
 
-export const catalogues: Record<Language, Messages> = { en, fr };
+function catalogue(code: string): Messages {
+  const messages = files[`./${code}.ts`];
+  if (!messages) throw new Error(`A catalogue is required for ${code}`);
+  return messages;
+}
+
+// Add one entry for each catalogue. The catalogue supplies the language's name in its own language.
+export const catalogues = {
+  en,
+  fr: catalogue('fr')
+};
+
+export type Language = keyof typeof catalogues;
+export const LANGUAGES = Object.keys(catalogues) as Language[];
 
 export type Variables = Record<string, string | number>;
 
@@ -18,8 +32,12 @@ export function translate(messages: Messages, key: MessageKey, variables: Variab
 }
 
 function asLanguage(value: string | null | undefined): Language | null {
-  const code = value?.toLowerCase().split('-')[0];
-  return LANGUAGES.find((language) => language === code) ?? null;
+  const code = value?.toLowerCase();
+  return (
+    LANGUAGES.find((language) => language.toLowerCase() === code) ??
+    LANGUAGES.find((language) => language === code?.split('-')[0]) ??
+    null
+  );
 }
 
 /** The saved choice wins, then the browser's language, then English. */

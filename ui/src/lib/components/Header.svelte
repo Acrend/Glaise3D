@@ -6,6 +6,7 @@
   import DemoBadge from './DemoBadge.svelte';
   import Icon from './Icon.svelte';
   import JobActivity from './JobActivity.svelte';
+  import LanguageMenu from './LanguageMenu.svelte';
   import MemoryMeters from './MemoryMeters.svelte';
   import ThemeMenu from './ThemeMenu.svelte';
   import ViewSwitch from './ViewSwitch.svelte';
@@ -113,6 +114,7 @@
     >
       <Icon name="download" />
     </button>
+    <LanguageMenu />
     <ThemeMenu />
     {#if system.version}<span class="version num">
         {t('versionLabel', { version: system.version })}

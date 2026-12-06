@@ -1,10 +1,13 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api/client';
 import type { MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
 
 import { modelOfTask } from '../jobs/inspect';
+import { modelFiles } from '../models/workflows';
 import { fits } from '../stage/memory';
 
 type Panel = 'memory' | 'models';
+type DownloadTarget = { worker: WorkerInfo; model: { id: string } };
 let panel = $state<Panel | null>(null);
 let workersRevision = 0;
 let infoRequest = 0;
@@ -13,6 +16,17 @@ let info = $state<SystemInfo | null>(null);
 let workers = $state<WorkerInfo[]>([]);
 let tasks = $state<TaskInfo[]>([]);
 let connected = $state(true);
+const managingFiles = new SvelteSet<string>();
+
+async function reserveFiles(worker: string, failure: string, operation: () => Promise<void>) {
+  if (managingFiles.has(worker)) throw new Error(failure);
+  managingFiles.add(worker);
+  try {
+    await operation();
+  } finally {
+    managingFiles.delete(worker);
+  }
+}
 
 export const system = {
   get mode() {
@@ -102,8 +116,62 @@ export const system = {
     await system.refreshInfo(failure);
   },
 
-  async manageFiles(action: 'downloadModel' | 'deleteModel', id: string, failure: string) {
-    await api[action](id, failure);
-    await system.refreshInfo(failure);
+  managingFiles(worker: string) {
+    return managingFiles.has(worker);
+  },
+
+  async manageFiles(
+    action: 'downloadModel' | 'deleteModel',
+    worker: string,
+    id: string,
+    failure: string
+  ) {
+    await reserveFiles(worker, failure, async () => {
+      await api[action](id, failure);
+      await system.refreshInfo(failure);
+    });
+  },
+
+  async downloadWorkflow(models: readonly DownloadTarget[], failure: string) {
+    const groups = new Map<string, DownloadTarget[]>();
+    for (const target of models) {
+      const name = target.worker.name;
+      const group = groups.get(name);
+      if (group) group.push(target);
+      else groups.set(name, [target]);
+    }
+    const results = await Promise.allSettled(
+      [...groups].map(([name, group]) =>
+        reserveFiles(name, failure, async () => {
+          for (const [index, { model }] of group.entries()) {
+            const worker = workers.find((entry) => entry.name === name);
+            const files = worker && modelFiles(worker, model.id);
+            if (files?.state === 'complete') continue;
+            if (!worker?.reachable || worker.status?.busy || !files) throw new Error(failure);
+
+            const started = await api.downloadModel(model.id, failure);
+            await system.refreshInfo(failure);
+            // The endpoint accepts a fetch immediately. Only this worker's next fetch must wait.
+            if (index < group.length - 1) {
+              const jobId = started.status?.job?.id;
+              for (;;) {
+                const current = workers.find((entry) => entry.name === name);
+                if (!current?.reachable) throw new Error(failure);
+                if (modelFiles(current, model.id)?.state === 'complete' && !current.status?.busy)
+                  break;
+                const job = current.status?.job;
+                if (!job || job.id !== jobId || job.state !== 'running') {
+                  throw new Error(job?.id === jobId ? (job?.error?.message ?? failure) : failure);
+                }
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                await system.refreshInfo(failure);
+              }
+            }
+          }
+        })
+      )
+    );
+    const rejected = results.find((result) => result.status === 'rejected');
+    if (rejected) throw rejected.reason;
   }
 };

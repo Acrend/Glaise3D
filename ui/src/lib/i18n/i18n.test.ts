@@ -18,10 +18,14 @@ describe('translate', () => {
 });
 
 describe('catalogues', () => {
-  it('use the same placeholders in both languages', () => {
+  it('use the same keys and placeholders in every language', () => {
     const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort().join();
-    for (const key of Object.keys(en) as (keyof typeof en)[]) {
-      expect(placeholders(catalogues.fr[key]), key).toBe(placeholders(en[key]));
+    const keys = Object.keys(en) as (keyof typeof en)[];
+    for (const [code, messages] of Object.entries(catalogues)) {
+      expect(Object.keys(messages).sort(), code).toEqual([...keys].sort());
+      for (const key of keys) {
+        expect(placeholders(messages[key]), `${code}.${key}`).toBe(placeholders(en[key]));
+      }
     }
   });
 });
@@ -36,7 +40,7 @@ describe('detectLanguage', () => {
   });
 
   it('ignores unsupported values and ends on English', () => {
-    expect(detectLanguage('de', 'es-ES')).toBe('en');
+    expect(detectLanguage('invalid_language', 'invalid_language')).toBe('en');
     expect(detectLanguage(undefined, undefined)).toBe('en');
   });
 });

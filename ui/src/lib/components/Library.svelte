@@ -4,7 +4,7 @@
   import { formatRelativeTime } from '../format';
   import { rigOf } from '../jobs/inspect';
   import { verdictOf } from '../jobs/review';
-  import { REVIEW_TASK, reviewParams } from '../jobs/params';
+  import { REVIEW_TASK, reviewLanguage, reviewParams } from '../jobs/params';
   import { jobSummary } from '../labels';
   import type { MessageKey } from '../i18n';
   import {
@@ -158,7 +158,8 @@
   async function reviewWaiting() {
     if (reviewOverBudget || asking) return;
     asking = true;
-    const each = waiting.map((one) => reviewParams(one.image, one.request, language.current));
+    const locale = reviewLanguage(language.current, system.schema(REVIEW_TASK));
+    const each = waiting.map((one) => reviewParams(one.image, one.request, locale));
     const created = await jobs.createMany(REVIEW_TASK, each, t('errorCreate'), false);
     // Shown at once as "in progress", without waiting for the event stream to say so.
     for (const job of created) library.apply(job, t('errorLoad'));
