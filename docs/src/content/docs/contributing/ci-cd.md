@@ -105,8 +105,9 @@ These are set once by the repository owner. They cannot be expressed in files.
 | Setting | Where | Value |
 | --- | --- | --- |
 | Pages source | Settings → Pages → Build and deployment | GitHub Actions |
-| Default branch protection | Settings → Rules → Rulesets → new branch ruleset on `main` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes; require linear history |
+| Default branch protection | Settings → Rules → Rulesets → import `.github/rulesets/main.json` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes and deletion; require linear history; squash only |
 | Merge method | Settings → General → Pull Requests | Allow squash merging only; default commit message: pull request title and description; automatically delete head branches |
-| Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; allow GitHub Actions to create and approve pull requests |
+| Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; GitHub Actions may not create or approve pull requests |
+| Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled |
 | Private vulnerability reporting | Settings → Advanced Security | Enabled |
 | Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a `v*` tag, see [releases](releases.md) |
