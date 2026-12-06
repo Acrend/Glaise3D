@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { rigStep, shapeStep } from '../jobs/chain';
   import { imageOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
@@ -229,6 +230,7 @@
             rows="4"></textarea>
         </div>
 
+        <TaskModelSelect task={IMAGE_TASK} disabled={busy} />
         <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
 
         <div class="grid2">

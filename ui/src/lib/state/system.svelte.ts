@@ -2,13 +2,15 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api/client';
 import type { MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
 
-import { modelOfTask } from '../jobs/inspect';
+import type { TaskContext } from '../models/choices';
+import { choices } from './choices.svelte';
 import { modelFiles } from '../models/workflows';
 import { fits } from '../stage/memory';
 
 type Panel = 'memory' | 'models';
 type DownloadTarget = { worker: WorkerInfo; model: { id: string } };
 let panel = $state<Panel | null>(null);
+let modelTarget = $state<string>();
 let workersRevision = 0;
 let infoRequest = 0;
 
@@ -47,11 +49,18 @@ export const system = {
   get panel() {
     return panel;
   },
-  openPanel(next: Panel) {
+  get modelTarget() {
+    return modelTarget;
+  },
+  openPanel(next: Panel, target?: string) {
+    modelTarget = target;
     panel = next;
   },
   closePanel(current: Panel) {
-    if (panel === current) panel = null;
+    if (panel === current) {
+      panel = null;
+      modelTarget = undefined;
+    }
   },
   get workers() {
     return workers;
@@ -64,8 +73,32 @@ export const system = {
     connected = value;
   },
 
+  taskContext(name: string): TaskContext | undefined {
+    const declaration = tasks.find(({ task }) => task.name === name);
+    if (declaration) {
+      const worker = workers.find(({ name }) => name === declaration.worker);
+      if (worker) return { task: declaration.task, worker };
+    }
+    for (const worker of workers) {
+      const task = worker.manifest?.tasks.find((task) => task.name === name);
+      if (task) return { task, worker };
+    }
+    return undefined;
+  },
+
   schema(taskName: string) {
-    return tasks.find((candidate) => candidate.task.name === taskName)?.task.params_schema;
+    return system.taskContext(taskName)?.task.params_schema;
+  },
+
+  choiceParams(name: string) {
+    return choices.params(system.taskContext(name));
+  },
+
+  taskModel(name: string, params?: Record<string, unknown>) {
+    const context = system.taskContext(name);
+    if (!context) return undefined;
+    const id = params ? (params.model ?? context.task.model) : choices.forTask(context, 'model');
+    return context.worker.manifest?.models.find((model) => model.id === id);
   },
 
   /** True when a task exists and the worker that offers it can be reached. */
@@ -74,10 +107,19 @@ export const system = {
     return !!task && workers.some((worker) => worker.name === task.worker && worker.reachable);
   },
 
-  overBudget(taskName: string, then: readonly Step[] = []): boolean {
+  overBudget(
+    taskName: string,
+    then: readonly Step[] = [],
+    params?: Record<string, unknown>
+  ): boolean {
     return (
-      fits(modelOfTask(taskName, workers), info?.budget) === 'none' ||
-      then.some((step) => system.overBudget(step.task, step.then))
+      fits(system.taskModel(taskName, params), info?.budget) === 'none' ||
+      then.some((step) =>
+        system.overBudget(step.task, step.then, {
+          ...system.choiceParams(step.task),
+          ...step.params
+        })
+      )
     );
   },
 

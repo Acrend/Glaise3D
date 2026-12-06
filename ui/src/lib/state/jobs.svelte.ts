@@ -1,6 +1,8 @@
 import { api } from '../api/client';
 import type { Job, Step } from '../api/types';
 import { applyJob } from '../jobs/reducer';
+import { withStepChoices } from '../models/choices';
+import { system } from './system.svelte';
 
 let list = $state<Job[]>([]);
 let selectedId = $state<string | null>(null);
@@ -89,7 +91,11 @@ export const jobs = {
     failureMessage: string,
     then?: Step[]
   ) {
-    return !!(await adopt(api.createJob(task, params, failureMessage, then), failureMessage));
+    const steps = then && withStepChoices(then, system.choiceParams);
+    return !!(await adopt(
+      api.createJob(task, { ...system.choiceParams(task), ...params }, failureMessage, steps),
+      failureMessage
+    ));
   },
 
   /**
@@ -105,9 +111,11 @@ export const jobs = {
   ): Promise<Job[]> {
     failure = null;
     const created: Job[] = [];
+    const selected = system.choiceParams(task);
+    const steps = then && withStepChoices(then, system.choiceParams);
     for (const params of each) {
       try {
-        const job = await api.createJob(task, params, failureMessage, then);
+        const job = await api.createJob(task, { ...selected, ...params }, failureMessage, steps);
         list = accept(list, job);
         created.push(job);
       } catch (error) {

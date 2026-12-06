@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CommercialUse, ModelDescriptor, WorkerInfo } from '../api/types';
+import type { CommercialUse, ModelDescriptor, TaskDescriptor, WorkerInfo } from '../api/types';
 import { catalogue, resolveWorkflows } from './workflows';
 
 function model(id: string, commercial_use: CommercialUse = 'allowed'): ModelDescriptor {
@@ -13,7 +13,12 @@ function model(id: string, commercial_use: CommercialUse = 'allowed'): ModelDesc
   };
 }
 
-function worker(name: string, models: ModelDescriptor[], tasks = [name + '.generate']): WorkerInfo {
+function worker(
+  name: string,
+  models: ModelDescriptor[],
+  tasks = [name + '.generate'],
+  extra: Partial<TaskDescriptor> = {}
+): WorkerInfo {
   return {
     name,
     reachable: true,
@@ -28,68 +33,88 @@ function worker(name: string, models: ModelDescriptor[], tasks = [name + '.gener
         lane: 'gpu',
         model: models[0]?.id,
         params_schema: {},
-        starts_creation: false
+        starts_creation: false,
+        ...extra
       }))
     }
   };
 }
 
 describe('resolveWorkflows', () => {
-  it('requires every manifest, including the model-free assembly worker', () => {
+  it('requires every task of a workflow, including the model-free assembly worker', () => {
     const image = worker('image', [model('image')]);
     const shape = worker('shape', [model('shape')]);
     expect(resolveWorkflows([image])).toEqual([]);
-    expect(
-      resolveWorkflows([image, shape, { name: 'assembly', reachable: false }]).map(({ id }) => id)
-    ).toEqual(['default']);
-    const workflows = resolveWorkflows([image, shape, worker('assembly', [])]);
-    expect(workflows.map(({ id }) => id)).toEqual(['default', 'pieces']);
-    expect(workflows[1]?.models.map(({ model }) => model.id)).toEqual(['image', 'shape']);
+    const ids = (workers: WorkerInfo[]) => resolveWorkflows(workers).map(({ id }) => id);
+    expect(ids([image, shape, { name: 'assembly', reachable: false }])).toEqual([
+      'default',
+      'open'
+    ]);
+    const pieces = worker('image', [model('image')], ['image.generate', 'image.piece']);
+    const assembly = worker('assembly', [], ['assembly.merge']);
+    expect(ids([pieces, shape, assembly])).toEqual(['default', 'open', 'pieces']);
   });
 
-  it('includes auxiliary models and ignores file records without a manifest model', () => {
+  it('shows a workflow naming a model only when that model is declared', () => {
+    const shape = worker('shape', [model('trellis'), model('pixal3d')], ['shape.generate'], {
+      model: 'trellis',
+      models: ['trellis', 'pixal3d']
+    });
     const image = worker(
       'image',
-      [model('image'), model('helper')],
-      ['image.generate', 'image.edit']
+      [model('klein'), { ...model('klein-nf4'), variant: 'NF4' }],
+      ['image.generate'],
+      { model: 'klein', models: ['klein', 'klein-nf4'] }
     );
+    const find = (workers: WorkerInfo[], id: string) =>
+      resolveWorkflows(workers).find((workflow) => workflow.id === id);
+    expect(find([image, shape], 'aligned')?.selected).toEqual({ shape: 'pixal3d', image: 'klein' });
+    expect(find([image, shape], 'light')?.selected.image).toBe('klein-nf4');
+    expect(find([worker('image', [model('klein')]), shape], 'light')).toBeUndefined();
+    expect(find([image, worker('shape', [model('trellis')])], 'aligned')).toBeUndefined();
+    expect(find([image, shape], 'default')?.selected).toEqual({ image: 'klein', shape: 'trellis' });
+  });
+
+  it('keeps commercial models in the open chain when a role has one', () => {
+    const shape = worker('shape', [model('a', 'forbidden'), model('b')], ['shape.generate'], {
+      model: 'a',
+      models: ['a', 'b']
+    });
+    const open = resolveWorkflows([worker('image', [model('image')]), shape]).find(
+      ({ id }) => id === 'open'
+    );
+    expect(open?.selected.shape).toBe('b');
+    expect(open?.licence.level).toBe('allowed');
+  });
+
+  it('counts the files of the models a workflow names, not unrelated ones', () => {
+    const image = worker('image', [model('image'), model('helper')], ['image.generate']);
     image.status = {
       name: image.name,
       busy: false,
       model: { placement: 'none' },
       files: [
         { model: 'image', state: 'complete', disk_mb: 110 },
-        { model: 'helper', state: 'partial', disk_mb: 30 },
-        { model: 'unlisted', state: 'complete', disk_mb: 100 }
+        { model: 'helper', state: 'partial', disk_mb: 30 }
       ]
     };
     const [workflow] = resolveWorkflows([worker('shape', [model('shape')]), image]);
     expect(workflow?.models.map(({ model, state }) => [model.id, state])).toEqual([
       ['image', 'complete'],
-      ['helper', 'partial'],
       ['shape', 'unknown']
     ]);
     expect(workflow?.installed).toBe(1);
-    expect(workflow?.needed.map(({ model }) => model.id)).toEqual(['helper']);
-    expect(workflow?.remaining).toBe(70);
   });
 
   it('uses the worst commercial licence and names all models at that level', () => {
     const rig = worker('rig', [model('rig', 'conditional')]);
-    const animation = worker('animation', [
-      model('clip', 'forbidden'),
-      model('helper', 'forbidden')
-    ]);
-    expect(resolveWorkflows([rig, animation])[0]?.licence).toEqual({
+    const animation = worker('animation', [model('clip', 'forbidden')]);
+    expect(resolveWorkflows([rig, animation]).find(({ id }) => id === 'rig')?.licence).toEqual({
       level: 'forbidden',
-      causes: ['clip', 'helper']
+      causes: ['clip']
     });
-    const judge = worker(
-      'local-review',
-      [model('judge', 'conditional')],
-      ['image.review', 'model.review']
-    );
-    expect(catalogue([judge])[0]?.kind).toBe('judge');
+    const judge = worker('local-review', [model('judge', 'conditional')], ['image.review']);
+    expect(catalogue([judge])[0]?.role).toBe('judge');
     expect(resolveWorkflows([judge])[0]?.licence).toEqual({
       level: 'conditional',
       causes: ['judge']
@@ -97,12 +122,12 @@ describe('resolveWorkflows', () => {
   });
 
   it('distinguishes an active fetch and leaves a download estimate unknown when necessary', () => {
-    const judge = worker('judge', [model('judge'), { ...model('helper'), download_mb: null }]);
+    const judge = worker('judge', [model('judge')], ['image.review']);
     judge.status = {
       name: judge.name,
       busy: true,
       model: { placement: 'none' },
-      files: ['judge', 'helper'].map((model) => ({ model, state: 'missing', disk_mb: 0 })),
+      files: [{ model: 'judge', state: 'missing', disk_mb: 0 }],
       job: {
         id: 'fetch',
         model: 'judge',
@@ -115,7 +140,5 @@ describe('resolveWorkflows', () => {
     const [workflow] = resolveWorkflows([judge]);
     expect(workflow?.models[0]?.state).toBe('running');
     expect(workflow?.models[0]?.fetch?.progress.fraction).toBe(0.4);
-    expect(workflow?.needed.map(({ model }) => model.id)).toEqual(['helper']);
-    expect(workflow?.remaining).toBeUndefined();
   });
 });

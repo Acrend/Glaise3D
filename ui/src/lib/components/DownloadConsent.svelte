@@ -16,14 +16,21 @@
 
   const model = $derived(modelUsedBy(job, system.workers) ?? modelOfTask(job.task, system.workers));
 
-  const overBudget = $derived(system.overBudget(job.task));
+  const overBudget = $derived(system.overBudget(job.task, [], job.params));
   const refused = $derived(refusedClipsOf(job, jobs.list));
 
   async function download() {
     if (overBudget || sending || !refused.length) return;
     sending = true;
     try {
-      await jobs.createMany(job.task, refused.map(paramsWithDownload), t('errorCreate'));
+      await jobs.createMany(
+        job.task,
+        refused.map((clip) => {
+          const used = modelUsedBy(clip, system.workers);
+          return { ...(used && { model: used.id }), ...paramsWithDownload(clip) };
+        }),
+        t('errorCreate')
+      );
     } finally {
       sending = false;
     }

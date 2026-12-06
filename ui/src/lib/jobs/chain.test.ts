@@ -29,7 +29,7 @@ describe('chain steps', () => {
       {
         task: 'rig.generate',
         params: { tries: 2 },
-        param: 'model',
+        param: 'source_model',
         role: 'model',
         then: clipSteps(4)
       }
@@ -57,7 +57,7 @@ describe('chain steps', () => {
       }
     ]);
     expect(rigStep(3, false, 4)).toEqual([
-      { task: 'rig.generate', params: { tries: 3 }, param: 'model', role: 'model' }
+      { task: 'rig.generate', params: { tries: 3 }, param: 'source_model', role: 'model' }
     ]);
     expect(planSummary()).toEqual({ models: 0, rigs: 0, clips: 0 });
   });

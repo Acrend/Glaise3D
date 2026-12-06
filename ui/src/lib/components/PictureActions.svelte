@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { IMAGE_CHARACTER_TASK, IMAGE_EDIT_TASK } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -12,7 +13,6 @@
   let character = $state(false);
   const examples = ['editHat', 'editHeld', 'editCape', 'editPose'] as const;
   const editBlocked = $derived(system.overBudget(IMAGE_EDIT_TASK));
-  const characterBlocked = $derived(system.overBudget(IMAGE_CHARACTER_TASK));
 
   async function edit(event: SubmitEvent) {
     event.preventDefault();
@@ -31,6 +31,7 @@
   <form class="rig-card edit-picture k-image" onsubmit={edit}>
     <h3>{t('editPicture')}</h3>
     <p class="hint">{t('editPictureHint')}</p>
+    <TaskModelSelect task={IMAGE_EDIT_TASK} disabled={sending} />
     <div class="chips">
       {#each examples as example (example)}
         <button
@@ -63,13 +64,12 @@
       class="btn ghost"
       type="button"
       aria-haspopup="dialog"
-      disabled={characterBlocked}
       onclick={() => {
         jobs.clearFailure();
         character = true;
       }}
     >
-      <Icon name="image" />{t(characterBlocked ? 'modelDoesNotFit' : 'characterAction')}
+      <Icon name="image" />{t('characterAction')}
     </button>
   </section>
 {/if}

@@ -33,7 +33,12 @@
         ? t('pieceModelState', { state: stateLabel(pieceState) })
         : t('piecePictureState', { state: stateLabel(pieceState) })
   );
-  const overBudget = $derived(system.overBudget(IMAGE_PIECE_TASK, steps));
+  const overBudget = $derived(
+    system.overBudget(IMAGE_PIECE_TASK, steps, {
+      ...system.choiceParams(IMAGE_PIECE_TASK),
+      ...piece.picture.params
+    })
+  );
 
   async function redo() {
     if (sending || overBudget || !hasEnded(piece.picture.state) || !system.offers(IMAGE_PIECE_TASK))

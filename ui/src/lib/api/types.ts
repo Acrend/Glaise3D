@@ -26,5 +26,6 @@ export type Severity = Schemas['Severity'];
 export type StreamEvent = Schemas['Event'];
 export type Step = Schemas['Step'];
 export type SystemInfo = Schemas['SystemInfo'];
+export type TaskDescriptor = Schemas['TaskDescriptor'];
 export type TaskInfo = Schemas['TaskInfo'];
 export type WorkerInfo = Schemas['WorkerInfo'];

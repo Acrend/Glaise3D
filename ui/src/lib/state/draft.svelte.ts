@@ -7,7 +7,12 @@ import {
   framingSettingsOf,
   type FramingSettings
 } from '../jobs/framing';
-import { EMPTY_DRAFT, type ImageDraft } from '../jobs/params';
+import type { Job } from '../api/types';
+import { modelUsedBy } from '../jobs/inspect';
+import { taskChoiceFields } from '../models/choices';
+import { choices } from './choices.svelte';
+import { system } from './system.svelte';
+import { draftOf, EMPTY_DRAFT, IMAGE_TASK, type ImageDraft } from '../jobs/params';
 
 let framing = $state<FramingSettings>(framingSettingsOf());
 let draft = $state<Pick<ImageDraft, 'prompt' | 'seedText'>>({
@@ -56,8 +61,14 @@ export const imageDraft = {
   },
 
   /** Replaces the whole form. */
-  fill(next: ImageDraft, params: Record<string, unknown>) {
-    framing = framingSettingsOf(params);
+  fill(job: Job) {
+    const next = draftOf(job.params, job.result?.metadata);
+    framing = framingSettingsOf(job.params);
+    const context = system.taskContext(IMAGE_TASK);
+    const model = modelUsedBy(job, system.workers);
+    const field = context && taskChoiceFields(context).model;
+    const id = model && field?.ids.includes(model.id) ? model.id : field?.defaultId;
+    if (field && id) choices.set({ [field.role]: id });
     draft = { prompt: next.prompt, seedText: next.seedText };
   }
 };

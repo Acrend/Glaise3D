@@ -10,8 +10,7 @@
     IMAGE_VIEW_TASK,
     IMAGE_TASK,
     IMPORT_TASK,
-    SHAPE_TASK,
-    draftOf
+    SHAPE_TASK
   } from '../jobs/params';
   import { imageDraft } from '../state/draft.svelte';
   import { t } from '../state/language.svelte';
@@ -51,7 +50,7 @@
   );
 
   function reuse() {
-    imageDraft.fill(draftOf(job.params, job.result?.metadata), job.params);
+    imageDraft.fill(job);
     generate();
   }
 </script>

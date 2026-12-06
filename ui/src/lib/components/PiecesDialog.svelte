@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { tick } from 'svelte';
   import { fileUrl } from '../api/client';
   import {
@@ -125,6 +126,7 @@
       <figcaption {title}>{title}</figcaption>
     </figure>
     <form class="split-form k-image" id={formId} onsubmit={submit}>
+      <TaskModelSelect task={IMAGE_PIECE_TASK} disabled={sending} />
       <fieldset class="field">
         <legend>{t('splitting')}</legend>
         <div class="piece-sets">

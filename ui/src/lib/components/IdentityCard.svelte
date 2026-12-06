@@ -2,7 +2,7 @@
   import { formatDuration, formatMebibytes } from '../format';
   import type { MessageKey } from '../i18n';
   import { factText, shapeSettingFacts } from '../jobs/facts';
-  import { modelUsedBy } from '../jobs/inspect';
+  import { jobModelId, modelUsedBy } from '../jobs/inspect';
   import { lineLicence } from '../jobs/licence';
   import { IMPORT_TASK } from '../jobs/params';
   import type { Job } from '../api/types';
@@ -57,6 +57,11 @@
               </a>
             {/if}
           </dd>
+        </dl>
+      {:else if jobModelId(job)}
+        <dl class="facts">
+          <dt>{t('detailsModel')}</dt>
+          <dd class="id">{jobModelId(job)}</dd>
         </dl>
       {:else if job.task === IMPORT_TASK}
         <p class="hint">{t('modelImported')}</p>

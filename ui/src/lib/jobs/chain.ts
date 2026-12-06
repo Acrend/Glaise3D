@@ -30,12 +30,12 @@ export function clipSteps(tries: number): Step[] {
 }
 
 export function rigStep(tries: number, withClips: boolean, clipTries: number): Step[] {
-  const { model: _model, ...params } = rigParams('', tries);
+  const { source_model: _source, ...params } = rigParams('', tries);
   return [
     {
       task: RIG_TASK,
       params,
-      param: 'model',
+      param: 'source_model',
       role: 'model',
       ...(withClips && { then: clipSteps(clipTries) })
     }

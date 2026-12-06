@@ -2,12 +2,13 @@
   import { tick } from 'svelte';
   import { diskSize, fileLabels } from '../models/presentation';
   import type { Workflow } from '../models/workflows';
+  import { choices } from '../state/choices.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
   import ModelTransfer from './ModelTransfer.svelte';
 
-  let { workflow }: { workflow: Workflow } = $props();
+  let { workflow, active }: { workflow: Workflow; active: boolean } = $props();
 
   const licenceLabels = {
     allowed: 'workflowLicenceAllowed',
@@ -81,7 +82,7 @@
   }
 </script>
 
-<article aria-labelledby={id}>
+<article aria-labelledby={id} class:active>
   <header>
     <h4 {id}>{t(workflow.title)}</h4>
     {#if workflow.id === 'default'}<span class="recommended num">
@@ -120,6 +121,9 @@
           <ModelTransfer {fetch} title={model.title} />
         {/if}
       </li>
+    {/each}
+    {#each workflow.schemaOnly as option (option)}
+      <li><span class="model-name">{option}</span></li>
     {/each}
   </ul>
 
@@ -178,6 +182,15 @@
     {:else}
       <span class="download-status">{t('filesUnknown')}</span>
     {/if}
+    <button
+      class="btn tiny ghost use"
+      type="button"
+      aria-pressed={active}
+      onclick={() => choices.set(workflow.selected)}
+    >
+      {#if active}<Icon name="check" />{/if}
+      {t(active ? 'modelInUse' : 'workflowUse')}
+    </button>
     {#if failure && !complete}<p class="error-text" role="alert">{failure}</p>{/if}
   </footer>
 </article>
@@ -194,8 +207,13 @@
     background: var(--surface-2);
     transition: border-color 0.15s;
   }
+  article:hover,
   article:focus-within {
     border-color: var(--line-strong);
+  }
+  article.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
   header {
     display: flex;
@@ -309,10 +327,10 @@
     font-weight: 400;
   }
   footer {
-    display: grid;
-    justify-items: start;
-    align-content: center;
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
     min-height: 30px;
     margin-top: auto;
     padding-top: 2px;
@@ -324,6 +342,10 @@
     white-space: normal;
     text-align: left;
     gap: 6px;
+  }
+  .use[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   footer :global(svg) {
     flex: none;
@@ -348,6 +370,7 @@
     margin: 0;
   }
   .consent {
+    flex-basis: 100%;
     display: grid;
     gap: 6px;
     padding: 8px;

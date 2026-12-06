@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { onMount } from 'svelte';
   import { fileUrl } from '../api/client';
   import {
@@ -83,6 +84,7 @@
       <img src={fileUrl(image)} alt={t('characterSource')} />
     </div>
     <form class="character-form k-image" {id} onsubmit={submit}>
+      <TaskModelSelect task={IMAGE_CHARACTER_TASK} disabled={sending} />
       <div class="field">
         <label class="label" for={`${id}-subject`}>{t('characterSubject')}</label>
         <input id={`${id}-subject`} type="text" bind:value={subject} />
@@ -107,6 +109,13 @@
       <fieldset class="field">
         <legend class="label">{t('characterViews')}</legend>
         <p class="hint">{t('characterViewsHint')}</p>
+        {#if selected.length}
+          <TaskModelSelect
+            task={IMAGE_VIEW_TASK}
+            secondaryTo={IMAGE_CHARACTER_TASK}
+            disabled={sending}
+          />
+        {/if}
         <div class="view-choices">
           <label><input type="checkbox" checked disabled /> {t('viewFront')}</label>
           {#each CHARACTER_VIEWS as view (view)}
