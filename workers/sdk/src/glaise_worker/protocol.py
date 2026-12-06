@@ -254,5 +254,6 @@ class WorkerStatus:
     model: ModelStatus
     name: str
     files: list[ModelFiles] | None = None
+    files_disk_mb: int | None = None
     job: WorkerJob | None = None
     memory: MemoryReport | None = None

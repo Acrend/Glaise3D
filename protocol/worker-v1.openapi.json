@@ -801,7 +801,7 @@
           "disk_mb": {
             "type": "integer",
             "format": "int32",
-            "description": "Space the files occupy, in mebibytes.",
+            "description": "Space the files this model wants occupy, in mebibytes, including files it shares with\nanother model. Other files of the same repositories are not counted.",
             "minimum": 0
           },
           "model": {
@@ -1202,6 +1202,15 @@
               "$ref": "#/components/schemas/ModelFiles"
             },
             "description": "On-disk state of the models whose files this worker manages."
+          },
+          "files_disk_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Space all the files this worker manages occupy, in mebibytes, each file counted once even\nwhen several models read it. Absent when the worker does not report it.",
+            "minimum": 0
           },
           "job": {
             "oneOf": [

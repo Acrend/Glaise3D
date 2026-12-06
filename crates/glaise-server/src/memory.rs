@@ -147,6 +147,7 @@ mod tests {
                     }),
                 }),
                 files: vec![],
+                files_disk_mb: None,
             }),
             unreachable_since: None,
             last_used: Default::default(),

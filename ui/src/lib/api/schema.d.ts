@@ -632,7 +632,8 @@ export interface components {
         ModelFiles: {
             /**
              * Format: int32
-             * @description Space the files occupy, in mebibytes.
+             * @description Space the files this model wants occupy, in mebibytes, including files it shares with
+             *     another model. Other files of the same repositories are not counted.
              */
             disk_mb: number;
             /** @description Identifier of the model in the manifest. */
@@ -854,6 +855,12 @@ export interface components {
             busy: boolean;
             /** @description On-disk state of the models whose files this worker manages. */
             files?: components["schemas"]["ModelFiles"][];
+            /**
+             * Format: int32
+             * @description Space all the files this worker manages occupy, in mebibytes, each file counted once even
+             *     when several models read it. Absent when the worker does not report it.
+             */
+            files_disk_mb?: number | null;
             job?: components["schemas"]["WorkerJob"] | null;
             memory?: components["schemas"]["MemoryReport"] | null;
             model: components["schemas"]["ModelStatus"];

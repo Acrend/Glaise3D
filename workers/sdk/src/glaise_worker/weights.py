@@ -178,30 +178,79 @@ def find_local(repo: Repo) -> Path | None:
 
 
 def model_files(model: str, repos: Sequence[Repo]) -> ModelFiles:
-    """Summarise the managed cache without contacting the Hub."""
+    """Summarise the managed cache without contacting the Hub.
+
+    Only the files that the model wants are counted. Two models often read the same repository
+    with different selections (a quantized variant keeps the encoder of the full model and brings
+    its own transformer file): counting the whole folder would give each of them the size of both.
+    """
     seen: set[tuple[int, int]] = set()
     size = 0
     for repo in repos:
-        # Blobs include unfinished downloads. Snapshots can also contain real files, for
-        # example on a file system without symlinks. Count targets and hard links only once.
-        for folder in ("blobs", "snapshots"):
-            for directory, _, filenames in os.walk(repo_dir(repo) / folder):
-                for name in filenames:
-                    try:
-                        info = (Path(directory) / name).stat()
-                    except OSError:  # removed or renamed by a download while scanning
-                        continue
-                    key = (info.st_dev, info.st_ino)
-                    if stat.S_ISREG(info.st_mode) and key not in seen:
-                        seen.add(key)
-                        size += info.st_size
-    state = (
-        "complete"
-        if seen and all(find_local(repo) is not None for repo in repos)
-        else ("partial" if seen else "missing")
-    )
+        for path in _wanted_on_disk(repo):
+            try:
+                info = path.stat()  # follows the cache links to the blob
+            except OSError:  # removed or renamed by a download while scanning
+                continue
+            key = (info.st_dev, info.st_ino)
+            if stat.S_ISREG(info.st_mode) and key not in seen:
+                seen.add(key)
+                size += info.st_size
+        size += _unfinished_in(repo_dir(repo) / "blobs")
+    complete = bool(repos) and all(find_local(repo) is not None for repo in repos)
+    state = "complete" if complete else ("partial" if size else "missing")
     disk_mb = min((size + 1024**2 - 1) // 1024**2, 2**32 - 1)
     return ModelFiles(model=model, state=state, disk_mb=disk_mb)
+
+
+def disk_mb(repos: Sequence[Repo]) -> int:
+    """Space the repositories' folders occupy, in mebibytes, each file counted once.
+
+    This is what several models that share repositories occupy together: the sum of their
+    `model_files` would count a shared file once per model.
+    """
+    seen: set[tuple[int, int]] = set()
+    size = 0
+    for folder in {repo_dir(repo) for repo in repos}:
+        # Blobs include unfinished downloads. Snapshots can also contain real files, for
+        # example on a file system without symlinks. Count targets and hard links only once.
+        for directory, _, filenames in os.walk(folder):
+            for name in filenames:
+                try:
+                    info = (Path(directory) / name).stat()
+                except OSError:  # removed or renamed by a download while scanning
+                    continue
+                key = (info.st_dev, info.st_ino)
+                if stat.S_ISREG(info.st_mode) and key not in seen:
+                    seen.add(key)
+                    size += info.st_size
+    return min((size + 1024**2 - 1) // 1024**2, 2**32 - 1)
+
+
+def _wanted_on_disk(repo: Repo) -> list[Path]:
+    """The wanted files present in the repository's snapshots, one path for each name.
+
+    A pinned revision is the only snapshot looked at. Otherwise a name found in several
+    snapshots is counted once, from the newest one.
+    """
+    snapshots = repo_dir(repo) / "snapshots"
+    if repo.revision is not None:
+        folders = [snapshots / repo.revision]
+    else:
+        folders = sorted(
+            (f for f in snapshots.glob("*") if f.is_dir()),
+            key=lambda f: f.stat().st_mtime,
+            reverse=True,
+        )
+    found: dict[str, Path] = {}
+    for folder in folders:
+        for directory, _, filenames in os.walk(folder):
+            for filename in filenames:
+                path = Path(directory) / filename
+                name = path.relative_to(folder).as_posix()
+                if repo.wants(name):
+                    found.setdefault(name, path)
+    return list(found.values())
 
 
 def delete_repos(repos: Sequence[Repo]) -> None:
@@ -231,17 +280,21 @@ def _unfinished_bytes(repo: Repo) -> int:
     shared store may hold another worker's download at the same moment: the caller caps the
     total, so the worst case is a bar that runs ahead for a while.
     """
+    return _unfinished_in(repo_dir(repo) / "blobs") + _unfinished_in(hub_cache() / "blobs")
+
+
+def _unfinished_in(folder: Path) -> int:
+    """Bytes written so far by the unfinished downloads under one folder."""
     total = 0
-    for folder in (repo_dir(repo) / "blobs", hub_cache() / "blobs"):
-        if not folder.is_dir():
+    if not folder.is_dir():
+        return total
+    for entry in folder.rglob("*.incomplete"):
+        try:
+            # Allocated blocks, not the apparent size: a file may be created at its full
+            # length before any byte of it has arrived.
+            total += min(entry.stat().st_blocks * 512, entry.stat().st_size)
+        except OSError:  # renamed between the listing and the reading: it is finished
             continue
-        for entry in folder.rglob("*.incomplete"):
-            try:
-                # Allocated blocks, not the apparent size: a file may be created at its full
-                # length before any byte of it has arrived.
-                total += min(entry.stat().st_blocks * 512, entry.stat().st_size)
-            except OSError:  # renamed between the listing and the reading: it is finished
-                continue
     return total
 
 
