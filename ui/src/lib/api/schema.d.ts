@@ -204,7 +204,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Download model files. Follow the fetch job in the worker's status. */
+        /**
+         * Download model files. Follow the fetch job in the worker's status.
+         * @description An error answer of the worker is passed on with its status and its message; a `409` of the
+         *     worker is answered with the code `busy`.
+         */
         post: operations["download"];
         delete?: never;
         options?: never;
@@ -222,7 +226,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete model files, unloading the model first when it is idle and resident. */
+        /**
+         * Delete model files, unloading the model first when it is idle and resident.
+         * @description An error answer of the worker is passed on with its status and its message; a `409` of the
+         *     worker is answered with the code `busy`.
+         */
         delete: operations["delete_files"];
         options?: never;
         head?: never;
@@ -308,7 +316,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move an idle worker's model from VRAM to RAM. */
+        /**
+         * Move an idle worker's model from VRAM to RAM.
+         * @description An error answer of the worker is passed on with its status and its message; a `409` of the
+         *     worker is answered with the code `busy`.
+         */
         post: operations["park"];
         delete?: never;
         options?: never;
@@ -325,7 +337,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Release an idle worker's model from memory. */
+        /**
+         * Release an idle worker's model from memory.
+         * @description An error answer of the worker is passed on with its status and its message; a `409` of the
+         *     worker is answered with the code `busy`.
+         */
         post: operations["unload"];
         delete?: never;
         options?: never;
@@ -1358,6 +1374,42 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The worker could not start the download, or the control plane failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker does not answer, or not in the protocol */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another refusal of the worker, passed on */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another failure of the worker, passed on */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     delete_files: {
@@ -1398,8 +1450,44 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The worker is busy */
+            /** @description The worker is busy, or the model has no files of its own: they are shared with another model */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker could not unload the model or delete its files, or the control plane failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker does not answer, or not in the protocol */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another refusal of the worker, passed on */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another failure of the worker, passed on */
+            "5XX": {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1519,6 +1607,15 @@ export interface operations {
                     "application/json": components["schemas"]["SystemInfo"];
                 };
             };
+            /** @description The choice could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     tasks: {
@@ -1578,6 +1675,42 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The worker could not move the model, or the control plane failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker does not answer, or not in the protocol */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another refusal of the worker, passed on */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another failure of the worker, passed on */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     unload: {
@@ -1611,6 +1744,42 @@ export interface operations {
             };
             /** @description The worker is busy */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker could not release the model, or the control plane failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The worker does not answer, or not in the protocol */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another refusal of the worker, passed on */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another failure of the worker, passed on */
+            "5XX": {
                 headers: {
                     [name: string]: unknown;
                 };
