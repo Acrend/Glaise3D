@@ -7,6 +7,7 @@ capped by the worst defect. The tests of both sides share their examples.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from glaise_worker.protocol import CriterionMark, Defect, Review
@@ -40,8 +41,13 @@ def _text(value: Any) -> str:
 
 
 def _mark(value: Any) -> int | None:
-    """A whole mark inside the scale, or None for anything that is not a number."""
+    """A whole mark inside the scale, or None for anything that is not a number.
+
+    Python's JSON reader accepts `NaN`, `Infinity` and `1e999`, which no whole number stands for.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
         return None
     return max(0, min(MAX_MARK, int(value)))
 

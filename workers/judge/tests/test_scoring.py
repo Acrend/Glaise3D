@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from conftest import GOOD_ANSWER
 
 from glaise_judge.criteria import criteria_for
@@ -82,6 +84,14 @@ def test_what_is_missing_or_malformed_in_an_answer_is_left_out():
     ]
     assert (review.summary, review.description) == ("", "")
     assert review.score == MAJOR_CAP
+
+
+def test_a_mark_that_is_not_a_finite_number_is_no_mark():
+    # The server should keep the answer to the schema; one that does not may write these.
+    text = '{"criteria": {"structure": {"mark": NaN}, "cleanliness": {"mark": Infinity}, '
+    text += '"fidelity": {"mark": 1e999}, "ready_for_3d": {"mark": 8}}}'
+    review = review_from(json.loads(text), "en")
+    assert [c.mark for c in review.criteria] == [None, None, None, None, 8]
 
 
 def test_a_criterion_the_model_was_not_asked_about_has_no_mark_whatever_it_says():
