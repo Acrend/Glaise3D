@@ -1,0 +1,233 @@
+---
+title: Utiliser l'atelier
+description: Un parcours d'une phrase à un personnage animé - images, modèles 3D, relectures, rigs, animations, pièces, bibliothèque et panneau mémoire.
+sidebar:
+  order: 3
+---
+
+Cette page suit l'ordre dans lequel on rencontre les choses dans l'interface. Les noms des
+boutons et des champs sont ceux que l'interface affiche en français. La démo les montre tous,
+avec des résultats simulés ; voyez [Installation](installing.md).
+
+> [!NOTE]
+> Tout ce qui suit existe, mais tout n'est pas aussi solide. La
+> [feuille de route](roadmap.md) et la [page de parité](../../guide/parity.md) disent ce qui est
+> faible. En particulier, les pièces d'un personnage sont dessinées par FLUX.2 klein 4B et n'ont
+> été essayées que sur six personnages : une chaussure peut prendre la couleur des vêtements, une
+> tête chauve perd sa barbe, et une pièce ratée se refait seule.
+
+## L'écran
+
+La visionneuse 3D occupe le centre et reste pour toute la session. Un onglet par étape (image,
+modèle 3D, rig et animation) la surmonte, et la bibliothèque, avec ses vignettes, est à côté.
+L'en-tête contient le bouton **Générer**, les workers avec leur état (au repos, au travail,
+injoignable), les jauges de mémoire, la fenêtre Modèles, la palette de couleurs, la langue
+(English ou Français) et la version. Tant qu'aucune création n'est ouverte, la visionneuse dit
+« De l'idée à l'objet ».
+
+## Générer une image
+
+Appuyez sur **Générer**. La fenêtre propose deux sources : **Depuis un texte** et **Depuis une
+image**.
+
+Avec **Depuis un texte**, écrivez un **Prompt**. Réglages facultatifs :
+
+- **Graine (facultatif)** : un nombre entier de 0 à 4294967295. Laissée vide, la graine est
+  aléatoire.
+- **Nombre d'images** : plusieurs images d'un même prompt, pour garder la meilleure. Avec une
+  graine, elles prennent les graines suivantes.
+- **Format** : Auto (portrait si personnage), Carré, Portrait 2:3 ou Paysage.
+- **Définition** : Standard (~1 Mpx) ou Haute (plus lent).
+
+Le **Cadrage adapté à la 3D** dit comment le sujet est dessiné : seul, entier, sur un fond
+neutre, sous une lumière douce. Choisissez **Auto** (selon prompt), **Objet** (vue 3/4),
+**Personnage** (face, pose A), **Créature** (corps entier) ou **Libre** (prompt seul). Si le
+prompt montre un objet tenu, la fenêtre avertit qu'il se soude à la main en 3D et gêne le rig :
+mieux vaut un personnage aux mains vides et l'objet généré à part, avec le cadrage Objet.
+
+Avec **Depuis une image** (« Ou apportez votre propre image »), choisissez un fichier PNG, JPEG
+ou WebP de 64 Mo au maximum, ou déposez-le sur le panneau.
+
+Le résultat apparaît dans la visionneuse, avec sa progression, et dans la bibliothèque. Un seul
+travail GPU s'exécute à la fois : les autres sont **En attente**, et vous pouvez **Annuler** un
+travail.
+
+## Faire relire une image
+
+**Faire relire cette image** demande au modèle de vision de lire l'image. Vous obtenez une **Note
+d'ensemble** sur 100, un verdict (Bon, À regarder, Faible), une liste de **Défauts** avec leur
+gravité (Bloquant, Majeur, Mineur) et une note sur 10 pour chacun des **Critères** : Anatomie,
+Structure de l'objet, Netteté et artefacts, Fidélité à la demande, Exploitable en 3D.
+
+Une relecture est l'avis d'un modèle de vision. Il peut se tromper, et rien n'est caché ni
+écarté à cause de lui. La note est affichée avec l'image et dans la bibliothèque. **Lire la
+relecture** la rouvre, et **La faire relire à nouveau** en demande une nouvelle.
+
+## Modifier une image par une consigne
+
+**Modifier cette image** prend une **Consigne** : dites ce qu'il faut changer. Les suggestions
+sont « Enlève les cheveux », « Enlève le chapeau », « Enlève ce qu'il tient, mains vides »,
+« Enlève la cape » et « Bras écartés du corps, pose en A ». L'image modifiée apparaît comme une
+nouvelle création dans la bibliothèque, et elle dit de quelle image elle est **Tirée**.
+
+## Un personnage à partir d'une photo
+
+**En tirer un personnage** transforme n'importe quelle photo en jeu d'images dont la 3D a besoin.
+Dites de qui il s'agit sous **De qui s'agit-il ?** (facultatif si l'image ne montre qu'un
+personnage ; suggestions : « la femme de gauche », « le personnage au premier plan »…), et le
+personnage est redessiné seul, en pied et de face, puis de dos et de profil.
+
+- **Images à produire** : Face, Dos, Profil gauche, Profil droit. Dos et profils sont dessinés
+  d'après la face.
+- **Pose** : Bras écartés (pose en A), Bras à l'horizontale (pose en T) ou Pose de la photo.
+- **Garder ce qu'il tient** : décoché, les mains sont vides, ce qui est plus simple à modeler et
+  à animer.
+
+**Composer le jeu d'images** lance le travail.
+
+## Le modèle 3D
+
+**Créer le modèle 3D** transforme une image en modèle texturé. Les options :
+
+- **Résolution** : 512, 1024 ou 1536.
+- **Export** : le préréglage. *Polyvalent* donne 500k triangles et des textures 4K ; *Jeu* donne
+  60k triangles et des textures 2K.
+- **Faces (cible)** : « Utiliser le préréglage » avec son nombre de faces, ou **Au choix** avec
+  un nombre de faces, de 2 000 à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
+  maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
+  rapprochées), le fichier grossit (environ 115 Mo pour 2 millions de faces, 190 Mo pour
+  4 millions) et l'export est plus long : environ 40 secondes pour 1 million, 2 minutes pour
+  2 millions et 6 à 8 minutes pour 4 millions sur une RTX 5090.
+- **Normal map** : garde le relief fin sur un maillage allégé.
+- **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
+  pieds.
+- **Projeter l'image sur la texture** : couleurs plus nettes là où l'image montre le modèle.
+- **Avancé**, replié par défaut, contient les réglages fins. **Taille de texture** (1 024,
+  2 048 ou 4 096) remplace celle du préréglage. **Lissage** enlève le grain des voxels ; trop
+  fort, il efface les petits détails. **Netteté de la texture** accentue les couleurs. **Carte
+  métal franche** sert aux sujets stylisés qui brillent comme du chrome. **Pas de géométrie**
+  et **Guidage de la géométrie** changent l'échantillonnage de la forme (les valeurs du modèle
+  sont 12 et 7,5) : plus de pas affinent les formes et allongent le calcul en proportion.
+  **Réinitialiser** les remet tous à zéro, et la fiche d'identité d'un modèle montre ceux avec
+  lesquels il a été fait.
+
+Chaque nouveau modèle 3D d'une création est une variante (**Nouvelle variante 3D**, V1, V2…).
+**Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un autre
+réglage d'export. La visionneuse tourne à la souris (glissez pour tourner, faites défiler pour
+zoomer, clic droit ou Maj et glisser pour déplacer) et montre le modèle **Texturé**, en
+**Couleur**, en **Argile** ou en **Fil de fer** ; elle peut aussi montrer la grille au sol et le
+squelette.
+
+La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence, le coût mesuré
+(durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé.
+
+## Faire relire un modèle 3D
+
+**Faire relire ce modèle 3D** travaille sur une planche : chaque export vient avec six vues du
+modèle (« Sous six angles », avec ses couleurs puis en argile). Le même modèle de vision note la
+**Géométrie**, la **Cohérence sous tous les angles**, les **Textures** et la **Fidélité à
+l'image**, et liste des défauts, comme pour une image. Il conseille ; il n'écarte jamais rien.
+
+## Rig et animations
+
+Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse
+être mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs
+résultats sur un modèle léger : l'interface vous demande d'exporter d'abord le modèle à nouveau
+avec le réglage jeu, qui le limite à 60 000 faces. **Essais** dit combien de rigs sont dessinés ;
+plus d'essais prennent plus de temps, et le meilleur est gardé.
+
+Sur un rig, **Animer** prend un **Mouvement** décrit en une phrase (« avance, puis fait un signe
+de la main »), une option **Boucle** et un nombre d'essais, et fabrique un clip pour ce
+squelette. **Animations usuelles** en fait cinq d'un coup : Au repos, Marche, Course, Saut et
+Attaque. Le lecteur a Lecture et Pause et une position dans l'animation.
+
+Le modèle d'animation, UniMate, interdit l'usage commercial. S'il n'est pas sur l'ordinateur,
+l'interface affiche « Le modèle d'animation doit d'abord être téléchargé » et le bouton
+« Télécharger et animer ». Le télécharger est votre choix ; voyez [Installation](installing.md).
+
+## Téléchargements
+
+| Bouton | Ce que vous obtenez |
+| --- | --- |
+| **Télécharger le GLB** | Le modèle 3D (ou le modèle rigué et animé) en GLB |
+| **Télécharger le FBX** | La même chose en FBX |
+| **OBJ (zip)** et **STL** | Le modèle 3D en OBJ dans un zip, ou en STL |
+| **Toutes les animations dans un GLB** | Toutes les animations d'un personnage dans un seul fichier |
+| **Télécharger l'image** | L'image |
+
+L'OBJ, le STL et le GLB regroupé sont construits dans l'interface à partir des fichiers que les
+workers ont écrits.
+
+## Séparer un personnage en pièces et les assembler
+
+**Séparer en pièces** redessine le corps, la tête et les cheveux d'après l'image et les modèle
+séparément ; le visage et les mains ont toute la finesse. Choisissez un jeu de **Pièces** :
+
+- **Corps et tête** : deux pièces, la tête garde ses cheveux et ce qu'elle porte. Le plus sûr.
+- **Mannequin en 3 pièces** : corps, tête chauve et cheveux à part. Pour une tête nue et sans
+  barbe : chapeau, casque ou barbe seraient perdus.
+- **Sept pièces** : tête, cheveux, torse, jambes, bras, main, pied. Plus de détail, plus de
+  placement : la tête, les cheveux, le torse et les jambes sont empilés selon les proportions
+  usuelles, et les bras, les mains et les pieds sont posés à côté du personnage pour que vous
+  les placiez dans l'éditeur.
+
+Vous pouvez **Ajouter une pièce…** (un vêtement ou un accessoire, que vous nommez dans
+**Désignation**, par exemple « la cape rouge à capuche »), **Retirer cette pièce**, ou **Refaire**
+une pièce. **Faire aussi les modèles 3D** fait aussi un modèle 3D léger du personnage entier,
+d'après lequel les pièces sont placées. **Séparer** lance le travail.
+
+**Assembler** ouvre l'éditeur. Choisissez une pièce, puis déplacez les poignées ou saisissez sa
+**Position**, sa **Rotation** et sa **Taille** (les outils sont **Déplacer**, **Tourner** et
+**Taille**, avec **Miroir**, **Poser au sol**, **Remettre à zéro**, **Tout voir**, et les vues
+**Profil** et **Dessus**). Il faut au moins deux pièces en 3D. **Fusionner en un modèle** les
+fusionne en un seul modèle, avec une seule texture. Le résultat porte la mention **Assemblé**.
+
+## La bibliothèque
+
+La **Bibliothèque** garde chaque création : une image avec les modèles, rigs et animations qui en
+sont tirés.
+
+- **Rechercher** : un mot du prompt ou du nom du fichier.
+- **Filtres** : **Images** (Toutes, Générées, Apportées par vous) et **Modèles 3D** (Avec ou
+  sans, Avec un modèle 3D, Sans modèle 3D).
+- **Ordre** : Dernière activité d'abord, Plus récentes d'abord, Plus anciennes d'abord, Meilleure
+  note d'abord.
+- **Afficher en grille** ou **Afficher en liste**, et **Agrandir la bibliothèque** ou **Réduire la
+  bibliothèque**.
+- **Faire relire les images sans note** relit les images affichées qui n'en ont pas encore
+  (douze au plus).
+- **Supprimer la création** supprime un résultat et ses fichiers ; la question liste les
+  résultats qui en sont tirés et qui partent avec.
+
+**Comparer** montre deux modèles d'une création côte à côte, caméras liées (**Modèle de gauche**
+et **Modèle de droite**) ; **Quitter** revient en arrière.
+
+### Importer une bibliothèque du prototype
+
+Si vous définissez `GLAISE_PROTOTYPE_LIBRARY` (voyez [Installation](installing.md)), l'interface
+montre **Importer une bibliothèque du prototype** avec le nombre d'éléments et combien sont déjà
+ici. **Importer** copie des éléments, **Arrêter** et **Reprendre** mettent en pause, et
+**Éléments ignorés** liste ce qui n'a pas pu être lu. Les éléments arrivent comme des travaux
+terminés, marqués « Importé du prototype ». Les fichiers du prototype ne sont que lus. Un modèle
+3D importé ne peut pas être exporté à nouveau.
+
+## La mémoire
+
+En haut, les jauges montrent la **VRAM** et la **RAM**. Le panneau **Mémoire** (depuis les
+jauges) montre le **Budget mémoire** avec son origine (**Détecté**, **Configuré**, **Choisi**),
+vous laisse saisir un **Budget VRAM (Mio)** et un **Budget RAM (Mio)** puis **Enregistrer le
+budget**, ou **Utiliser le budget automatique**. Il montre aussi ce qui occupe la mémoire, avec
+**Garer en RAM** (le modèle d'un worker au repos attend en RAM) et **Décharger** pour chacun.
+
+La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers
+(Absent, Partiel, Complet, Téléchargement en cours) et s'il tient (« Tient en mémoire
+complète », « Tient en mode réduit »). Un modèle qui dépasse le budget est marqué « Modèle trop
+grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer les fichiers**. Ce
+qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.md).
+
+## Une seule demande pour tout
+
+Dans la fenêtre Générer, la section **Ensuite** enchaîne les étapes suivantes derrière l'image :
+un modèle 3D, son squelette, et les **Animations usuelles** juste après (avec **Essais du rig** et
+**Essais par animation**). Comme le rig utilise le réglage Jeu, l'enchaînement le signale. Le
+plan de contrôle exécute l'enchaînement, même si vous fermez la page.

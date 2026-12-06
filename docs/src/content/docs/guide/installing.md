@@ -1,0 +1,198 @@
+---
+title: Installing
+description: What you need, how to start the demo or the real workers, every setting of the .env file, what the first start downloads and how to stop or erase everything.
+sidebar:
+  order: 2
+---
+
+Glaise3D runs in Docker. There are two ways to start it: the **demo**, which needs no GPU and
+shows the whole interface with simulated results, and the **real workers**, which need an NVIDIA
+GPU and download models. Both serve the application on <http://localhost:7900>.
+
+> [!IMPORTANT]
+> No image is published yet. The one-command install (`docker compose up` with a downloaded
+> `compose.yaml`) works from the first release candidate on. Until then, build from the sources,
+> as described below.
+
+## What you need
+
+- **Docker with Compose v2.** Nothing else is installed on the machine: every tool runs in a
+  container.
+- **For the real workers:** an NVIDIA GPU, its driver and the NVIDIA Container Toolkit on the
+  host. The GPUs aimed at, and how much memory each stage needs, are on the
+  [hardware page](hardware.md); the numbers are not repeated here. To check that Docker sees
+  the GPU: `docker run --rm --gpus all ubuntu nvidia-smi` must print the card (the toolkit puts
+  `nvidia-smi` in the container). Installing the toolkit is described in
+  [NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- **Optional:** [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux
+  distributions) for the short commands used when building from the sources.
+
+## The demo, without a GPU
+
+The demo is the real control plane and the real interface with simulated workers. The pictures
+and 3D models are placeholders. It is the quickest way to see how the studio works.
+
+Once images are published, one file is enough:
+
+```sh
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
+docker compose up
+```
+
+From the sources (works today):
+
+```sh
+git clone https://github.com/Acrend/Glaise3D.git
+cd Glaise3D
+docker compose -f compose.yaml -f compose.build.yaml up --build
+```
+
+With Task, `task up` does the same, and `task up:release` starts the released images instead of
+building. The first build takes a few minutes. Then open <http://localhost:7900>.
+
+## The real workers, with an NVIDIA GPU
+
+`compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2
+klein 4B for pictures, TRELLIS.2 4B for 3D models, Qwen3.5 9B in llama.cpp for reviews,
+SkinTokens and UniRig for rigs, UniMate for animations) and adds the assembly worker, which
+needs no model and no GPU. The image worker also offers, from the Models window, FLUX 3 Klein
+(FLUX Kommunity License, conditions apply), Qwen-Image 2.1 Turbo (Qwen Research License,
+forbidden for commercial use, so the interface asks for consent) and lighter versions of them.
+It reserves the GPU for the workers and gives them a volume for the models.
+
+Released images (once published):
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml up
+```
+
+From the sources, add the two build overlays:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml up --build
+```
+
+`task up:gpu` does the same, and `task up:release:gpu` starts the released images. The first
+build from the sources compiles the CUDA extensions of TRELLIS.2, llama.cpp and flash-attn: it
+takes about twenty minutes.
+
+If a worker cannot start because the GPU is not available to Docker, see
+[Troubleshooting](troubleshooting.md).
+
+### The four compose files
+
+| File | What it holds |
+| --- | --- |
+| `compose.yaml` | The demo: the application image, pulled, and the simulated workers |
+| `compose.gpu.yaml` | Overlay: the real workers, pulled, with the GPU, the models volume and the tmpfs they need |
+| `compose.build.yaml` | Overlay: builds the application image, named `glaise3d:local` |
+| `compose.gpu.build.yaml` | Overlay: builds the six worker images, named `glaise3d-worker-<name>:local` |
+
+A local build never takes the place of a released image in the local cache. The reasons for this
+layout are in [Run modes](../architecture/run-modes.md).
+
+## Settings: the `.env` file
+
+Settings are read from the environment or from a file named `.env` beside `compose.yaml`. Each
+one is optional.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `GLAISE_VERSION` | the release the file belongs to | The release of the images to run, for the application and the workers |
+| `GLAISE_REGISTRY` | `ghcr.io/acrend` | Where the images come from (for a mirror, for example) |
+| `GLAISE_PORT` | `7900` | The port of this machine the application is published on |
+| `GLAISE_BIND` | `127.0.0.1` | The address it is published on: this machine only by default. See [Remote access](remote-access.md) |
+| `GLAISE_ACCESS_TOKEN` | none | The token asked from another machine, 16 characters at least. Required when `GLAISE_BIND` is not a loopback address |
+| `GLAISE_VRAM_BUDGET_MB` | detected | A budget of video memory, in MiB. Set it with `GLAISE_RAM_BUDGET_MB`, or leave both unset for detection |
+| `GLAISE_RAM_BUDGET_MB` | detected | A budget of system memory, in MiB. Same rule |
+| `GLAISE_MOCK_SPEED` | `1` | Multiplies the simulated durations. Demo only |
+| `GLAISE_PROTOTYPE_LIBRARY` | none | A folder of this machine that holds a library of the prototype (its `items` folder, its data directory or its checkout). The interface then offers to import it. It is mounted read-only |
+| `GLAISE_MODELS_DIR` | the `models` volume | Where models are stored: a folder of this machine. Real workers only |
+| `HF_TOKEN` | none | A Hugging Face token, for the models that ask for an account (see below); it can also be entered in the Models window. Real workers only |
+| `GLAISE_DATA_VOLUME` | `glaise3d_data` | The name of the volume that holds the library. Change it to keep a test away from your library |
+
+The memory budget can also be read and changed in the interface; see the memory panel in
+[Using the studio](using-the-studio.md).
+
+### The Hugging Face token
+
+TRELLIS.2 reads the picture with DINOv3, which Meta gives only to accounts that accepted its
+licence. Accept it on the
+[model's page](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m), create a read
+token in your Hugging Face settings, and give it to the application. The simplest way is the
+**Hugging Face account** section of the Models window: it lists the models that ask for access,
+says what to do in three steps, and keeps the token on this machine, in the data folder of
+Glaise, until you remove it. The workers use it at once, with no restart.
+
+The other way is the environment, which is used when nothing is entered in the window:
+
+```sh
+HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up
+```
+
+The same token can download BRIA RMBG-2.0 if its account has accepted access on the
+[BRIA model page](https://huggingface.co/briaai/RMBG-2.0). BiRefNet is the default background
+remover. To use the non-commercial RMBG-2.0 weights, download them through the Models window
+and select `cutout: rmbg-2.0` for `shape.generate`.
+
+## What the first start downloads
+
+Nothing is downloaded by the demo. With the real workers, each model is fetched the first time a
+job needs it, into the `models` volume; later starts reuse it.
+
+| First use of | Download | Model | Licence | Commercial use |
+| --- | --- | --- | --- | --- |
+| A picture | about 16 GB | FLUX.2 klein 4B (the default) | Apache-2.0 | allowed |
+| A 3D model | about 16 GB | TRELLIS.2 4B | MIT, with DINOv3 under the DINOv3 License | conditions apply |
+| A review | about 10 GB | Qwen3.5 9B (8-bit) | Apache-2.0 | allowed |
+| A rig (default) | 1.6 GB | SkinTokens | MIT | allowed |
+| A rig with UniRig | 5.8 GB | UniRig | MIT | allowed |
+| An animation | about 2 GB | UniMate | CC BY-NC 4.0 | forbidden |
+
+That makes about 44 GB for the whole chain with SkinTokens. The rig sizes are for the files
+the worker fetches. The other sizes come from the header of `compose.gpu.yaml` and the README.
+
+The judge also offers Gemma 4 12B (about 13 GB to download) and Qwen3.8 27B (about 21 GB).
+Both weights use Apache-2.0. Select them for either review task through the
+[API](../architecture/protocol.md#public-api), or manage their files in the Models window.
+The first use of a cache copied from the prototype needs access to Hugging Face to verify the
+files and record that the cache is complete. Matching files are reused.
+
+**UniMate forbids commercial use**, and so does what it makes. It is therefore never downloaded
+on its own: the interface asks for your agreement first, on a screen titled "The animation model
+must be downloaded first", with the button "Download and animate". What a result may be used
+for is shown on its identity card, computed from the licences of every model that took part.
+
+The Models window of the interface (the download icon at the top right) lists every model with
+its licence, its size on disk, whether its files are there and whether it fits the memory
+budget. It downloads a model and deletes its files.
+
+## Where things live
+
+| What | Where |
+| --- | --- |
+| The library: the database and the files of every job | The Docker volume `glaise3d_data` (the name of `GLAISE_DATA_VOLUME`) |
+| The downloaded models | The `models` volume of the project, or the folder of `GLAISE_MODELS_DIR` if set |
+
+With the default project name, Docker Compose names the models volume `glaise3d_models`. To move
+or back up the library, see [Upgrading](upgrading.md).
+
+## Stopping and erasing
+
+- **Stop:** `docker compose down`, or `task down`, which stops either variant. The library and
+  the models are kept.
+- **Look at the logs:** `docker compose logs`, or `task logs` to follow them.
+- **Erase the library:** `docker compose down --volumes` removes the data volume. The comment of
+  `compose.gpu.yaml` says the models volume is yours to erase: remove it by hand with
+  `docker volume rm` once the application is stopped, or delete a model from the Models window.
+
+Erasing is final: no copy is kept.
+
+## A prototype library and SELinux
+
+Set `GLAISE_PROTOTYPE_LIBRARY` before starting and the library of the interface offers to import
+it. On a system with SELinux in enforcing mode, the container cannot read a folder of your home
+as it is. Either label the folder for containers (`chcon -Rt container_file_t`), or start the
+control plane with labels turned off for it (`security_opt: ["label=disable"]` in a
+`compose.override.yaml`). See [Run modes](../architecture/run-modes.md).

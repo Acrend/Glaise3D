@@ -1,0 +1,62 @@
+---
+title: Decision records
+description: The technical choices of the rewrite, each with its context, alternatives and status.
+sidebar:
+  label: Overview
+  order: 0
+---
+
+This is the report on the technical choices of the rewrite. Each line is a record that states the
+context, the decision, its consequences and the alternatives that lost. How records are written and
+accepted is described in [ADR 0001](0001-record-architecture-decisions.md).
+
+**Accepted** records reflect decisions the maintainers have taken. **Proposed** records are
+recommendations waiting for their review.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-record-architecture-decisions.md) | Decisions with lasting consequences are written down as records | Accepted |
+| [0002](0002-start-from-a-clean-history.md) | The repository starts from a clean history; the prototype is preserved as a report | Accepted |
+| [0003](0003-english-repository-bilingual-interface.md) | English repository, interface in English and French | Accepted |
+| [0004](0004-apache-2-0-and-model-licences-as-data.md) | Apache-2.0 for the code; model licences tracked as data and shown to the user | Accepted · mechanism proposed |
+| [0005](0005-rust-control-plane-python-model-plane.md) | Control plane in Rust, models in Python workers | Accepted |
+| [0006](0006-typed-worker-protocol.md) | One typed, versioned worker protocol, with generated code on each side | Accepted |
+| [0007](0007-web-interface-stack.md) | Interface in Svelte 5, SvelteKit (static) and TypeScript | Accepted |
+| [0008](0008-sqlite-metadata-files-artefacts.md) | SQLite for metadata, plain files for artefacts | Accepted |
+| [0009](0009-two-run-modes-one-set-of-images.md) | Developer workflow and plain `docker compose up`, on the same images | Accepted · mechanics proposed |
+| [0010](0010-gpu-images-built-once.md) | GPU extensions built once as wheels for RTX 30, 40 and 50; images published | Proposed |
+| [0011](0011-conventional-commits-and-release-please.md) | Conventional Commits and release-please for versions and releases | Proposed |
+| [0012](0012-ci-runs-the-taskfile.md) | CI runs the Taskfile behind one required check, with explicit extension points | Proposed |
+| [0013](0013-documentation-with-astro-starlight.md) | Documentation with Astro Starlight on GitHub Pages | Proposed |
+| [0014](0014-desktop-packaging-stays-open.md) | Desktop packaging is deferred; three shapes stay reachable | Accepted |
+| [0015](0015-hardware-targets-and-memory-tiers.md) | RTX 30, 40 and 50; 8 GB + 16 GB as a bare minimum; hardware profiles | Accepted · mechanics proposed |
+| [0016](0016-worker-sdk-without-dependencies.md) | The Python worker SDK uses the standard library only | Accepted |
+| [0017](0017-shape-worker-of-free-software.md) | The shape worker runs TRELLIS.2 without nvdiffrast, xformers or RMBG-2.0 | Accepted |
+| [0018](0018-a-creation-is-a-line-of-jobs.md) | A creation is a first job with everything made from it; the library is read from the jobs | Accepted |
+| [0019](0019-the-judge-is-a-worker-around-llama-cpp.md) | Quality review is a task; a worker runs a vision model in llama.cpp, and its marks never discard anything | Accepted |
+| [0020](0020-the-maker-of-a-model-draws-its-views.md) | Every export writes a board of six views; the judge reviews a 3D model by reading it | Accepted |
+| [0021](0021-rig-and-animation-workers.md) | Rig and animation are two workers around upstream tools; a non-commercial model is downloaded only when the user agrees | Accepted |
+| [0022](0022-a-chain-is-steps-carried-by-a-job.md) | One request asks for a picture, its model, its rig and its clips: each job carries the steps that follow its success | Accepted |
+| [0023](0023-derived-files-are-built-in-the-interface.md) | OBJ, STL and the one GLB with every clip are built in the browser from the files a worker already wrote | Accepted |
+| [0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md) | Without a setting the memory budget is detected from the machine; memory and model files are steered through the public API | Accepted |
+| [0025](0025-a-creation-drawn-from-another-keeps-a-source.md) | A picture drawn from another is a creation of its own that keeps its source; pieces are placed and merged by a CPU worker without a model | Accepted |
+| [0026](0026-a-prototype-library-is-imported-as-finished-jobs.md) | The items of a prototype library become finished jobs with the names of the real tasks, their files copied | Accepted |
+| [0027](0027-one-token-opens-the-application-to-another-machine.md) | The control plane asks for one token when reached from another machine, limits wrong tries and refuses to start reachable without one | Accepted |
+| [0028](0028-a-library-is-upgraded-in-place-after-a-copy.md) | A library is migrated forward in place after a copy of the database; a library from a newer version is refused | Accepted |
+| [0029](0029-a-task-runs-with-one-of-several-models.md) | A task lists the models it can run with and the job chooses one in its parameters | Accepted |
+| [0030](0030-shape-cutout-choice.md) | Choose background removal independently of the shape engine, and offer Pixal3D beside TRELLIS.2 | Proposed |
+| [0031](0031-unirig-in-the-rig-worker.md) | The rig worker offers UniRig and SkinTokens through one task | Proposed |
+| [0032](0032-a-hugging-face-token-entered-in-the-interface.md) | A Hugging Face token can be entered in the interface and is kept in a private file | Proposed |
+| [0033](0033-repository-rules-that-carry-to-several-repositories.md) | The rules of `main`, the checks and the security reports are files that a second repository can adopt | Proposed |
+
+## The three choices that shape everything else
+
+1. **Rust control plane, Python workers** ([0005](0005-rust-control-plane-python-model-plane.md)).
+   It decides the repository layout, the skills needed and the packaging options.
+2. **A typed protocol between them** ([0006](0006-typed-worker-protocol.md)). It is what makes two
+   languages affordable, and what lets a mock worker stand in for a GPU in tests.
+3. **The interface stack** ([0007](0007-web-interface-stack.md)). The most debatable of the
+   records, settled first because the interface shell opens version 0.1.0.
+
+All three were accepted on 4 December 2026, together with the storage record
+([0008](0008-sqlite-metadata-files-artefacts.md)), so that work on version 0.1.0 could start.

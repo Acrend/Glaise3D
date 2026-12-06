@@ -1,0 +1,144 @@
+"""The HTTP side: HTTP operations, JSON in and out, errors as a status and an `ErrorInfo` body."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import signal
+import threading
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from .engine import ApiError, Engine
+from .worker import Worker
+
+log = logging.getLogger(__name__)
+
+DEFAULT_LISTEN = "0.0.0.0:8000"
+# A request is a few lines of JSON: files travel through the shared data directory, not over HTTP.
+MAX_BODY_BYTES = 8 * 1024 * 1024
+
+
+class WorkerHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True  # a stuck connection must not keep the process alive
+    allow_reuse_address = True
+
+    def __init__(self, address: tuple[str, int], engine: Engine) -> None:
+        super().__init__(address, _Handler)
+        self.engine = engine
+
+    def close(self) -> None:
+        """Stop the running job, then release the port."""
+        self.engine.shutdown()
+        self.server_close()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: WorkerHTTPServer
+
+    def do_GET(self) -> None:
+        self._handle("GET")
+
+    def do_POST(self) -> None:
+        self._handle("POST")
+
+    def _handle(self, method: str) -> None:
+        # Read the body first, whatever happens next: an unread body would be taken for the
+        # start of another request on a connection that is reused.
+        raw = self._read_body()
+        try:
+            engine = self.server.engine
+            routes = {
+                ("GET", "/v1/manifest"): lambda: engine.manifest(),
+                ("GET", "/v1/status"): lambda: engine.status(),
+                ("POST", "/v1/run"): lambda: engine.run(self._json(raw)),
+                ("POST", "/v1/load"): lambda: engine.load(self._json(raw)),
+                ("POST", "/v1/fetch"): lambda: engine.fetch(self._json(raw)),
+                ("POST", "/v1/files/delete"): lambda: engine.delete_files(self._json(raw)),
+                ("POST", "/v1/cancel"): lambda: engine.cancel(),
+                ("POST", "/v1/park"): lambda: engine.park(),
+                ("POST", "/v1/unload"): lambda: engine.unload(),
+                ("POST", "/v1/config"): lambda: engine.config(self._json(raw, empty_ok=True)),
+            }
+            route = routes.get((method, self.path.split("?", 1)[0]))
+            if route is None:
+                raise ApiError(404, "not_found", f"no operation {method} {self.path}")
+            self._send(HTTPStatus.OK, asdict(route()))
+        except ApiError as error:
+            self._send(error.status, asdict(error.info))
+        except Exception:
+            # The traceback stays in the log: a client has no use for it.
+            log.exception("unexpected error on %s %s", method, self.path)
+            self._send(500, {"code": "internal", "message": "internal error, see the worker log"})
+
+    def _read_body(self) -> bytes:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        return self.rfile.read(min(length, MAX_BODY_BYTES)) if length > 0 else b""
+
+    @staticmethod
+    def _json(raw: bytes, empty_ok: bool = False) -> Any:
+        if not raw.strip():
+            if empty_ok:
+                return {}
+            raise ApiError(400, "invalid_params", "the request needs a JSON body")
+
+        def refuse_constant(name: str) -> Any:
+            raise ValueError(f"{name} is not valid JSON")  # NaN and Infinity are Python-only
+
+        try:
+            return json.loads(raw, parse_constant=refuse_constant)
+        except ValueError as error:
+            raise ApiError(400, "invalid_params", f"the body is not valid JSON: {error}") from error
+
+    def _send(self, status: int, body: dict[str, Any]) -> None:
+        payload = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        log.debug("%s %s", self.address_string(), format % args)
+
+
+def create_server(
+    worker: Worker, host: str = "127.0.0.1", port: int = 0, data_dir: str | Path = "data"
+) -> WorkerHTTPServer:
+    """Build the server without running it (`port=0` picks a free one): `serve` and tests use it."""
+    return WorkerHTTPServer((host, port), Engine(worker, Path(data_dir)))
+
+
+def serve(worker: Worker, listen: str | None = None, data_dir: str | Path | None = None) -> None:
+    """Run the worker until SIGTERM or SIGINT.
+
+    `listen` defaults to `GLAISE_WORKER_LISTEN` (else `0.0.0.0:8000`), `data_dir` to
+    `GLAISE_DATA_DIR` (else `data`).
+    """
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    listen = listen or os.environ.get("GLAISE_WORKER_LISTEN") or DEFAULT_LISTEN
+    data_dir = data_dir or os.environ.get("GLAISE_DATA_DIR") or "data"
+    host, _, port = listen.rpartition(":")
+    server = create_server(worker, host or "0.0.0.0", int(port), data_dir)
+
+    # `shutdown()` waits for `serve_forever()`, which runs in this very thread: ask from another.
+    def stop(signum: int, _frame: Any) -> None:
+        log.info("signal %s received, stopping", signal.Signals(signum).name)
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    log.info("worker %s listening on %s, data in %s", worker.name, listen, data_dir)
+    try:
+        server.serve_forever()
+    finally:
+        server.close()

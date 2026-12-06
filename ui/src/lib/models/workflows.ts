@@ -1,0 +1,209 @@
+import type { CommercialUse, FilesState, ModelDescriptor, WorkerInfo } from '../api/types';
+
+import {
+  ANIMATION_TASK,
+  ASSEMBLY_MERGE_TASK,
+  IMAGE_PIECE_TASK,
+  IMAGE_TASK,
+  REVIEW_TASK,
+  RIG_TASK,
+  SHAPE_TASK
+} from '../jobs/params';
+import {
+  modelRole,
+  taskChoiceFields,
+  workerTasks,
+  type RoleChoices,
+  type TaskContext
+} from './choices';
+
+const workflows = [
+  {
+    id: 'default',
+    title: 'workflowDefault',
+    description: 'workflowDefaultDescription',
+    tasks: [IMAGE_TASK, SHAPE_TASK]
+  },
+  {
+    id: 'aligned',
+    title: 'workflowAligned',
+    description: 'workflowAlignedDescription',
+    tasks: [IMAGE_TASK, SHAPE_TASK]
+  },
+  {
+    id: 'open',
+    title: 'workflowOpen',
+    description: 'workflowOpenDescription',
+    tasks: [IMAGE_TASK, SHAPE_TASK]
+  },
+  {
+    id: 'light',
+    title: 'workflowLight',
+    description: 'workflowLightDescription',
+    tasks: [IMAGE_TASK, SHAPE_TASK]
+  },
+  {
+    id: 'pieces',
+    title: 'workflowPieces',
+    description: 'workflowPiecesDescription',
+    tasks: [IMAGE_PIECE_TASK, SHAPE_TASK, ASSEMBLY_MERGE_TASK]
+  },
+  {
+    id: 'rig',
+    title: 'workflowRig',
+    description: 'workflowRigDescription',
+    tasks: [RIG_TASK, ANIMATION_TASK]
+  },
+  {
+    id: 'review',
+    title: 'workflowReview',
+    description: 'workflowReviewDescription',
+    tasks: [REVIEW_TASK]
+  }
+] as const;
+
+type WorkflowId = (typeof workflows)[number]['id'];
+
+export function modelFiles(worker: WorkerInfo, id: string) {
+  return worker.status?.files?.find((files) => files.model === id);
+}
+
+export function modelEntry(worker: WorkerInfo, model: ModelDescriptor) {
+  const files = modelFiles(worker, model.id);
+  const job = worker.status?.job;
+  const fetch = job?.kind === 'fetch' && job.model === model.id ? job : undefined;
+  const state: FilesState | 'running' | 'unknown' =
+    fetch?.state === 'running' ? 'running' : (files?.state ?? 'unknown');
+  return { worker, model, files, fetch, state };
+}
+
+export type ModelEntry = ReturnType<typeof modelEntry>;
+
+export function catalogue(workers: readonly WorkerInfo[]) {
+  return workers.flatMap((worker) =>
+    (worker.manifest?.models ?? []).map((model) => ({
+      ...modelEntry(worker, model),
+      role: modelRole(worker, model)
+    }))
+  );
+}
+
+const severity: Record<CommercialUse, number> = { allowed: 0, conditional: 1, forbidden: 2 };
+
+function licenceOf(models: readonly ModelEntry[]) {
+  const level = models.reduce<CommercialUse>((worst, { model }) => {
+    const use = model.licence.commercial_use;
+    return severity[use] > severity[worst] ? use : worst;
+  }, 'allowed');
+  const causes =
+    level === 'allowed'
+      ? []
+      : models
+          .filter(({ model }) => model.licence.commercial_use === level)
+          .map(({ model }) => model.title);
+  return { level, causes };
+}
+
+function preferredModel(id: WorkflowId, context: TaskContext) {
+  const { task, worker } = context;
+  const field = taskChoiceFields(context).model;
+  const models = (worker.manifest?.models ?? []).filter(({ id }) => field?.ids.includes(id));
+  const fallback = models.find(({ id }) => id === field?.defaultId);
+
+  if (id === 'aligned' && task.name === SHAPE_TASK) {
+    return models.find(({ id }) => id === 'pixal3d');
+  }
+  if (id === 'light' && task.name === IMAGE_TASK) {
+    return models.find(({ variant }) => variant?.toLowerCase() === 'nf4');
+  }
+  if (id === 'open') {
+    const allowed = models.filter(({ licence }) => licence.commercial_use === 'allowed');
+    return (
+      allowed.find(({ id }) => id === fallback?.id) ??
+      allowed.find(({ variant_of }) => !variant_of) ??
+      allowed[0]
+    );
+  }
+  if (id === 'review') return models.find(({ id }) => id === 'qwen3.8-27b') ?? fallback;
+  return fallback;
+}
+
+function resolveChoices(id: WorkflowId, contexts: readonly TaskContext[]) {
+  const selected: Record<string, string> = {};
+  const models = new Map<string, ModelEntry>();
+  const schemaOnly: string[] = [];
+  for (const context of contexts) {
+    const { task, worker } = context;
+    const { model: field, cutout } = taskChoiceFields(context);
+    const model = preferredModel(id, context);
+    if (
+      !model &&
+      ((id === 'aligned' && task.name === SHAPE_TASK) ||
+        (id === 'light' && task.name === IMAGE_TASK) ||
+        (id !== 'open' && (task.model || task.models?.length)))
+    )
+      return undefined;
+    if (model && field) {
+      selected[field.role] = model.id;
+      models.set(model.id, modelEntry(worker, model));
+    }
+
+    if (cutout) {
+      const descriptors = (worker.manifest?.models ?? []).filter(({ id }) =>
+        cutout.ids.includes(id)
+      );
+      const allowed = descriptors.filter(({ licence }) => licence.commercial_use === 'allowed');
+      const cutoutId =
+        id === 'open' || id === 'light'
+          ? ((allowed.find(({ id }) => id === 'isnet') ?? allowed[0])?.id ??
+            (id === 'light' ? cutout.defaultId : undefined))
+          : cutout.defaultId;
+      if (cutoutId) {
+        selected.cutout = cutoutId;
+        const descriptor = descriptors.find(({ id }) => id === cutoutId);
+        if (descriptor) models.set(cutoutId, modelEntry(worker, descriptor));
+        else if (!schemaOnly.includes(cutoutId)) schemaOnly.push(cutoutId);
+      }
+    }
+  }
+
+  return Object.keys(selected).length
+    ? { selected: selected as RoleChoices, models: [...models.values()], schemaOnly }
+    : undefined;
+}
+
+export function resolveWorkflows(workers: readonly WorkerInfo[]) {
+  const contexts = workerTasks(workers);
+  return workflows.flatMap((definition) => {
+    const neededTasks = definition.tasks.flatMap(
+      (name) => contexts.find(({ task }) => task.name === name) ?? []
+    );
+    if (neededTasks.length !== definition.tasks.length) return [];
+
+    const resolved = resolveChoices(definition.id, neededTasks);
+    if (!resolved) return [];
+    const { selected, models, schemaOnly } = resolved;
+    const needed = models.filter(({ state }) => state === 'missing' || state === 'partial');
+    const remaining = needed.reduce<number | undefined>((total, { model, files }) => {
+      if (total === undefined || model.download_mb == null) return undefined;
+      const left = model.download_mb - (files?.disk_mb ?? 0);
+      // The declared estimate can be smaller than the cache of an unfinished download.
+      return left > 0 ? total + left : undefined;
+    }, 0);
+
+    return [
+      {
+        ...definition,
+        selected,
+        models,
+        schemaOnly,
+        needed,
+        remaining,
+        installed: models.filter(({ state }) => state === 'complete').length,
+        licence: licenceOf(models)
+      }
+    ];
+  });
+}
+
+export type Workflow = ReturnType<typeof resolveWorkflows>[number];

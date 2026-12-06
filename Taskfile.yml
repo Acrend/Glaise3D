@@ -1,0 +1,291 @@
+# Developer entry point. Every task runs its tools in containers (compose.dev.yaml),
+# so the only host requirements are Docker with Compose v2 and Task itself.
+# CI calls these same tasks: what passes here passes there.
+#
+#   task            list the tasks
+#   task up         build and start the application (demo mode, no GPU needed)
+#   task ci         run everything CI runs
+version: "3"
+
+env:
+  # Containers run as the calling user, so files they write in the repository belong to you.
+  HOST_UID: { sh: id -u }
+  HOST_GID: { sh: id -g }
+
+vars:
+  # What runs (released images) and what builds (the same files with the build overlays).
+  # `down` and the `up:release` tasks use the first two; every task that builds uses the others.
+  DEMO: docker compose -f compose.yaml
+  GPU: docker compose -f compose.yaml -f compose.gpu.yaml
+  DEMO_SRC: docker compose -f compose.yaml -f compose.build.yaml
+  GPU_SRC: docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml -f compose.gpu.build.yaml
+  DC: docker compose -f compose.dev.yaml
+  RUN: docker compose -f compose.dev.yaml run --rm
+  # uv in the `python` container: locked versions, only the dependency group a task needs, and one
+  # virtual environment per task and Python version under data/cache (set with `-e` by each task).
+  UV: python uv run --project workers/sdk --locked --no-default-groups
+  # The image worker's unit tests: only its `test` group (pytest, pillow) is installed, never torch
+  # or diffusers. `--only-group` leaves out the project and its dependencies; the sources and the
+  # SDK are found through `pythonpath` in workers/image/pyproject.toml.
+  UV_IMAGE: python uv run --project workers/image --locked --python 3.12 --only-group test
+  # The shape worker's unit tests, in the same way. Its `test` group holds the CPU build of
+  # PyTorch: the texture rasteriser is written with it, and is tested without a GPU.
+  UV_SHAPE: python uv run --project workers/shape --locked --python 3.12 --only-group test
+  # The judge worker's unit tests, in the same way: its `test` group is pytest and pillow.
+  UV_JUDGE: python uv run --project workers/judge --locked --python 3.12 --only-group test
+  # The rig worker's unit tests, in the same way: its `test` group is pytest, numpy and scipy.
+  # Python 3.11 is the one of its image (Blender as a module exists for no other).
+  UV_RIG: python uv run --project workers/rig --locked --python 3.11 --only-group test
+  # The animation worker's unit tests, in the same way. It reads GLB files with the rig
+  # worker's code, found through `pythonpath` like the SDK.
+  UV_ANIMATION: python uv run --project workers/animation --locked --python 3.11 --only-group test
+  # The assembly worker's unit tests, in the same way: its `test` group is pytest, numpy, pillow
+  # and trimesh, everything the worker itself needs (it has no model).
+  UV_ASSEMBLY: python uv run --project workers/assembly --locked --python 3.12 --only-group test
+  # Oldest and newest Python the SDK supports (ADR 0016); the newest must exist in the uv image.
+  PY_VERSIONS: "3.10 3.15"
+
+tasks:
+  default:
+    cmds: ["{{.TASK_EXE}} --list"]
+    silent: true
+
+  deps:
+    desc: Install JavaScript dependencies (skipped while the lock file is unchanged)
+    sources: [package.json, package-lock.json, docs/package.json, e2e/package.json, ui/package.json]
+    generates: [node_modules/.package-lock.json]
+    cmds:
+      - mkdir -p data/cache/npm
+      - "{{.RUN}} node npm ci"
+
+  # ─── Application ─────────────────────────────────────────────────────────
+  up:
+    desc: Build and start the application in demo mode on http://localhost:7900 (no GPU needed)
+    cmds: ["{{.DEMO_SRC}} up --build --detach"]
+
+  up:gpu:
+    desc: Build and start the application with the real workers (NVIDIA GPU; the first jobs download about 44 GB)
+    cmds: ["{{.GPU_SRC}} up --build --detach"]
+
+  up:release:
+    desc: Pull and start the released images in demo mode, without building (to try a release candidate)
+    cmds: ["{{.DEMO}} up --pull always --detach"]
+
+  up:release:gpu:
+    desc: Pull and start the released images with the real workers, without building (NVIDIA GPU)
+    cmds: ["{{.GPU}} up --pull always --detach"]
+
+  down:
+    desc: Stop the application, in demo or GPU mode (its data volume and the downloaded models are kept)
+    cmds:
+      # The overlay only replaces the worker services: this stops whichever variant is running.
+      - "{{.GPU}} down"
+
+  logs:
+    desc: Follow the logs of the application
+    cmds: ["docker compose logs --follow --tail 100"]
+    interactive: true
+
+  ui:dev:
+    desc: Interface with hot reload on http://localhost:7920, talking to the running application (task up first)
+    deps: [deps]
+    cmds: ["{{.RUN}} --service-ports ui"]
+    interactive: true
+
+  cargo:
+    desc: 'Run cargo in the toolchain container: task cargo -- add serde -p glaise-core'
+    cmds: ["{{.RUN}} rust cargo {{.CLI_ARGS}}"]
+
+  fmt:
+    desc: Format the Rust, interface and Python sources
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} rust cargo fmt --all"
+      - "{{.RUN}} node npm run format --workspace ui"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --config workers/sdk/pyproject.toml workers"
+
+  protocol:generate:
+    desc: Regenerate the OpenAPI documents (protocol/), the TypeScript API types and the Python worker types from the Rust types
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi > protocol/api-v1.openapi.json'"
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi > protocol/worker-v1.openapi.json'"
+      - "{{.RUN}} node npm run generate:api --workspace ui"
+      - "{{.RUN}} python scripts/generate-protocol-py.sh workers/sdk/src/glaise_worker/protocol.py"
+
+  # ─── Documentation site ──────────────────────────────────────────────────
+  docs:dev:
+    desc: Documentation site with hot reload on http://localhost:7910/Glaise3D/
+    deps: [deps]
+    cmds: ["{{.RUN}} --service-ports docs"]
+    interactive: true
+
+  docs:build:
+    desc: Build the static documentation site into docs/dist/
+    deps: [deps]
+    run: once # `task ci` asks for it twice (directly, then as a dependency of test:site)
+    cmds: ["{{.RUN}} node npm run build --workspace docs"]
+
+  # ─── Linters ─────────────────────────────────────────────────────────────
+  lint:
+    desc: Run every linter (Markdown, workflows, repository links, Rust, interface, protocol, Python)
+    cmds:
+      - task: lint:md
+      - task: lint:workflows
+      - task: lint:links
+      - task: lint:rust
+      - task: lint:ui
+      - task: lint:protocol
+      - task: lint:python
+
+  lint:rust:
+    desc: Check Rust formatting (rustfmt) and common mistakes (clippy, warnings are errors)
+    cmds:
+      - "{{.RUN}} rust cargo fmt --all -- --check"
+      - "{{.RUN}} rust cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+  lint:ui:
+    desc: Check the interface's types (svelte-check) and formatting (prettier)
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} node npm run check --workspace ui"
+      - "{{.RUN}} node npm run format:check --workspace ui"
+
+  lint:protocol:
+    desc: Fail when the protocol documents or the generated API types no longer match the Rust types
+    deps: [deps]
+    cmds:
+      # Generate again and compare with the files in the tree; `task protocol:generate` fixes a difference.
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-server -- openapi | diff -u protocol/api-v1.openapi.json -'"
+      - "{{.RUN}} rust sh -c 'cargo run --quiet --locked -p glaise-mock-worker -- openapi | diff -u protocol/worker-v1.openapi.json -'"
+      - "{{.RUN}} node npm run check:api --workspace ui"
+
+  lint:python:
+    desc: Check the worker SDK, its examples and the workers (ruff), and that the generated protocol.py is up to date
+    cmds:
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff check --config workers/sdk/pyproject.toml workers"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --check --config workers/sdk/pyproject.toml workers"
+      # Generate again and compare with the file in the tree; `task protocol:generate` fixes a difference.
+      - mkdir -p data/cache/generated
+      - "{{.RUN}} python scripts/generate-protocol-py.sh data/cache/generated/protocol.py"
+      - diff -u workers/sdk/src/glaise_worker/protocol.py data/cache/generated/protocol.py
+
+  lint:md:
+    desc: Check Markdown style (rules in .markdownlint-cli2.jsonc)
+    cmds: ["{{.RUN}} markdownlint"]
+
+  lint:workflows:
+    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security)
+    cmds:
+      - "{{.RUN}} actionlint -color"
+      - "{{.RUN}} zizmor --offline --pedantic .github/"
+
+  lint:links:
+    desc: Check that relative links in the repository's Markdown point to existing files
+    cmds: ["{{.RUN}} lychee --offline --no-progress --include-fragments '*.md' '.github/**/*.md'"]
+
+  lint:links:external:
+    desc: Check external links in all Markdown (needs network; run on a schedule in CI, not on pull requests)
+    cmds: ["{{.RUN}} lychee --no-progress --max-retries 2 --exclude-path node_modules --exclude-path data '**/*.md'"]
+
+  lint:pr-title:
+    desc: 'Check a pull-request title: task lint:pr-title -- "feat(ui): add the viewer" (or set PR_TITLE)'
+    # Task already shell-quotes each argument of CLI_ARGS: quoting again would add literal quotes.
+    cmds: ["scripts/check-conventional-title.sh {{.CLI_ARGS}}"]
+    silent: true
+
+  # ─── Tests ───────────────────────────────────────────────────────────────
+  test:rust:
+    desc: Unit and integration tests of the Rust workspace (the control plane against simulated workers)
+    cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
+
+  test:python:
+    desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the workers
+    cmds:
+      - for: { var: PY_VERSIONS }
+        cmd: "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-{{.ITEM}} {{.UV}} --python {{.ITEM}} --group test pytest -c workers/sdk/pyproject.toml workers/sdk/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-image {{.UV_IMAGE}} pytest -c workers/image/pyproject.toml workers/image/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-shape {{.UV_SHAPE}} pytest -c workers/shape/pyproject.toml workers/shape/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-judge {{.UV_JUDGE}} pytest -c workers/judge/pyproject.toml workers/judge/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-rig {{.UV_RIG}} pytest -c workers/rig/pyproject.toml workers/rig/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-animation {{.UV_ANIMATION}} pytest -c workers/animation/pyproject.toml workers/animation/tests {{.CLI_ARGS}}"
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-assembly {{.UV_ASSEMBLY}} pytest -c workers/assembly/pyproject.toml workers/assembly/tests {{.CLI_ARGS}}"
+
+  test:ui:
+    desc: Unit tests of the interface (Vitest)
+    deps: [deps]
+    cmds: ["{{.RUN}} node npm run test --workspace ui"]
+
+  test:app:
+    desc: Browser tests of the running application in demo mode (Playwright), screenshots in data/shots/app/
+    deps: [deps]
+    cmds:
+      # Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
+      # A data volume of their own: what the tests make must not fill the library of the person
+      # who runs them. `task up` afterwards goes back to the real one.
+      - GLAISE_MOCK_SPEED=0.2 GLAISE_DATA_VOLUME=glaise3d_test_data {{.DEMO_SRC}} up --build --detach
+      - mkdir -p data/shots/app data/playwright
+      - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
+
+  test:gpu:
+    desc: Smoke test of the real workers against the running GPU stack (task up:gpu first; needs a GPU)
+    cmds: ["scripts/gpu-smoke.sh"]
+
+  test:gpu:pieces:
+    desc: Smoke test of the pieces, the assembly and the memory budget against the running GPU stack (needs a GPU)
+    cmds: ["scripts/gpu-smoke-pieces.sh"]
+
+  test:gpu:tiers:
+    desc: Measure what the image and shape models need under smaller VRAM budgets, against the running GPU stack (needs a GPU)
+    cmds: ["scripts/gpu-memory-tiers.sh '{{.CLI_ARGS}}'"]
+
+  test:site:
+    desc: Browser checks of the built documentation site (Playwright), screenshots in data/shots/site/
+    deps: [docs:build]
+    cmds:
+      - mkdir -p data/shots/site data/playwright
+      - "{{.RUN}} e2e npm test --workspace e2e -- {{.CLI_ARGS}}"
+
+  # ─── Everything ──────────────────────────────────────────────────────────
+  security:
+    desc: Run every security check. They report and do not fail the build (see SECURITY.md)
+    cmds:
+      - task: security:secrets
+      - task: security:audit
+      - task: security:sbom
+
+  security:secrets:
+    desc: Look for secrets in the whole git history (gitleaks), report in data/security/
+    cmds:
+      - mkdir -p data/security
+      - "{{.RUN}} gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path data/security/gitleaks.json ."
+
+  security:audit:
+    desc: Known vulnerabilities of the locked dependencies and risky container settings (trivy), report in data/security/
+    cmds:
+      - mkdir -p data/security data/cache/trivy
+      - "{{.RUN}} trivy fs --scanners vuln,misconfig --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --exit-code 0 --format table --output data/security/audit.txt ."
+      - "{{.RUN}} trivy fs --scanners vuln,misconfig --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --exit-code 0 --format sarif --output data/security/audit.sarif ."
+
+  security:sbom:
+    desc: Write the software bill of materials of the locked dependencies (CycloneDX) in data/security/
+    cmds:
+      - mkdir -p data/security data/cache/trivy
+      - "{{.RUN}} trivy fs --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --format cyclonedx --output data/security/sbom.cdx.json ."
+
+  ci:
+    desc: Run everything CI runs, in the same order
+    cmds:
+      - task: lint
+      - task: test:rust
+      - task: test:python
+      - task: test:ui
+      - task: docs:build
+      - task: test:site
+      - task: test:app
+
+  clean:
+    desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
+    cmds:
+      - "{{.DC}} --profile tools --profile docs down --remove-orphans"
+      - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit target data/cache data/playwright .task

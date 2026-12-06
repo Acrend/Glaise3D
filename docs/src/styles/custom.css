@@ -1,0 +1,12 @@
+/* Glaise3D brand colour: the clay orange of the prototype's interface. */
+:root {
+  --sl-color-accent-low: #4a2110;
+  --sl-color-accent: #e0703a;
+  --sl-color-accent-high: #f6c9b2;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f9dccd;
+  --sl-color-accent: #b9501d;
+  --sl-color-accent-high: #5c2a11;
+}

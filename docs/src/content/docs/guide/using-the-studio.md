@@ -1,0 +1,221 @@
+---
+title: Using the studio
+description: A walk from a sentence to an animated character - pictures, 3D models, reviews, rigs, clips, pieces, the library and the memory panel.
+sidebar:
+  order: 3
+---
+
+This page follows the order in which you meet things in the interface. The names of buttons and
+fields are the ones the interface shows in English. The demo shows all of them, with simulated
+results; see [Installing](installing.md).
+
+> [!NOTE]
+> Everything here exists, but not everything is equally solid. The
+> [roadmap](roadmap.md) and the [parity page](parity.md) say what is weak. In particular, the
+> pieces of a character are drawn by FLUX.2 klein 4B and were tried on six characters only: a
+> shoe may take the colour of the clothes, a bald head loses a beard, and a piece that comes out
+> wrong can be done again alone.
+
+## The screen
+
+The 3D viewer fills the centre and stays for the whole session. A tab per stage (picture, 3D
+model, rig and animation) sits above it, and the library, with thumbnails, is beside it. The
+header holds the **Generate** button, the workers with their state (idle, working,
+unreachable), the memory gauges, the Models window, the colour palette and the language
+(English or Français), and the version. Until you open a creation, the viewer says "From idea to
+object".
+
+## Generate a picture
+
+Press **Generate**. The window offers two sources: **From text** and **From an image**.
+
+With **From text**, write a **Prompt**. Optional settings:
+
+- **Seed (optional)**: a whole number from 0 to 4294967295. Left empty, the seed is random.
+- **Number of images**: several pictures of one prompt, to keep the best. With a seed, they take
+  the seeds that follow it.
+- **Format**: Auto (portrait if character), Square, Portrait 2:3 or Landscape.
+- **Resolution**: Standard (~1 MP) or High (slower).
+
+The **Framing suited to 3D** says how the subject is drawn: alone, whole, on a neutral
+background, in a soft light. Choose **Auto** (based on the prompt), **Object** (3/4 view),
+**Character** (front, A-pose), **Creature** (whole body) or **Free** (the prompt only). If the
+prompt shows a held object, the window warns that it fuses to the hand in 3D and gets in the way
+of the rig: better a character with empty hands and the object generated separately, with the
+Object framing.
+
+With **From an image** ("Or bring your own picture"), pick a PNG, JPEG or WebP file of 64 MB at
+most, or drop it on the panel.
+
+The result appears in the viewer, with its progress, and in the library. Only one GPU job runs
+at a time: the others show as **Waiting**, and you can **Cancel** a job.
+
+## Review a picture
+
+**Review this picture** asks the vision model to read the picture. You get an **Overall mark**
+out of 100, a verdict (Good, To look at, Poor), a list of **Defects** with their severity
+(Blocking, Major, Minor) and a mark out of 10 for each of the **Criteria**: Anatomy, Structure
+of the object, Sharpness and artefacts, Fidelity to the request, Ready for 3D.
+
+A review is the advice of a vision model. It can be wrong, and nothing is hidden or discarded
+because of it. The mark is shown with the picture and in the library. **Read the review** opens
+it again, and **Review it again** asks for a new one.
+
+## Edit a picture by an instruction
+
+**Edit this image** takes an **Instruction**: say what to change. The suggestions are "Remove the
+hair", "Remove the hat", "Remove what they're holding, empty hands", "Remove the cape" and "Arms
+away from the body, A-pose". The edited image appears as a new creation in the library, and it
+says which picture it was **Drawn from**.
+
+## A character from a photograph
+
+**Extract a character from it** turns any photo into the set of pictures that 3D needs. Say who
+it is under **Who is it?** (optional when the image shows one character; some suggestions are
+"the woman on the left" or "the character in the foreground"), and the character is redrawn
+alone, full-length and from the front, then from the back and in profile.
+
+- **Images to produce**: Front, Back, Left profile, Right profile. Back and profiles are drawn
+  from the front.
+- **Pose**: Arms apart (A-pose), Arms horizontal (T-pose) or Pose from the photo.
+- **Keep what they are holding**: unchecked, the hands are empty, which is simpler to model and
+  to animate.
+
+**Build the image set** starts the work.
+
+## The 3D model
+
+**Make 3D model** turns a picture into a textured model. The options:
+
+- **Resolution**: 512, 1024 or 1536.
+- **Export**: the preset. *All-round* is 500k triangles with 4K textures; *Game* is 60k
+  triangles with 2K textures.
+- **Faces (target)**: "Use preset" with its face count, or **Custom** with a number of faces,
+  from 2,000 to 4,000,000. Above the 500,000 of the All-round setting the mesh keeps more of
+  the real relief (useful for printing, sculpting or close views), the file grows (about 115 MB
+  for 2 million faces, 190 MB for 4 million) and the export takes longer: about 40 seconds for
+  1 million, 2 minutes for 2 million and 6 to 8 minutes for 4 million on an RTX 5090.
+- **Normal map**: keeps the fine relief on a lighter mesh.
+- **Straighten and place on the ground**: the model is aligned to the axes, with its origin
+  between the feet.
+- **Project the picture onto the texture**: sharper colours where the picture shows the model.
+- **Advanced**, closed by default, holds the fine settings. **Texture size** (1,024, 2,048 or
+  4,096) replaces the size of the preset. **Smoothing** removes the grain of the voxels; too
+  much melts small details. **Texture sharpness** sharpens the colours. **Crisp metal map** is
+  for stylised subjects that shine like chrome. **Geometry steps** and **Geometry guidance**
+  change how the shape is sampled (the model's own values are 12 and 7.5): more steps make
+  sharper shapes and take longer in proportion. **Reset** puts them all back, and the identity
+  card of a model shows the ones it was made with.
+
+Each new 3D model of a creation is a variant (**New 3D variant**, V1, V2…). **Export again**
+builds the file again from the same generation with another export setting. The viewer turns
+with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and
+shows the model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show
+the floor grid and the skeleton.
+
+The identity card of the result lists the model that made it, its licence, the measured cost
+(duration, GPU memory peak, RAM peak) and whether commercial use is allowed.
+
+## Review a 3D model
+
+**Review this 3D model** works on a board: every export comes with six views of the model
+("From six sides", with its colours and then in clay). The same vision model marks the
+**Geometry**, the **Consistency from every side**, the **Textures** and the **Fidelity to the
+picture**, and lists defects, exactly as for a picture. It advises; it never discards.
+
+## Rig and clips
+
+A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can
+be posed and animated. **Rig this model** asks for one. A rig works best on a light model: the
+interface asks you to export the model again with the Game setting first, which limits it to
+60,000 faces. **Tries** says how many rigs are drawn; more tries take longer and the best is
+kept.
+
+On a rig, **Animate** takes a **Movement** described in a sentence ("walks forward, then waves"),
+a **Loop** option and a number of tries, and makes a clip for that skeleton. **Usual clips**
+makes five at once: Idle, Walk, Run, Jump and Attack. The player has Play and Pause and a
+position in the animation.
+
+The animation model, UniMate, forbids commercial use. If it is not on the computer, the interface
+shows "The animation model must be downloaded first" and the button "Download and animate".
+Downloading it is your choice; see [Installing](installing.md).
+
+## Downloads
+
+| Button | What you get |
+| --- | --- |
+| **Download GLB** | The 3D model (or the rigged and animated model) as GLB |
+| **Download FBX** | The same as FBX |
+| **OBJ (zip)** and **STL** | The 3D model as OBJ in a zip, or as STL |
+| **All clips in one GLB** | Every clip of a character in one file |
+| **Download image** | The picture |
+
+OBJ, STL and the combined GLB are built in the interface from the files the workers wrote.
+
+## Split a character into pieces and assemble them
+
+**Split into parts** redraws the body, the head and the hair from the picture and models them
+separately; the face and the hands get the full detail. Choose a set of **Parts**:
+
+- **Body and head**: two parts, the head keeps its hair and whatever it wears. The safest.
+- **Mannequin in 3 parts**: body, bald head and hair done separately. Suited to a bare head
+  without a beard: a hat, a helmet or a beard would be lost.
+- **Seven parts**: head, hair, torso, legs, arm, hand, foot. More detail, more placement: the
+  head, the hair, the torso and the legs are stacked by usual proportions, and the arms, hands
+  and feet are set beside the character for you to place in the editor.
+
+You can **Add a part…** (a clothing item or an accessory, which you name in **Designation**,
+for example "the red hooded cape"), **Remove this part**, or **Redo** one. **Also make the 3D
+models** makes a light 3D model of the whole character too, against which the parts are placed.
+**Split** starts the work.
+
+**Assemble** opens the editor. Select a part, then drag the handles or enter its **Position**,
+**Rotation** and **Size** (the tools are **Move**, **Rotate** and **Size**, with a **Mirror**,
+**Place on the ground**, **Reset**, **See all**, and the views **Profile** and **Top**). At
+least two parts in 3D are needed. **Merge into one model** merges them into one model with one
+texture. The result is marked **Assembled**.
+
+## The library
+
+The **Library** keeps every creation: a picture with the models, rigs and clips made from it.
+
+- **Search**: a word of the prompt or of the file name.
+- **Filters**: **Pictures** (All, Generated, Brought by you) and **3D models** (With or without,
+  With a 3D model, Without a 3D model).
+- **Order**: Latest activity first, Newest first, Oldest first, Best mark first.
+- **Show as grid** or **Show as list**, and **Expand library** or **Collapse library**.
+- **Review the pictures without a mark** reviews the pictures shown that have none yet (twelve
+  at most).
+- **Delete creation** deletes a result and its files; the question lists the results made from
+  it that go with it.
+
+**Compare** shows two models of a creation side by side with linked cameras (**Left model** and
+**Right model**); **Exit comparison** goes back.
+
+### Import a library of the prototype
+
+If you set `GLAISE_PROTOTYPE_LIBRARY` (see [Installing](installing.md)), the interface shows
+**Import a prototype library** with the number of items and how many are already here. **Import**
+copies items, **Stop** and **Resume** pause it, and **Skipped items** lists what could not be
+read. Items come in as finished jobs, marked "Imported from the prototype". The files of the
+prototype are only read. An imported 3D model cannot be exported again.
+
+## Memory
+
+At the top, the gauges show **VRAM** and **RAM**. The **Memory** panel (from the gauges) shows
+the **Memory budget** with its origin (**Detected**, **Configured**, **Chosen**), lets you type a
+**VRAM budget (MiB)** and a **RAM budget (MiB)** and **Save budget**, or **Use automatic
+budget**. It also shows what holds memory, with **Park** (the model of an idle worker waits in
+RAM) and **Unload** for each.
+
+The **Models** window lists every model with its licence, its size on disk, its files
+(Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in
+reduced mode"). A model that exceeds the budget is marked "Model exceeds memory budget". It
+offers **Download** and **Delete files**. What fits which card is on the [hardware page](hardware.md).
+
+## One request for everything
+
+In the Generate window, the **Then** section chains the following stages to the picture: a 3D
+model, its rig, and **Usual clips** right after (with **Rig tries** and **Clip tries**). Because
+a rig uses the Game export setting, the chain says so. The control plane carries the chain out,
+even if you close the page.

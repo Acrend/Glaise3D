@@ -1,0 +1,148 @@
+---
+title: Roadmap
+description: The milestones from the 0.0.1 foundations to feature parity with the prototype at 1.0.0.
+sidebar:
+  order: 2
+---
+
+> [!NOTE]
+> This roadmap is a proposal. Milestones are confirmed as the
+> [decision records](../decisions/index.md) they depend on are accepted, and their content may
+> move between versions.
+
+The rewrite proceeds in thin vertical slices. Each milestone leaves `main` in a state that can be
+run, tested in CI and released.
+
+**Where it stands:** everything up to 0.5.0 is built, and 0.6.0 to 0.8.0 are written (see below).
+Milestones 0.1.0 and 0.2.0 came first, then most of 0.3.0. The control plane,
+simulated workers and the first screen of the interface run end to end with `docker compose up`,
+under browser tests. With `task up:gpu` two real workers replace the simulated ones: text to image
+with FLUX.2 klein 4B, and image to textured 3D model with TRELLIS.2, with two export presets. The
+interface shows the model in a 3D viewer (orbit controls, and textured, colour, clay and wireframe
+display modes). A picture can be brought instead of generated, and a model can be exported
+again with another preset. What 0.3.0 still lacks: the 3D worker has run on an RTX 5090 only, and
+its extensions are compiled when the image is built instead of being downloaded as wheels.
+
+Most of 0.4.0 exists too. A library gathers each picture with the models and exports made from
+it, with a text search, filters, a choice of order and deletion. Several pictures of one prompt
+are generated in one click, and a third real worker reviews a picture on request: a local vision
+model (Qwen3.5 9B, through llama.cpp) marks it criterion by criterion and lists its defects. The
+mark is shown with the picture and in the library, which can be read best mark first and where
+one click reviews the pictures shown that have no mark yet (twelve at most). A 3D model is
+reviewed too: every export comes with a board of six views of the model, with its colours and in
+clay, shown under the model and read by the same vision model. A mark never hides anything.
+What 0.4.0 leaves out for now: a second opinion from another vision model, and duels between two
+results.
+
+0.5.0 is complete. A finished 3D model can be rigged: a fourth real worker runs SkinTokens, draws
+one to three rigs, smooths their skin weights when measures say it helps, keeps the best, and
+saves it as GLB and FBX. The viewer shows the skeleton. From a rig, a sentence asks for an
+animation clip, which the viewer plays: a fifth real worker runs UniMate, draws one to four
+movements, puts each back on the ground, smooths it, cuts it to its cycle when a loop is asked
+for, and keeps the one with the fewest measured defects, as GLB and FBX. Its model forbids
+commercial use, so it is downloaded only when the user agrees, on a screen that asks
+([ADR 0021](../decisions/0021-rig-and-animation-workers.md)). The identity card of a result now
+says what may be done with it, from the licences of every model of its line. One request now
+chains the stages: a picture, then its 3D model, its rig and the five usual clips (idle, walk,
+run, jump, attack), carried out by the control plane even when the page is closed
+([ADR 0022](../decisions/0022-a-chain-is-steps-carried-by-a-job.md)). The clips of a character
+download as one GLB, and a 3D model as OBJ or STL, built in the interface from the files the
+workers wrote ([ADR 0023](../decisions/0023-derived-files-are-built-in-the-interface.md)).
+
+The interface was rebuilt on the layout of the prototype during 0.5.0: a 3D viewer that fills
+the centre and lives for the whole session, a tab per stage of a creation, thumbnails in the
+library and the history, variants and versions beside the model, VRAM and RAM gauges, twelve
+colour themes, and a phone layout.
+
+0.6.0, 0.7.0 and 0.8.0 are written and not released yet. For 0.6.0: a picture is edited by an
+instruction, or becomes the front view of a character taken from a photograph, with its back and
+its sides. What is drawn from a picture is an entry of the library of its own that names its
+source ([ADR 0025](../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)). A
+framing, chosen or read from the prompt, completes the prompt of a picture. A character is split
+into pieces, each drawn alone and given its 3D model; a sixth real worker, on the CPU, places the
+pieces against the picture and a one-block model of the whole character and merges them into one
+model with one texture, and an editor moves, turns, scales and mirrors a piece in between. A 3D
+model has a chosen number of triangles, a normal map that keeps the relief the reduction loses,
+is turned to face the front, and gets the source picture projected onto its texture. On an RTX
+5090 the whole path ran from a prompt to an assembled character. What 0.6.0 leaves out: quad
+retopology. Its known weakness: the pieces are drawn by FLUX.2 klein 4B, not by the image model
+the prototype tuned its wording on. The body, the head with its hair, the bald head, the hair, the
+legs, the arm, the hand and the foot were tried on six characters. The hair, the torso and the
+legs came out right once their request was worded as an instruction. What stays weak: a shoe may
+take the colour of the clothes, a bald head loses a beard, and a body may keep a hat.
+
+For 0.7.0: the memory budget is read from the machine (the card, what is free on it, the RAM),
+may be chosen in the interface and is then remembered. A panel opened from the gauges shows what
+holds memory and parks or unloads the model of an idle worker. A window lists every model with
+its licence, its size on disk, whether its files are there and whether it fits the budget,
+downloads it and deletes it
+([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+What it leaves out: a model may declare a reduced need, which the planner honours, but none of
+the real models has been measured in such a mode, so each one fits a budget or does not. The
+[memory tiers](hardware.md) below 32 GB of VRAM are therefore still untried.
+
+For 0.8.0: a library of the prototype is imported from the interface. Each picture, 3D model,
+rig and clip becomes a finished job with its file copied
+([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)); the 646
+items of a real library came through. The library is read page by page, shows a grid or a list,
+is walked with the arrow keys and marks what was never opened. Two models of a creation are
+compared side by side with linked cameras.
+
+For 0.9.x, the release candidates, the packaging is written. A reusable workflow builds the seven
+images (the application and the six workers) and publishes them to the GitHub Container Registry
+when Release Please creates a release. `compose.yaml` and `compose.gpu.yaml` now pull those images
+and the builds from the sources moved to two overlays, `compose.build.yaml` and
+`compose.gpu.build.yaml`, which the Taskfile uses so that the developer workflow does not change.
+[Upgrading](upgrading.md) is setting a newer version: the library is copied, then brought forward in
+place, and a library written by a newer version is refused untouched ([ADR
+0028](../decisions/0028-a-library-is-upgraded-in-place-after-a-copy.md)). The application opens to
+another machine with one token, asked by the control plane itself, which refuses to start reachable
+without one ([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)). A
+user guide covers installing, the studio, remote access and troubleshooting, in English and French.
+A 3D model takes up to four million triangles instead of 500,000, and the fine settings of the
+prototype are back under Advanced: texture size, smoothing, sharpness, a crisp metal map, the steps
+and the guidance of the geometry. The mark of the application takes the colours of the palette. No
+image has been published yet, so the one-command install is untested.
+
+| Version | Outcome | Done when |
+| --- | --- | --- |
+| **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, automated releases | The site is live and a release is cut by the pipeline alone |
+| **0.1.0** | Walking skeleton: gateway, mock workers and the new UI shell | `docker compose up` shows the interface in demo mode without a GPU, and browser tests run in CI |
+| **0.2.0** | First real path: text to image through the worker SDK; real model downloads | An image is generated on a GPU from the new stack |
+| **0.3.0** | Image to 3D with export presets and the viewer; extensions built once for RTX 30, 40 and 50 | A textured GLB is produced and displayed on at least two GPU generations |
+| **0.4.0** | Quality review by local vision models; library with search, filters and variants | A batch is generated, graded and browsed |
+| **0.5.0** | Rig and animation | A rigged, animated character is exported as GLB and FBX |
+| **0.6.0** | Pieces and assembly | A character is split, regenerated by part and reassembled |
+| **0.7.0** | Hardware profiles and the memory panel | The same build adapts to the [memory tiers](hardware.md) |
+| **0.8.0** | Import of a prototype library; complete English and French interface | An existing library opens in the new application |
+| **0.9.x** | Release candidates: prebuilt images, upgrade path, documentation complete | Outside testers install it with one command |
+| **1.0.0** | Feature parity with the prototype, both run modes documented and tested | Every item of the parity checklist in the [origins report](../history/origins.md) is covered or explicitly dropped |
+
+The [parity page](parity.md) follows the checklist line by line: what is done, in which version
+the rest is planned, and what is proposed to be left out of 1.0.
+
+After 1.0.0: installable packages for Linux, Windows and macOS. Their form is deliberately
+[left open](../decisions/0014-desktop-packaging-stays-open.md) until the application runs well in
+containers.
+
+Candidates looked at and not started, none of them decided:
+
+- **Denser meshes without a UV layout.** Above four million triangles the UV layout is what
+  takes the time (seven minutes of an eight-minute export). A mesh that dense can carry its
+  colours on its vertices, with no layout at all: a way to export the raw surface (10 to 24
+  million triangles) for printing or sculpting.
+- **A refinement of the geometry** with [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3)
+  (MIT code), which takes a coarse mesh such as ours and answers a mesh of two to five million
+  triangles, without textures. It would take the place of the relief refinement the prototype
+  tried. Its needs on a consumer card are not measured here.
+- **Textures painted again from every side** with [UltraTex](https://github.com/yiboz2001/UltraTex)
+  (MIT code), which paints six views at 2048 from the source picture: an answer to textures that
+  are soft on the sides and the back. It builds on FLUX models whose licences forbid commercial
+  use, so it would be offered as the animation model is: downloaded only when the user agrees.
+- **WebP textures**, the last advanced option of the prototype that is not back.
+
+## How versions move
+
+Version numbers are computed from the pull requests merged since the last release, following
+[Semantic Versioning](https://semver.org/). Before 1.0.0, a new capability raises the minor number
+and a fix raises the patch number. The details are in [releases](../contributing/releases.md).

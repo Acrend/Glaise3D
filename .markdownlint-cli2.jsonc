@@ -1,0 +1,16 @@
+// Markdown style. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+{
+  "globs": ["**/*.md", "**/*.mdx"],
+  "ignores": ["**/node_modules/**", "data/**", "docs/dist/**", "graphify-out/**", "CHANGELOG.md", "LICENSE"],
+  "config": {
+    "default": true,
+    // Prose wraps at 100 columns; tables and code blocks are exempt because they cannot wrap.
+    "MD013": { "line_length": 100, "tables": false, "code_blocks": false },
+    // Documentation pages take their title from front matter, so they have no top-level heading.
+    "MD041": false,
+    // The same sub-heading may appear under different parents (decision records share a structure).
+    "MD024": { "siblings_only": true },
+    // The README header and the documentation home page use a little inline HTML.
+    "MD033": { "allowed_elements": ["div", "p", "img", "a", "br", "picture", "source", "Card", "CardGrid", "LinkCard"] }
+  }
+}

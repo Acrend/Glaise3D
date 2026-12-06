@@ -1,0 +1,116 @@
+# Glaise3D, the plain way: `docker compose up`, then open http://localhost:7900
+#
+# This file is enough on its own. It pulls the released image from the GitHub Container Registry
+# and starts the demo: the real control plane and interface, with simulated workers, so no GPU and
+# no model download are needed. With an NVIDIA GPU, add compose.gpu.yaml to swap the simulated
+# workers for the real ones.
+#
+# To build from the sources instead, add the overlay that holds the build:
+#   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
+#
+# Settings (in the environment or in a `.env` file beside this one):
+#   GLAISE_VERSION         the release to run, the one this file belongs to by default
+#   GLAISE_REGISTRY        where the images come from, ghcr.io/acrend by default
+#   GLAISE_PORT            port on this machine, 7900 by default
+#   GLAISE_BIND            address of this machine the port is opened on: 127.0.0.1 (this
+#                          machine only) by default, 0.0.0.0 for every network it is on.
+#                          Anything but a loopback address needs GLAISE_ACCESS_TOKEN.
+#   GLAISE_ACCESS_TOKEN    the token another machine must give once to use the application,
+#                          16 characters at least (`openssl rand -hex 24` makes one). Plain
+#                          HTTP is not encrypted: beyond a home network one trusts, put a VPN
+#                          or a reverse proxy with TLS in front.
+#   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
+#   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
+#   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
+#   GLAISE_PROTOTYPE_LIBRARY  a folder of this machine that holds a library of the prototype
+#                          (its `items` folder, its data directory or its checkout): the
+#                          interface then offers to import it. It is mounted read-only.
+name: glaise3d
+
+x-app: &app
+  # Release Please keeps the version after `:-` in step with the release (the marker below).
+  image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+  restart: unless-stopped
+  # The containers need nothing beyond their own files and the data volume.
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-mock-worker: &mock-worker
+  <<: *app
+  entrypoint: ["glaise-mock-worker"]
+  command: ["serve"]
+  volumes:
+    - data:/data
+
+x-mock-env: &mock-env
+  GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+  GLAISE_DATA_DIR: /data
+  # 1 imitates real durations (a few seconds per job); the browser tests use a smaller factor.
+  GLAISE_MOCK_SPEED: ${GLAISE_MOCK_SPEED:-1}
+
+services:
+  # The control plane: API, job queue and the interface.
+  glaise:
+    <<: *app
+    ports:
+      # This machine only, unless GLAISE_BIND says otherwise (ADR 0027).
+      - "${GLAISE_BIND:-127.0.0.1}:${GLAISE_PORT:-7900}:8080"
+    environment:
+      # The control plane refuses to start published beyond this machine without a token.
+      GLAISE_PUBLISHED_ADDRESS: ${GLAISE_BIND:-127.0.0.1}
+      GLAISE_ACCESS_TOKEN: ${GLAISE_ACCESS_TOKEN:-}
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
+      # With both variables unset, detect from the simulated GPU and its simulated 64 GiB of RAM.
+      GLAISE_VRAM_BUDGET_MB:
+      GLAISE_RAM_BUDGET_MB:
+      GLAISE_PROTOTYPE_LIBRARY: /prototype
+    volumes:
+      - data:/data
+      # An empty volume unless a folder was given: there is then nothing to import.
+      - ${GLAISE_PROTOTYPE_LIBRARY:-prototype}:/prototype:ro
+
+  # Simulated workers. They speak the real worker protocol and write small, real files.
+  image:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: image
+
+  shape:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: shape
+
+  judge:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: judge
+
+  rig:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: rig
+
+  animation:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: animation
+
+  assembly:
+    <<: *mock-worker
+    environment:
+      <<: *mock-env
+      GLAISE_WORKER_PROFILE: assembly
+
+volumes:
+  # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
+  # The name can be changed so that the browser tests write somewhere else than a person's library.
+  data:
+    name: ${GLAISE_DATA_VOLUME:-glaise3d_data}
+  # Stays empty: it stands for the prototype library when no folder was given.
+  prototype:

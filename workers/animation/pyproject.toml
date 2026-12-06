@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-animation"
+version = "0.0.0"
+description = "Animation worker of Glaise3D: a clip for a rigged 3D model from a sentence, with UniMate."
+license = "Apache-2.0"
+# The Python of the rig worker, whose reading of GLB files this one builds on. UniMate itself
+# runs as a child process in an environment of its own, on another Python (see tool/).
+requires-python = ">=3.11,<3.12"
+# No machine-learning library is needed here. numpy retouches and measures a clip; the Hub
+# library downloads the model's files. Versions are pinned by uv.lock, not here.
+dependencies = [
+  "glaise-worker",
+  "glaise-rig",
+  "huggingface_hub[hf_xet]",
+  "numpy",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_animation"]
+
+# The unit tests need neither a GPU nor UniMate: the child process is replaced by a fake, and
+# the retouches and measures run on small clips written by the tests.
+[dependency-groups]
+test = ["pytest>=8", "numpy", "scipy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# `../rig/tests` holds `rigs.py`, which writes the small rigged models both workers test on.
+pythonpath = ["src", "../sdk/src", "../rig/src", "../rig/tests"]
+
+[tool.uv.sources]
+glaise-worker = { path = "../sdk" }
+glaise-rig = { path = "../rig" }

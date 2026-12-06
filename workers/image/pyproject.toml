@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-image"
+version = "0.0.0"
+description = "Image generation and editing worker of Glaise3D."
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+# Everything the model needs is here, so that `uv sync` gives the image its whole environment.
+# Versions are pinned by uv.lock, not here.
+dependencies = [
+  "glaise-worker",
+  "torch",
+  "torchvision", # The Qwen3-VL processors used by Qwen and the FLUX 3 pipeline.
+  "diffusers",
+  "transformers",
+  "accelerate",
+  "safetensors",
+  "sentencepiece",
+  "protobuf",
+  "huggingface_hub[hf_xet]",
+  "pillow",
+  "bitsandbytes>=0.48", # Quantize the FLUX.2 transformer and text encoder to NF4 on load.
+  "gguf", # Read the single-file quantized transformers through Diffusers.
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_image"]
+
+# The unit tests need neither torch nor diffusers (the worker imports them only when it runs a
+# model), and they are heavy to install. `task test:python` installs this group alone
+# (`uv run --only-group test`: the project and its dependencies are left out) and puts the sources
+# and the SDK on the path (`pythonpath` below).
+[dependency-groups]
+test = ["pytest>=8", "pillow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../sdk/src"]
+
+# PyTorch wheels come from PyTorch's own index, built for CUDA 12.8 (RTX 50 series and older).
+# Only the explicitly listed PyTorch packages are looked up there.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+glaise-worker = { path = "../sdk" }

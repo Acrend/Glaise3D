@@ -1,0 +1,160 @@
+---
+title: Feuille de route
+description: Les jalons, des fondations de la 0.0.1 à la parité fonctionnelle avec le prototype en 1.0.0.
+sidebar:
+  order: 2
+---
+
+> [!NOTE]
+> Cette feuille de route est une proposition. Les jalons sont confirmés à mesure que les
+> [fiches de décision](../../decisions/index.md) dont ils dépendent sont acceptées, et leur contenu
+> peut glisser d'une version à l'autre.
+
+La réécriture avance par fines tranches verticales. Chaque jalon laisse `main` dans un état qui se
+lance, se teste en CI et se publie.
+
+**Où en est-on :** tout est construit jusqu'au 0.5.0, et les versions 0.6.0 à 0.8.0 sont écrites
+(voir plus bas). Les jalons 0.1.0 et 0.2.0 sont venus d'abord, puis l'essentiel du 0.3.0. Le plan de
+contrôle, des workers simulés et le premier écran de l'interface tournent de bout en bout avec
+`docker compose up`, sous tests navigateur. Avec `task up:gpu`, deux vrais workers remplacent les
+workers simulés : texte vers image avec FLUX.2 klein 4B, et image vers modèle 3D texturé avec
+TRELLIS.2, avec deux préréglages d'export. L'interface affiche le modèle dans une vue 3D (rotation
+à la souris, modes texturé, couleur, argile et fil de fer). On peut apporter une image au lieu
+d'en générer une, et exporter à nouveau un modèle avec un autre préréglage. Ce qui manque encore
+au 0.3.0 : le worker 3D n'a tourné que sur une RTX 5090, et ses extensions sont compilées à la
+construction de l'image au lieu d'être téléchargées sous forme de wheels.
+
+L'essentiel du 0.4.0 existe aussi. Une bibliothèque regroupe chaque image avec les modèles et les
+exports qui en sont tirés, avec une recherche par texte, des filtres, le choix de l'ordre et la
+suppression. Plusieurs images d'un même prompt se génèrent en un clic, et un troisième vrai worker
+relit une image à la demande : un modèle de vision local (Qwen3.5 9B, via llama.cpp) la note
+critère par critère et liste ses défauts. La note s'affiche avec l'image et dans la bibliothèque,
+qu'on peut lire meilleure note d'abord et où un clic fait relire les images affichées qui n'ont
+pas encore de note (douze au plus). Un modèle 3D se relit aussi : chaque export s'accompagne
+d'une planche de six vues du modèle, en couleurs puis en argile, affichée sous le modèle et lue
+par le même modèle de vision. Une note ne cache jamais rien. Ce que le 0.4.0 laisse de côté pour
+l'instant : un second avis par un autre modèle de vision, et les duels entre deux résultats.
+
+Le 0.5.0 est terminé. Un modèle 3D terminé peut être riggé : un quatrième vrai worker lance
+SkinTokens, tire un à trois rigs, lisse leurs poids de skinning quand les mesures disent que cela
+aide, garde le meilleur et l'enregistre en GLB et en FBX. La vue 3D montre le squelette. À partir
+d'un rig, une phrase demande un clip d'animation, que la vue 3D joue : un cinquième vrai worker
+lance UniMate, tire un à quatre mouvements, repose chacun au sol, le lisse, le coupe à son cycle
+quand une boucle est demandée, et garde celui qui a le moins de défauts mesurés, en GLB et en
+FBX. Son modèle interdit l'usage commercial : il n'est téléchargé que si l'utilisateur l'accepte,
+sur un écran qui pose la question
+([ADR 0021](../../decisions/0021-rig-and-animation-workers.md)). La fiche d'identité d'un résultat
+dit maintenant ce qu'on peut en faire, d'après les licences de tous les modèles de sa lignée. Une
+requête chaîne maintenant les étapes : une image, puis son modèle 3D, son rig et les cinq clips
+usuels (attente, marche, course, saut, attaque), menés par le plan de contrôle même quand la page
+est fermée
+([ADR 0022](../../decisions/0022-a-chain-is-steps-carried-by-a-job.md)). Les clips d'un personnage
+se téléchargent en un seul GLB, et un modèle 3D en OBJ ou STL, assemblés dans l'interface à partir
+des fichiers écrits par les workers
+([ADR 0023](../../decisions/0023-derived-files-are-built-in-the-interface.md)).
+
+L'interface a été reconstruite sur la mise en page du prototype pendant le 0.5.0 : une vue 3D qui
+remplit le centre et vit toute la session, un onglet par étape d'une création, des vignettes dans
+la bibliothèque et l'historique, les variantes et les versions à côté du modèle, des jauges de VRAM
+et de RAM, douze thèmes de couleurs, et une mise en page téléphone.
+
+Les versions 0.6.0, 0.7.0 et 0.8.0 sont écrites et pas encore publiées. Pour la 0.6.0 : une image
+est modifiée par une consigne, ou devient la vue de face d'un personnage tiré d'une photo, avec
+son dos et ses profils. Ce qui est tiré d'une image est une entrée de la bibliothèque à part
+entière, qui nomme sa source
+([ADR 0025](../../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)). Un cadrage,
+choisi ou lu dans le prompt, complète le prompt d'une image. Un personnage est découpé en pièces,
+chacune dessinée seule et dotée de son modèle 3D ; un sixième vrai worker, sur le processeur,
+place les pièces d'après l'image et un modèle d'un seul bloc du personnage entier, puis les
+fusionne en un seul modèle avec une seule texture, et un éditeur déplace, tourne, redimensionne et
+retourne une pièce entre les deux. Un modèle 3D a un nombre de triangles choisi, une normal map
+qui garde le relief perdu à la réduction, est tourné face à l'avant, et reçoit l'image source
+projetée sur sa texture. Sur une RTX 5090, le parcours entier a tourné d'un prompt à un personnage
+assemblé. Ce que la 0.6.0 laisse de côté : la retopologie en quads. Sa faiblesse connue : les
+pièces sont dessinées par FLUX.2 klein 4B, et non par le modèle d'image sur lequel le prototype
+avait réglé ses consignes. Le corps, la tête avec ses cheveux, la tête chauve, les cheveux, les
+jambes, le bras, la main et le pied ont été essayés sur six personnages. Les cheveux, le torse et
+les jambes sont sortis justes une fois leur demande rédigée comme une consigne. Ce qui reste
+faible : une chaussure peut prendre la couleur des vêtements, une tête chauve perd sa barbe, et
+un corps peut garder un chapeau.
+
+Pour la 0.7.0 : le budget mémoire est lu sur la machine (la carte, ce qui y est libre, la RAM),
+peut être choisi dans l'interface et est alors retenu. Un panneau ouvert depuis les jauges montre
+ce qui occupe la mémoire et range ou décharge le modèle d'un worker au repos. Une fenêtre liste
+chaque modèle avec sa licence, sa taille sur disque, la présence de ses fichiers et s'il tient
+dans le budget, le télécharge et le supprime
+([ADR 0024](../../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+Ce qu'elle laisse de côté : un modèle peut déclarer un besoin réduit, que le planificateur
+respecte, mais aucun des vrais modèles n'a été mesuré dans un tel mode : chacun tient dans un
+budget ou n'y tient pas. Les paliers de mémoire sous 32 Go de VRAM restent donc à essayer.
+
+Pour la 0.8.0 : une bibliothèque du prototype est importée depuis l'interface. Chaque image,
+modèle 3D, rig et clip devient un job terminé dont le fichier est copié
+([ADR 0026](../../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)) ; les 646
+éléments d'une vraie bibliothèque sont passés. La bibliothèque se lit page par page, s'affiche en
+grille ou en liste, se parcourt aux flèches du clavier et marque ce qui n'a jamais été ouvert.
+Deux modèles d'une création se comparent côte à côte, caméras liées.
+
+Pour la 0.9.x, les versions candidates, l'empaquetage est écrit. Un workflow réutilisable construit
+les sept images (l'application et les six workers) et les publie sur le GitHub Container Registry
+quand Release Please crée une version. `compose.yaml` et `compose.gpu.yaml` récupèrent désormais ces
+images, et les constructions depuis les sources sont passées dans deux surcouches,
+`compose.build.yaml` et `compose.gpu.build.yaml`, que le Taskfile utilise pour que le flux des
+développeurs ne change pas. [Mettre à jour](upgrading.md), c'est indiquer une version plus récente :
+la bibliothèque est copiée, puis mise à niveau sur place, et une bibliothèque écrite par une version
+plus récente est refusée sans être touchée ([ADR
+0028](../../decisions/0028-a-library-is-upgraded-in-place-after-a-copy.md)). L'application s'ouvre à
+une autre machine avec un seul jeton, demandé par le plan de contrôle lui-même, qui refuse de
+démarrer joignable sans jeton ([ADR
+0027](../../decisions/0027-one-token-opens-the-application-to-another-machine.md)). Un guide
+utilisateur couvre l'installation, l'atelier, l'accès à distance et le dépannage, en français et en
+anglais. Un modèle 3D accepte jusqu'à quatre millions de triangles au lieu de 500 000, et les
+réglages fins du prototype reviennent sous Avancé : taille de texture, lissage, netteté, carte métal
+franche, pas et guidage de la géométrie. Le logo de l'application prend les couleurs de la palette.
+Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas testée.
+
+| Version | Résultat | Terminé quand |
+| --- | --- | --- |
+| **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases automatisées | Le site est en ligne et une release est produite par le pipeline seul |
+| **0.1.0** | Squelette qui marche : passerelle, workers simulés et coquille de la nouvelle interface | `docker compose up` affiche l'interface en mode démo sans carte graphique, et les tests navigateur tournent en CI |
+| **0.2.0** | Premier vrai chemin : du texte à l'image par le SDK des workers ; vrais téléchargements de modèles | Une image est générée sur GPU par la nouvelle pile |
+| **0.3.0** | De l'image à la 3D, avec préréglages d'export et visionneuse ; extensions compilées une fois pour RTX 30, 40 et 50 | Un GLB texturé est produit et affiché sur au moins deux générations de GPU |
+| **0.4.0** | Contrôle qualité par des modèles de vision locaux ; bibliothèque avec recherche, filtres et variantes | Un lot est généré, noté et parcouru |
+| **0.5.0** | Rig et animation | Un personnage riggé et animé est exporté en GLB et en FBX |
+| **0.6.0** | Pièces et assemblage | Un personnage est découpé, régénéré pièce par pièce et réassemblé |
+| **0.7.0** | Profils matériels et panneau mémoire | Le même build s'adapte aux [paliers de mémoire](../../guide/hardware.md) |
+| **0.8.0** | Import d'une bibliothèque du prototype ; interface complète en français et en anglais | Une bibliothèque existante s'ouvre dans la nouvelle application |
+| **0.9.x** | Versions candidates : images précompilées, chemin de mise à jour, documentation complète | Des testeurs extérieurs l'installent en une commande |
+| **1.0.0** | Parité fonctionnelle avec le prototype, les deux modes de lancement documentés et testés | Chaque ligne de la liste de parité du [rapport des origines](../../history/origins.md) est couverte ou explicitement abandonnée |
+
+La [page de parité](../../guide/parity.md) (en anglais) suit la liste ligne par ligne : ce qui est
+fait, dans quelle version le reste est prévu, et ce qu'il est proposé de laisser hors de la 1.0.
+
+Après la 1.0.0 : des paquets installables pour Linux, Windows et macOS. Leur forme est
+volontairement [laissée ouverte](../../decisions/0014-desktop-packaging-stays-open.md) tant que
+l'application ne tourne pas bien en conteneurs.
+
+Pistes regardées et pas commencées, aucune n'est décidée :
+
+- **Des maillages plus denses sans dépliage UV.** Au-dessus de quatre millions de triangles,
+  c'est le dépliage UV qui prend le temps (sept minutes d'un export de huit). Un maillage aussi
+  dense peut porter ses couleurs sur ses sommets, sans aucun dépliage : une façon d'exporter la
+  surface brute (10 à 24 millions de triangles) pour l'impression ou la sculpture.
+- **Un affinage de la géométrie** avec
+  [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3) (code MIT), qui prend un maillage
+  grossier comme le nôtre et rend un maillage de deux à cinq millions de triangles, sans
+  textures. Il prendrait la place de l'affinage du relief essayé par le prototype. Ses besoins
+  sur une carte grand public ne sont pas mesurés ici.
+- **Des textures repeintes de tous les côtés** avec
+  [UltraTex](https://github.com/yiboz2001/UltraTex) (code MIT), qui peint six vues en 2048 à
+  partir de l'image source : une réponse aux textures molles sur les côtés et le dos. Il
+  s'appuie sur des modèles FLUX dont les licences interdisent l'usage commercial : il serait
+  donc proposé comme le modèle d'animation, téléchargé seulement si l'utilisateur l'accepte.
+- **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
+
+## Comment les versions avancent
+
+Les numéros de version sont calculés à partir des pull requests fusionnées depuis la dernière
+release, selon le [versionnage sémantique](https://semver.org/lang/fr/). Avant la 1.0.0, une
+nouvelle capacité augmente le numéro mineur et un correctif le numéro de patch. Les détails sont
+dans la page [releases](../../contributing/releases.md).

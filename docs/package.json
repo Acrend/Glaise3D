@@ -1,0 +1,20 @@
+{
+  "name": "@glaise3d/docs",
+  "private": true,
+  "type": "module",
+  "description": "Glaise3D documentation site (Astro Starlight), published on GitHub Pages.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.4.10",
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14",
+    "astro-mermaid": "^2.2.1",
+    "mermaid": "^12.4.1",
+    "sharp": "^0.35.6",
+    "starlight-github-alerts": "^0.5.0"
+  }
+}

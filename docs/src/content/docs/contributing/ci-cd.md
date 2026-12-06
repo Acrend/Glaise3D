@@ -1,0 +1,110 @@
+---
+title: CI/CD
+description: How the pipeline is organised, which checks are required, how to add a job, and where AI-driven steps can be attached safely.
+sidebar:
+  label: CI/CD
+  order: 2
+---
+
+The design is recorded in [ADR 0012](../decisions/0012-ci-runs-the-taskfile.md). In short: CI runs
+the Taskfile, one status is required, every action is pinned, and evidence is uploaded.
+
+## The pipeline today
+
+```mermaid
+flowchart TB
+  subgraph pr["On every pull request"]
+    T["PR title / conventional"]
+    L["CI / lint<br/>Markdown, workflows, links"]
+    RS["CI / rust<br/>clippy, tests, generated protocol files"]
+    U["CI / ui<br/>types, formatting, unit tests"]
+    PY["CI / python<br/>ruff, generated types, tests on two Pythons"]
+    A["CI / app<br/>image build, browser tests of the demo"]
+    D["CI / docs<br/>build, browser checks, screenshots"]
+    OK["CI / ok"]
+    L --> OK
+    RS --> OK
+    U --> OK
+    PY --> OK
+    A --> OK
+    D --> OK
+  end
+  subgraph main["On every push to main"]
+    P["Pages<br/>build and deploy the site"]
+    R["Release<br/>update the release pull request,<br/>or tag and publish when it is merged"]
+  end
+  pr -- "squash-merge" --> main
+  W["Links<br/>weekly external link check"]
+```
+
+| Workflow | Trigger | What it does | Local equivalent |
+| --- | --- | --- | --- |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface and the Python worker SDK, builds the application image and the site, runs the browser tests of both | `task ci` |
+| `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
+| `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
+| `release.yml` | Pushes to `main` | Maintains the release pull request; tags and publishes | none |
+| `links.yml` | Weekly | Checks external links | `task lint:links:external` |
+
+## Rules
+
+1. **A job is a task.** If a check is worth running in CI it is worth running locally: add it to
+   `Taskfile.yml` first, then call it from a workflow.
+2. **One required status: `CI / ok`.** It lists every job in `needs`. A new job is added there and
+   nowhere else; repository settings do not change.
+3. **No permissions by default.** Workflows declare `permissions: {}` and each job asks for what
+   it needs, with a comment for anything beyond `contents: read`.
+4. **Pull-request jobs get no secrets** and use the `pull_request` trigger, never
+   `pull_request_target`.
+5. **Actions are pinned to a commit hash**, with the version in a comment. Dependabot proposes
+   updates after a seven-day cooldown.
+6. **Workflows are checked** by `actionlint` and `zizmor` (`task lint:workflows`).
+7. **Evidence is uploaded:** screenshots and the browser report of every run, kept 14 days.
+
+## Adding a job
+
+1. Add a task and make it pass locally.
+2. Add a job to `ci.yml` that sets up Task and runs it. Copy an existing job.
+3. Add the job's name to `needs` of the `ok` job.
+4. Run `task lint:workflows`.
+
+When application code arrives, each component gets its own job (`rust`, `ui`, `workers`), skipped
+when its paths did not change. The `ok` job treats a skipped job as passing.
+
+## Attaching AI-driven steps
+
+The pipeline is meant to receive AI steps later: a reviewer that comments on pull requests, a
+triager that labels issues, an agent that proposes a fix when a check fails. The layout already
+leaves room for them:
+
+| Extension point | What an AI step receives | Typical use |
+| --- | --- | --- |
+| Artefacts of `CI / docs` | Screenshots, the browser report | Visual review of a change |
+| The pull request itself | Diff, description, title | Code review as comments |
+| Issue forms | Structured context, outcome, acceptance criteria | Triage, or picking up a task |
+| `AGENTS.md` and the decision records | The project's rules, in one place | Instructions for any agent |
+| The release pull request | The pending changelog | Release-note review |
+
+The rules for such a step:
+
+- **A new workflow, not a change to an existing one.** It must be possible to disable it without
+  touching CI.
+- **Never a required status.** A model's opinion informs the review; it does not gate the merge.
+- **Secrets stay away from untrusted code.** A step that holds an API key must not check out and
+  execute code from a fork. Run it on trusted events (a maintainer's comment or label), or have it
+  read artefacts produced by the unprivileged CI run.
+- **Comment, do not push,** unless a maintainer asked for a change. An agent that writes opens its
+  own pull request under a dedicated identity, so its work is reviewed like anyone's.
+- **Bound the cost:** a timeout, a concurrency group, and a trigger a human controls.
+
+## Repository settings
+
+These are set once by the repository owner. They cannot be expressed in files.
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| Pages source | Settings → Pages → Build and deployment | GitHub Actions |
+| Default branch protection | Settings → Rules → Rulesets → new branch ruleset on `main` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes; require linear history |
+| Merge method | Settings → General → Pull Requests | Allow squash merging only; default commit message: pull request title and description; automatically delete head branches |
+| Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; allow GitHub Actions to create and approve pull requests |
+| Private vulnerability reporting | Settings → Advanced Security | Enabled |
+| Release token (optional) | Settings → Secrets and variables → Actions | `RELEASE_TOKEN`, see [releases](releases.md) |

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-rig"
+version = "0.0.0"
+description = "Rig worker of Glaise3D: a skeleton and skin weights with SkinTokens or UniRig."
+license = "Apache-2.0"
+# The same Python as the tool it starts (see tool/pyproject.toml), so that the image holds one.
+requires-python = ">=3.11,<3.12"
+# SkinTokens and UniRig run in their own environments (tool/ and unirig-tool/). NumPy and SciPy
+# measure a rig and retouch its weights. The Hub library downloads the model's files.
+dependencies = [
+  "glaise-worker",
+  "huggingface_hub[hf_xet]",
+  "numpy",
+  "scipy",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_rig"]
+
+# The unit tests replace the GPU tools with fakes and measure small rigs written by the tests.
+[dependency-groups]
+test = ["pytest>=8", "numpy", "scipy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../sdk/src"]
+
+[tool.uv.sources]
+glaise-worker = { path = "../sdk" }

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-assembly"
+version = "0.0.0"
+description = "Assembly worker of Glaise3D: places the pieces of a character and merges them into one model."
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+# No model and no GPU: the placement and the merge are plain geometry and image processing.
+# numpy computes, trimesh reads and writes GLB files, Pillow handles the textures. scipy is not
+# imported here but trimesh needs it: without it, the normals of a mesh of 100,000 vertices take
+# minutes instead of milliseconds (a fallback loop in Python).
+# Versions are pinned by uv.lock, not here.
+dependencies = [
+  "glaise-worker",
+  "numpy",
+  "pillow",
+  "scipy",
+  "trimesh",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_assembly"]
+
+# The unit tests run the real code on small synthetic pieces that the tests build.
+[dependency-groups]
+test = ["pytest>=8", "numpy", "pillow", "scipy", "trimesh"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../sdk/src"]
+
+[tool.uv.sources]
+glaise-worker = { path = "../sdk" }

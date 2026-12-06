@@ -1,0 +1,28 @@
+# Builds the application image from the sources instead of pulling the released one:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
+#
+# Nothing else lives here. The image gets a local name, so that a build never takes the place of
+# a released image in the local cache.
+x-build: &build
+  image: glaise3d:local
+  build:
+    context: .
+    dockerfile: docker/glaise.Dockerfile
+
+# The control plane and the simulated workers run the same image.
+services:
+  glaise:
+    <<: *build
+  image:
+    <<: *build
+  shape:
+    <<: *build
+  judge:
+    <<: *build
+  rig:
+    <<: *build
+  animation:
+    <<: *build
+  assembly:
+    <<: *build

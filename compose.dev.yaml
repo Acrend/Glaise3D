@@ -1,0 +1,144 @@
+# Tool containers for development and CI. Nothing here is the application (that is compose.yaml):
+# these services lint, build, test and serve sources with hot reload, so that the only host
+# requirements are Docker and Task.
+#
+# Use them through the Taskfile (`task --list`), not directly.
+name: glaise3d-dev
+
+x-tool: &tool
+  # Run as the calling user so that files written into the repository belong to them.
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  working_dir: /repo
+  volumes:
+    # `:z` lets containers read the bind mount on SELinux hosts (Fedora, RHEL). Ignored elsewhere.
+    - .:/repo:z
+  environment: &tool-env
+    HOME: /tmp
+    CI: ${CI:-}
+    npm_config_cache: /repo/data/cache/npm
+    npm_config_update_notifier: "false"
+    npm_config_fund: "false"
+    ASTRO_TELEMETRY_DISABLED: "1"
+    DOCS_SITE: ${DOCS_SITE:-}
+    DOCS_BASE: ${DOCS_BASE:-}
+
+services:
+  # Node.js for the documentation site and for installing JavaScript dependencies.
+  node:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [tools]
+
+  # Rust toolchain for the control plane: `task lint:rust`, `task test:rust`, `task cargo -- <args>`.
+  rust:
+    <<: *tool
+    build:
+      context: docker/dev
+      dockerfile: rust.Dockerfile
+    image: glaise3d-dev-rust:1.100.1
+    profiles: [tools]
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+      # Downloaded crates are kept between runs; build output goes to target/ (ignored by git).
+      CARGO_HOME: /repo/data/cache/cargo
+      CARGO_TERM_COLOR: always
+
+  # Python for the worker SDK: `task lint:python`, `task test:python`. The uv cache, the Python
+  # interpreters it downloads and the virtual environments (one per task, set by the Taskfile) live
+  # under data/cache, never in the sources.
+  python:
+    <<: *tool
+    image: ghcr.io/astral-sh/uv:0.13.13-python3.15-trixie-slim
+    profiles: [tools]
+    environment:
+      <<: *tool-env
+      UV_CACHE_DIR: /repo/data/cache/uv
+      UV_PYTHON_INSTALL_DIR: /repo/data/cache/uv-python
+      UV_LINK_MODE: copy
+      PYTHONDONTWRITEBYTECODE: "1"
+
+  # Documentation site with hot reload: `task docs:dev`.
+  docs:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [docs]
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-7910}:4321"
+    command: ["npm", "run", "dev", "--workspace", "docs", "--", "--host", "0.0.0.0"]
+
+  # Browsers for the end-to-end tests. The image version must match @playwright/test in e2e/package.json.
+  e2e:
+    <<: *tool
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: [tools]
+    ipc: host
+
+  markdownlint:
+    <<: *tool
+    image: davidanson/markdownlint-cli2:v0.24.2
+    profiles: [tools]
+
+  # Checks GitHub Actions workflows: syntax, expressions, embedded shell (shellcheck).
+  actionlint:
+    <<: *tool
+    image: rhysd/actionlint:1.7.12
+    profiles: [tools]
+
+  # Audits GitHub Actions workflows for security problems (unpinned actions, excessive permissions, injection).
+  zizmor:
+    <<: *tool
+    image: ghcr.io/zizmorcore/zizmor:1.33.1
+    profiles: [tools]
+
+  # Looks for secrets (keys, tokens) in the files and in the whole git history.
+  gitleaks:
+    <<: *tool
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1
+    profiles: [tools]
+
+  # Known vulnerabilities of the locked dependencies (Cargo, npm, uv), risky settings of the
+  # Dockerfiles and Compose files, and the software bill of materials (CycloneDX).
+  trivy:
+    <<: *tool
+    image: ghcr.io/aquasecurity/trivy:0.77.0
+    environment:
+      <<: *tool-env
+      TRIVY_CACHE_DIR: /repo/data/cache/trivy
+    profiles: [tools]
+
+  # Link checker.
+  lychee:
+    <<: *tool
+    image: lycheeverse/lychee:0.24.2
+    profiles: [tools]
+
+  # Interface with hot reload, talking to the running application: `task up`, then `task ui:dev`.
+  ui:
+    <<: *tool
+    image: node:26.14.0-trixie-slim
+    profiles: [app]
+    networks: [app]
+    ports:
+      - "127.0.0.1:${UI_PORT:-7920}:5173"
+    environment:
+      <<: *tool-env
+      GLAISE_API: http://glaise:8080
+    command: ["npm", "run", "dev", "--workspace", "ui", "--", "--host", "0.0.0.0"]
+
+  # Browsers for the end-to-end tests of the application: `task test:app`.
+  e2e-app:
+    <<: *tool
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: [app]
+    ipc: host
+    networks: [app]
+    environment:
+      <<: *tool-env
+      APP_URL: http://glaise:8080
+
+networks:
+  # The network of the application started by compose.yaml. It exists once `task up` has run.
+  app:
+    name: glaise3d_default
+    external: true

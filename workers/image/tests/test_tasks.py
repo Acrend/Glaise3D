@@ -1,0 +1,267 @@
+"""The five tasks with a fake pipeline: what each sends to the model, at what size, from which
+picture, and what it reports. The texts themselves are checked in `test_prompts.py`."""
+
+from __future__ import annotations
+
+import threading
+
+import pytest
+from conftest import make_job
+from PIL import Image
+
+from glaise_image import prompts
+from glaise_image.params import (
+    CharacterParams,
+    EditParams,
+    GenerateParams,
+    PieceParams,
+    ViewParams,
+)
+from glaise_image.worker import STEPS
+from glaise_worker import Cancelled, InvalidParams
+from glaise_worker.params import json_schema, parse
+
+TASKS = {
+    "generate": GenerateParams,
+    "edit": EditParams,
+    "character": CharacterParams,
+    "view": ViewParams,
+    "piece": PieceParams,
+}
+
+
+def run(worker, tmp_path, name, cancel=None, **params):
+    job, seen = make_job(tmp_path, cancel)
+    values = parse(TASKS[name], params)
+    worker.load(worker.models[0], job)
+    return getattr(worker, name)(values, job), seen
+
+
+def put_picture(tmp_path, size=(640, 480), colour=(30, 160, 40), mode="RGB", name="source.png"):
+    """Write a picture in the data directory and return its path relative to it."""
+    folder = tmp_path / "jobs" / "earlier"
+    folder.mkdir(parents=True, exist_ok=True)
+    Image.new(mode, size, colour).save(folder / name)
+    return f"jobs/earlier/{name}"
+
+
+def sent(backend):
+    [call] = backend.pipeline.calls
+    return call
+
+
+def test_every_task_is_declared_with_its_parameters(worker):
+    declared = {spec.name: spec for spec in worker.tasks()}
+    assert set(declared) == {f"image.{name}" for name in TASKS}
+    for spec in declared.values():
+        assert spec.model == "flux-2-klein-4b"
+    assert json_schema(EditParams)["required"] == ["image", "instruction"]
+    assert json_schema(CharacterParams)["required"] == ["image"]
+    assert json_schema(ViewParams)["required"] == ["image", "view"]
+    assert json_schema(PieceParams)["required"] == ["image", "role"]
+
+
+# ─── image.generate ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_generate_frames_a_character_in_portrait(worker, backend, tmp_path):
+    result, _ = run(worker, tmp_path, "generate", prompt="a witch.", seed=3)
+    call = sent(backend)
+    expected = "a witch. " + prompts.CHARACTER_SUFFIX
+    assert call["prompt"] == expected
+    assert (call["width"], call["height"]) == (832, 1248)
+    assert "image" not in call  # no reference picture: from the prompt alone
+    assert result.metadata == {
+        "seed": 3,
+        "width": 832,
+        "height": 1248,
+        "steps": STEPS,
+        "prompt_sent": expected,
+        "framing": "character",
+    }
+
+
+def test_generate_without_framing_sends_the_prompt_as_written(worker, backend, tmp_path):
+    result, _ = run(worker, tmp_path, "generate", prompt="a knight", framing="none")
+    assert sent(backend)["prompt"] == "a knight"
+    assert (result.metadata["framing"], result.metadata["width"]) == ("none", 1024)
+
+
+def test_a_size_given_wins_over_the_framing(worker, backend, tmp_path):
+    result, _ = run(worker, tmp_path, "generate", prompt="a knight", width=512, height=768)
+    call = sent(backend)
+    assert (call["width"], call["height"]) == (512, 768)
+    assert result.metadata["framing"] == "character"
+
+
+def test_an_unknown_framing_is_refused():
+    with pytest.raises(InvalidParams, match="framing"):
+        parse(GenerateParams, {"prompt": "a", "framing": "portrait"})
+
+
+# ─── image.edit ─────────────────────────────────────────────────────────────────────────────────
+
+
+def test_edit_sends_the_instruction_and_the_source_at_its_own_shape(worker, backend, tmp_path):
+    source = put_picture(tmp_path, size=(2000, 1000))
+    result, _ = run(worker, tmp_path, "edit", image=source, instruction="remove the hat.", seed=9)
+    call = sent(backend)
+    assert call["prompt"] == prompts.edit_prompt("remove the hat")
+    assert (call["width"], call["height"]) == (1792, 896)
+    [reference] = call["image"]
+    assert (reference.mode, reference.size) == ("RGB", (2000, 1000))
+    assert result.metadata == {
+        "seed": 9,
+        "width": 1792,
+        "height": 896,
+        "steps": STEPS,
+        "prompt_sent": call["prompt"],
+    }
+    [artefact] = result.artefacts
+    with Image.open(tmp_path / artefact.path) as image:
+        assert (artefact.role, image.mode, image.size) == ("image", "RGB", (1792, 896))
+
+
+@pytest.mark.parametrize("instruction", ["", "...", " . "])
+def test_an_edit_without_an_instruction_is_refused(instruction):
+    with pytest.raises(InvalidParams, match="instruction"):
+        parse(EditParams, {"image": "a.png", "instruction": instruction})
+
+
+def test_a_source_outside_the_data_directory_or_missing_is_refused(worker, tmp_path):
+    for path in ("../elsewhere.png", "/etc/hostname", "jobs/none.png"):
+        with pytest.raises(InvalidParams, match="`image`"):
+            run(worker, tmp_path, "edit", image=path, instruction="add a hat")
+
+
+def test_a_transparent_source_is_laid_on_white(worker, backend, tmp_path):
+    folder = tmp_path / "cut"
+    folder.mkdir()
+    picture = Image.new("RGBA", (64, 32), (0, 0, 0, 0))  # transparent black
+    picture.paste((200, 20, 20, 255), (0, 0, 32, 32))  # an opaque red half
+    picture.save(folder / "cutout.png")
+    run(worker, tmp_path, "edit", image="cut/cutout.png", instruction="add a hat")
+    [reference] = sent(backend)["image"]
+    assert reference.mode == "RGB"
+    assert reference.getpixel((10, 10)) == (200, 20, 20)
+    assert reference.getpixel((50, 10)) == (255, 255, 255)
+
+
+def test_a_reference_task_reads_then_samples_and_can_be_stopped(worker, tmp_path):
+    source = put_picture(tmp_path)
+    _, seen = run(worker, tmp_path, "edit", image=source, instruction="add a hat")
+    stages = [p.stage for p in seen if p.stage in ("reading", "encoding", "sampling")]
+    assert stages == ["reading", "encoding"] + ["sampling"] * STEPS
+
+    cancel = threading.Event()
+    job, _ = make_job(tmp_path, cancel)
+    worker.load(worker.models[0], job)
+    cancel.set()
+    params = parse(EditParams, {"image": source, "instruction": "add a hat"})
+    with pytest.raises(Cancelled):
+        worker.edit(params, job)
+
+
+# ─── image.character and image.view ─────────────────────────────────────────────────────────────
+
+
+def test_character_draws_the_front_in_portrait_from_the_photo(worker, backend, tmp_path):
+    source = put_picture(tmp_path, size=(1200, 800))
+    result, _ = run(
+        worker,
+        tmp_path,
+        "character",
+        image=source,
+        subject="the woman on the left",
+        precision="red boots",
+        pose="t",
+        keep_held=True,
+        seed=5,
+    )
+    call = sent(backend)
+    expected = prompts.front_prompt("the woman on the left", "t", True, "red boots")
+    assert call["prompt"] == expected
+    assert (call["width"], call["height"]) == (832, 1248)
+    assert call["image"][0].size == (1200, 800)
+    assert result.metadata == {
+        "seed": 5,
+        "width": 832,
+        "height": 1248,
+        "steps": STEPS,
+        "prompt_sent": expected,
+    }
+
+
+def test_character_defaults_to_anyone_in_an_a_pose_with_empty_hands(worker, backend, tmp_path):
+    run(worker, tmp_path, "character", image=put_picture(tmp_path))
+    assert sent(backend)["prompt"] == prompts.front_prompt()
+
+
+def test_view_draws_the_back_from_the_front(worker, backend, tmp_path):
+    front = put_picture(tmp_path, size=(832, 1248))
+    result, _ = run(worker, tmp_path, "view", image=front, view="back", pose="original")
+    call = sent(backend)
+    assert call["prompt"] == prompts.view_prompt("back", "original")
+    assert (call["width"], call["height"]) == (832, 1248)
+    assert call["image"][0].size == (832, 1248)
+    assert result.metadata["prompt_sent"] == call["prompt"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"image": "a.png", "view": "front"},
+        {"image": "a.png", "view": "left", "pose": "origine"},
+        {"image": "a.png"},  # the view is required
+    ],
+)
+def test_a_view_or_a_pose_that_does_not_exist_is_refused(bad):
+    with pytest.raises(InvalidParams):
+        parse(ViewParams, bad)
+
+
+# ─── image.piece ────────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_piece_is_square_and_says_its_role(worker, backend, tmp_path):
+    master = put_picture(tmp_path, size=(832, 1248))
+    result, _ = run(worker, tmp_path, "piece", image=master, role="arm", seed=1)
+    call = sent(backend)
+    assert call["prompt"] == prompts.piece_prompt("arm")
+    assert (call["width"], call["height"]) == (1024, 1024)
+    assert call["image"][0].size == (832, 1248)
+    assert result.metadata == {
+        "seed": 1,
+        "width": 1024,
+        "height": 1024,
+        "steps": STEPS,
+        "prompt_sent": call["prompt"],
+        "role": "arm",
+        "mirror": True,
+    }
+
+
+def test_the_hair_takes_the_colour_the_character_wears_least(worker, backend, tmp_path):
+    green = put_picture(tmp_path, colour=(30, 180, 40))
+    result, _ = run(worker, tmp_path, "piece", image=green, role="hair")
+    assert result.metadata["key"] == "magenta"
+    assert result.metadata["mirror"] is False
+    assert sent(backend)["prompt"] == prompts.piece_prompt("hair", key="magenta")
+
+
+def test_a_custom_prompt_replaces_the_role_and_needs_no_key(worker, backend, tmp_path):
+    master = put_picture(tmp_path)
+    result, _ = run(worker, tmp_path, "piece", image=master, role="hair", prompt="Only the bun")
+    assert sent(backend)["prompt"] == "Only the bun. " + prompts.STYLE
+    assert "key" not in result.metadata
+
+
+def test_a_garment_is_drawn_as_designated(worker, backend, tmp_path):
+    master = put_picture(tmp_path)
+    run(worker, tmp_path, "piece", image=master, role="garment", what="the long red cape")
+    assert sent(backend)["prompt"] == prompts.piece_prompt("garment", "the long red cape")
+
+
+def test_an_unknown_role_is_refused():
+    with pytest.raises(InvalidParams, match="role"):
+        parse(PieceParams, {"image": "a.png", "role": "tail"})

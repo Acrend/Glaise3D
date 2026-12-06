@@ -1,0 +1,13 @@
+# Keep the build context small and free of local state: only sources go to the Docker daemon.
+.git
+.github
+.task
+data
+target
+node_modules
+**/node_modules
+docs/dist
+docs/.astro
+ui/build
+ui/.svelte-kit
+graphify-out

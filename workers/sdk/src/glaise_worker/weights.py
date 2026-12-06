@@ -1,0 +1,385 @@
+"""Finding a model's files on disk, and downloading the ones that are missing.
+
+A model is one or several repositories of the Hugging Face Hub, and a worker rarely wants every
+file of a repository. A `Repo` names the repository, the files wanted and, when it matters, the
+exact revision. `ensure` returns the folder of each repository once it is complete.
+
+"Complete" means every wanted file is present with its expected size, never just "the folder
+exists": a download that was interrupted, or made with another filter, leaves a snapshot that a
+loader would only reject much later. The list of wanted files is saved after a successful
+download, so that the next start can check completeness without any network access.
+
+The SDK itself needs nothing beyond the standard library (ADR 0016). `huggingface_hub` is imported
+inside `HubClient` only, when a download really starts: a worker that calls `ensure` lists it in
+its own dependencies, and its manifest and unit tests still run without it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import stat
+import threading
+from collections.abc import Callable, Sequence
+from contextlib import suppress
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from .errors import Cancelled, ModelMissing
+from .job import Job
+from .protocol import ModelFiles
+
+POLL_SECONDS = 1.0
+
+# The token the user entered in the interface, sent by the control plane with `config`. Without
+# it the Hub library finds what the environment gives it (`HF_TOKEN`), as it always did. Never
+# logged, never part of a message.
+_token: str | None = None
+
+
+def set_token(token: str | None) -> None:
+    """Remember the token for the next calls to the Hub; None goes back to the environment."""
+    global _token
+    _token = token or None
+
+
+def current_token() -> str | None:
+    return _token
+
+
+@dataclass(frozen=True)
+class Repo:
+    """A repository of the Hub and what is wanted from it.
+
+    With neither `folders` nor `files`, every file is wanted. `revision` pins a commit: set it
+    when the code is only known to work with that one, or when the repository holds code that is
+    executed. `access_url` is where a person asks for access to a gated repository.
+    """
+
+    id: str  # "organisation/name"
+    folders: tuple[str, ...] = ()  # wanted: every file whose path starts with one of these
+    files: tuple[str, ...] = ()  # wanted: these exact paths
+    revision: str | None = None
+    access_url: str | None = None
+
+    def wants(self, name: str) -> bool:
+        if not self.folders and not self.files:
+            return True
+        return name in self.files or name.startswith(self.folders)
+
+
+@dataclass(frozen=True)
+class RepoFile:
+    name: str  # path inside the repository, with `/`
+    size: int
+
+
+@dataclass(frozen=True)
+class Listing:
+    revision: str  # the commit the sizes belong to
+    files: list[RepoFile]
+
+
+class ModelUnavailable(Exception):
+    """The files cannot be fetched and a person has to act: the message says what to do."""
+
+
+class Hub(Protocol):
+    """What the download needs from the Hugging Face Hub (replaced by a fake in the tests)."""
+
+    def list_files(self, repo: Repo) -> Listing: ...
+
+    def download(self, repo: Repo, name: str, revision: str) -> None:
+        """Fetch one file into the cache; returns when it is complete."""
+
+
+def select_files(repo: Repo, files: list[RepoFile]) -> list[RepoFile]:
+    return sorted((f for f in files if repo.wants(f.name)), key=lambda f: f.name)
+
+
+def hub_cache() -> Path:
+    return Path(os.environ.get("HF_HOME", "~/.cache/huggingface")).expanduser() / "hub"
+
+
+def repo_dir(repo: Repo) -> Path:
+    return hub_cache() / ("models--" + repo.id.replace("/", "--"))
+
+
+def snapshot_dir(repo: Repo, revision: str) -> Path:
+    return repo_dir(repo) / "snapshots" / revision
+
+
+def _wanted_key(repo: Repo) -> dict[str, list[str]]:
+    return {"folders": list(repo.folders), "files": list(repo.files)}
+
+
+def _legacy_record_path(repo: Repo) -> Path:
+    """Where the record was when a repository had one record, whatever was wanted from it."""
+    return hub_cache().parent / "glaise" / (repo.id.replace("/", "--") + ".json")
+
+
+def _record_path(repo: Repo) -> Path:
+    """One record per selection: two models may want different files of the same repository."""
+    key = json.dumps(_wanted_key(repo), sort_keys=True).encode("utf-8")
+    name = repo.id.replace("/", "--") + "--" + hashlib.sha256(key).hexdigest()[:12] + ".json"
+    return hub_cache().parent / "glaise" / name
+
+
+def _read_record(repo: Repo) -> Listing | None:
+    """The saved list of wanted files, unless it was written for another selection or revision."""
+    path = _record_path(repo)
+    if not path.exists():
+        path = _legacy_record_path(repo)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["wanted"] != _wanted_key(repo):
+            return None
+        if repo.revision is not None and data["revision"] != repo.revision:
+            return None
+        return Listing(data["revision"], [RepoFile(f["name"], f["size"]) for f in data["files"]])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _write_record(repo: Repo, revision: str, wanted: list[RepoFile]) -> None:
+    path = _record_path(repo)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "revision": revision,
+        "wanted": _wanted_key(repo),
+        "files": [{"name": f.name, "size": f.size} for f in wanted],
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def missing_files(repo: Repo, revision: str, wanted: list[RepoFile]) -> list[RepoFile]:
+    """The wanted files that are absent, or present with another size than expected."""
+    root = snapshot_dir(repo, revision)
+    missing = []
+    for file in wanted:
+        try:
+            present = (root / file.name).stat().st_size == file.size  # follows the cache links
+        except OSError:
+            present = False
+        if not present:
+            missing.append(file)
+    return missing
+
+
+def find_local(repo: Repo) -> Path | None:
+    """The complete snapshot, found without any network access, or None."""
+    record = _read_record(repo)
+    if record is None or missing_files(repo, record.revision, record.files):
+        return None
+    return snapshot_dir(repo, record.revision)
+
+
+def model_files(model: str, repos: Sequence[Repo]) -> ModelFiles:
+    """Summarise the managed cache without contacting the Hub."""
+    seen: set[tuple[int, int]] = set()
+    size = 0
+    for repo in repos:
+        # Blobs include unfinished downloads. Snapshots can also contain real files, for
+        # example on a file system without symlinks. Count targets and hard links only once.
+        for folder in ("blobs", "snapshots"):
+            for directory, _, filenames in os.walk(repo_dir(repo) / folder):
+                for name in filenames:
+                    try:
+                        info = (Path(directory) / name).stat()
+                    except OSError:  # removed or renamed by a download while scanning
+                        continue
+                    key = (info.st_dev, info.st_ino)
+                    if stat.S_ISREG(info.st_mode) and key not in seen:
+                        seen.add(key)
+                        size += info.st_size
+    state = (
+        "complete"
+        if seen and all(find_local(repo) is not None for repo in repos)
+        else ("partial" if seen else "missing")
+    )
+    disk_mb = min((size + 1024**2 - 1) // 1024**2, 2**32 - 1)
+    return ModelFiles(model=model, state=state, disk_mb=disk_mb)
+
+
+def delete_repos(repos: Sequence[Repo]) -> None:
+    """Remove repository folders and the corresponding saved completeness records."""
+    for repo in repos:
+        with suppress(FileNotFoundError):
+            shutil.rmtree(repo_dir(repo))
+        prefix = repo.id.replace("/", "--")
+        for record in (hub_cache().parent / "glaise").glob(prefix + "*.json"):
+            if record.name == prefix + ".json" or record.name.startswith(prefix + "--"):
+                record.unlink(missing_ok=True)
+
+
+def _bytes_on_disk(repo: Repo, revision: str, wanted: list[RepoFile]) -> int:
+    """Finished wanted files, plus what unfinished downloads have written so far."""
+    absent = missing_files(repo, revision, wanted)
+    done = sum(f.size for f in wanted if f not in absent)
+    return done + _unfinished_bytes(repo)
+
+
+def _unfinished_bytes(repo: Repo) -> int:
+    """Bytes written so far by downloads that are still running.
+
+    The Hub library writes a file as `<name>.incomplete` and renames it when it is whole. Small
+    files go to the repository's own `blobs` folder; large ones go to a store shared by every
+    repository (`hub/blobs`, in sub-folders), which is why both are searched, in depth. The
+    shared store may hold another worker's download at the same moment: the caller caps the
+    total, so the worst case is a bar that runs ahead for a while.
+    """
+    total = 0
+    for folder in (repo_dir(repo) / "blobs", hub_cache() / "blobs"):
+        if not folder.is_dir():
+            continue
+        for entry in folder.rglob("*.incomplete"):
+            try:
+                # Allocated blocks, not the apparent size: a file may be created at its full
+                # length before any byte of it has arrived.
+                total += min(entry.stat().st_blocks * 512, entry.stat().st_size)
+            except OSError:  # renamed between the listing and the reading: it is finished
+                continue
+    return total
+
+
+@dataclass
+class _Pending:
+    """A repository that is not complete on disk, with what the Hub says it should hold."""
+
+    repo: Repo
+    revision: str
+    wanted: list[RepoFile]
+
+    def expected(self) -> int:
+        return sum(f.size for f in self.wanted)
+
+    def on_disk(self) -> int:
+        return min(_bytes_on_disk(self.repo, self.revision, self.wanted), self.expected())
+
+
+def ensure(
+    job: Job, repos: Sequence[Repo], hub: Hub | None = None, download: bool = True
+) -> list[Path]:
+    """Return the folder of each repository, in order, downloading what is missing first.
+
+    With `download` false nothing is fetched: when a repository is incomplete, `ModelMissing` is
+    raised before the network is touched. It is how a task whose model a person must agree to
+    (ADR 0021) passes its `download` parameter on.
+
+    Nothing touches the network when every repository is complete. Otherwise progress is the
+    share of the expected bytes that are on disk, over all the incomplete repositories, measured
+    about once a second. A cancellation is honoured between files: a file that has started is
+    finished (it is kept, and the next attempt resumes after it).
+
+    Repositories that a person may have to unlock (those with an `access_url`) are fetched
+    first: the Hub lists the files of a gated repository to anyone and only refuses to hand them
+    over, so the refusal must come before gigabytes of the others, not after.
+    """
+    found = {repo.id: find_local(repo) for repo in repos}
+    incomplete = [repo for repo in repos if found[repo.id] is None]
+    if incomplete and not download:
+        names = ", ".join(repo.id for repo in incomplete)
+        raise ModelMissing(
+            f"The files of {names} are not on this machine. "
+            "Start the task again with `download` set to true to fetch them."
+        )
+    if incomplete:
+        hub = hub or HubClient()
+        job.progress("downloading", "Looking for the model's files", fraction=0.0)
+        pending = []
+        for repo in incomplete:
+            listing = hub.list_files(repo)
+            pending.append(_Pending(repo, listing.revision, select_files(repo, listing.files)))
+            job.check()
+        expected = sum(p.expected() for p in pending) or 1
+        pending.sort(key=lambda p: p.repo.access_url is None)  # stable: gated ones first
+
+        def report() -> None:
+            done = sum(p.on_disk() for p in pending)
+            label = f"Downloading the model ({done / 1e9:.1f} / {expected / 1e9:.1f} GB)"
+            job.progress("downloading", label, fraction=done / expected)
+
+        for p in pending:
+            for file in missing_files(p.repo, p.revision, p.wanted):
+                job.check()
+                _download_with_progress(hub, p.repo, file.name, p.revision, report)
+            _write_record(p.repo, p.revision, p.wanted)
+            found[p.repo.id] = snapshot_dir(p.repo, p.revision)
+        report()
+    return [path for repo in repos if (path := found[repo.id]) is not None]
+
+
+def _download_with_progress(
+    hub: Hub, repo: Repo, name: str, revision: str, report: Callable[[], None]
+) -> None:
+    errors: list[BaseException] = []
+
+    def fetch() -> None:
+        try:
+            hub.download(repo, name, revision)
+        except BaseException as error:  # handed back to the job thread
+            errors.append(error)
+
+    thread = threading.Thread(target=fetch, name="glaise-download", daemon=True)
+    thread.start()
+    cancelled = False
+    while thread.is_alive():
+        thread.join(POLL_SECONDS)
+        try:
+            report()
+        except Cancelled:
+            # The file in progress cannot be stopped half-way: wait for it, then stop.
+            cancelled = True
+            thread.join()
+    if errors:
+        raise errors[0]
+    if cancelled:
+        raise Cancelled
+
+
+class HubClient:
+    """The real Hub, through `huggingface_hub` (imported here, when first needed)."""
+
+    def list_files(self, repo: Repo) -> Listing:
+        from huggingface_hub import HfApi
+
+        with _explained(repo):
+            info = HfApi(token=current_token()).model_info(
+                repo.id, revision=repo.revision, files_metadata=True
+            )
+        files = [RepoFile(s.rfilename, s.size or 0) for s in info.siblings or []]
+        return Listing(info.sha or repo.revision or "main", files)
+
+    def download(self, repo: Repo, name: str, revision: str) -> None:
+        from huggingface_hub import hf_hub_download
+
+        with _explained(repo):
+            hf_hub_download(
+                repo.id, name, revision=revision, cache_dir=hub_cache(), token=current_token()
+            )
+
+
+class _explained:
+    """Turn the Hub's refusal of a gated repository into a message that says what to do."""
+
+    def __init__(self, repo: Repo) -> None:
+        self.repo = repo
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, _kind: object, error: BaseException | None, _trace: object) -> None:
+        if error is None:
+            return
+        from huggingface_hub.errors import GatedRepoError
+
+        if isinstance(error, GatedRepoError):
+            where = self.repo.access_url or f"https://huggingface.co/{self.repo.id}"
+            raise ModelUnavailable(
+                f"{self.repo.id} is only given to accounts that accepted its licence. Ask for "
+                f"access at {where}, then give the application a Hugging Face token of that "
+                "account (in the Models window, or as HF_TOKEN) and try again."
+            ) from error

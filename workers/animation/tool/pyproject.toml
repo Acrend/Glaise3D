@@ -1,0 +1,72 @@
+# The Python environment UniMate runs in, inside the image of the animation worker. Nothing is
+# built from this folder: it exists so that the environment is locked (uv.lock) like every other
+# one in the repository. The worker itself (../pyproject.toml) has its own, much smaller one, and
+# starts UniMate as a child process (ADR 0021).
+[project]
+name = "glaise-animation-tool"
+version = "0.0.0"
+description = "Locked environment of UniMate (animation from a sentence) for the animation worker of Glaise3D."
+license = "Apache-2.0"
+# UniMate asks for Python 3.10, and Blender as a module (bpy 4.0) exists for no later one.
+requires-python = ">=3.10,<3.11"
+# The direct dependencies of UniMate at the commit pinned in docker/workers/animation.Dockerfile,
+# with its own version pins, except PyTorch: it asks for 2.5.1 built for CUDA 12.4, which does
+# not know the RTX 50 series. Everything is pinned by uv.lock.
+dependencies = [
+  "torch==2.7.1",
+  "torchvision==0.22.1",
+  "numpy==2.2.6",
+  "torch-geometric==2.7.0",
+  "torchdiffeq==0.2.5",
+  "einops==0.8.2",
+  "accelerate==1.14.0",
+  "tensorboard==2.20.0",
+  # The sentence is read by a T5 text encoder; spaCy and num2words tidy it first.
+  "transformers==5.16.1",
+  "sentencepiece==0.2.1",
+  "clip",
+  "spacy>=3.8,<3.9",
+  "en-core-web-sm",
+  "num2words==0.5.14",
+  # Imported by modules UniMate loads, although nothing here calls an outside service.
+  "openai==3.3.1",
+  "google-genai==2.19.0",
+  "huggingface_hub==1.29.0",
+  "Motion",
+  # Applies a movement to the model and writes the GLB and the FBX.
+  "bpy==4.0.0",
+  "matplotlib==3.10.8",
+  "imageio==2.37.3",
+  "imageio-ffmpeg==0.6.0",
+  "pillow==12.2.0",
+  "tyro==1.0.12",
+  "rich==14.3.3",
+  "loguru==0.7.3",
+  "tqdm==4.67.3",
+]
+
+[tool.uv]
+package = false
+# The Motion library has an old build script that needs a module setuptools 81 removed.
+build-constraint-dependencies = ["setuptools<81"]
+
+# PyTorch built for CUDA 12.8 (RTX 50 series and older), and Blender's own index for bpy.
+# `explicit` means only the packages named below are looked up there, never another one.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "blender"
+url = "https://download.blender.org/pypi/"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+bpy = { index = "blender" }
+# Two libraries that are not published as packages: the archive of one commit of each.
+clip = { url = "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip" }
+Motion = { url = "https://github.com/inbar-2344/Motion/archive/ac236251f90e5ca37c444c53ad383fc85de6d833.zip" }
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-worker"
+version = "0.0.0"
+description = "SDK for Glaise3D model workers: implements worker protocol v1 with the standard library only."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+# No runtime dependency, on purpose: docs/src/content/docs/decisions/0016-worker-sdk-without-dependencies.md
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_worker"]
+
+# Development tools, in groups so that each task installs only what it needs: the code generator
+# pulls in pydantic, which has no place in a test environment of Python 3.10 or of the newest Python.
+[dependency-groups]
+test = ["pytest>=8", "jsonschema>=4.23"]
+lint = ["ruff>=0.8"]
+codegen = ["datamodel-code-generator[black]>=0.26"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["../examples"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["**/glaise_worker/protocol.py"]  # generated, formatted by its generator
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+# Authors write `models = [Model(...)]` as a plain class attribute: that is the API, not a mistake.
+ignore = ["RUF012"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+  "glaise_worker",
+  "glaise_image",
+  "glaise_shape",
+  "glaise_judge",
+  "glaise_rig",
+  "glaise_animation",
+  "glaise_assembly",
+]

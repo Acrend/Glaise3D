@@ -1,0 +1,41 @@
+# Local data: model weights, the generated library, screenshots, test reports.
+# Nothing under data/ is ever committed.
+/data/
+
+# Environment files may hold access tokens.
+.env
+.env.*
+!.env.example
+
+# JavaScript
+node_modules/
+
+# Rust
+/target/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Astro (documentation site)
+docs/dist/
+docs/.astro/
+
+# Task runner state (checksums of task sources)
+.task/
+
+# Local knowledge graph (graphify)
+/graphify-out/
+
+# SvelteKit (web interface)
+ui/build/
+ui/.svelte-kit/

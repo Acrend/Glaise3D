@@ -1,0 +1,485 @@
+"""The shape worker turns a picture into a textured 3D model.
+
+Two tasks share the TRELLIS.2 and Pixal3D engines:
+
+- `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
+- `shape.export` exports a model that was generated before, with other settings, from its saved
+  latent: seconds of decoding instead of a new generation.
+
+Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
+texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
+off. Fine settings, neutral by default, are the prototype's advanced options: `texture_size`,
+`smoothing`, `sharpness` and `crisp_metal` for both tasks, `geometry_steps` and
+`geometry_guidance` for a generation. Results report `requested_face_count`, the achieved
+`face_count`, the applied `yaw_degrees`, the fine settings used, and what the projection of the
+source picture did (`reprojection`).
+
+The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
+beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
+older generation) is made without the projection, and says so.
+
+Memory life cycle (the SDK calls these, the control plane decides when):
+
+    disk --load--> RAM --load--> GPU --park--> RAM --load--> GPU ... --unload--> nothing
+
+TRELLIS.2 keeps its networks in RAM and brings each one to the GPU for its own step (see
+`backend.py`), so `load` is mostly the reading of the files and `park` mostly a clean-up.
+
+`torch`, `trellis2` and `transformers` are never imported at the top of a module of this
+package: this file only reaches them through `self.backend` and the export.
+"""
+
+from __future__ import annotations
+
+import gc
+import logging
+import secrets
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, Literal
+
+from glaise_worker import (
+    InvalidParams,
+    Job,
+    Licence,
+    Model,
+    Result,
+    Worker,
+    task,
+    torch_memory,
+)
+
+from . import picture, pixal, weights
+from .backend import Latent, TrellisBackend
+from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
+from .export import PRESETS, export_glb
+
+log = logging.getLogger(__name__)
+
+MODEL_ID = "trellis-2-4b"
+SHAPE_MODELS = (MODEL_ID, pixal.PIXAL_ID)
+# The cut-out source picture, kept by a generation in its folder, beside its latent.
+CUT_OUT_FILE = "cut_out.png"
+SEED = {"minimum": 0, "maximum": 4294967295}
+# The raw surface holds 10 million triangles on a 1024 grid and 24 million on a 1536 grid, so a
+# budget above the all-round preset keeps real detail. The ceiling is the time of the UV layout,
+# which grows faster than the budget: measured on an RTX 5090, a whole export took 40 s for
+# 1 million triangles, 2 minutes for 2 million and 6 to 8 minutes for 4 million (190 MB), with
+# no more memory than at 500,000.
+FACES = {
+    "minimum": 2_000,
+    "maximum": 4_000_000,
+    "description": "Target triangle count. Defaults to the preset's count.",
+}
+TEXTURE_SIZE = {
+    "description": "Side of the square textures, in texels. Defaults to the preset's size."
+}
+SMOOTHING = {
+    "minimum": 0,
+    "maximum": 40,
+    "description": "Smoothing passes on the mesh: they remove the grain of the voxels.",
+}
+SHARPNESS = {
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "description": "Strength of the sharpening of the base colour texture. 0 leaves it as it is.",
+}
+CRISP_METAL = {
+    "description": (
+        "Push an undecided metal map to metal or not metal: stylised subjects stop shining "
+        "like chrome."
+    )
+}
+GEOMETRY_STEPS = {
+    "minimum": 4,
+    "maximum": 50,
+    "description": "Sampling steps of the geometry. Defaults to the model's own count (12).",
+}
+GEOMETRY_GUIDANCE = {
+    "minimum": 1.0,
+    "maximum": 12.0,
+    "description": "How closely the geometry follows the picture. Defaults to the model's (7.5).",
+}
+REPROJECT = {
+    "description": (
+        "Project the cut-out source picture onto the texture where it sees the surface well: "
+        "sharper colours on the side the picture shows."
+    )
+}
+
+# The share of a generation's progress bar each part takes: (start, end).
+PREPARING = (0.0, 0.05)
+SAMPLING = (0.05, 0.60)
+DECODING = (0.60, 0.68)
+EXPORTING = (0.68, 1.0)
+
+
+@dataclass
+class GenerateParams:
+    image: str = field(
+        metadata={
+            "min_length": 1,
+            "description": "Path of an image artefact, relative to the data directory.",
+        }
+    )
+    cutout: CutoutId = field(
+        default="birefnet",
+        metadata={"description": "Background remover used for opaque images."},
+    )
+    # The side of the grid the model is sampled on: detail, time and memory all grow with it.
+    resolution: Literal[512, 1024, 1536] = field(
+        default=1024, metadata={"description": "Pixal3D uses 1024 when given 512."}
+    )
+    seed: int | None = field(default=None, metadata=SEED)
+    preset: Literal["all_round", "game"] = field(
+        default="all_round",
+        metadata={
+            "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K."
+        },
+    )
+    faces: int | None = field(default=None, metadata=FACES)
+    normal_map: bool = True
+    straighten: bool = True
+    reproject: bool = field(default=True, metadata=REPROJECT)
+    texture_size: Literal[1024, 2048, 4096] | None = field(default=None, metadata=TEXTURE_SIZE)
+    smoothing: int = field(default=0, metadata=SMOOTHING)
+    sharpness: float = field(default=0.0, metadata=SHARPNESS)
+    crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
+    geometry_steps: int | None = field(default=None, metadata=GEOMETRY_STEPS)
+    geometry_guidance: float | None = field(default=None, metadata=GEOMETRY_GUIDANCE)
+
+
+@dataclass
+class ExportParams:
+    latent: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of a latent artefact of `shape.generate`, relative to the data directory."
+            ),
+        }
+    )
+    preset: Literal["all_round", "game"] = "all_round"
+    faces: int | None = field(default=None, metadata=FACES)
+    normal_map: bool = True
+    straighten: bool = True
+    reproject: bool = field(default=True, metadata=REPROJECT)
+    texture_size: Literal[1024, 2048, 4096] | None = field(default=None, metadata=TEXTURE_SIZE)
+    smoothing: int = field(default=0, metadata=SMOOTHING)
+    sharpness: float = field(default=0.0, metadata=SHARPNESS)
+    crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
+
+
+class SamplingProgress:
+    """Turns TRELLIS.2's sampling loops into one fraction that only grows.
+
+    TRELLIS.2 samples the occupied voxels, then the shape, then the textures. At 1024 and 1536
+    the shape is sampled twice: coarsely, then on the final grid. Each loop reports its own steps
+    under its own name; this places them on a common scale by their usual share of the time.
+    """
+
+    STRUCTURE = "Sampling sparse structure"
+    SHAPE = "Sampling shape SLat"
+    TEXTURE = "Sampling texture SLat"
+    LABELS = {
+        STRUCTURE: "Sampling the structure",
+        SHAPE: "Sampling the shape",
+        TEXTURE: "Sampling the textures",
+    }
+    STAGES = {STRUCTURE: "structure", SHAPE: "shape", TEXTURE: "texture"}
+
+    def __init__(self, resolution: int) -> None:
+        shape_passes = 1 if resolution == 512 else 2
+        # (name, weight) in the order they run. A shape pass costs about three structure passes.
+        plan = [(self.STRUCTURE, 1.0)] + [(self.SHAPE, 3.0)] * shape_passes + [(self.TEXTURE, 3.0)]
+        total = sum(weight for _, weight in plan)
+        self._spans: list[tuple[str, float, float]] = []
+        start = 0.0
+        for name, weight in plan:
+            self._spans.append((name, start, start + weight / total))
+            start += weight / total
+        self._current = -1
+
+    def step(self, desc: str, done: int, total: int) -> tuple[str, str, float]:
+        """Return (stage, label, fraction of the sampling done) for one report of a loop."""
+        if done == 0 or self._current < 0:
+            # A loop starts: it is the next one of the plan with that name.
+            for index in range(self._current + 1, len(self._spans)):
+                if self._spans[index][0] == desc:
+                    self._current = index
+                    break
+        name, start, end = self._spans[max(self._current, 0)]
+        share = done / total if total else 0.0
+        return (
+            self.STAGES.get(name, "sampling"),
+            self.LABELS.get(name, "Sampling"),
+            start + (end - start) * share,
+        )
+
+
+class ShapeWorker(Worker):
+    name = "shape"
+    # Measured on an RTX 5090 (5 December 2026) with scripts/gpu-memory-tiers.sh, PyTorch capped
+    # at the budget. The heaviest job, a 1536 grid exported with the all-round preset, peaks at
+    # 9364 MiB of VRAM under a cap of 10800 MiB and fails for lack of memory under 6700 MiB;
+    # left alone on a large card PyTorch reserves up to 15.6 GB for it, which is cache, not need.
+    # Grids of 512 and 1024 peak at 5314 MiB with either preset: that is the reduced need, and a
+    # 1536 grid asked under it ends with an out-of-memory error of its own. RAM: 37.0 GB at the
+    # peak of a cold start, 19.6 GB at rest. The networks live in RAM and visit the GPU in turn,
+    # so "parked" is simply the worker at rest.
+    models = [
+        Model(
+            id=MODEL_ID,
+            title="TRELLIS.2 4B",
+            role="shape",
+            download_mb=15650,
+            summary="Generates textured 3D models from a single image.",
+            # TRELLIS.2 itself is MIT. It reads the picture through DINOv3, which Meta gives
+            # under its own licence: commercial use is allowed under that licence's conditions.
+            # The model is reported with the stricter of the two.
+            licence=Licence(
+                name="MIT, with DINOv3 under the DINOv3 License",
+                commercial_use="conditional",
+                url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
+            ),
+            # The peak depends on the object: 7.5 to 13.0 GiB were measured on 2026-12-06 at the
+            # default settings, and one job ran out of memory near 14.7 GiB beside a judge that
+            # the lower figure used before had let stay on the card.
+            vram_mb=15500,
+            ram_mb=37500,
+            parked_ram_mb=20000,
+            reduced_vram_mb=5800,
+            reduced_ram_mb=37500,
+            repos=weights.REPOS,
+        ),
+        pixal.PIXAL,
+        BIREFNET,
+        RMBG,
+    ]
+
+    def __init__(
+        self, backend: Any | None = None, find_weights: weights.FindWeights | None = None
+    ) -> None:
+        self.backend = backend or TrellisBackend()
+        self._cutouts = Cutouts()
+        self._backends = {
+            MODEL_ID: (self.backend, find_weights or weights.ensure_weights),
+            pixal.PIXAL_ID: (pixal.PixalBackend(), weights.ensure_pixal_weights),
+        }
+        self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
+
+    # ─── Memory operations ──────────────────────────────────────────────────────────────────────
+
+    def load(self, model: Model, job: Job) -> None:
+        if model.role == "cutout":
+            self._cutouts.load(model.id, job)
+            return
+        if model.id not in self._backends:
+            raise InvalidParams(f"Unknown shape model {model.id!r}.")
+        backend, find_weights = self._backends[model.id]
+        if self._pipe is None:
+            self.backend = backend
+            job.progress("loading", "Looking for the model on disk", fraction=0.0)
+            folders = find_weights(job)
+            job.check()
+            job.progress("loading", "Reading the model into memory", fraction=0.5)
+            self._pipe = self.backend.open_pipeline(folders)
+            job.check()
+        torch_memory.cap_vram(self.vram_budget_mb)
+        self.backend.to_gpu(self._pipe)
+        job.progress("loading", "Model ready", fraction=1.0)
+
+    def on_config(self) -> None:
+        torch_memory.cap_vram(self.vram_budget_mb)
+
+    def park(self) -> None:
+        if self._pipe is not None:
+            self.backend.to_ram(self._pipe)
+
+    def unload(self) -> None:
+        self._cutouts.clear()
+        pipe, self._pipe = self._pipe, None
+        if pipe is not None:
+            self.backend.to_ram(pipe)
+        del pipe
+        gc.collect()
+        gc.collect()  # a second pass frees what the first one's finalisers released
+        torch_memory.empty_cache()
+
+    def vram_used_mb(self) -> int:
+        return torch_memory.reserved_mb()
+
+    def reset_vram_peak(self) -> None:
+        torch_memory.reset_peak()
+
+    def vram_peak_mb(self) -> int:
+        return torch_memory.peak_reserved_mb()
+
+    # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
+
+    @task("shape.generate", title="Generate a 3D model", models=SHAPE_MODELS)
+    def generate(self, params: GenerateParams, job: Job) -> Result:
+        seed = params.seed if params.seed is not None else secrets.randbits(32)
+        source = job.input_file(params.image, "image")
+
+        job.progress("preparing", "Cutting out the subject", fraction=PREPARING[0])
+        image = picture.open_picture(source)
+        if not picture.is_cut_out(image):
+            image = self._cutouts.cut(params.cutout, image, job)
+        uses_pixal = job.model is not None and job.model.id == pixal.PIXAL_ID
+        prepared = picture.frame_subject(image, pad=pixal.PAD if uses_pixal else 1.0)
+        prepared_path = job.output_dir / "input.png"
+        prepared.save(prepared_path, format="PNG")
+        cut_out = picture.kept_cut_out(image)
+        cut_out_path = job.output_dir / CUT_OUT_FILE
+        cut_out.save(cut_out_path, format="PNG")
+        job.check()
+
+        # Pixal3D starts at 512 internally and always refines it in a second pass.
+        resolution = max(1024, params.resolution) if uses_pixal else params.resolution
+        sampling = SamplingProgress(resolution)
+
+        def on_step(desc: str, done: int, total: int) -> None:
+            # Raises `Cancelled` when asked to: the sampling stops between two steps.
+            stage, label, fraction = sampling.step(desc, done, total)
+            job.progress(stage, label, step=done, total=total, fraction=_within(SAMPLING, fraction))
+
+        try:
+            mesh, latent = self.backend.generate(
+                self._pipe,
+                prepared,
+                resolution,
+                seed,
+                on_step,
+                geometry_sampling(params.geometry_steps, params.geometry_guidance),
+            )
+            job.progress("decoding", "Decoding the model", fraction=DECODING[1])
+            latent_path = job.output_dir / "latent.npz"
+            latent.save(latent_path)
+            files, facts = self._export(mesh, latent.grid_size, params, job, EXPORTING, cut_out)
+            del mesh
+        finally:
+            self.backend.release()
+
+        return job.result(
+            artefacts=[
+                *files,
+                job.artefact("latent", latent_path, "application/octet-stream"),
+                job.artefact("input", prepared_path, "image/png"),
+                job.artefact("cut_out", cut_out_path, "image/png"),
+            ],
+            metadata={
+                "seed": seed,
+                "resolution": latent.grid_size,
+                "preset": params.preset,
+                "source_image": params.image,
+                **({"engine": latent.engine, "camera": latent.camera} if uses_pixal else {}),
+                **facts,
+            },
+        )
+
+    @task("shape.export", title="Export a 3D model again", models=SHAPE_MODELS)
+    def export(self, params: ExportParams, job: Job) -> Result:
+        source = job.input_file(params.latent, "latent")
+        cut_out = _cut_out_beside(source) if params.reproject else None
+        try:
+            job.progress("decoding", "Decoding the model", fraction=0.0)
+            latent = Latent.load(source)
+            mesh = self.backend.decode(self._pipe, latent)
+            # Either engine can decode the latent. Its origin determines the mesh coordinates.
+            if latent.engine == pixal.PIXAL_ID:
+                pixal.to_internal(mesh, latent.grid_size)
+            files, facts = self._export(mesh, latent.grid_size, params, job, (0.3, 1.0), cut_out)
+            del mesh
+        finally:
+            self.backend.release()
+        return job.result(
+            artefacts=files,
+            metadata={
+                "resolution": latent.grid_size,
+                "preset": params.preset,
+                "source_latent": params.latent,
+                **facts,
+            },
+        )
+
+    def _export(
+        self,
+        mesh: Any,
+        grid_size: int,
+        params: GenerateParams | ExportParams,
+        job: Job,
+        span: tuple[float, float],
+        cut_out: Any = None,
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """Write `model.glb` and the board of its views, `views.png`, in the job's folder.
+
+        `cut_out` is the cut-out source picture to project onto the texture, if it is known.
+        Returns the two artefacts and the facts of the export. Cancellation is honoured between
+        two stages.
+        """
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=_within(span, fraction))
+
+        preset = PRESETS[params.preset]
+        settings = replace(
+            preset,
+            faces=preset.faces if params.faces is None else params.faces,
+            normal_map=params.normal_map,
+            straighten=params.straighten,
+            reproject=params.reproject,
+            texture_size=params.texture_size or preset.texture_size,
+            smoothing=params.smoothing,
+            sharpness=params.sharpness,
+            crisp_metal=params.crisp_metal,
+        )
+        exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
+        model_path = job.output_dir / "model.glb"
+        model_path.write_bytes(exported.glb)
+        views_path = job.output_dir / "views.png"
+        views_path.write_bytes(exported.views)
+        files = [
+            job.artefact("model", model_path, "model/gltf-binary"),
+            job.artefact("views", views_path, "image/png"),
+        ]
+        return files, exported.facts
+
+
+def geometry_sampling(steps: int | None, guidance: float | None) -> dict[str, Any]:
+    """What a request changes in the sampling of the geometry; empty for the model's settings.
+
+    The texture keeps the model's settings: the prototype tried more guidance there and got
+    burnt colours on three pictures out of four.
+    """
+    changed: dict[str, Any] = {}
+    if steps is not None:
+        changed["steps"] = steps
+    if guidance is not None:
+        changed["guidance_strength"] = guidance
+    return changed
+
+
+def _cut_out_beside(latent: Path) -> Any:
+    """The cut-out source picture a generation kept beside its latent, or None.
+
+    `latent` was already checked to be inside the data directory; the picture is read only if it
+    is a plain file in the same folder (a symbolic link could lead anywhere).
+    """
+    from PIL import Image
+
+    path = latent.with_name(CUT_OUT_FILE)
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        with Image.open(path) as image:
+            return image.convert("RGBA")
+    except (OSError, ValueError):
+        log.warning("the cut-out beside %s cannot be read", latent.name, exc_info=True)
+        return None
+
+
+def _within(span: tuple[float, float], fraction: float) -> float:
+    """Place a fraction of a part on the scale of the whole job."""
+    low, high = span
+    return low + (high - low) * min(max(fraction, 0.0), 1.0)

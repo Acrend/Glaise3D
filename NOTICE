@@ -1,0 +1,8 @@
+Glaise3D
+Copyright 2026 The Glaise3D Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Glaise3D orchestrates third-party models and tools that are distributed under
+their own licences. They are not part of this repository; the licence of each
+one is listed in the project documentation and shown in the application.

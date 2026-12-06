@@ -1,0 +1,155 @@
+//! Shared state of the control plane, and start-up.
+
+use std::collections::HashSet;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use glaise_protocol::api::{Event, Job};
+use tokio::net::TcpListener;
+use tokio::sync::{Mutex, Notify, broadcast, watch};
+
+use crate::access::Access;
+use crate::config::ServeConfig;
+use crate::hugging_face::TokenStore;
+use crate::memory::Memory;
+use crate::store::{self, Store};
+use crate::workers::{Registry, WorkerClient};
+use crate::{api, engine};
+
+/// A request to a worker that takes longer than this counts as no answer. Every operation of the
+/// protocol answers at once: long work is a job followed through `status`.
+const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Events kept for a slow subscriber before it is dropped and has to reconnect.
+const EVENT_BACKLOG: usize = 256;
+
+pub struct App {
+    pub config: ServeConfig,
+    pub store: Store,
+    pub registry: Registry,
+    pub client: WorkerClient,
+    pub(crate) memory: std::sync::Mutex<Memory>,
+    events: broadcast::Sender<Event>,
+    /// Wakes the engine before its next poll: a job arrived, or a cancellation was asked.
+    pub wake: Notify,
+    /// Held by whoever changes jobs, so that the engine and a request handler never decide the
+    /// fate of the same job at the same time.
+    pub turn: Mutex<()>,
+    /// The workers that were asked to park or unload their model and have not answered yet.
+    pub moving_models: InFlight,
+    /// The access gate: whether a token is required, the sessions it gave.
+    pub access: Access,
+    /// The Hugging Face token entered in the interface.
+    pub hugging_face: TokenStore,
+    stopping: watch::Sender<bool>,
+}
+
+/// Names of things that are being done right now, so that nobody starts them a second time.
+#[derive(Default)]
+pub struct InFlight(std::sync::Mutex<HashSet<String>>);
+
+impl InFlight {
+    /// Marks `name` as started. False when it already was: the caller must not start it again.
+    pub fn begin(&self, name: &str) -> bool {
+        self.names().insert(name.to_owned())
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.names().contains(name)
+    }
+
+    pub fn end(&self, name: &str) {
+        self.names().remove(name);
+    }
+
+    fn names(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl App {
+    /// Prepares the control plane. Refuses, with the reason, when the access settings would make
+    /// it reachable from another machine without a token.
+    pub fn new(config: ServeConfig) -> anyhow::Result<Arc<Self>> {
+        // Not told where it is published, the control plane takes the address it listens on:
+        // in a container that is every address, so a plain `docker run -p` without a token
+        // stops here instead of opening the library to the network.
+        let published =
+            config.published_address.clone().unwrap_or_else(|| config.listen.ip().to_string());
+        let gate = glaise_core::access::gate(config.access_token.as_deref(), Some(&published))
+            .context("the access settings are not safe")?;
+        let jobs_dir = config.jobs_dir();
+        std::fs::create_dir_all(&jobs_dir)
+            .with_context(|| format!("cannot create the data directory {}", jobs_dir.display()))?;
+        let database = config.database_path();
+        let store = Store::open(&database)
+            .with_context(|| format!("cannot open the database {}", database.display()))?;
+        Ok(Arc::new(Self {
+            memory: Memory::new(store.chosen_budget()?.map(Into::into), config.budget()),
+            registry: Registry::new(&config.workers),
+            client: WorkerClient::new(WORKER_TIMEOUT)?,
+            events: broadcast::channel(EVENT_BACKLOG).0,
+            wake: Notify::new(),
+            turn: Mutex::new(()),
+            moving_models: InFlight::default(),
+            access: Access::new(gate),
+            hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
+            stopping: watch::channel(false).0,
+            store,
+            config,
+        }))
+    }
+
+    pub(crate) fn memory(&self) -> std::sync::MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Sends an event to every connected client. Nobody listening is not an error.
+    pub fn announce(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    /// Saves a job that changed and tells the clients.
+    pub fn record(&self, job: &Job) -> store::Result<()> {
+        self.store.save(job)?;
+        self.announce(Event::Job { job: Box::new(job.clone()) });
+        Ok(())
+    }
+
+    /// Completes when the server starts shutting down. Event streams end on it: they would
+    /// otherwise keep their connection, and so the server, open for ever.
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        let mut stopping = self.stopping.subscribe();
+        async move {
+            let _ = stopping.wait_for(|stopping| *stopping).await;
+        }
+    }
+}
+
+/// Serves the API on `listener` and runs the engine until `shutdown` completes.
+///
+/// Handlers may ask for the address of the connection: the access gate counts wrong tokens by it.
+pub async fn serve(
+    app: Arc<App>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
+    let engine = tokio::spawn(engine::run(app.clone()));
+    let router = api::router(app.clone());
+    let service = router.into_make_service_with_connect_info::<SocketAddr>();
+    let served = axum::serve(listener, service)
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            let _ = app.stopping.send(true);
+        })
+        .await;
+    engine.abort();
+    Ok(served?)
+}

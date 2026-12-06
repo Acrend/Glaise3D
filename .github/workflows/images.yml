@@ -1,0 +1,136 @@
+# Builds the seven container images from the repository root and pushes them to the GitHub
+# Container Registry, tagged X.Y.Z, X.Y and latest. compose.yaml and compose.gpu.yaml pull them.
+#
+# Called by release.yml when Release Please has just created a release (a `release: published`
+# trigger would never fire: releases made with the default token start no workflow). Run it by
+# hand from the Actions tab to publish the images of an existing tag again.
+# Process: docs/src/content/docs/contributing/releases.md
+name: Images
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Git tag of the release, for example v0.9.0
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Git tag of the release, for example v0.9.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: images-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    # The worker images compile CUDA extensions: the first build takes hours, not minutes.
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+      packages: write # push the image to ghcr.io
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: glaise3d
+            image: ghcr.io/acrend/glaise3d
+            dockerfile: docker/glaise.Dockerfile
+            description: Glaise3D control plane, interface and simulated workers
+            large: false
+            timeout: 60
+          - name: worker-image
+            image: ghcr.io/acrend/glaise3d-worker-image
+            dockerfile: docker/workers/image.Dockerfile
+            description: Glaise3D image worker (FLUX.2 klein 4B)
+            large: true
+            timeout: 240
+          - name: worker-shape
+            image: ghcr.io/acrend/glaise3d-worker-shape
+            dockerfile: docker/workers/shape.Dockerfile
+            description: Glaise3D shape worker (TRELLIS.2 4B)
+            large: true
+            timeout: 360
+          - name: worker-judge
+            image: ghcr.io/acrend/glaise3d-worker-judge
+            dockerfile: docker/workers/judge.Dockerfile
+            description: Glaise3D judge worker (Qwen3.5 9B in llama.cpp)
+            large: true
+            timeout: 240
+          - name: worker-rig
+            image: ghcr.io/acrend/glaise3d-worker-rig
+            dockerfile: docker/workers/rig.Dockerfile
+            description: Glaise3D rig worker (SkinTokens)
+            large: true
+            timeout: 360
+          - name: worker-animation
+            image: ghcr.io/acrend/glaise3d-worker-animation
+            dockerfile: docker/workers/animation.Dockerfile
+            description: Glaise3D animation worker (UniMate)
+            large: true
+            timeout: 240
+          - name: worker-assembly
+            image: ghcr.io/acrend/glaise3d-worker-assembly
+            dockerfile: docker/workers/assembly.Dockerfile
+            description: Glaise3D assembly worker (pieces of a character, CPU only)
+            large: false
+            timeout: 60
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::'$TAG' is not a release tag such as v0.9.0"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # A hosted runner has about 14 GB free: not enough for CUDA and PyTorch layers. Remove
+      # toolchains the build does not use.
+      - name: Free disk space
+        if: ${{ matrix.large }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ matrix.image }}
+          # `value` makes the semver rules read the tag given as input, not the ref of the run.
+          # `latest` is added by the default flavor for a release that is not a pre-release.
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.name }}
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          # The checked out tag, not the Git context of the run (which would be the default branch).
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

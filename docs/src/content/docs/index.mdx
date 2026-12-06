@@ -1,0 +1,50 @@
+---
+title: Glaise3D
+description: A local-first AI studio that turns text or an image into a textured, rigged and animated 3D model, on your own GPU.
+template: splash
+hero:
+  tagline: From a sentence or a picture to a textured, rigged and animated 3D model. On your own GPU, with nothing sent to the cloud.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: What is Glaise3D?
+      link: guide/what-is-glaise3d/
+      icon: right-arrow
+    - text: Roadmap
+      link: guide/roadmap/
+      variant: secondary
+    - text: Source on GitHub
+      link: https://github.com/Acrend/Glaise3D
+      icon: external
+      variant: minimal
+    # Phones show no language menu on this page: keep an explicit link.
+    - text: Français
+      link: fr/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+> [!IMPORTANT]
+> Glaise3D is in pre-alpha. A working prototype exists; this project is its ground-up rewrite.
+> What runs today is a demo: the new control plane and interface with simulated workers, and no
+> real model yet. The [roadmap](guide/roadmap.md) says what comes next.
+
+<CardGrid>
+  <Card title="Local first" icon="laptop">
+    Everything runs on your machine, in containers. No account, no cloud service: your prompts,
+    images and models stay with you.
+  </Card>
+  <Card title="A whole chain" icon="puzzle">
+    Image generation, 3D with PBR textures, export presets for games and rendering, quality review
+    by local vision models, rigging, animation from a sentence.
+  </Card>
+  <Card title="Clear about licences" icon="approve-check">
+    Each model and tool carries its own licence. Glaise3D tracks them and tells you what an export
+    may be used for.
+  </Card>
+  <Card title="Measured, not assumed" icon="magnifier">
+    A refinement step replaces the model it started from only when it wins on a fixed benchmark
+    set. The numbers are published with the decisions.
+  </Card>
+</CardGrid>

@@ -1,0 +1,204 @@
+// Two more ways through the studio: bringing a picture instead of generating one, and exporting
+// a finished 3D model again with another preset. Named screenshots go to data/shots/app/<project>/.
+import { expect, test } from '@playwright/test';
+import {
+  expectNoHorizontalScroll,
+  orangePng,
+  screenshot,
+  openGenerate,
+  showEdit,
+  showHistory,
+  showSceneOnPhone,
+  switchLanguage,
+} from './helpers';
+
+test('a picture brought by the user becomes a 3D model', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  const stage = page.getByRole('region', { name: 'Result' });
+  const card = page.getByRole('region', { name: 'Identity card' });
+  const history = page.getByRole('region', { name: 'History' });
+  const fileName = `my-teapot-${testInfo.project.name}-${Date.now()}.png`;
+
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByRole('button', { name: 'From an image' }).click();
+  await expect(page.getByText('Or bring your own picture')).toBeVisible();
+  await screenshot(page, testInfo, '08-import-1-panel');
+
+  // A file that is not a picture is refused with the server's message.
+  await page.getByLabel('Choose a picture').setInputFiles({
+    name: 'notes.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('this is plain text, not a picture'),
+  });
+  await expect(page.getByRole('alert')).toContainText(/PNG|JPEG|WebP/);
+  await screenshot(page, testInfo, '08-import-2-refused');
+
+  // A real picture is shown as the result, with the form that makes a 3D model of it.
+  await page.getByLabel('Choose a picture').setInputFiles({
+    name: fileName,
+    mimeType: 'image/png',
+    buffer: orangePng(),
+  });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(stage.getByRole('img', { name: `Imported picture: ${fileName}` })).toBeVisible();
+  await expect(card.getByText('This picture was brought by you: no model made it.')).toBeVisible();
+  await showHistory(page);
+  await expect(
+    history.getByRole('button', {
+      name: new RegExp(`Imported picture ${fileName}`),
+    }),
+  ).toBeVisible();
+  await showSceneOnPhone(page);
+  await screenshot(page, testInfo, '08-import-3-done');
+
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  await showHistory(page);
+  await expect(
+    history.getByRole('button', {
+      name: new RegExp(`3D model From the picture "${fileName}"`),
+    }),
+  ).toBeVisible();
+  await screenshot(page, testInfo, '08-import-4-model');
+
+  await switchLanguage(page, 'Français');
+  await showHistory(page, 'Historique');
+  await page
+    .getByRole('region', { name: 'Historique' })
+    .getByRole('button', { name: new RegExp(`Image importée ${fileName}`) })
+    .click();
+  await expect(
+    page.getByRole('region', { name: 'Résultat' }).getByRole('img', { name: `Image importée : ${fileName}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: /Fiche d.identité/ }).getByText(/aucun modèle ne l.a créée/),
+  ).toBeVisible();
+  await screenshot(page, testInfo, '08-import-5-french');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});
+
+test('a finished 3D model can be exported again with another preset', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  const stage = page.getByRole('region', { name: 'Result' });
+  const history = page.getByRole('region', { name: 'History' });
+
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(`An export test teapot, ${testInfo.project.name} ${Date.now()}`);
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  await expect(form).toBeVisible();
+  await screenshot(page, testInfo, '09-export-1-offer');
+
+  await form.getByLabel('Export').selectOption('game');
+  await form.getByRole('button', { name: 'Export again' }).click();
+
+  // The export is the selected job: a new model, with its facts, viewer and download.
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  await expect(stage.getByRole('region', { name: 'Model viewer' }).locator('canvas')).toBeVisible();
+  const formats = stage.getByRole('button', { name: 'Download formats' });
+  await formats.click();
+  await expect(stage.getByRole('link', { name: 'Download GLB' })).toBeVisible();
+  await formats.click();
+  const facts = stage.getByRole('heading', { name: 'Facts' }).locator('xpath=..');
+  // The preset is told with the words of the form, and the path of the latent is not a fact to read.
+  await expect(facts.getByText('Game: 60k triangles, 2K textures')).toBeVisible();
+  await expect(facts.getByText(/jobs\//)).toHaveCount(0);
+  await showHistory(page);
+  await expect(
+    history
+      .getByRole('button', {
+        name: /3D model export Exported again, game setting/,
+      })
+      .first(),
+  ).toBeVisible();
+  await screenshot(page, testInfo, '09-export-2-done');
+
+  // An export can be exported again too.
+  await showEdit(page);
+  await expect(form).toBeVisible();
+
+  await switchLanguage(page, 'Français');
+  await expect(
+    page.getByRole('complementary', { name: 'Éditer' }).getByRole('form', { name: 'Exporter à nouveau' }),
+  ).toBeVisible();
+  await showHistory(page, 'Historique');
+  await expect(
+    page
+      .getByRole('region', { name: 'Historique' })
+      .getByRole('button', {
+        name: /Export du modèle 3D Exporté à nouveau, réglage jeu/,
+      })
+      .first(),
+  ).toBeVisible();
+  await screenshot(page, testInfo, '09-export-3-french');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});
+
+test('Export again submits advanced texture and smoothing settings', async ({ page }, testInfo) => {
+  const stage = page.getByRole('region', { name: 'Result' });
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(
+    `An advanced export teapot, ${testInfo.project.name} ${Date.now()}`,
+  );
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  const summary = form.locator('summary').filter({ hasText: 'Advanced' });
+  const textureSize = form.getByLabel('Texture size', { exact: true });
+  const smoothing = form.getByLabel('Smoothing', { exact: true });
+  await expect(summary).toBeVisible();
+  await expect(textureSize).toBeHidden();
+  await form.getByLabel('Export').selectOption('game');
+  await summary.click();
+  await expect(textureSize.locator('option:checked')).toHaveText('Use preset (2,048)');
+  await expect(form.getByLabel('Geometry steps')).toHaveCount(0);
+  await expect(form.getByLabel('Geometry guidance')).toHaveCount(0);
+  await textureSize.selectOption({ label: '1,024' });
+  await smoothing.fill('8');
+  await expect(summary).toContainText('modified');
+
+  await form.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(textureSize.locator('option:checked')).toHaveText('Use preset (2,048)');
+  await expect(smoothing).toHaveValue('0');
+  await expect(summary).not.toContainText('modified');
+  await textureSize.selectOption({ label: '1,024' });
+  await smoothing.fill('8');
+  await summary.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, '40-advanced');
+
+  const submission = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' &&
+      request.url().endsWith('/api/v1/jobs') &&
+      request.postDataJSON().task === 'shape.export',
+  );
+  await form.getByRole('button', { name: 'Export again' }).click();
+  const { params } = (await submission).postDataJSON();
+  expect(params).toMatchObject({ texture_size: 1024, smoothing: 8 });
+
+  await showSceneOnPhone(page);
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  const card = stage.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText('Texture size', { exact: true })).toBeVisible();
+  await expect(card.getByText('1,024', { exact: true })).toBeVisible();
+  await expect(card.getByText('Smoothing', { exact: true })).toBeVisible();
+  await expect(card.getByText('8', { exact: true })).toBeVisible();
+});

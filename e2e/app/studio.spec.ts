@@ -1,0 +1,148 @@
+// The application in demo mode, as a visitor uses it: from a prompt to an image to a 3D model.
+// Named screenshots go to data/shots/app/<project>/; CI uploads them with every run as the
+// visual evidence for a change to the interface.
+import { expect, test } from '@playwright/test';
+import {
+  expectNoHorizontalScroll,
+  screenshot,
+  watchForErrors,
+  openGenerate,
+  showHistory,
+  switchLanguage,
+} from './helpers';
+
+test('a prompt becomes an image, then a 3D model', async ({ page, request }, testInfo) => {
+  const errors = watchForErrors(page);
+  const prompt = `A glazed teapot, ${testInfo.project.name} ${Date.now()}`;
+  const stage = page.getByRole('region', { name: 'Result' });
+  const workers = page.getByRole('list', { name: 'Workers' });
+
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
+  await expect(workers.getByRole('listitem')).toHaveCount(5);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+    page.viewportSize()!.height,
+  );
+  await screenshot(page, testInfo, '01-studio');
+  await openGenerate(page);
+  await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
+
+  // Text to image.
+  await page.getByLabel('Prompt').fill(prompt);
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await expect(stage.getByRole('progressbar')).toBeVisible();
+  await screenshot(page, testInfo, '02-image-running');
+  await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
+
+  // The identity card says which model made it and what its licence allows.
+  const card = page.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText('FLUX.2 klein 4B (simulated)')).toBeVisible();
+  // Twice: the licence of the model, and what it means for the use of this result.
+  await expect(card.getByText('Commercial use: allowed')).toHaveCount(2);
+  await screenshot(page, testInfo, '03-image-done');
+
+  // Image to 3D.
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  await expect(card.getByText('Commercial use: allowed')).toHaveCount(2);
+  const formats = stage.getByRole('button', { name: 'Download formats' });
+  await formats.click();
+  const download = stage.getByRole('link', { name: 'Download GLB' });
+  const file = await request.get((await download.getAttribute('href'))!);
+  expect(file.status()).toBe(200);
+  expect((await file.body()).subarray(0, 4).toString()).toBe('glTF');
+  await formats.click();
+
+  // The budget of the demo does not hold both models on the GPU: the image model was parked.
+  await expect(workers.getByRole('listitem').filter({ hasText: 'image' })).toContainText('model in RAM');
+  await expect(workers.getByRole('listitem').filter({ hasText: 'shape' })).toContainText('model on GPU');
+
+  // Both jobs are in the history, and picking the first one shows its image again.
+  const history = page.getByRole('region', { name: 'History' });
+  await showHistory(page);
+  await history.getByRole('button', { name: new RegExp(`Image ${prompt}`) }).click();
+  await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
+  await showHistory(page);
+  await history
+    .getByRole('button', { name: /3D model/ })
+    .first()
+    .click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  await screenshot(page, testInfo, '04-model-done');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});
+
+test('several images are made at once, and one gives its settings back', async ({
+  page,
+  request,
+}, testInfo) => {
+  const prompt = `A batch teapot, ${testInfo.project.name} ${Date.now()}`;
+  const stage = page.getByRole('region', { name: 'Result' });
+  const landscape = page.getByLabel('Landscape, 1216 × 832');
+
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(prompt);
+  await landscape.check();
+  await page.getByLabel('Seed (optional)').fill('41');
+  await page.getByLabel('Number of images').selectOption('2');
+  await screenshot(page, testInfo, '26-batch');
+  await page.getByRole('button', { name: 'Generate image' }).click();
+
+  // Two jobs, with the seed that was given and the one after it.
+  await expect
+    .poll(async () => {
+      const { jobs } = await (await request.get('/api/v1/jobs?limit=50')).json();
+      return jobs
+        .filter((job: { params: { prompt?: string } }) => job.params.prompt === prompt)
+        .map((job: { params: { seed?: number } }) => job.params.seed)
+        .sort();
+    })
+    .toEqual([41, 42]);
+  // The first of the batch is the one shown.
+  await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
+
+  // The form is changed, then the image gives back what made it.
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill('something else');
+  await page.getByLabel('Seed (optional)').fill('');
+  await page.getByLabel('Square, 1024 × 1024').check();
+  await page.keyboard.press('Escape');
+  await stage.getByRole('button', { name: 'Use these settings again' }).click();
+  await expect(page.getByLabel('Prompt')).toHaveValue(prompt);
+  await expect(page.getByLabel('Prompt')).toBeFocused();
+  await expect(landscape).toBeChecked();
+  await expect(page.getByLabel('Seed (optional)')).toHaveValue('41');
+});
+
+test('a running job can be cancelled', async ({ page }, testInfo) => {
+  const stage = page.getByRole('region', { name: 'Result' });
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(`To be cancelled, ${testInfo.project.name} ${Date.now()}`);
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Cancel' }).click();
+  await expect(stage.getByText('This job was cancelled.')).toBeVisible();
+  await screenshot(page, testInfo, '05-cancelled');
+});
+
+test('the interface speaks French and remembers it', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await switchLanguage(page, 'Français');
+
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  // The catalogue uses a typographic apostrophe.
+  await page.getByRole('banner').getByRole('button', { name: 'Générer', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Générer l.image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await showHistory(page, 'Historique');
+  await expect(page.getByRole('region', { name: 'Historique' })).toBeVisible();
+  await screenshot(page, testInfo, '06-french');
+  await expectNoHorizontalScroll(page);
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+});

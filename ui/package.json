@@ -1,0 +1,38 @@
+{
+  "name": "@glaise3d/ui",
+  "private": true,
+  "type": "module",
+  "description": "Glaise3D web interface (Svelte 5 and SvelteKit, built as a static single-page application).",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "generate:api": "openapi-typescript ../protocol/api-v1.openapi.json --empty-objects-unknown -o src/lib/api/schema.d.ts",
+    "check:api": "openapi-typescript ../protocol/api-v1.openapi.json --empty-objects-unknown -o /tmp/glaise-api-schema.d.ts && diff -u src/lib/api/schema.d.ts /tmp/glaise-api-schema.d.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
+    "openapi-fetch": "^0.17.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^24.19.4",
+    "@types/three": "^0.187.0",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

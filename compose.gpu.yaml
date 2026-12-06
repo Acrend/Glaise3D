@@ -1,0 +1,118 @@
+# Glaise3D with real models: an overlay on compose.yaml for machines with an NVIDIA GPU.
+#
+#   docker compose -f compose.yaml -f compose.gpu.yaml up     (released images)
+#
+# To build the images from the sources instead, add the two overlays that hold the builds:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
+#
+# It replaces the simulated workers by the real ones: `image` (FLUX.2 klein 4B), `shape`
+# (TRELLIS.2 4B), `judge` (Qwen3.5 9B in llama.cpp), `rig` (SkinTokens) and `animation`
+# (UniMate), and adds `assembly`, which places and merges the pieces of a character on the CPU.
+# The first image downloads about 16 GB of model files into the `models` volume, the
+# first 3D model about 16 GB more, the first review about 10 GB and the first rig about 2 GB;
+# later starts reuse them. UniMate (about 2 GB) forbids commercial use: it is downloaded only
+# when the user agrees to it in the interface. The first build from the sources compiles
+# TRELLIS.2's CUDA extensions, llama.cpp and flash-attn, which takes a while.
+#
+# Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
+#
+# Settings, in addition to those of compose.yaml (GLAISE_VERSION and GLAISE_REGISTRY apply to
+# the worker images too):
+#   GLAISE_MODELS_DIR      where models are stored: a folder on this machine, or the `models` volume
+#                          by default
+#   HF_TOKEN               a Hugging Face token, for the one model that asks for an account:
+#                          TRELLIS.2 reads pictures with DINOv3, which Meta gives to accounts
+#                          that accepted its licence (the documentation says how)
+#   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
+#   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
+x-real-worker: &real-worker
+  entrypoint: !reset null
+  command: !reset []
+  volumes: !override
+    - data:/data
+    - ${GLAISE_MODELS_DIR:-models}:/models
+  # The root file system stays read-only, as in compose.yaml; PyTorch and Python need a /tmp.
+  tmpfs:
+    - /tmp
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  glaise:
+    # The control plane detects a budget from the GPU and host RAM when the limits are unset.
+    environment:
+      GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
+      GLAISE_VRAM_BUDGET_MB:
+      GLAISE_RAM_BUDGET_MB:
+      # Passed through when set on the host: it tells the interface that a token comes from the
+      # environment. The workers get it from the control plane or from their own variable.
+      HF_TOKEN:
+
+  image:
+    <<: *real-worker
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-image:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    # Triton compiles a small helper module under /tmp and loads it from there, which the
+    # default options of a tmpfs (noexec) forbid.
+    tmpfs: !override
+      - /tmp:exec
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+      # Passed through when set on the host (FLUX 3 Klein asks for an account); nothing otherwise.
+      HF_TOKEN:
+
+  shape:
+    <<: *real-worker
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-shape:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    # Triton compiles a small helper module under /tmp and loads it from there, which the
+    # default options of a tmpfs (noexec) forbid.
+    tmpfs: !override
+      - /tmp:exec
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+      # Passed through when set on the host; nothing otherwise.
+      HF_TOKEN:
+
+  judge:
+    <<: *real-worker
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-judge:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+  rig:
+    <<: *real-worker
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-rig:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+  animation:
+    <<: *real-worker
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-animation:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+  # No model and no GPU: it only places and merges pieces, on the CPU.
+  assembly:
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-assembly:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    entrypoint: !reset null
+    command: !reset []
+    tmpfs:
+      - /tmp
+    environment: !override
+      GLAISE_WORKER_LISTEN: 0.0.0.0:8000
+      GLAISE_DATA_DIR: /data
+
+volumes:
+  # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.
+  models:
