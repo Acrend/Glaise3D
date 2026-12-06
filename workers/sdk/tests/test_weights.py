@@ -528,3 +528,24 @@ def test_two_selections_of_one_repository_keep_their_own_records(tmp_path):
     assert weights.find_local(part) is not None
     weights.delete_repos([part])
     assert weights.find_local(whole) is None
+
+
+def test_deleting_a_model_keeps_the_files_another_model_reads(start, monkeypatch):
+    from demo_worker import DemoWorker
+
+    base = dataclasses.replace(DemoWorker.models[0], repos=(FIRST, SECOND))
+    lighter = dataclasses.replace(base, id="lighter", title="Lighter", repos=(FIRST,))
+
+    class SharingWorker(DemoWorker):
+        models = [base, lighter, *DemoWorker.models[1:]]
+
+    monkeypatch.setattr(weights, "HubClient", FakeHub)
+    client = start(SharingWorker(speed=0.01))
+    weights.ensure(make_job(client.data_dir)[0], [FIRST, SECOND], FakeHub())
+
+    status, body = client.post("/v1/files/delete", {"model": "lighter"})
+    assert status == 409
+    assert "has no files of its own" in body["message"]
+    assert client.post("/v1/files/delete", {"model": base.id})[0] == 200
+    assert weights.find_local(SECOND) is None
+    assert weights.find_local(FIRST) is not None  # the lighter version still reads it

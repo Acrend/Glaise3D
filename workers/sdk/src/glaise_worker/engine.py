@@ -329,13 +329,21 @@ class Engine:
             if self._resident == model and self._placement != "none":
                 raise ApiError(409, "conflict", "unload the model before deleting its files")
             # A repository is one folder on disk: what another model also reads stays.
-            shared = {
-                repo.id
+            sharers = [
+                other
                 for other in self.worker.models
-                if other is not model
-                for repo in other.repos
-            }
-            weights.delete_repos([repo for repo in model.repos if repo.id not in shared])
+                if other is not model and {r.id for r in other.repos} & {r.id for r in model.repos}
+            ]
+            shared = {repo.id for other in sharers for repo in other.repos}
+            own = [repo for repo in model.repos if repo.id not in shared]
+            if not own and model.repos:
+                names = ", ".join(other.title for other in sharers)
+                raise ApiError(
+                    409,
+                    "conflict",
+                    f"{model.title} has no files of its own: they are those of {names}",
+                )
+            weights.delete_repos(own)
 
         return self._exclusive_operation(delete)
 
