@@ -122,7 +122,8 @@ export function modelPresetOf(
     faces: effectiveFaces(options, preset) ?? presetFaces(preset),
     textureSize: effectiveTextureSize(options, preset),
     ...(resolution !== undefined && { resolution }),
-    smoothing: options.smoothing,
+    // An emptied field (null) is saved as the neutral value, so the preset clears an override.
+    smoothing: options.smoothing ?? 0,
     sharpness: options.sharpness,
     crispMetal: options.crispMetal,
     normalMap: options.normalMap,

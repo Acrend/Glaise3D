@@ -103,19 +103,23 @@ export function modelFields(schema: Record<string, unknown> | undefined) {
 
 type ModelFields = ReturnType<typeof modelFields>;
 
+// An emptied number field means "the worker's default": `bind:value` writes null into the options
+// when the user clears the field, so the numbers below test for null as well as undefined (`!=`).
+// The null stays in the form while the user types: a field half typed ("1e") also reads as null,
+// and the native validation of the form refuses to submit it.
 export function advancedModelOptionsParams(options: ModelOptions, fields: ModelFields) {
   return {
     ...(fields.textureSize &&
       options.textureSize !== undefined && { texture_size: options.textureSize }),
     ...(fields.smoothing &&
-      options.smoothing !== undefined &&
+      options.smoothing != null &&
       options.smoothing !== 0 && { smoothing: options.smoothing }),
     ...(fields.sharpness && options.sharpness !== 0 && { sharpness: options.sharpness }),
     ...(fields.crispMetal && options.crispMetal && { crisp_metal: options.crispMetal }),
     ...(fields.geometrySteps &&
-      options.geometrySteps !== undefined && { geometry_steps: options.geometrySteps }),
+      options.geometrySteps != null && { geometry_steps: options.geometrySteps }),
     ...(fields.geometryGuidance &&
-      options.geometryGuidance !== undefined && { geometry_guidance: options.geometryGuidance })
+      options.geometryGuidance != null && { geometry_guidance: options.geometryGuidance })
   };
 }
 
