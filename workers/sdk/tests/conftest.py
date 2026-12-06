@@ -50,6 +50,11 @@ def validate_answer(method: str, path: str, status: int, body: Any) -> None:
         assert "Traceback" not in json.dumps(body), "a stack trace reached the client"
 
 
+def _refuse_constant(name: str) -> Any:
+    """`NaN` and `Infinity` are Python's, not JSON: the control plane cannot read them."""
+    raise AssertionError(f"the worker answered {name}, which is not JSON")
+
+
 class Client:
     def __init__(self, base: str, data_dir: Path) -> None:
         self.base = base
@@ -64,7 +69,7 @@ class Client:
                 status, payload = response.status, response.read()
         except urllib.error.HTTPError as error:
             status, payload = error.code, error.read()
-        answer = json.loads(payload)
+        answer = json.loads(payload, parse_constant=_refuse_constant)
         validate_answer(method, path.split("?")[0], status, answer)
         return status, answer
 

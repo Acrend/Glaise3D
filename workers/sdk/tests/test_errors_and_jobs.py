@@ -171,10 +171,29 @@ class Broken(Worker):
     def nothing(self, params: Nothing, job: Job) -> Result:
         return None  # type: ignore[return-value]
 
+    @task("broken.nan", title="Measures something of zero length", lane="cpu")
+    def nan(self, params: Nothing, job: Job) -> Result:
+        measures = {"amplitude": float("nan"), "ratios": [1.5, float("inf"), -float("inf")]}
+        measures["by_scale"] = {float("nan"): 1, float("inf"): 2, -float("inf"): 3, 0.5: 4}
+        return job.result(metadata={"measures": measures})
+
     @task("broken.cpu", title="No model", lane="cpu")
     def cpu(self, params: Nothing, job: Job) -> Result:
         job.progress("x", "X", fraction=0.5)
         return job.result()
+
+
+def test_a_number_that_is_not_finite_is_written_as_null(start):
+    client = start(Broken())
+    assert client.run("j", task="broken.nan", params={})[0] == 200
+    job, _ = client.wait()  # the client refuses an answer that is not JSON
+    assert job["state"] == "succeeded"
+    assert job["result"]["metadata"]["measures"] == {
+        "amplitude": None,
+        "ratios": [1.5, None, None],
+        # As keys they stay the text Python wrote before, so a status never fails on them.
+        "by_scale": {"NaN": 1, "Infinity": 2, "-Infinity": 3, "0.5": 4},
+    }
 
 
 @pytest.mark.parametrize(

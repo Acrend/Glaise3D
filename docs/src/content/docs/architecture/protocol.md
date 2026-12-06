@@ -53,6 +53,9 @@ Version 1.3 lets a task run with one of several models
 - **Workers are polled.** The control plane asks for `status` twice a second. A job therefore
   survives a restart of the control plane: it is found again at the next poll. A job that its
   worker no longer knows is reported as `interrupted`, never silently lost.
+- **Answers are strict JSON.** `NaN` and `Infinity` are not JSON, and one of them would make the
+  whole status unreadable: the Python SDK writes a number that is not finite, such as a measure
+  in a result's metadata, as `null`.
 - **Files are not sent over HTTP.** The control plane and the workers share a data directory.
   A run request names an output directory inside it; the result lists the files written there.
 - **Memory figures travel with the manifest.** The control plane plans with the full need when it
