@@ -57,7 +57,7 @@ def test_smoothed_keeps_a_candidate_that_is_better_without_losing_follow(tmp_pat
         passes = int(path.stem.removeprefix("raw.smooth"))
         return {"score": 4.0 if passes == 2 else 6.0, "follow": 0.9, "vertices": 1_000}
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=measure)
+    kept, passes = smoothed(raw, smooth=smooth, measure=measure)
     assert passes == 2
     assert kept.path.name == "raw.smooth2.glb"
     assert kept.score == 4.0
@@ -73,7 +73,7 @@ def test_smoothed_refuses_a_candidate_that_loses_too_much_follow(tmp_path):
     def measure(_path: Path) -> dict[str, object]:
         return {"score": 1.0, "follow": 0.8, "vertices": 1_000}
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=measure)
+    kept, passes = smoothed(raw, smooth=smooth, measure=measure)
     assert kept is raw
     assert passes == 0
 
@@ -87,7 +87,7 @@ def test_smoothed_keeps_a_lower_score_when_nothing_can_lose_follow(tmp_path):
     def measure(_path: Path) -> dict[str, object]:
         return {"score": 4.0, "follow": None, "vertices": 1_000}
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=measure)
+    kept, passes = smoothed(raw, smooth=smooth, measure=measure)
     assert passes != 0
     assert kept.score == 4.0
 
@@ -101,7 +101,7 @@ def test_smoothed_returns_the_raw_rig_when_no_candidate_is_better(tmp_path):
     def measure(_path: Path) -> dict[str, object]:
         return {"score": 9.0, "follow": 0.9, "vertices": 1_000}
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=measure)
+    kept, passes = smoothed(raw, smooth=smooth, measure=measure)
     assert kept is raw
     assert passes == 0
 
@@ -114,7 +114,7 @@ def test_smoothed_returns_an_unmeasured_raw_rig_as_it_is(tmp_path):
         calls.append(iterations)
         target.write_bytes(b"")
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=lambda _p: {})
+    kept, passes = smoothed(raw, smooth=smooth, measure=lambda _p: {})
     assert kept is raw
     assert passes == 0
     assert calls == []
@@ -126,14 +126,14 @@ def test_smoothed_keeps_the_raw_rig_when_the_retouch_itself_fails(tmp_path):
     def smooth(_source: Path, _target: Path, iterations: int) -> None:
         raise ValueError("a file this code cannot rewrite")
 
-    kept, passes = smoothed(raw, tmp_path, smooth=smooth, measure=lambda _p: {"score": 0.0})
+    kept, passes = smoothed(raw, smooth=smooth, measure=lambda _p: {"score": 0.0})
     assert kept is raw
     assert passes == 0
 
 
 def test_smoothed_with_the_real_functions_does_not_make_the_score_worse(tmp_path):
     raw = measured(write_rig(tmp_path / "raw.glb", leak=0.3))
-    kept, _passes = smoothed(raw, tmp_path)
+    kept, _passes = smoothed(raw)
     assert kept.path.exists()
     assert kept.score is not None
     assert kept.score <= raw.score
