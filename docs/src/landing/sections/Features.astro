@@ -1,0 +1,133 @@
+---
+import { Image } from 'astro:assets';
+import textured from '../../assets/landing/viewer-textured.webp';
+import clay from '../../assets/landing/viewer-clay.webp';
+import colour from '../../assets/landing/viewer-colour.webp';
+import library from '../../assets/landing/library.webp';
+import characters from '../../assets/landing/characters.webp';
+import Icon from '../Icon.astro';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  text: LandingText['features'];
+}
+
+const { text: t } = Astro.props;
+const views = [
+  { image: textured, ...t.viewer.modes.textured },
+  { image: clay, ...t.viewer.modes.clay },
+  { image: colour, ...t.viewer.modes.colour },
+];
+---
+
+<section id="features" class="short-top" aria-labelledby="features-heading">
+  <div class="wrap">
+    <div class="section-head center reveal">
+      <span class="eyebrow">{t.eyebrow}</span>
+      <h2 id="features-heading">{t.title} <em class="clay">{t.accent}</em>.</h2>
+      <p class="lead">{t.lead}</p>
+    </div>
+
+    <div class="bento">
+      <article class="card span-4 reveal">
+        <span class="ico"><Icon name="cube" /></span>
+        <h3>{t.viewer.title}</h3>
+        <p>{t.viewer.detail}</p>
+        <div class="views" id="views" hidden>
+          {
+            views.map(({ title }, index) => (
+              <button
+                class:list={{ on: index === 0 }}
+                type="button"
+                aria-pressed={index === 0 ? 'true' : 'false'}
+                aria-controls="viewer-media"
+              >{title}</button>
+            ))
+          }
+        </div>
+        <div class="card-media viewer-media" id="viewer-media">
+          {
+            views.map(({ image, alt }, index) => (
+              <Image
+                class:list={{ on: index === 0 }}
+                aria-hidden={index === 0 ? undefined : 'true'}
+                src={image}
+                alt={alt}
+                width={image.width}
+                height={image.height}
+                format="webp"
+                loading="lazy"
+              />
+            ))
+          }
+        </div>
+      </article>
+
+      <article class="card span-2 reveal" style="--d:.08s">
+        <span class="ico"><Icon name="text" /></span>
+        <h3>{t.input.title}</h3>
+        <p>{t.input.detail}</p>
+        <div class="prompt-demo">
+          <span class="visually-hidden">{t.input.prompts[0]}</span>
+          <span id="typed" data-prompts={JSON.stringify(t.input.prompts)} aria-hidden="true">{t.input.prompts[0]}</span>
+          <span class="caret" aria-hidden="true"></span>
+        </div>
+      </article>
+
+      <article class="card span-2 reveal">
+        <span class="ico"><Icon name="download" /></span>
+        <h3>{t.exports.title}</h3>
+        <p>{t.exports.detail}</p>
+        <div class="formats">
+          {['GLB', 'OBJ', 'STL', 'FBX', t.exports.allRound, t.exports.game].map((format) => <span>{format}</span>)}
+        </div>
+      </article>
+
+      <article class="card span-2 reveal" style="--d:.08s">
+        <span class="ico"><Icon name="shield" /></span>
+        <h3>{t.quality.title}</h3>
+        <p>{t.quality.detail}</p>
+      </article>
+
+      <article class="card span-2 reveal" style="--d:.16s">
+        <span class="ico"><Icon name="focus" /></span>
+        <h3>{t.advanced.title}</h3>
+        <p>{t.advanced.detail}</p>
+      </article>
+
+      <article class="card span-3 reveal">
+        <span class="ico"><Icon name="library" /></span>
+        <h3>{t.library.title}</h3>
+        <p>{t.library.detail}</p>
+        <div class="card-media">
+          <Image
+            src={library}
+            alt={t.library.alt}
+            width={library.width}
+            height={library.height}
+            format="webp"
+            loading="lazy"
+            style="object-position:100% 20%"
+          />
+        </div>
+      </article>
+
+      <article class="card span-3 reveal" style="--d:.08s">
+        <span class="ico"><Icon name="rig" /></span>
+        <h3>{t.characters.title}</h3>
+        <p>{t.characters.detail}</p>
+        <div class="card-media">
+          <Image
+            src={characters}
+            alt={t.characters.alt}
+            width={characters.width}
+            height={characters.height}
+            format="webp"
+            loading="lazy"
+            style="object-position:45% 40%"
+          />
+        </div>
+      </article>
+    </div>
+  </div>
+</section>

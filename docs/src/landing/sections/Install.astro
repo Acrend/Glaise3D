@@ -1,0 +1,103 @@
+---
+import Icon from '../Icon.astro';
+import { siteLink, type Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['install'];
+}
+
+const { lang, text: t } = Astro.props;
+const composeSource = 'https://raw.githubusercontent.com/Acrend/Glaise3D/main/';
+const download = `curl -O ${composeSource}compose.yaml`;
+const options = [
+  {
+    id: 'demo',
+    title: t.demo,
+    icon: 'docker',
+    comment: t.demoComment,
+    commands: [download, 'docker compose up'],
+  },
+  {
+    id: 'real',
+    title: t.real,
+    icon: 'chip',
+    comment: t.realComment,
+    commands: [
+      download,
+      `curl -O ${composeSource}compose.gpu.yaml`,
+      'docker compose -f compose.yaml -f compose.gpu.yaml up',
+    ],
+  },
+] as const;
+const requirements = [
+  { icon: 'chip', label: t.gpu },
+  { icon: 'ram', label: t.ram },
+  { icon: 'storage', label: t.storage },
+  { icon: 'laptop', label: t.platform },
+] as const;
+---
+
+<section id="install" class="short-top" aria-labelledby="install-heading">
+  <div class="wrap">
+    <div class="install reveal">
+      <div>
+        <span class="eyebrow">{t.eyebrow}</span>
+        <h2 class="split-title" id="install-heading">{t.title} <em class="clay">{t.accent}</em>.</h2>
+        <p class="lead">{t.lead}</p>
+        <p class="install-note">{t.token}</p>
+        <div class="reqs">
+          {requirements.map(({ icon, label }) => <span><Icon name={icon} />{label}</span>)}
+        </div>
+      </div>
+
+      <div id="install-options">
+        <div class="tabs" id="tabs" role="tablist" aria-labelledby="install-heading" hidden>
+          <span class="thumb" id="thumb" aria-hidden="true"></span>
+          {
+            options.map(({ id, icon, title }) => (
+              <button type="button" id={`tab-${id}`} role="tab" aria-controls={`panel-${id}`}>
+                <Icon name={icon} />{title}
+              </button>
+            ))
+          }
+        </div>
+
+        {
+          options.map(({ id, title, comment, commands }) => (
+            <div class="panel" id={`panel-${id}`}>
+              <h3 class="terminal-title">{title}</h3>
+              <div class="term">
+                <div class="term-bar">
+                  <i></i><i></i><i></i><span>{t.terminal}</span>
+                  <button
+                    class="copy"
+                    type="button"
+                    data-copy={commands.join('\n')}
+                    data-success={t.copied}
+                    data-failure={t.copyFailed}
+                    hidden
+                  >
+                    <Icon name="copy" /><span>{t.copy}</span>
+                  </button>
+                  <span class="visually-hidden copy-status" role="status"></span>
+                </div>
+                <pre><code><span class="c"># {comment}</span>{
+                  commands.map((command) => (
+                    <Fragment>{'\n'}<span class="p" aria-hidden="true">$ </span>{command}</Fragment>
+                  ))
+                }{'\n'}<span class="c"># {t.open} http://localhost:7900</span></code></pre>
+              </div>
+            </div>
+          ))
+        }
+        <p class="install-note">
+          {t.release}
+          <a href={siteLink(lang, 'guide/installing/')}>{t.source}</a>
+        </p>
+      </div>
+    </div>
+    <p class="install-note desktop-packages">{t.desktop}</p>
+  </div>
+</section>

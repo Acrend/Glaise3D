@@ -29,6 +29,14 @@ browsed on GitHub, support diagrams, and build inside a container. Package regis
 - CI builds the site on every pull request and deploys `main` to GitHub Pages.
 - Browser tests open every page, follow every internal link and take screenshots.
 
+## Landing page
+
+The English and French home pages live in `docs/src/pages/index.astro` and
+`docs/src/pages/fr/index.astro`. They share the standalone layout, section components, styles
+and scripts in `docs/src/landing/`. Update the copy in both dictionaries in `landing/text/`.
+Every hardware or performance figure on the landing must come from the
+[hardware guide](../guide/hardware.md), which records the scope of the measurements.
+
 ## Consequences
 
 - The content sits four directories deep, the price of Starlight's conventions.

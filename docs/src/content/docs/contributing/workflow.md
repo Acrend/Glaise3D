@@ -77,6 +77,13 @@ task lint:pr-title -- "feat(server): keep the queue order after a restart"
 A change with lasting consequences comes with a [decision record](../decisions/index.md) in the
 same pull request, or in an earlier one if it needs discussion. Reviewers may ask for one.
 
+## Documentation site
+
+The documentation lives in `docs/src/content/docs/` and is built with Astro Starlight. The
+English and French home pages share the landing in `docs/src/landing/`. See the
+[documentation record](../decisions/0013-documentation-with-astro-starlight.md#landing-page)
+for the landing files and the source of its measurement figures.
+
 ## Labels
 
 | Label | Meaning |

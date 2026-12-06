@@ -5,30 +5,113 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { shotsDir } from './site';
+import { basePath, shotsDir } from './site';
 
-const decisionsDir = fileURLToPath(new URL('../../docs/src/content/docs/decisions/', import.meta.url));
+const decisionsDir = fileURLToPath(
+  new URL('../../docs/src/content/docs/decisions/', import.meta.url),
+);
 
-async function screenshot(page: Page, testInfo: TestInfo, name: string) {
-  await page.screenshot({ path: join(shotsDir, testInfo.project.name, `${name}.png`), fullPage: true });
+async function screenshot(page: Page, testInfo: TestInfo, name: string, style?: string) {
+  await page.screenshot({
+    path: join(shotsDir, testInfo.project.name, `${name}.png`),
+    fullPage: true,
+    style,
+  });
 }
 
-test('the home page presents the project and switches to French', async ({ page }, testInfo) => {
+async function landingScreenshot(page: Page, testInfo: TestInfo, name: string) {
+  // Full-page captures include screenshots and sections below the current viewport.
+  await page.locator('img[loading="lazy"]').evaluateAll(async (images: HTMLImageElement[]) => {
+    for (const image of images) image.loading = 'eager';
+    await Promise.all(images.map((image) => image.decode()));
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await screenshot(
+    page,
+    testInfo,
+    name,
+    '.reveal-on-scroll .reveal { opacity: 1; transform: none; transition: none }',
+  );
+}
+
+async function expectNoOverflow(page: Page) {
+  const width = await page.evaluate(() => {
+    const root = document.documentElement;
+    return root.scrollWidth - root.clientWidth;
+  });
+  expect(width, 'horizontal overflow in pixels').toBe(0);
+}
+
+test('the landing presents the project in both languages and links to the guide', async ({
+  page,
+}, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  if (mobile) await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByRole('link', { name: 'What is Glaise3D?' })).toBeVisible();
-  await screenshot(page, testInfo, '01-home');
+  await expect(page).toHaveTitle(/Glaise3D: from a sentence/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Shape anything. On your own GPU.',
+  );
+  if (mobile) await expectNoOverflow(page);
+  await landingScreenshot(page, testInfo, '01-home');
 
-  // The home page has no sidebar, so phones get no language menu there: the link must exist.
-  await page.getByRole('main').getByRole('link', { name: 'Français', exact: true }).click();
-
-  await expect(page).toHaveURL(/\/fr\/$/);
+  const header = page.getByRole('banner');
+  await header.getByRole('link', { name: 'Français', exact: true }).click();
+  await expect(page).toHaveURL(new URL(`${basePath}fr/`, page.url()).href);
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.getByRole('link', { name: 'Feuille de route', exact: true })).toBeVisible();
-  await screenshot(page, testInfo, '02-home-fr');
+  await expect(page).toHaveTitle(/Glaise3D : de la phrase/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Sculptez vos idées. Sur votre GPU.',
+  );
+  if (mobile) await expectNoOverflow(page);
+  await landingScreenshot(page, testInfo, '02-home-fr');
 
-  await page.getByRole('main').getByRole('link', { name: 'English', exact: true }).click();
+  await header.getByRole('link', { name: 'English', exact: true }).click();
+  await expect(page).toHaveURL(new URL(basePath, page.url()).href);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await header.getByRole('link', { name: 'Docs', exact: true }).click();
+  await expect(page).toHaveURL(/\/guide\/what-is-glaise3d\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What is Glaise3D?');
+});
+
+test('the VRAM slider updates the available jobs with keyboard and preset controls', async ({
+  page,
+}) => {
+  await page.goto('');
+  const slider = page.getByRole('slider', { name: 'VRAM in gigabytes' });
+  const jobs = page.locator('#fits');
+  await expect(slider).toHaveAttribute('aria-valuetext', '8 GB card');
+  await expect(jobs.getByText('needs 12 GB')).toBeVisible();
+  await expect(jobs.getByText('5 s, layers take turns')).toBeVisible();
+
+  await slider.press('Home');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '12 GB card');
+  await expect(jobs.getByText('9.4 GB peak')).toBeVisible();
+  await expect(jobs.getByText('7 s', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: '32 GB', exact: true }).click();
+  await expect(slider).toHaveAttribute('aria-valuetext', '32 GB card: the reference machine');
+  await expect(jobs.getByText('3 s', { exact: true })).toBeVisible();
+  await expect(jobs.getByText('needs 24 GB')).toBeHidden();
+});
+
+test.describe('landing with JavaScript off', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('shows the default budget, pipeline copy and both install commands', async ({ page }) => {
+    await page.goto('');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('8 GB card', { exact: true })).toBeVisible();
+    await expect(page.getByText('5.1 GB peak', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Make new versions without starting over.', { exact: false }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('docker compose -f compose.yaml -f compose.gpu.yaml up', { exact: false }),
+    ).toBeVisible();
+  });
 });
 
 test('the language menu switches a documentation page to French', async ({ page }) => {
@@ -36,7 +119,10 @@ test('the language menu switches a documentation page to French', async ({ page 
   // On a phone the menu sits in the navigation drawer.
   const drawer = page.getByRole('button', { name: 'Menu' });
   if (await drawer.isVisible()) await drawer.click();
-  await page.locator('starlight-lang-select select:visible').first().selectOption({ label: 'Français' });
+  await page
+    .locator('starlight-lang-select select:visible')
+    .first()
+    .selectOption({ label: 'Français' });
   await expect(page).toHaveURL(/\/fr\/guide\/roadmap\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Feuille de route');
 });
@@ -83,7 +169,7 @@ test('the decision records are listed with their status', async ({ page }, testI
 });
 
 test('search finds a page by its content', async ({ page }, testInfo) => {
-  await page.goto('');
+  await page.goto('guide/what-is-glaise3d/');
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('dialog').getByRole('textbox', { name: 'Search' }).fill('release-please');
   const firstResult = page.getByRole('dialog').getByRole('link').first();

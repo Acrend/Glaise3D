@@ -1,0 +1,36 @@
+---
+import Icon from '../Icon.astro';
+import Mark from '../Mark.astro';
+import { github, guide, siteLink, type Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['nav'];
+  getGlaise: string;
+}
+
+const { lang, text: t, getGlaise } = Astro.props;
+const otherLang = lang === 'en' ? 'fr' : 'en';
+---
+
+<header class="nav" id="nav">
+  <a class="brand" href={siteLink(lang, '#top')} aria-label={t.home}>
+    <Mark />Glaise<small>3D</small>
+  </a>
+  <nav class="nav-links" aria-label={t.sections}>
+    <a href={siteLink(lang, '#pipeline')}>{t.pipeline}</a>
+    <a href={siteLink(lang, '#features')}>{t.features}</a>
+    <a href={siteLink(lang, '#budget')}>{t.budget}</a>
+    <a href={siteLink(lang, '#licences')}>{t.licences}</a>
+    <a href={siteLink(lang, '#install')}>{t.install}</a>
+    <a class="nav-docs" href={siteLink(lang, guide)}>{t.docs}</a>
+  </nav>
+  <div class="nav-right">
+    <a class="icon-btn" href={github} aria-label={t.github}><Icon name="github" /></a>
+    <a class="language-link" href={siteLink(otherLang)} lang={otherLang} hreflang={otherLang}>
+      {t.language}
+    </a>
+    <a class="btn btn-primary btn-sm" href={siteLink(lang, '#install')}>{getGlaise}</a>
+  </div>
+</header>
