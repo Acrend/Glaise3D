@@ -97,6 +97,36 @@ describe('resolveWorkflows', () => {
     expect(open?.licence.level).toBe('allowed');
   });
 
+  it('selects both secondary roles without adding the built-in rasteriser to downloads', () => {
+    const shape = worker(
+      'shape',
+      [
+        model('trellis'),
+        model('birefnet'),
+        model('isnet'),
+        { ...model('glaise'), download_mb: undefined },
+        { ...model('nvdiffrast', 'forbidden'), download_mb: undefined }
+      ],
+      ['shape.generate'],
+      {
+        params_schema: {
+          properties: {
+            cutout: { enum: ['birefnet', 'isnet'], default: 'birefnet' },
+            rasteriser: { enum: ['glaise', 'nvdiffrast'], default: 'glaise' }
+          }
+        }
+      }
+    );
+    const workflows = resolveWorkflows([worker('image', [model('image')]), shape]);
+    const defaultWorkflow = workflows.find(({ id }) => id === 'default');
+    const open = workflows.find(({ id }) => id === 'open');
+    expect(defaultWorkflow?.selected).toMatchObject({ cutout: 'birefnet', rasteriser: 'glaise' });
+    expect(open?.selected).toMatchObject({ cutout: 'isnet', rasteriser: 'glaise' });
+    expect(open?.models.find(({ model }) => model.id === 'glaise')?.hasFiles).toBe(false);
+    expect(open?.needed.some(({ model }) => model.id === 'glaise')).toBe(false);
+    expect(open?.licence.level).toBe('allowed');
+  });
+
   it('counts the files of the models a workflow names, not unrelated ones', () => {
     const image = worker('image', [model('image'), model('helper')], ['image.generate']);
     image.status = {

@@ -16,6 +16,10 @@
 # (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel: MIT). TRELLIS.2's own export step needs
 # nvdiffrast, which does not; the worker bakes textures with its own rasteriser instead, and
 # o-voxel is installed without that step (ADR 0017).
+#
+# One exception, off by default and never used for a published image: `WITH_NVDIFFRAST=1`
+# (GLAISE_NVDIFFRAST=1 for `task up:gpu`) adds nvdiffrast, which the worker then offers as a
+# second rasteriser. Its licence allows research and evaluation only (ADR 0039).
 
 # ── Extensions: compiled once, for RTX 30, 40 and 50 ────────────────────────
 # Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
@@ -112,6 +116,21 @@ RUN uv pip install --python /opt/build-venv/bin/python pip cmake \
  && NATTEN_CUDA_ARCH="8.6;8.9;12.0" NATTEN_N_WORKERS=4 \
     /opt/build-venv/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir /wheels natten==0.21.0
 
+# nvdiffrast, only when the person who builds asks for it (ADR 0039). Its wheel goes to a folder
+# of its own, empty otherwise, so that asking for it compiles nothing above again. The pinned
+# commit is release 0.4.0, the one the prototype ran: it compiles its CUDA code when the wheel
+# is built, so the run stage needs no compiler for it.
+ARG WITH_NVDIFFRAST=0
+ARG NVDIFFRAST_REF=253ac4fcea7de5f396371124af597e6cc957bfae
+RUN mkdir /wheels-optional \
+ && if [ "$WITH_NVDIFFRAST" = "1" ]; then \
+      git init --quiet /ext/nvdiffrast && cd /ext/nvdiffrast \
+      && git fetch --quiet --depth 1 https://github.com/NVlabs/nvdiffrast.git "$NVDIFFRAST_REF" \
+      && git checkout --quiet FETCH_HEAD \
+      && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python \
+           --out-dir /wheels-optional . ; \
+    fi
+
 # ── Build: the virtual environment, exactly as locked, plus the wheels ──────
 FROM python:3.12.16-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
@@ -131,6 +150,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --project workers/shape --frozen --no-dev --extra gpu --no-editable \
  && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl \
  && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
+# What was asked for on top of the published set: nothing, unless WITH_NVDIFFRAST=1.
+RUN --mount=type=bind,from=extensions,source=/wheels-optional,target=/wheels-optional \
+    for wheel in /wheels-optional/*.whl; do \
+      if [ -e "$wheel" ]; then \
+        uv pip install --python /opt/venv/bin/python --no-deps "$wheel" || exit 1; \
+      fi; \
+    done
 # The code of Pixal3D and NAF is imported from these folders (PYTHONPATH and NAF_DIR below).
 RUN --mount=type=bind,from=extensions,source=/code,target=/code \
     cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf

@@ -35,7 +35,7 @@ const workers = [
   worker('image', 'image.generate', model('flux', 'conditional')),
   worker('rig', 'rig.generate', model('skin', 'allowed')),
   worker('animation', 'animation.generate', model('unimate', 'forbidden'))
-];
+] as const;
 
 const picture = job('picture', 'image', 'image.generate');
 const rig = job('rig', 'rig', 'rig.generate', 'picture');
@@ -93,6 +93,77 @@ describe('lineLicence', () => {
     const a = job('a', 'rig', 'rig.generate', 'b');
     const b = job('b', 'rig', 'rig.generate', 'a');
     expect(lineLicence(a, [a, b], workers)?.use).toBe('allowed');
+  });
+});
+
+describe('lineLicence of a shape made with secondary models', () => {
+  const trellis = model('trellis', 'conditional');
+  const glaise = model('glaise', 'allowed');
+  const nvdiffrast = { ...model('nvdiffrast', 'forbidden'), title: 'nvdiffrast' };
+  const rmbg = { ...model('rmbg-2.0', 'forbidden'), title: 'RMBG-2.0' };
+
+  function shapeWorker(task: string, primary = trellis): WorkerInfo {
+    const shape = worker('shape', task, primary);
+    shape.manifest?.models.push(glaise, nvdiffrast, rmbg);
+    return shape;
+  }
+
+  it('names nvdiffrast on an export and the rig and clip made from it', () => {
+    const exported = {
+      ...job('exported', 'shape', 'shape.export'),
+      params: { rasteriser: 'nvdiffrast' }
+    };
+    const rigged = job('rigged', 'rig', 'rig.generate', 'exported');
+    const animated = job('animated', 'animation', 'animation.generate', 'rigged');
+    const freeAnimation = worker('animation', 'animation.generate', model('free', 'allowed'));
+    const chain = [exported, rigged, animated];
+    const available = [shapeWorker('shape.export'), workers[1], freeAnimation];
+    for (const result of chain) {
+      expect(lineLicence(result, chain, available)).toEqual({
+        from: exported,
+        use: 'forbidden',
+        model: nvdiffrast
+      });
+    }
+    expect(lineLicence(animated, chain, [...workers, shapeWorker('shape.export')])?.model.id).toBe(
+      'unimate'
+    );
+  });
+
+  it('counts the cut-out tool and keeps the main model first on a tie', () => {
+    const generated = {
+      ...job('generated', 'shape', 'shape.generate'),
+      params: { cutout: 'rmbg-2.0', rasteriser: 'glaise' }
+    };
+    expect(lineLicence(generated, [], [shapeWorker('shape.generate')])?.model).toBe(rmbg);
+    const forbidden = model('forbidden-shape', 'forbidden');
+    expect(lineLicence(generated, [], [shapeWorker('shape.generate', forbidden)])?.model).toBe(
+      forbidden
+    );
+  });
+
+  it('adds no restriction for the default rasteriser, implicit or explicit', () => {
+    const exported = job('exported', 'shape', 'shape.export');
+    const available = [shapeWorker('shape.export')];
+    for (const params of [{}, { rasteriser: 'glaise' }]) {
+      const current = { ...exported, params };
+      expect(lineLicence(current, [], available)).toEqual({
+        from: current,
+        use: 'conditional',
+        model: trellis
+      });
+    }
+  });
+
+  it('only considers secondary models from the worker that ran the job', () => {
+    const generated = {
+      ...job('generated', 'another-shape', 'shape.generate'),
+      params: { cutout: 'rmbg-2.0', rasteriser: 'nvdiffrast' }
+    };
+    const another = worker('another-shape', 'shape.generate', trellis);
+    expect(lineLicence(generated, [], [shapeWorker('shape.generate'), another])?.model).toBe(
+      trellis
+    );
   });
 });
 

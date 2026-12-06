@@ -21,7 +21,10 @@ use crate::glb::{self, Mesh};
 pub const TASK: &str = "shape.generate";
 pub const EXPORT_TASK: &str = "shape.export";
 pub const MODEL: &str = "trellis-2-4b";
+pub const GLAISE_RASTERISER: &str = "glaise";
+pub const NVDIFFRAST: &str = "nvdiffrast";
 
+const RASTERISERS: [&str; 2] = [GLAISE_RASTERISER, NVDIFFRAST];
 const RESOLUTIONS: [u32; 3] = [512, 1024, 1536];
 /// The export presets of the real worker. The vase is the same for both: only the name is kept.
 const PRESETS: [&str; 2] = ["all_round", "game"];
@@ -63,6 +66,8 @@ pub struct Params {
     loose_pieces: f64,
     #[serde(default)]
     close_openings: bool,
+    #[serde(default = "default_rasteriser")]
+    rasteriser: String,
     geometry_steps: Option<u32>,
     geometry_guidance: Option<f64>,
     pub simulate_failure: Option<SimulatedFailure>,
@@ -74,6 +79,27 @@ fn yes() -> bool {
 
 fn default_loose_pieces() -> f64 {
     0.001
+}
+
+fn default_rasteriser() -> String {
+    GLAISE_RASTERISER.into()
+}
+
+fn check_rasteriser(id: &str) -> Result<(), String> {
+    if RASTERISERS.contains(&id) {
+        Ok(())
+    } else {
+        Err(format!("`rasteriser` must be one of {RASTERISERS:?}, got {id}"))
+    }
+}
+
+fn rasteriser_schema() -> Value {
+    json!({
+        "type": "string",
+        "enum": RASTERISERS,
+        "default": GLAISE_RASTERISER,
+        "description": "What draws the textures and the views of the export. `glaise` is the worker's own rasteriser; `nvdiffrast` exists only in a worker built with it, and forbids commercial use of the result."
+    })
 }
 
 /// The choices about the file change nothing in the simulated model: they are checked, and
@@ -222,6 +248,7 @@ impl Params {
         }
         check_faces(params.faces)?;
         params.fine().check()?;
+        check_rasteriser(&params.rasteriser)?;
         check_geometry(params.geometry_steps, params.geometry_guidance)?;
         let image = safe_relative(&params.image).map_err(|e| format!("`image`: {e}"))?;
         if !data_dir.join(image).is_file() {
@@ -247,6 +274,7 @@ impl Params {
         metadata.insert("resolution".into(), json!(self.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_image".into(), json!(self.image));
+        metadata.insert("rasteriser".into(), json!(self.rasteriser));
         report_choices(
             &mut metadata,
             &self.preset,
@@ -297,6 +325,8 @@ pub struct ExportParams {
     loose_pieces: f64,
     #[serde(default)]
     close_openings: bool,
+    #[serde(default = "default_rasteriser")]
+    rasteriser: String,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -320,6 +350,7 @@ impl ExportParams {
         }
         check_faces(params.faces)?;
         params.fine().check()?;
+        check_rasteriser(&params.rasteriser)?;
         let latent = safe_relative(&params.latent).map_err(|e| format!("`latent`: {e}"))?;
         if !data_dir.join(latent).is_file() {
             return Err(format!("`latent`: no file `{}` in the data directory", params.latent));
@@ -335,6 +366,7 @@ impl ExportParams {
         metadata.insert("resolution".into(), json!(latent.resolution));
         metadata.insert("preset".into(), json!(self.preset));
         metadata.insert("source_latent".into(), json!(self.latent));
+        metadata.insert("rasteriser".into(), json!(self.rasteriser));
         report_choices(
             &mut metadata,
             &self.preset,
@@ -428,6 +460,7 @@ pub fn export_schema() -> Value {
                 "description": "Path of a latent artefact of `shape.generate`, relative to the data directory.",
                 "type": "string"
             },
+            "rasteriser": rasteriser_schema(),
             "preset": {
                 "description": "Size of the file: 500k triangles and 4K textures, or 60k and 2K.",
                 "type": "string",
@@ -523,6 +556,7 @@ pub fn schema() -> Value {
                 "description": "Path of an image artefact, relative to the data directory.",
                 "type": "string"
             },
+            "rasteriser": rasteriser_schema(),
             "resolution": { "type": "integer", "enum": RESOLUTIONS, "default": 1024 },
             "seed": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
             "preset": {
@@ -702,6 +736,44 @@ mod tests {
         assert!(Params::parse(&json!({"image": "x.png", "resolution": 100}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "../x.png"}), &dir).is_err());
         assert!(Params::parse(&json!({"image": "definitely-missing.png"}), &dir).is_err());
+    }
+
+    #[test]
+    fn both_tasks_advertise_validate_and_report_the_rasteriser() {
+        let dir = tempfile::tempdir().unwrap();
+        let output_dir = Path::new("jobs/j");
+        let output = dir.path().join(output_dir);
+        std::fs::create_dir_all(&output).unwrap();
+        std::fs::write(dir.path().join("in.png"), b"x").unwrap();
+
+        for schema in [schema(), export_schema()] {
+            let field = &schema["properties"]["rasteriser"];
+            assert_eq!(field["enum"], json!(["glaise", "nvdiffrast"]));
+            assert_eq!(field["default"], "glaise");
+        }
+
+        for (settings, expected) in
+            [(json!({}), "glaise"), (json!({"rasteriser": "nvdiffrast"}), "nvdiffrast")]
+        {
+            let mut generate = settings.clone();
+            generate["image"] = json!("in.png");
+            let generated =
+                Params::parse(&generate, dir.path()).unwrap().write(&output, output_dir).unwrap();
+            assert_eq!(generated.metadata["rasteriser"], expected);
+
+            let mut export = settings;
+            export["latent"] = json!(output_dir.join(LATENT_FILE));
+            let exported = ExportParams::parse(&export, dir.path())
+                .unwrap()
+                .write(dir.path(), &output, output_dir)
+                .unwrap();
+            assert_eq!(exported.metadata["rasteriser"], expected);
+        }
+
+        let generate = json!({"image": "in.png", "rasteriser": "unknown"});
+        let export = json!({"latent": output_dir.join(LATENT_FILE), "rasteriser": "unknown"});
+        assert!(Params::parse(&generate, dir.path()).unwrap_err().contains("`rasteriser`"));
+        assert!(ExportParams::parse(&export, dir.path()).unwrap_err().contains("`rasteriser`"));
     }
 
     #[test]

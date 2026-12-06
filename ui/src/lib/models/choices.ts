@@ -5,6 +5,13 @@ export type RoleChoices = Readonly<Record<string, string>>;
 export type TaskContext = { task: TaskDescriptor; worker: WorkerInfo };
 type ChoiceField = { role: string; ids: readonly string[]; defaultId?: string };
 
+export const SECONDARY_PARAMETERS = [
+  { name: 'cutout', omitDefault: false, preferredAllowed: 'isnet' },
+  { name: 'rasteriser', omitDefault: true, preferredAllowed: undefined }
+] as const;
+type SecondaryParameter = (typeof SECONDARY_PARAMETERS)[number]['name'];
+export type ChoiceParameter = 'model' | SecondaryParameter;
+
 const primaryTasks = [IMAGE_TASK, SHAPE_TASK, REVIEW_TASK, RIG_TASK, ANIMATION_TASK];
 
 function taskKind(name: string) {
@@ -16,25 +23,32 @@ export function taskModelIds(task: TaskDescriptor) {
   return [...new Set([...(task.model ? [task.model] : []), ...(task.models ?? [])])];
 }
 
-function cutoutSchema(task: TaskDescriptor) {
+function secondaryChoiceField(
+  task: TaskDescriptor,
+  name: SecondaryParameter
+): ChoiceField | undefined {
   const schema = task.params_schema as {
-    properties?: { cutout?: { enum?: unknown; default?: unknown } };
+    properties?: Partial<Record<SecondaryParameter, { enum?: unknown; default?: unknown }>>;
   };
-  const field = schema.properties?.cutout;
+  const field = schema.properties?.[name];
   const ids = Array.isArray(field?.enum)
     ? [...new Set(field.enum.filter((id): id is string => typeof id === 'string'))]
     : [];
-  return { field, ids };
+  if (!ids.length) return undefined;
+  const defaultId =
+    typeof field?.default === 'string' && ids.includes(field.default) ? field.default : undefined;
+  return { role: name, ids, defaultId };
 }
 
 export function modelRole(worker: WorkerInfo, model: ModelDescriptor): string {
+  if (model.role != null) return model.role;
   const task = worker.manifest?.tasks.find((task) => taskModelIds(task).includes(model.id));
-  const cutout = worker.manifest?.tasks.some((task) => cutoutSchema(task).ids.includes(model.id));
-  return (
-    model.role ??
-    (task ? taskKind(task.name) : cutout ? 'cutout' : worker.manifest?.name) ??
-    worker.name
+  const primary = task && taskKind(task.name);
+  if (primary) return primary;
+  const secondary = SECONDARY_PARAMETERS.find(({ name }) =>
+    worker.manifest?.tasks.some((task) => secondaryChoiceField(task, name)?.ids.includes(model.id))
   );
+  return secondary?.name ?? worker.manifest?.name ?? worker.name;
 }
 
 export function workerTasks(workers: readonly WorkerInfo[]): TaskContext[] {
@@ -69,19 +83,14 @@ export function taskChoiceFields({ task, worker }: TaskContext) {
     defaultId: models.find(({ id }) => id === task.model)?.id
   };
 
-  const { field, ids } = cutoutSchema(task);
-  const cutout: ChoiceField | undefined = ids.length
-    ? {
-        role: 'cutout',
-        ids,
-        defaultId:
-          typeof field?.default === 'string' && ids.includes(field.default)
-            ? field.default
-            : undefined
-      }
-    : undefined;
+  const fields: Partial<Record<ChoiceParameter, ChoiceField>> = { model };
+  for (const { name } of SECONDARY_PARAMETERS) fields[name] = secondaryChoiceField(task, name);
+  return fields;
+}
 
-  return { model, cutout };
+export function selectableChoiceField(context: TaskContext | undefined, param: ChoiceParameter) {
+  const field = context && taskChoiceFields(context)[param];
+  return field && field.ids.length > 1 ? field : undefined;
 }
 
 export function selectedId(field: ChoiceField, choices: RoleChoices) {
@@ -121,9 +130,16 @@ export function roleDefaults(contexts: readonly TaskContext[]): RoleChoices {
 export function choiceParams(context: TaskContext | undefined, choices: RoleChoices) {
   if (!context) return {};
   const fields = taskChoiceFields(context);
+  const params: Partial<Record<ChoiceParameter, string>> = {};
   const model = fields.model && context.task.models?.length && selectedId(fields.model, choices);
-  const cutout = fields.cutout && selectedId(fields.cutout, choices);
-  return { ...(model ? { model } : {}), ...(cutout ? { cutout } : {}) };
+  if (model) params.model = model;
+  for (const { name, omitDefault } of SECONDARY_PARAMETERS) {
+    const field = fields[name];
+    if (!field) continue;
+    const id = selectedId(field, choices);
+    if (id && (!omitDefault || id !== field.defaultId)) params[name] = id;
+  }
+  return params;
 }
 
 export function withStepChoices(

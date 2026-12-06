@@ -52,6 +52,7 @@ recommendations waiting for their review.
 | [0035](0035-int8-convrot-weights-without-comfyui.md) | INT8 ConvRot weights of FLUX 3 Klein and TRELLIS.2 are read by the workers, without ComfyUI, for the 8 GB card workflow | Accepted · measured on an 8 GB card |
 | [0037](0037-linux-packages-come-first-and-stay-small.md) | Native packages start with Linux: static binaries in a small package; engines and models are fetched, never bundled | Accepted |
 | [0038](0038-an-export-drops-the-walls-nobody-sees.md) | An export drops the walls nobody sees, and closes its openings on request | Accepted |
+| [0039](0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) | nvdiffrast may be added by whoever builds the shape worker, and a request chooses it | Accepted |
 | [0043](0043-a-worker-answers-only-the-control-plane.md) | A worker refuses requests with an `Origin` header or a body that is not JSON, and listens on this machine only unless told otherwise | Accepted |
 | [0044](0044-the-interface-is-served-with-a-content-security-policy.md) | Every answer forbids framing and sniffing; the interface loads only what the control plane serves, its one inline script allowed by hash | Accepted |
 

@@ -5,7 +5,8 @@ sidebar:
   label: "0017 Shape worker"
 ---
 
-**Status:** Accepted · amended by [0030](0030-shape-cutout-choice.md) · **Date:** 2026-12-05
+**Status:** Accepted · amended by [0030](0030-shape-cutout-choice.md) and
+[0039](0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) · **Date:** 2026-12-05
 
 ## Context
 

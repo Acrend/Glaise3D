@@ -110,6 +110,7 @@
   class="managed-model"
   class:compact
   class:active
+  class:fileless={!entry.hasFiles}
   data-model-id={model.id}
   data-state={entry.state}
   aria-labelledby={id}
@@ -130,38 +131,44 @@
       {:else}
         <span>{model.licence.name}</span>
       {/if}
-      <span class="fit" data-fit={fit}>
-        {#if fit === 'none' || fit === 'reduced'}<Icon name="warning" />{/if}
-        {t(fitLabel[fit])}
-      </span>
+      {#if entry.hasFiles}
+        <span class="fit" data-fit={fit}>
+          {#if fit === 'none' || fit === 'reduced'}<Icon name="warning" />{/if}
+          {t(fitLabel[fit])}
+        </span>
+      {/if}
     </div>
   </div>
 
-  <div class="model-size num">
-    {#if entry.files && entry.files.state !== 'missing'}
-      <span>{t('filesSizeOnDisk', { size: diskSize(entry.files.disk_mb) })}</span>
-    {/if}
-    {#if entry.files?.state !== 'complete'}
-      <span>
-        {left === undefined
-          ? t('filesSizeUnknown')
-          : t('filesSizeToDownload', { size: diskSize(left) })}
-      </span>
-    {/if}
-  </div>
+  {#if entry.hasFiles}
+    <div class="model-size num">
+      {#if entry.files && entry.files.state !== 'missing'}
+        <span>{t('filesSizeOnDisk', { size: diskSize(entry.files.disk_mb) })}</span>
+      {/if}
+      {#if entry.files?.state !== 'complete'}
+        <span>
+          {left === undefined
+            ? t('filesSizeUnknown')
+            : t('filesSizeToDownload', { size: diskSize(left) })}
+        </span>
+      {/if}
+    </div>
+  {/if}
 
   <div class="row-actions">
-    <span class="file-state" role="status">
-      {#if entry.state === 'complete'}<Icon name="check" />
-      {:else if entry.state === 'running'}<span class="pending-ring" aria-hidden="true"></span>
-      {:else}<i aria-hidden="true"></i>{/if}
-      {t(fileLabels[entry.state])}
-    </span>
+    {#if entry.hasFiles}
+      <span class="file-state" role="status">
+        {#if entry.state === 'complete'}<Icon name="check" />
+        {:else if entry.state === 'running'}<span class="pending-ring" aria-hidden="true"></span>
+        {:else}<i aria-hidden="true"></i>{/if}
+        {t(fileLabels[entry.state])}
+      </span>
+    {/if}
 
     {#if chooseRole}
       <ModelUse role={chooseRole} id={model.id} title={model.title} {active} />
     {/if}
-    {#if !confirming}
+    {#if entry.hasFiles && !confirming}
       <div class="actions">
         <button
           class="btn tiny ghost download"
@@ -265,6 +272,9 @@
   }
   .managed-model.active {
     border-color: var(--accent);
+  }
+  .managed-model.fileless {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .managed-model.compact {
     gap: 4px 10px;
@@ -407,6 +417,9 @@
     .row-actions {
       grid-column: 1 / -1;
       justify-content: flex-start;
+    }
+    .fileless .row-actions {
+      grid-column: auto;
     }
     .model-size {
       max-width: 25vw;

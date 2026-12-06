@@ -5,6 +5,7 @@ import {
   selectedId,
   taskChoiceFields,
   workerTasks,
+  type ChoiceParameter,
   type RoleChoices,
   type TaskContext
 } from '../models/choices';
@@ -47,7 +48,7 @@ export const choices = {
     return Object.fromEntries(result);
   },
 
-  forTask(context: TaskContext, param: 'model' | 'cutout') {
+  forTask(context: TaskContext, param: ChoiceParameter) {
     const field = taskChoiceFields(context)[param];
     return field && selectedId(field, saved);
   },

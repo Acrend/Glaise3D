@@ -107,7 +107,8 @@ const SHAPE_SETTING_KEYS = [
   'crisp_metal',
   'remove_hidden_walls',
   'loose_pieces',
-  'close_openings'
+  'close_openings',
+  'rasteriser'
 ] as const;
 type ShapeSetting = (typeof SHAPE_SETTING_KEYS)[number];
 const SHAPE_CLEANING_COUNTS = ['hidden_face_count', 'open_edge_count'] as const;
@@ -139,7 +140,7 @@ export function shapeSettingFacts(
   task: string,
   metadata: Record<string, unknown> | undefined,
   params: unknown
-): [ShapeSetting, number | boolean][] {
+): [ShapeSetting, number | boolean | string][] {
   if (!isShapeTask(task) || !metadata) return [];
   const {
     texture_size,
@@ -148,7 +149,8 @@ export function shapeSettingFacts(
     crisp_metal,
     remove_hidden_walls,
     loose_pieces,
-    close_openings
+    close_openings,
+    rasteriser
   } = metadata;
   const requested = params as { preset?: unknown; texture_size?: unknown } | null;
   const preset = (metadata.preset ?? requested?.preset) === 'game' ? 'game' : 'all_round';
@@ -173,6 +175,10 @@ export function shapeSettingFacts(
     close_openings:
       close_openings === true
         ? !(typeof metadata.open_edge_count === 'number' && metadata.open_edge_count > 0)
+        : undefined,
+    rasteriser:
+      typeof rasteriser === 'string' && rasteriser !== '' && rasteriser !== 'glaise'
+        ? rasteriser
         : undefined
   };
   return SHAPE_SETTING_KEYS.flatMap((key) => {

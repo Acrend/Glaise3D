@@ -101,6 +101,21 @@ docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
 build from the sources compiles the CUDA extensions of TRELLIS.2, llama.cpp and flash-attn: it
 takes about twenty minutes.
 
+### nvdiffrast, for research and evaluation
+
+The 3D worker draws its textures with a rasteriser of its own. A worker built from the sources
+can also have NVIDIA's nvdiffrast, the one TRELLIS.2 was written with:
+
+```sh
+GLAISE_NVDIFFRAST=1 task up:gpu
+```
+
+The build then compiles it, for a few more minutes. **Its licence allows research and evaluation
+only.** Building it is accepting that licence for this machine; the published images never
+contain it. The 3D model form then offers a **Rasteriser** choice, and a model exported with
+nvdiffrast, with everything made from it, is marked as not for commercial use. The reasons are
+in [ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md).
+
 If a worker cannot start because the GPU is not available to Docker, see
 [Troubleshooting](troubleshooting.md).
 

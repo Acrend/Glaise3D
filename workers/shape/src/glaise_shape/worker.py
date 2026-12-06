@@ -18,6 +18,9 @@ report `requested_face_count`, the achieved `face_count`, the applied `yaw_degre
 settings used, what the cleaning removed (`hidden_face_count`) and left (`open_edge_count`), and
 what the projection of the source picture did (`reprojection`).
 
+`rasteriser` chooses what draws the textures and the views: the worker's own, or nvdiffrast in
+a worker that was built with it (ADR 0039). The result reports the one used.
+
 The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
 beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
 older generation) is made without the projection, and says so.
@@ -53,7 +56,7 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import picture, pixal, weights
+from . import picture, pixal, rasterise, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb
@@ -63,6 +66,45 @@ log = logging.getLogger(__name__)
 MODEL_ID = "trellis-2-4b"
 INT8_ID = f"{MODEL_ID}-int8"
 SHAPE_MODELS = (MODEL_ID, INT8_ID, pixal.PIXAL_ID)
+# What draws the textures and the views of an export (ADR 0039). They are declared like models
+# so that each comes with its licence, but there is nothing to download or to load: the worker's
+# own is this code, and nvdiffrast is in the image or is not.
+RASTERISERS = {
+    rasterise.OWN: Model(
+        id=rasterise.OWN,
+        title="Glaise3D rasteriser",
+        role="rasteriser",
+        summary="The worker's own, written with PyTorch. Nothing to install.",
+        licence=Licence("Apache-2.0", "allowed", "https://www.apache.org/licenses/LICENSE-2.0"),
+        vram_mb=0,
+        ram_mb=0,
+        parked_ram_mb=0,
+    ),
+    rasterise.NVDIFFRAST: Model(
+        id=rasterise.NVDIFFRAST,
+        title="nvdiffrast",
+        role="rasteriser",
+        summary="NVIDIA's rasteriser, the one TRELLIS.2 was written with. For research and "
+        "evaluation only: what is exported with it may not be used commercially.",
+        licence=Licence(
+            "NVIDIA Source Code License (non-commercial)",
+            "forbidden",
+            "https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt",
+        ),
+        vram_mb=0,
+        ram_mb=0,
+        parked_ram_mb=0,
+    ),
+}
+# Only what this image holds is offered: the schema of the tasks lists the same values, so a
+# worker built without nvdiffrast refuses it like any unknown value.
+INSTALLED_RASTERISERS = rasterise.installed()
+RasteriserId = Literal[INSTALLED_RASTERISERS]  # type: ignore[valid-type]
+RASTERISER = {
+    "description": "What draws the textures and the views of the export. `glaise` is the "
+    "worker's own rasteriser; `nvdiffrast` exists only in a worker built with it, and forbids "
+    "commercial use of the result."
+}
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
 SEED = {"minimum": 0, "maximum": 4294967295}
@@ -172,6 +214,7 @@ class GenerateParams:
     remove_hidden_walls: bool = field(default=True, metadata=REMOVE_HIDDEN_WALLS)
     loose_pieces: float = field(default=0.001, metadata=LOOSE_PIECES)
     close_openings: bool = field(default=False, metadata=CLOSE_OPENINGS)
+    rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
     geometry_steps: int | None = field(default=None, metadata=GEOMETRY_STEPS)
     geometry_guidance: float | None = field(default=None, metadata=GEOMETRY_GUIDANCE)
 
@@ -198,6 +241,7 @@ class ExportParams:
     remove_hidden_walls: bool = field(default=True, metadata=REMOVE_HIDDEN_WALLS)
     loose_pieces: float = field(default=0.001, metadata=LOOSE_PIECES)
     close_openings: bool = field(default=False, metadata=CLOSE_OPENINGS)
+    rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
 
 
 class SamplingProgress:
@@ -314,6 +358,7 @@ class ShapeWorker(Worker):
         pixal.PIXAL,
         BIREFNET,
         RMBG,
+        *(RASTERISERS[name] for name in INSTALLED_RASTERISERS),
     ]
 
     def __init__(
@@ -334,6 +379,8 @@ class ShapeWorker(Worker):
         if model.role == "cutout":
             self._cutouts.load(model.id, job)
             return
+        if model.role == "rasteriser":
+            return  # code, not weights: there is nothing to bring into memory
         if model.id not in self._backends:
             raise InvalidParams(f"Unknown shape model {model.id!r}.")
         backend, find_weights = self._backends[model.id]
@@ -503,7 +550,9 @@ class ShapeWorker(Worker):
             loose_pieces=params.loose_pieces,
             close_openings=params.close_openings,
         )
-        exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
+        with rasterise.drawing_with(params.rasteriser):
+            exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
+        exported.facts["rasteriser"] = params.rasteriser
         model_path = job.output_dir / "model.glb"
         model_path.write_bytes(exported.glb)
         views_path = job.output_dir / "views.png"

@@ -11,11 +11,53 @@ one thing more, the triangle nearest to the camera where several overlap: `raste
 Conventions: `uv` is in [0, 1]; texel (row, column) has its centre at
 u = (column + 0.5) / size, v = (row + 0.5) / size. Row 0 is v = 0, which is also where glTF puts
 the first row of an image, so no flip is needed anywhere.
+
+A shape worker built with nvdiffrast (ADR 0039) can hand the three drawings to it for one job:
+`drawing_with` chooses, and everything that draws goes through this module, so nothing else
+knows which rasteriser answered.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
+
+from . import nvdiff
+
+# The rasterisers a job may ask for. The worker's own is always there.
+OWN = "glaise"
+NVDIFFRAST = "nvdiffrast"
+
+_engine: ContextVar[str] = ContextVar("rasteriser", default=OWN)
+
+
+class NotInstalled(Exception):
+    """The rasteriser asked for is not in this image."""
+
+
+def installed() -> tuple[str, ...]:
+    """The rasterisers this image can draw with, the default first."""
+    return (OWN, NVDIFFRAST) if nvdiff.installed() else (OWN,)
+
+
+def engine() -> str:
+    """The rasteriser that draws now."""
+    return _engine.get()
+
+
+@contextmanager
+def drawing_with(name: str) -> Iterator[None]:
+    """Draw with the rasteriser `name` inside the block, then with the one before it."""
+    if name not in installed():
+        raise NotInstalled(f"The rasteriser {name!r} is not installed in this worker.")
+    token = _engine.set(name)
+    try:
+        yield
+    finally:
+        _engine.reset(token)
+
 
 # Candidate (triangle, texel) pairs examined at once. Each costs about 50 bytes of scratch memory,
 # so this is well under a gigabyte, whatever the mesh and the texture size.
@@ -36,6 +78,8 @@ def rasterise_uv(uv: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -> 
     """
     import torch
 
+    if engine() == NVDIFFRAST:
+        return nvdiff.rasterise_uv(uv, faces, size)
     faces = faces.long()
     corners = uv.double()[faces] * size  # [F, 3, 2] in texel units: x is the column, y the row
     face_map = torch.full((size * size,), -1, dtype=torch.long, device=uv.device)
@@ -49,6 +93,8 @@ def rasterise_mask(xy: Any, faces: Any, size: int, max_pairs: int = MAX_PAIRS) -
     """The silhouette of a projected mesh. Depth and triangle order do not affect coverage."""
     import torch
 
+    if engine() == NVDIFFRAST:
+        return nvdiff.rasterise_mask(xy, faces, size)
     corners = xy.double()[faces.long()] * size
     mask = torch.zeros(size * size, dtype=torch.bool, device=xy.device)
     for _, pixels, _ in _covering_pairs(corners, size, max_pairs):
@@ -74,6 +120,8 @@ def rasterise_view(
     """
     import torch
 
+    if engine() == NVDIFFRAST:
+        return nvdiff.rasterise_view(xy, depth, faces, size)
     faces = faces.long()
     corners = xy.double()[faces] * size
     nearest, farthest = depth.min().double(), depth.max().double()

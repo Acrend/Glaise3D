@@ -16,6 +16,9 @@ services:
     build:
       context: .
       dockerfile: docker/workers/shape.Dockerfile
+      args:
+        # 1 adds nvdiffrast to the image built here (research and evaluation only, ADR 0039).
+        WITH_NVDIFFRAST: ${GLAISE_NVDIFFRAST:-0}
   judge:
     image: glaise3d-worker-judge:local
     build:

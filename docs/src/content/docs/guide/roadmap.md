@@ -116,7 +116,10 @@ set these choices for a size of card, and takes the Hugging Face token that some
 The cleaning of an export is back as well ([ADR
 0038](../decisions/0038-an-export-drops-the-walls-nobody-sees.md)): the walls no camera sees,
 which were half of the triangles and of the texture of every file, are removed, loose pieces go
-below a chosen share of the surface, and a model made for a rig has its openings closed.
+below a chosen share of the surface, and a model made for a rig has its openings closed. A 3D
+worker built from the sources may also have nvdiffrast, chosen per request and counted in the
+licence of what it makes ([ADR
+0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

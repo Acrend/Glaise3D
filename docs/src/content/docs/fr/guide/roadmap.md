@@ -129,7 +129,9 @@ Le nettoyage d'un export est revenu aussi ([ADR
 0038](../../decisions/0038-an-export-drops-the-walls-nobody-sees.md)) : les parois qu'aucune
 caméra ne voit, qui prenaient la moitié des triangles et de la texture de chaque fichier, sont
 retirées, les miettes partent sous une part choisie de la surface, et un modèle fait pour un rig
-a ses ouvertures rebouchées.
+a ses ouvertures rebouchées. Un worker 3D construit depuis les sources peut aussi recevoir
+nvdiffrast, choisi à chaque demande et compté dans la licence de ce qu'il produit ([ADR
+0039](../../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |

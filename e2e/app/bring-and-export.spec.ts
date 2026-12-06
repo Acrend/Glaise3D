@@ -258,3 +258,35 @@ test('Export again reports the changed cleaning settings on the new version', as
   await expect(card.getByText('Hidden walls kept', { exact: true })).toBeVisible();
   await expect(card.getByText('Open edges', { exact: true })).toBeVisible();
 });
+
+test('an export with nvdiffrast forbids commercial use of the new version', async ({ page }, testInfo) => {
+  const stage = page.getByRole('region', { name: 'Result' });
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(
+    `A rasteriser export teapot, ${testInfo.project.name} ${Date.now()}`,
+  );
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  const rasteriser = form.getByLabel('Rasteriser', { exact: true });
+  await expect(rasteriser).toHaveValue('glaise');
+  await rasteriser.selectOption('nvdiffrast');
+  await expect(form.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
+  await rasteriser.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, '42-rasteriser-1-choice');
+
+  await form.getByRole('button', { name: 'Export again' }).click();
+  await showSceneOnPhone(page);
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  const card = stage.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
+  await expect(card.getByText('Because of nvdiffrast', { exact: true })).toBeVisible();
+  await expect(card.getByText('Rasteriser', { exact: true })).toBeVisible();
+  await expect(card.getByText('nvdiffrast', { exact: true })).toBeVisible();
+  await screenshot(page, testInfo, '42-rasteriser-2-result');
+});

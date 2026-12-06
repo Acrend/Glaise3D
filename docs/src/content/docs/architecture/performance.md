@@ -138,7 +138,10 @@ a second. The 3.8 GB is the highest value over all these jobs, not one per job.
 - **The judge's footprint.** A judgement takes seconds, but the largest judge holds 20.6 GB of
   VRAM and pushes everything else out to run.
 - **Exports.** Unwrapping, baking and reprojection run for 20 to 60 seconds per version. The
-  freely licensed rasteriser currently doubles a measured export (93 s against 47 s).
+  prototype's freely licensed rasteriser doubled a measured export (93 s against 47 s). The
+  rewrite's costs 3 to 7 s more than nvdiffrast on a game export, almost nothing on an all-round
+  one, and up to half a minute on an export of 2 million triangles, nearly all of it in the
+  search of the hidden walls ([hardware](../guide/hardware.md)).
 
 The control plane itself is not a bottleneck. Rust was chosen for structure, typed state machines
 and a single binary ([ADR 0005](../decisions/0005-rust-control-plane-python-model-plane.md)); nobody
@@ -168,7 +171,7 @@ Each item that is not done is a hypothesis until its measurement exists.
 | 4 | Order the queue to avoid switching models when jobs allow it | Less time spent loading | Not done |
 | 5 | Make restarting a worker a normal action of the control plane | No stuck state after a leftover allocation | Not done |
 | 6 | Test for leaks in the worker SDK: memory returns to its baseline after repeated load, run and unload cycles | Leaks caught in review instead of overnight | Not done |
-| 7 | Bring the freely licensed rasteriser to the speed of the restricted one | A fully open chain that costs nothing in time | Not done |
+| 7 | Bring the freely licensed rasteriser to the speed of the restricted one | A fully open chain that costs nothing in time | Mostly done: the textures bake as fast; the search of the hidden walls is 4 to 6 times slower, a few seconds per export |
 | 8 | Offer quantised variants of the models where quality holds | The 8 and 12 GB tiers of the [hardware](../guide/hardware.md) page | Done for the image models (NF4 and GGUF files); the other roles have none |
 | 9 | Push progress as events instead of polling | A more responsive interface; negligible on total time | Done towards the interface (server-sent events); workers are polled, by design |
 

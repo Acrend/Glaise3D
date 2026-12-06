@@ -26,7 +26,8 @@
 
   const list = $derived(new Intl.ListFormat(language.current));
   const digits = $derived(new Intl.NumberFormat(language.current));
-  const complete = $derived(workflow.installed === workflow.models.length);
+  const managed = $derived(workflow.models.filter(({ hasFiles }) => hasFiles).length);
+  const complete = $derived(workflow.installed === managed);
   const downloading = $derived(workflow.models.some(({ state }) => state === 'running'));
   const busy = $derived(
     submitting ||
@@ -92,7 +93,7 @@
     <span class="count num">
       {t('workflowInstalled', {
         installed: digits.format(workflow.installed),
-        total: digits.format(workflow.models.length)
+        total: digits.format(managed)
       })}
     </span>
   </header>
@@ -100,23 +101,27 @@
   <p class="description">{t(workflow.description)}</p>
 
   <ul>
-    {#each workflow.models as { model, files, state, fetch } (model.id)}
+    {#each workflow.models as { model, files, state, fetch, hasFiles } (model.id)}
       {@const left = leftToDownloadMb(model, files)}
       <li data-state={state}>
         <div class="model">
-          <span
-            class="dot"
-            role="img"
-            aria-label={t(fileLabels[state])}
-            title={t(fileLabels[state])}
-          ></span>
+          {#if hasFiles}
+            <span
+              class="dot"
+              role="img"
+              aria-label={t(fileLabels[state])}
+              title={t(fileLabels[state])}
+            ></span>
+          {/if}
           <span class="model-name">{model.title}</span>
-          {#if files && state === 'complete'}
-            <span class="size num">{diskSize(files.disk_mb)}</span>
-          {:else if left !== undefined}
-            <span class="size num">{diskSize(left)}</span>
-          {:else}
-            <span class="size">{t('filesSizeUnknown')}</span>
+          {#if hasFiles}
+            {#if files && state === 'complete'}
+              <span class="size num">{diskSize(files.disk_mb)}</span>
+            {:else if left !== undefined}
+              <span class="size num">{diskSize(left)}</span>
+            {:else}
+              <span class="size">{t('filesSizeUnknown')}</span>
+            {/if}
           {/if}
         </div>
         {#if fetch && state !== 'complete'}
