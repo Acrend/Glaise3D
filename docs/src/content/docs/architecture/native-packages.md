@@ -193,17 +193,22 @@ What the owner would have to provide for anything handed out on a Mac: an Apple 
 (99 USD a year) to sign and notarise the application, else Gatekeeper refuses to open it; and a Mac
 with Apple Silicon to test on.
 
-## Issues to open
+## Issues
 
-One issue per line, in this order:
+One issue per step or track, in the order they are meant to be taken:
 
-1. Linux step 1: release the control plane and the demo as archives.
-2. Windows W1: run and document the GPU path through WSL 2.
-3. macOS M1: document the Mac as a client of a GPU machine.
-4. Linux step 2: the control plane starts its workers (with the record that supersedes ADR 0014).
-5. Linux step 3: engines installed from the interface, and the compiled parts published.
-6. Linux step 4: align the engines on shared versions and measure the size gained.
-7. Linux step 5: an AppImage and a desktop entry.
-8. Windows W2 and macOS M2: native control plane and demo builds.
-9. macOS M3: measure the judge, the assembly and the image models on Metal.
-10. Windows W3: measure what a native Windows worker would take.
+| Order | Issue | Step or track |
+| --- | --- | --- |
+| 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives |
+| 2 | [#21](https://github.com/Acrend/Glaise3D/issues/21) | Windows W1: the GPU path through WSL 2 |
+| 3 | [#22](https://github.com/Acrend/Glaise3D/issues/22) | macOS M1: the Mac as a client of a GPU machine |
+| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers, with the record that supersedes ADR 0014 |
+| 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
+| 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
+| 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |
+| 8 | [#27](https://github.com/Acrend/Glaise3D/issues/27) | Windows W2 and macOS M2: native control plane and demo |
+| 9 | [#28](https://github.com/Acrend/Glaise3D/issues/28) | macOS M3: what runs on Apple Silicon |
+| 10 | [#29](https://github.com/Acrend/Glaise3D/issues/29) | Windows W3: what native Windows workers would take |
+
+Step 3 counts an engine's size the way a model's is counted. That accounting is being reworked in
+[#17](https://github.com/Acrend/Glaise3D/issues/17), so step 3 starts after it.
