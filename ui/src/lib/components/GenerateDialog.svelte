@@ -24,6 +24,7 @@
   import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
   import ModelSettings from './ModelSettings.svelte';
+  import PromptPresets from './PromptPresets.svelte';
   import RigChainFields from './RigChainFields.svelte';
 
   // The prompt, the size and the seed live in `imageDraft`: a finished image can fill them.
@@ -229,6 +230,7 @@
             placeholder={t('promptPlaceholder')}
             rows="4"></textarea>
         </div>
+        <PromptPresets bind:prompt={imageDraft.prompt} />
 
         <TaskModelSelect task={IMAGE_TASK} disabled={busy} />
         <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
@@ -304,7 +306,10 @@
         <ModelOptionsFields
           task={SHAPE_TASK}
           preset={settings.rig ? 'game' : settings.preset}
+          resolution={settings.resolution}
           bind:options={settings.options}
+          onPreset={(next) => (settings.preset = next)}
+          onResolution={(next) => (settings.resolution = next)}
         />
         <RigChainFields
           bind:rig={settings.rig}
