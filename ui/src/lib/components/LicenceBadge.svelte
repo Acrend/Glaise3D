@@ -22,7 +22,7 @@
 <!-- Three levels that differ in icon and words as well as colour, so the verdict never depends on colour alone. -->
 <span class="licence-badge {use}" class:compact>
   <Icon name={ICON[use]} />
-  {label ?? t(TEXT[use])}
+  <span class="licence-text">{label ?? t(TEXT[use])}</span>
 </span>
 
 <style>

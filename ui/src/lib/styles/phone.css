@@ -340,12 +340,16 @@
     padding: 0;
     justify-content: center;
   }
-  .lic-chip .badge {
+  .lic-chip .licence-badge {
     display: grid;
     width: 24px;
     height: 24px;
     overflow: hidden;
     padding: 3px;
+  }
+  /* The chip is an icon on a phone: its words are in the panel it opens. */
+  .lic-chip .licence-text {
+    display: none;
   }
   .lic-body {
     position: fixed;

@@ -601,7 +601,8 @@
       padding: 0 8px;
     }
     .tab-long,
-    .stage-top .badge-text {
+    .stage-top .badge-text,
+    .stage-top .lic-chip .licence-text {
       display: none;
     }
     .score-badge {

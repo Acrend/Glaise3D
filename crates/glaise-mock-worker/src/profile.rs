@@ -243,7 +243,7 @@ fn image_models() -> Vec<ModelDescriptor> {
                 url: Some("https://huggingface.co/black-forest-labs/flux-3-image-klein".into()),
                 commercial_use: CommercialUse::Conditional,
             },
-            memory: MemoryNeed { vram_mb: 18_400, ram_mb: 40_000 },
+            memory: MemoryNeed { vram_mb: 13_400, ram_mb: 40_000 },
             download_mb: Some(37_683),
             access_url: Some("https://huggingface.co/black-forest-labs/flux-3-image-klein".into()),
             ..base.clone()
