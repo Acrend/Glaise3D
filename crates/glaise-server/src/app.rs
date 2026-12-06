@@ -48,6 +48,10 @@ pub struct App {
     pub access: Access,
     /// The Hugging Face token entered in the interface.
     pub hugging_face: TokenStore,
+    /// Held by an import of the prototype library from the moment it reads what is already
+    /// here until it has stored what it copied: two at once would both import the same items.
+    /// An async lock, so that a request waiting for it holds no thread of the server.
+    pub(crate) importing: Arc<Mutex<()>>,
     stopping: watch::Sender<bool>,
 }
 
@@ -102,6 +106,7 @@ impl App {
             moving_models: InFlight::default(),
             access: Access::new(gate),
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
+            importing: Arc::default(),
             stopping: watch::channel(false).0,
             store,
             config,
