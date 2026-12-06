@@ -41,7 +41,13 @@ export default defineConfig({
       },
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       editLink: { baseUrl: `${repository}/edit/main/docs/` },
-      customCss: ['./src/styles/custom.css'],
+      // The fonts of the landing page and of the studio, then the theme that uses them.
+      customCss: [
+        '@fontsource-variable/fraunces',
+        '@fontsource-variable/jetbrains-mono',
+        '@fontsource-variable/manrope',
+        './src/styles/custom.css',
+      ],
       plugins: [starlightGitHubAlerts()],
       sidebar: [
         {
