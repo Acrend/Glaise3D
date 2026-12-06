@@ -144,7 +144,12 @@ fait, dans quelle version le reste est prévu, et ce qu'il est proposé de laiss
 
 Après la 1.0.0 : des paquets installables pour Linux, Windows et macOS. Leur forme est
 volontairement [laissée ouverte](../../decisions/0014-desktop-packaging-stays-open.md) tant que
-l'application ne tourne pas bien en conteneurs.
+l'application ne tourne pas bien en conteneurs. La page des
+[paquets natifs](../../architecture/native-packages.md) (en anglais) planifie Linux d'abord, en
+quatre étapes (le plan de contrôle en archive, le plan de contrôle qui lance ses workers, des
+environnements de workers gérés, puis un paquet qu'un utilisateur installe), et liste les pistes
+ouvertes pour Windows (WSL 2 d'abord) et macOS (un client d'une machine à GPU d'abord, puis ce que
+Metal sait faire tourner).
 
 Pistes regardées et pas commencées, aucune n'est décidée :
 

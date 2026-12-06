@@ -74,6 +74,7 @@ export default defineConfig({
             { slug: 'architecture/run-modes' },
             { slug: 'architecture/images-and-builds' },
             { slug: 'architecture/performance' },
+            { slug: 'architecture/native-packages' },
           ],
         },
         {

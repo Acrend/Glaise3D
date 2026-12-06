@@ -132,7 +132,10 @@ the rest is planned, and what is proposed to be left out of 1.0.
 
 After 1.0.0: installable packages for Linux, Windows and macOS. Their form is deliberately
 [left open](../decisions/0014-desktop-packaging-stays-open.md) until the application runs well in
-containers.
+containers. The [native packages](../architecture/native-packages.md) page plans Linux first, in four
+steps (the control plane as an archive, the control plane starting its workers, managed worker
+environments, then a package a desktop user installs), and lists the tracks open for Windows (WSL 2
+first) and macOS (a client of a GPU machine first, then what Metal can run).
 
 Candidates looked at and not started, none of them decided:
 
