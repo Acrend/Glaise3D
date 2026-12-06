@@ -43,6 +43,21 @@ export function workerTasks(workers: readonly WorkerInfo[]): TaskContext[] {
   );
 }
 
+/**
+ * The choice of model that the chip of a worker offers in the header: the one of its main task
+ * (the first of `primaryTasks` that it runs, else its first task). Undefined when the worker has
+ * no task with a model.
+ */
+export function workerModelChoice(worker: WorkerInfo) {
+  const contexts = workerTasks([worker]);
+  const main =
+    primaryTasks
+      .map((name) => contexts.find(({ task }) => task.name === name))
+      .find((context) => context !== undefined) ?? contexts[0];
+  const field = main && taskChoiceFields(main).model;
+  return main && field ? { ...main, field } : undefined;
+}
+
 export function taskChoiceFields({ task, worker }: TaskContext) {
   const models = (worker.manifest?.models ?? []).filter(({ id }) =>
     taskModelIds(task).includes(id)

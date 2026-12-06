@@ -487,6 +487,9 @@ export const en = {
   demoExplanation:
     'Demo mode: the results are simulated. No AI model runs and the image and the 3D model are placeholders.',
   workersLabel: 'Workers',
+  workerChipLabel: '{stage}: {model}, {state}. Choose the model',
+  workerChooseModel: 'Model for new {stage} jobs',
+  workerManageModels: 'Download and manage the models',
   workerUnreachable: 'unreachable',
   workerIdle: 'idle',
   workerWorking: 'working',

@@ -22,8 +22,12 @@ The 3D viewer fills the centre and stays for the whole session. A tab per stage 
 model, rig and animation) sits above it, and the library, with thumbnails, is beside it. The
 header holds the **Generate** button, the workers with their state (idle, working,
 unreachable), the memory gauges, the Models window, the colour palette and the language
-(English or Français), and the version. Until you open a creation, the viewer says "From idea to
-object".
+(English or Français), and the version. The chip of a worker names the model chosen for its
+main task: making a picture for the image worker, a 3D model for the shape worker. A click on it
+lists the models of that task, with their licence and whether they are downloaded, and chooses
+one. The other tasks of a worker, such as editing a picture or drawing a piece, keep their own
+choice in the Models window, which is also where a phone chooses. Until you open a creation, the
+viewer says "From idea to object".
 
 ## Generate a picture
 

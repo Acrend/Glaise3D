@@ -556,10 +556,20 @@
   text-overflow: ellipsis;
   font-weight: 700;
 }
+/* Each chip is a button in an item of the list: the item is what shrinks. */
+.workers > li {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .sys .chip {
   flex: 0 1 auto;
   min-width: 0;
-  cursor: default;
+  max-width: 100%;
+  text-align: left;
+}
+.sys .chip[aria-expanded='true'] {
+  border-color: var(--accent);
 }
 .sys .chip > svg {
   width: 15px;
@@ -624,7 +634,7 @@
 }
 /* Leave room for both gauges when another worker appears during startup. */
 @container sys (max-width: 860px) {
-  .workers:has(.chip:nth-child(6)) .chip .chip-kind {
+  .workers:has(li:nth-child(6)) .chip .chip-kind {
     display: none;
   }
 }
