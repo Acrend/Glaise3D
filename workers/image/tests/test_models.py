@@ -37,6 +37,10 @@ class RoutingBackend(FakeBackend):
         self.opened_with.append(("flux3", (path, pup, checkpoint)))
         return self.pipeline
 
+    def open_flux3_int8(self, path: Path, comfy: Path) -> FakePipeline:
+        self.opened_with.append(("flux3-int8", (path, comfy)))
+        return self.pipeline
+
     def open_qwen(self, path: Path) -> FakePipeline:
         self.opened_with.append(("qwen", (path,)))
         return self.pipeline
@@ -132,6 +136,7 @@ def test_the_manifest_is_valid_and_the_engine_refuses_a_model_a_task_does_not_li
         ("flux-3-klein-fp8r", "flux3"),
         ("qwen-image-2.1-turbo", "qwen"),
         ("flux-3-klein-nvfp4", "flux3"),
+        ("flux-3-klein-int8", "flux3-int8"),
     ],
 )
 def test_each_model_is_opened_by_its_own_loader(routed, tmp_path, model_id, opener):
@@ -169,6 +174,27 @@ def test_flux3_checkpoints_come_from_the_variant_folder(routed, tmp_path):
         _, (_, _, checkpoint) = backend.opened_with[-1]
         assert checkpoint == expected, model_id
         worker.unload()
+
+
+def test_the_int8_version_reads_the_comfy_files_and_skips_the_bf16_weights(routed, tmp_path):
+    worker, backend = routed
+    model = flux3.INT8
+    worker.load(model, job_for(tmp_path, model))
+    assert backend.opened_with == [("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1"))]
+    config, comfy = model.repos
+    assert config.folders == ("vae/",)
+    assert not [f for f in config.files if f.endswith(".safetensors")]
+    assert all("int8" in f and "convrot" in f for f in comfy.files)
+    assert flux3.PUP not in model.repos  # no prompt upsampler
+
+
+def test_the_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
+    # The control plane's budget there: 8 GB less 1 GB of VRAM, 32 GB less 4 GB of RAM at most.
+    model = flux3.INT8
+    assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None
+    assert model.reduced_vram_mb <= 8192 - 1024
+    assert model.reduced_ram_mb <= 32768 - 4096
+    assert model.parked_ram_mb < model.ram_mb
 
 
 def test_a_second_model_is_opened_after_the_first_has_left(routed, tmp_path):

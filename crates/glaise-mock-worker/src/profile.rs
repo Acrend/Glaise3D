@@ -249,6 +249,30 @@ fn image_models() -> Vec<ModelDescriptor> {
             ..base.clone()
         },
         ModelDescriptor {
+            id: "flux-3-klein-int8".into(),
+            title: "FLUX 3 Klein INT8 (simulated)".into(),
+            variant_of: Some("flux-3-klein".into()),
+            variant: Some("int8".into()),
+            summary: Some(
+                "INT8 transformer and encoder, without prompt rewriting: for 8 GB cards.".into(),
+            ),
+            licence: Licence {
+                name: "FLUX Kommunity License v1.0".into(),
+                url: Some(
+                    "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+                ),
+                commercial_use: CommercialUse::Conditional,
+            },
+            memory: MemoryNeed { vram_mb: 7_500, ram_mb: 16_000 },
+            parked_ram_mb: 12_500,
+            reduced_memory: Some(MemoryNeed { vram_mb: 4_000, ram_mb: 16_000 }),
+            download_mb: Some(10_524),
+            access_url: Some(
+                "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+            ),
+            ..base.clone()
+        },
+        ModelDescriptor {
             id: "qwen-image-2.1-turbo".into(),
             title: "Qwen-Image 2.1 Turbo (simulated)".into(),
             summary: Some("Follows prompts closely with an illustrated look.".into()),
@@ -289,6 +313,18 @@ fn shape_models() -> Vec<ModelDescriptor> {
     };
     vec![
         base.clone(),
+        ModelDescriptor {
+            id: "trellis-2-4b-int8".into(),
+            title: "TRELLIS.2-4B INT8 (simulated)".into(),
+            variant_of: Some(shape::MODEL.into()),
+            variant: Some("int8".into()),
+            summary: Some("INT8 flows from 1024 up, for 8 GB of VRAM and 32 GB of RAM.".into()),
+            memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
+            parked_ram_mb: 12_500,
+            reduced_memory: Some(MemoryNeed { vram_mb: 5_800, ram_mb: 23_800 }),
+            download_mb: Some(8_260),
+            ..base.clone()
+        },
         ModelDescriptor {
             id: "pixal3d".into(),
             title: "Pixal3D (simulated)".into(),

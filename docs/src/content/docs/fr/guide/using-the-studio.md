@@ -234,14 +234,15 @@ complète », « Tient en mode réduit »). Un modèle qui dépasse le budget es
 grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer les fichiers**. Ce
 qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.md).
 
-En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la
-chaîne par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui
-autorisent l'usage commercial, une pour une carte de 8 Go, et d'autres. Chaque carte dit ce qui
-est installé et ce qui reste à télécharger, et **Utiliser ce workflow** règle d'un coup le modèle
-de chaque étape. Une étape peut encore recevoir un autre modèle là où elle est demandée : la
-liste **Modèle** se trouve à côté du bouton d'une image, d'un modèle 3D, d'une relecture, d'un
-rig ou d'une animation. La section **Compte Hugging Face** reçoit le jeton que certains modèles
-demandent ([installation](installing.md#le-jeton-hugging-face)).
+En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la chaîne
+par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui autorisent
+l'usage commercial, une pour une carte de 8 Go (FLUX 3 Klein et TRELLIS.2 en INT8, pour 8 Go de VRAM
+et 32 Go de RAM : le prompt n'est pas réécrit et les modèles 3D partent de 1024), et d'autres.
+Chaque carte dit ce qui est installé et ce qui reste à télécharger, et **Utiliser ce workflow**
+règle d'un coup le modèle de chaque étape. Une étape peut encore recevoir un autre modèle là où elle
+est demandée : la liste **Modèle** se trouve à côté du bouton d'une image, d'un modèle 3D, d'une
+relecture, d'un rig ou d'une animation. La section **Compte Hugging Face** reçoit le jeton que
+certains modèles demandent ([installation](installing.md#le-jeton-hugging-face)).
 
 Le bouton **Palette de couleurs** ouvre les apparences : trois habillages (Atelier, Planche,
 Galet) pour les formes et les titres, vingt palettes pour les couleurs, et **Personnalisée**, une

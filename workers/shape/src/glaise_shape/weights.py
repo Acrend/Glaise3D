@@ -59,6 +59,36 @@ REPOS = (
     ),
 )
 
+# The INT8 ConvRot flows that Comfy-Org repackaged from TRELLIS.2 (MIT), read without ComfyUI
+# (ADR 0035): four of the five flows in 5.3 GB instead of 13 GB. The texture flow of the 512 grid
+# is not there, so this version starts at 1024. The configurations, the decoders and the image
+# encoder still come from the repositories above.
+INT8_FLOW_FILE = "diffusion_models/trellis_2_int8_convrot.safetensors"
+INT8_REPOS = (
+    replace(
+        REPOS[0],
+        files=(
+            "pipeline.json",
+            *(
+                f"ckpts/{name}.json"
+                for name in (
+                    "ss_flow_img_dit_1_3B_64_bf16",
+                    "slat_flow_img2shape_dit_1_3B_512_bf16",
+                    "slat_flow_img2shape_dit_1_3B_1024_bf16",
+                    "slat_flow_imgshape2tex_dit_1_3B_1024_bf16",
+                )
+            ),
+            *SLAT_DECODERS,
+        ),
+    ),
+    *REPOS[1:],
+    Repo(
+        "Comfy-Org/TRELLIS.2",
+        files=(INT8_FLOW_FILE,),
+        revision="430a9d09b2416687018c8fe8edced2ad4858a439",
+    ),
+)
+
 FindWeights = Callable[[Job], Folders]
 
 
@@ -120,3 +150,9 @@ def ensure_pixal_weights(job: Job) -> tuple[Folders, Path, Path]:
     """The reused TRELLIS.2 files and Pixal's own flow and camera checkpoints."""
     trellis, decoder, encoder, flow, moge = ensure_repos(job, PIXAL_REPOS)
     return Folders(trellis, decoder, encoder), flow / PIXAL_FLOW_FILE, moge / MOGE_FILE
+
+
+def ensure_int8_weights(job: Job) -> Folders:
+    """The TRELLIS.2 files less its BF16 flows, and the INT8 file that replaces them."""
+    trellis, decoder, encoder, flows = ensure_repos(job, INT8_REPOS)
+    return Folders(trellis, decoder, encoder, int8_flows=flows / INT8_FLOW_FILE)

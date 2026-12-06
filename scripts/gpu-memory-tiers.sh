@@ -12,6 +12,12 @@
 # less. One line per run: what happened, how
 # long it took and the peak the worker reported. The automatic budget is restored at the end.
 #
+# IMAGE_MODEL, SHAPE_MODEL and RAM_MB choose the models and the RAM budget of the runs, for
+# example the 8 GB card workflow on a machine of 32 GB:
+#
+#   IMAGE_MODEL=flux-3-klein-int8 SHAPE_MODEL=trellis-2-4b-int8 RAM_MB=27000 \
+#     scripts/gpu-memory-tiers.sh 6900
+#
 # It is a measuring tool, not a test: a run that fails for lack of memory is a result. The
 # figures in the hardware page of the documentation come from it. It needs a GPU, so it is not
 # part of CI.
@@ -19,9 +25,14 @@ set -eu
 cd "$(dirname "$0")/.."
 
 HOST_UID=$(id -u) HOST_GID=$(id -g) exec docker compose -f compose.dev.yaml run --rm -T \
-  -e TIERS="${1:-10800 6700}" e2e-app node --input-type=module -e '
+  -e TIERS="${1:-10800 6700}" -e IMAGE_MODEL="${IMAGE_MODEL:-}" -e SHAPE_MODEL="${SHAPE_MODEL:-}" \
+  -e RAM_MB="${RAM_MB:-}" e2e-app node --input-type=module -e '
 const base = process.env.APP_URL;
 const tiers = process.env.TIERS.split(/\s+/).filter(Boolean).map(Number);
+const choose = (model) => (model ? { model } : {});
+const imageModel = choose(process.env.IMAGE_MODEL);
+const shapeModel = choose(process.env.SHAPE_MODEL);
+const ramBudget = Number(process.env.RAM_MB) || null;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function api(path, init) {
@@ -71,22 +82,22 @@ console.log(`${before.hardware?.gpu}: ${before.hardware?.vram_total_mb} MiB of V
 try {
   for (const vram of tiers) {
     console.log(`\nVRAM budget ${vram} MiB`);
-    const saved = await send("PUT", "/api/v1/system/budget", { budget: { vram_mb: vram, ram_mb: before.budget.ram_mb } });
+    const saved = await send("PUT", "/api/v1/system/budget", { budget: { vram_mb: vram, ram_mb: ramBudget ?? before.budget.ram_mb } });
     if (!saved.response.ok) { console.log(`  the budget was refused: ${JSON.stringify(saved.body)}`); continue; }
     await unloadAll();
     const picture = await measure("picture 1024", {
       task: "image.generate",
-      params: { prompt: "a small wooden toy robot, studio light", width: 1024, height: 1024, seed: 5 },
+      params: { prompt: "a small wooden toy robot, studio light", width: 1024, height: 1024, seed: 5, ...imageModel },
     });
     await measure("picture 1024 again", {
       task: "image.generate",
-      params: { prompt: "a blue ceramic teapot with a bamboo handle", width: 1024, height: 1024, seed: 6 },
+      params: { prompt: "a blue ceramic teapot with a bamboo handle", width: 1024, height: 1024, seed: 6, ...imageModel },
     });
     if (!picture) continue;
     const image = picture.result.artefacts.find((a) => a.role === "image").path;
     // The game preset, then the heaviest export: 500,000 triangles and 4K textures.
     for (const [resolution, preset] of [[512, "game"], [1024, "game"], [1024, "all_round"], [1536, "game"], [1536, "all_round"]]) {
-      await measure(`3D ${resolution} ${preset}`, { task: "shape.generate", params: { image, resolution, preset, seed: 5 } });
+      await measure(`3D ${resolution} ${preset}`, { task: "shape.generate", params: { image, resolution, preset, seed: 5, ...shapeModel } });
     }
   }
 } finally {

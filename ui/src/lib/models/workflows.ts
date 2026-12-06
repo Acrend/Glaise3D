@@ -113,8 +113,10 @@ function preferredModel(id: WorkflowId, context: TaskContext) {
   if (id === 'aligned' && task.name === SHAPE_TASK) {
     return models.find(({ id }) => id === 'pixal3d');
   }
-  if (id === 'light' && task.name === IMAGE_TASK) {
-    return models.find(({ variant }) => variant?.toLowerCase() === 'nf4');
+  // The INT8 versions of FLUX 3 Klein and TRELLIS.2 are the ones planned for 8 GB of VRAM and
+  // 32 GB of RAM (ADR 0035).
+  if (id === 'light' && (task.name === IMAGE_TASK || task.name === SHAPE_TASK)) {
+    return models.find(({ variant }) => variant?.toLowerCase() === 'int8');
   }
   if (id === 'open') {
     const allowed = models.filter(({ licence }) => licence.commercial_use === 'allowed');
@@ -139,7 +141,7 @@ function resolveChoices(id: WorkflowId, contexts: readonly TaskContext[]) {
     if (
       !model &&
       ((id === 'aligned' && task.name === SHAPE_TASK) ||
-        (id === 'light' && task.name === IMAGE_TASK) ||
+        (id === 'light' && (task.name === IMAGE_TASK || task.name === SHAPE_TASK)) ||
         (id !== 'open' && (task.model || task.models?.length)))
     )
       return undefined;

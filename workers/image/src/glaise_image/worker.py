@@ -86,7 +86,8 @@ class ImageWorker(Worker):
         job.progress("loading", "Moving the model to the GPU", fraction=0.85)
         torch_memory.cap_vram(self.vram_budget_mb)
         if isinstance(self._pipe, flux3.ModularImagePipeline):
-            self._pipe.place()
+            # The stages take turns on the GPU: each one has what is usable less its margin.
+            self._pipe.place(self._usable_vram_mb() - TURN_MARGIN_MB)
         else:
             self._place_pipeline(model)
         self._on_gpu = True
@@ -105,6 +106,8 @@ class ImageWorker(Worker):
         job.progress("loading", label, fraction=0.6)
         path = paths[0]
         family = model.variant_of or model.id
+        if model == flux3.INT8:
+            return self.backend.open_flux3_int8(path, paths[1])
         if family == flux3.BASE.id:
             return self.backend.open_flux3(path, paths[1], flux3.checkpoint_path(model, paths))
         if family == qwen.BASE.id:
@@ -308,7 +311,10 @@ class ImageWorker(Worker):
         try:
             with self.backend.inference_mode():
                 if isinstance(self._pipe, flux3.ModularImagePipeline):
-                    job.progress("upsampling", "Rewriting the prompt", fraction=0.05)
+                    if self._pipe.rewrites_prompt:
+                        job.progress("upsampling", "Rewriting the prompt", fraction=0.05)
+                    else:
+                        job.progress("encoding", "Reading the prompt", fraction=0.05)
                     image = self._pipe.draw(
                         lambda step: report_step(step, start=0.45),
                         generator=self.backend.make_generator(seed),

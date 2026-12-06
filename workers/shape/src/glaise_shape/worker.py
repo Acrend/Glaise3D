@@ -50,14 +50,15 @@ from glaise_worker import (
 )
 
 from . import picture, pixal, weights
-from .backend import Latent, TrellisBackend
+from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb
 
 log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
-SHAPE_MODELS = (MODEL_ID, pixal.PIXAL_ID)
+INT8_ID = f"{MODEL_ID}-int8"
+SHAPE_MODELS = (MODEL_ID, INT8_ID, pixal.PIXAL_ID)
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
 SEED = {"minimum": 0, "maximum": 4294967295}
@@ -217,6 +218,34 @@ class SamplingProgress:
         )
 
 
+# TRELLIS.2 with its flows in INT8 ConvRot, for a machine with 8 GB of VRAM and 32 GB of RAM
+# (ADR 0035). NOT MEASURED YET (issue #30). VRAM: the same networks visit the GPU in turn, with
+# flows half as large, and the decoders that set the BF16 version's peaks are unchanged: its
+# figures are kept. RAM: the 13 GB of BF16 flows become 5.3 GB of INT8, and each flow is built
+# and converted alone, so the BF16 version's cold peak and rest are lowered by that difference
+# (estimates, to be measured with scripts/gpu-memory-tiers.sh).
+INT8 = Model(
+    id=INT8_ID,
+    title="TRELLIS.2 4B INT8",
+    role="shape",
+    variant_of=MODEL_ID,
+    variant="int8",
+    download_mb=8260,
+    summary="INT8 flows from 1024 up, for machines with 8 GB of VRAM and 32 GB of RAM.",
+    licence=Licence(
+        name="MIT, with DINOv3 under the DINOv3 License",
+        commercial_use="conditional",
+        url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
+    ),
+    vram_mb=15500,
+    ram_mb=24000,
+    parked_ram_mb=12500,
+    reduced_vram_mb=5800,
+    reduced_ram_mb=24000,
+    repos=weights.INT8_REPOS,
+)
+
+
 class ShapeWorker(Worker):
     name = "shape"
     # Measured on an RTX 5090 (5 December 2026) with scripts/gpu-memory-tiers.sh, PyTorch capped
@@ -252,6 +281,7 @@ class ShapeWorker(Worker):
             reduced_ram_mb=37500,
             repos=weights.REPOS,
         ),
+        INT8,
         pixal.PIXAL,
         BIREFNET,
         RMBG,
@@ -264,6 +294,7 @@ class ShapeWorker(Worker):
         self._cutouts = Cutouts()
         self._backends = {
             MODEL_ID: (self.backend, find_weights or weights.ensure_weights),
+            INT8_ID: (TrellisInt8Backend(), weights.ensure_int8_weights),
             pixal.PIXAL_ID: (pixal.PixalBackend(), weights.ensure_pixal_weights),
         }
         self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
@@ -335,8 +366,10 @@ class ShapeWorker(Worker):
         cut_out.save(cut_out_path, format="PNG")
         job.check()
 
-        # Pixal3D starts at 512 internally and always refines it in a second pass.
-        resolution = max(1024, params.resolution) if uses_pixal else params.resolution
+        # Pixal3D starts at 512 internally and always refines it in a second pass. The INT8
+        # version of TRELLIS.2 has no texture flow for the 512 grid.
+        from_1024 = uses_pixal or (job.model is not None and job.model.id == INT8_ID)
+        resolution = max(1024, params.resolution) if from_1024 else params.resolution
         sampling = SamplingProgress(resolution)
 
         def on_step(desc: str, done: int, total: int) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from glaise_shape import backend, weights
 from glaise_shape.backend import Latent
 
 
@@ -35,3 +36,50 @@ def test_a_latent_file_that_holds_pickled_objects_is_refused(tmp_path):
     )
     with pytest.raises(ValueError, match="pickle"):
         Latent.load(path)
+
+
+def test_the_int8_version_reads_its_flows_from_the_int8_file(monkeypatch, tmp_path):
+    built = []
+    monkeypatch.setattr(
+        backend,
+        "int8_flow",
+        lambda models, config, file, prefix: built.append((config.name, file, prefix)) or prefix,
+    )
+
+    class Models:
+        @staticmethod
+        def from_pretrained(path: str) -> str:
+            return f"read {path.rsplit('/', 1)[-1]}"
+
+    folders = backend.Folders(tmp_path / "t", tmp_path / "d", tmp_path / "e", tmp_path / "f.st")
+    names = {
+        "sparse_structure_flow_model": "ckpts/ss_flow",
+        "shape_slat_flow_model_512": "ckpts/shape_512",
+        "shape_slat_flow_model_1024": "ckpts/shape_1024",
+        "tex_slat_flow_model_512": "ckpts/tex_512",
+        "tex_slat_flow_model_1024": "ckpts/tex_1024",
+        "shape_slat_decoder": "ckpts/shape_dec",
+        "sparse_structure_decoder": "microsoft/TRELLIS-image-large/ckpts/ss_dec",
+    }
+    networks = backend.TrellisInt8Backend().read_networks(Models, folders, names)
+
+    assert networks == {
+        "sparse_structure_flow_model": "structure_model",
+        "shape_slat_flow_model_512": "img2shape_512",
+        "shape_slat_flow_model_1024": "img2shape",
+        "tex_slat_flow_model_1024": "shape2txt",
+        "shape_slat_decoder": "read shape_dec",
+        "sparse_structure_decoder": "read ss_dec",
+    }
+    assert {file for _, file, _ in built} == {tmp_path / "f.st"}
+    # The INT8 version downloads the configurations of the flows, not their BF16 weights.
+    trellis = weights.INT8_REPOS[0]
+    flows = [name for name in trellis.files if "_flow_" in name]
+    assert flows and all(name.endswith(".json") for name in flows)
+    assert weights.INT8_REPOS[-1].files == (weights.INT8_FLOW_FILE,)
+
+
+def test_the_int8_version_refuses_to_start_without_its_file(tmp_path):
+    folders = backend.Folders(tmp_path, tmp_path, tmp_path)
+    with pytest.raises(RuntimeError, match="INT8 file"):
+        backend.TrellisInt8Backend().read_networks(object(), folders, {})
