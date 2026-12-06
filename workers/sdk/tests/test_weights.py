@@ -604,3 +604,55 @@ def test_repositories_read_by_several_models_are_counted_once_in_the_total():
     small = Repo("o/m", folders=("encoder/",), files=("variants/small/model.bin",))
 
     assert weights.disk_mb([full, small, Repo("o/other")]) == 25
+
+
+# The tests above write real files in the snapshots. The Hub writes the content in `blobs` and
+# links to it from each snapshot: the size must follow the links, and count a blob once.
+
+
+def _put_as_the_hub_does(repo_id: str, files: dict[str, int], revision: str = "a" * 40) -> None:
+    """Lay files out as the Hub does: content in `blobs`, links to it in a snapshot."""
+    folder = weights.hub_cache() / ("models--" + repo_id.replace("/", "--"))
+    for index, (name, size) in enumerate(files.items()):
+        blob = folder / "blobs" / f"blob{index}"
+        blob.parent.mkdir(parents=True, exist_ok=True)
+        blob.write_bytes(b"x" * size)
+        link = folder / "snapshots" / revision / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(blob)
+
+
+def test_the_size_follows_the_links_of_the_hub_layout_and_counts_each_blob_once():
+    mib = 1024**2
+    _put_as_the_hub_does(
+        "o/shared",
+        {
+            "vae/model.safetensors": 1 * mib,
+            "variants/small/model.safetensors": 2 * mib,
+            "variants/large/model.safetensors": 4 * mib,
+            "extra/unused.safetensors": 8 * mib,
+        },
+    )
+    # Two names of one snapshot can link to one blob: the size counts the blob, not the names.
+    snapshot = weights.hub_cache() / "models--o--shared" / "snapshots" / ("a" * 40)
+    blob = (snapshot / "vae" / "model.safetensors").resolve()
+    (snapshot / "vae" / "alias.safetensors").symlink_to(blob)
+    small = Repo("o/shared", folders=("vae/",), files=("variants/small/model.safetensors",))
+    large = Repo("o/shared", folders=("vae/",), files=("variants/large/model.safetensors",))
+
+    assert weights.model_files("small", [small]).disk_mb == 3
+    assert weights.model_files("large", [large]).disk_mb == 5
+    assert weights.model_files("all", [Repo("o/shared")]).disk_mb == 15
+    # A blob that two selections of one model both want counts once.
+    assert weights.model_files("both", [small, large]).disk_mb == 7
+    # The total of the worker walks `blobs` and the snapshots: a blob seen in both counts once.
+    assert weights.disk_mb([small, large]) == 15
+
+
+def test_the_size_of_a_model_includes_a_download_still_running():
+    _put_as_the_hub_does("o/m", {"a.json": 10})
+    blobs = weights.hub_cache() / "models--o--m" / "blobs"
+    (blobs / "next.incomplete").write_bytes(b"x" * 1024**2)
+    files = weights.model_files("m", [Repo("o/m", files=("a.json", "b.bin"))])
+    assert files.state == "partial"
+    assert files.disk_mb == 2
