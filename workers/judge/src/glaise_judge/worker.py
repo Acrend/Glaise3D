@@ -1,8 +1,7 @@
 """The judge worker: a local vision model looks at a picture and marks it.
 
-One model (Qwen3.5 9B, Apache-2.0), two tasks: the review of a picture before it becomes a 3D
-model, and the review of a 3D model on the board of its views. The model runs in llama.cpp's
-server, a child process (see `llama.py`).
+Three models can review a picture before it becomes a 3D model or review a 3D model on the board
+of its views. The selected model runs in llama.cpp's server, a child process (see `llama.py`).
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -22,14 +21,17 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from glaise_worker import Job, Licence, Model, Result, Worker, task
+from glaise_worker import Job, Model, Result, Worker, task
 
-from . import criteria, picture, scoring, weights
+from . import criteria, picture, scoring
+from .gemma import GEMMA_12B
 from .llama import LlamaServer
+from .qwen import QWEN_9B, QWEN_27B
 
 log = logging.getLogger(__name__)
 
-MODEL_ID = "qwen3.5-9b"
+MODEL_ID = QWEN_9B.model.id
+MODELS = {spec.model.id: spec for spec in (QWEN_9B, GEMMA_12B, QWEN_27B)}
 # The key of the review in the metadata of the result, as the protocol names it
 # (`glaise_protocol::review::REVIEW_KEY`).
 REVIEW_KEY = "review"
@@ -72,51 +74,40 @@ class ModelReviewParams:
 
 class JudgeWorker(Worker):
     name = "judge"
-    # Measured on 2026-12-05 on an RTX 5090. vram_mb: the GPU held 10536 MiB more once the model
-    # was loaded and had answered (read from the driver before and after, nothing else moving),
-    # rounded up by about 10 %. ram_mb: the container held 1.2 GiB at rest; the peak while the
-    # files are read was not caught, so the figure keeps a wide margin.
-    models = [
-        Model(
-            id=MODEL_ID,
-            title="Qwen3.5 9B (8-bit)",
-            licence=Licence(
-                name="Apache-2.0",
-                commercial_use="allowed",
-                url="https://huggingface.co/Qwen/Qwen3.5-9B",
-            ),
-            vram_mb=12000,
-            ram_mb=3000,
-            parked_ram_mb=0,
-            repos=(weights.REPO,),
-        )
-    ]
+    models = [spec.model for spec in MODELS.values()]
 
     def __init__(self, server: Any | None = None, find_weights: Any | None = None) -> None:
         self.server = server or LlamaServer()
-        self._find_weights = find_weights or weights.ensure_weights
+        self._find_weights = find_weights
+        self._loaded_model: str | None = None
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
     def load(self, model: Model, job: Job) -> None:
+        spec = MODELS[model.id]
         if self.server.alive:
-            return
+            if self._loaded_model == model.id:
+                return
+            self.unload()
         job.progress("loading", "Looking for the model on disk", fraction=0.0)
-        model_file, projector_file = self._find_weights(job)
+        find_weights = self._find_weights or spec.ensure_weights
+        model_file, projector_file = find_weights(job)
         job.progress("loading", "Starting the model", fraction=0.3)
-        self.server.start(model_file, projector_file, job.check)
+        self.server.start(model_file, projector_file, job.check, context_tokens=spec.context_tokens)
+        self._loaded_model = model.id
         job.progress("loading", "Model ready", fraction=1.0)
 
     def park(self) -> None:
         """There is nothing to keep in RAM: parking is unloading."""
-        self.server.stop()
+        self.unload()
 
     def unload(self) -> None:
         self.server.stop()
+        self._loaded_model = None
 
     # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
 
-    @task("image.review", title="Review a picture, criterion by criterion", model=MODEL_ID)
+    @task("image.review", title="Review a picture, criterion by criterion", models=tuple(MODELS))
     def review(self, params: ReviewParams, job: Job) -> Result:
         source = job.input_file(params.image, "image")
         job.progress("looking", "Preparing the picture", fraction=0.05)
@@ -125,7 +116,7 @@ class JudgeWorker(Worker):
 
         job.progress("judging", "The model is looking at the picture", fraction=0.2)
         asked = criteria.criteria_for(request)
-        body = _chat_body([jpeg], criteria.image_prompt(request), asked, params.language)
+        body = _chat_body([jpeg], criteria.image_prompt(request), asked, params.language, job)
         answer = self.server.chat(body, job.check)
         review = scoring.review_from(_answer_json(answer), params.language, asked)
         job.progress("judging", "Review written", fraction=1.0)
@@ -133,7 +124,7 @@ class JudgeWorker(Worker):
             metadata={REVIEW_KEY: dataclasses.asdict(review), "source_image": params.image}
         )
 
-    @task("model.review", title="Review a 3D model on the board of its views", model=MODEL_ID)
+    @task("model.review", title="Review a 3D model on the board of its views", models=tuple(MODELS))
     def review_model(self, params: ModelReviewParams, job: Job) -> Result:
         board_file = job.input_file(params.board, "board")
         reference_file = job.input_file(params.reference, "reference") if params.reference else None
@@ -147,7 +138,8 @@ class JudgeWorker(Worker):
         job.progress("judging", "The model is looking at the views", fraction=0.2)
         asked = criteria.model_criteria_for(reference_file is not None)
         question = criteria.model_prompt(request, reference_file is not None)
-        answer = self.server.chat(_chat_body(pictures, question, asked, params.language), job.check)
+        body = _chat_body(pictures, question, asked, params.language, job)
+        answer = self.server.chat(body, job.check)
         review = scoring.review_from(
             _answer_json(answer), params.language, asked, criteria.MODEL_CRITERIA
         )
@@ -159,13 +151,17 @@ class JudgeWorker(Worker):
 
 
 def _chat_body(
-    pictures: list[bytes], question: str, asked: tuple[criteria.Criterion, ...], language: str
+    pictures: list[bytes],
+    question: str,
+    asked: tuple[criteria.Criterion, ...],
+    language: str,
+    job: Job,
 ) -> dict[str, Any]:
     content: list[dict[str, Any]] = [
         {"type": "image_url", "image_url": {"url": picture.data_url(jpeg)}} for jpeg in pictures
     ]
     content.append({"type": "text", "text": question})
-    return {
+    body = {
         "messages": [
             {"role": "system", "content": criteria.system_prompt(language)},
             {"role": "user", "content": content},
@@ -180,9 +176,12 @@ def _chat_body(
                 "schema": criteria.answer_schema(asked),
             },
         },
-        # Qwen thinks aloud before it answers unless told not to; a form needs no such thing.
-        "chat_template_kwargs": {"enable_thinking": False},
     }
+    spec = MODELS[job.model.id if job.model else MODEL_ID]
+    if spec.no_think:
+        # Qwen thinks aloud before it answers unless told not to; the form needs no reasoning.
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+    return body
 
 
 def _answer_json(answer: dict[str, Any]) -> dict[str, Any]:

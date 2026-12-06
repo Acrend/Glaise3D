@@ -27,12 +27,19 @@ def test_the_schema_asks_only_for_the_picture():
         parse(ReviewParams, {"image": "jobs/x/image.png", "language": "de"})
 
 
-def test_the_worker_offers_two_tasks_on_one_model_that_allows_commercial_use(worker):
-    specs = sorted((spec.name, spec.model, spec.lane) for spec in worker.tasks())
-    assert specs == [("image.review", MODEL_ID, "gpu"), ("model.review", MODEL_ID, "gpu")]
-    [model] = worker.models
-    assert (model.licence.name, model.licence.commercial_use) == ("Apache-2.0", "allowed")
-    assert model.parked_ram_mb == 0  # nothing is kept when the model leaves the GPU
+def test_both_tasks_offer_the_three_models_with_qwen_9b_first(worker):
+    choices = (MODEL_ID, "gemma-4-12b", "qwen3.8-27b")
+    assert [spec.name for spec in worker.tasks()] == ["image.review", "model.review"]
+    for spec in worker.tasks():
+        assert (spec.model_ids, spec.model, spec.lane) == (choices, MODEL_ID, "gpu")
+        selector = spec.schema()["properties"]["model"]
+        assert selector["enum"] == list(choices)
+        assert selector["default"] == MODEL_ID
+    assert [model.id for model in worker.models] == list(choices)
+    for model in worker.models:
+        assert (model.licence.name, model.licence.commercial_use) == ("Apache-2.0", "allowed")
+        assert model.role == "judge"
+        assert model.parked_ram_mb == 0  # nothing is kept when the model leaves the GPU
 
 
 def test_a_review_is_the_whole_result_and_writes_no_file(worker, tmp_path, teapot):
