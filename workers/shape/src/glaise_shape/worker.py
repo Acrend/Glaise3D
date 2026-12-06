@@ -6,10 +6,13 @@ Two tasks share one model:
 - `shape.export` exports a model that was generated before, with other settings, from its saved
   latent: seconds of decoding instead of a new generation.
 
-Both tasks take an optional `faces` budget from 2,000 to 500,000, with the selected preset's
+Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
-off. Results report `requested_face_count`, the achieved `face_count`, the applied `yaw_degrees`
-and what the projection of the source picture did (`reprojection`).
+off. Fine settings, neutral by default, are the prototype's advanced options: `texture_size`,
+`smoothing`, `sharpness` and `crisp_metal` for both tasks, `geometry_steps` and
+`geometry_guidance` for a generation. Results report `requested_face_count`, the achieved
+`face_count`, the applied `yaw_degrees`, the fine settings used, and what the projection of the
+source picture did (`reprojection`).
 
 The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
 beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
@@ -47,10 +50,44 @@ MODEL_ID = "trellis-2-4b"
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
 SEED = {"minimum": 0, "maximum": 4294967295}
+# The raw surface holds 10 million triangles on a 1024 grid and 24 million on a 1536 grid, so a
+# budget above the all-round preset keeps real detail. The ceiling is the time of the UV layout,
+# which grows faster than the budget: measured on an RTX 5090, a whole export took 40 s for
+# 1 million triangles, 2 minutes for 2 million and 6 to 8 minutes for 4 million (190 MB), with
+# no more memory than at 500,000.
 FACES = {
     "minimum": 2_000,
-    "maximum": 500_000,
+    "maximum": 4_000_000,
     "description": "Target triangle count. Defaults to the preset's count.",
+}
+TEXTURE_SIZE = {
+    "description": "Side of the square textures, in texels. Defaults to the preset's size."
+}
+SMOOTHING = {
+    "minimum": 0,
+    "maximum": 40,
+    "description": "Smoothing passes on the mesh: they remove the grain of the voxels.",
+}
+SHARPNESS = {
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "description": "Strength of the sharpening of the base colour texture. 0 leaves it as it is.",
+}
+CRISP_METAL = {
+    "description": (
+        "Push an undecided metal map to metal or not metal: stylised subjects stop shining "
+        "like chrome."
+    )
+}
+GEOMETRY_STEPS = {
+    "minimum": 4,
+    "maximum": 50,
+    "description": "Sampling steps of the geometry. Defaults to the model's own count (12).",
+}
+GEOMETRY_GUIDANCE = {
+    "minimum": 1.0,
+    "maximum": 12.0,
+    "description": "How closely the geometry follows the picture. Defaults to the model's (7.5).",
 }
 REPROJECT = {
     "description": (
@@ -87,6 +124,12 @@ class GenerateParams:
     normal_map: bool = True
     straighten: bool = True
     reproject: bool = field(default=True, metadata=REPROJECT)
+    texture_size: Literal[1024, 2048, 4096] | None = field(default=None, metadata=TEXTURE_SIZE)
+    smoothing: int = field(default=0, metadata=SMOOTHING)
+    sharpness: float = field(default=0.0, metadata=SHARPNESS)
+    crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
+    geometry_steps: int | None = field(default=None, metadata=GEOMETRY_STEPS)
+    geometry_guidance: float | None = field(default=None, metadata=GEOMETRY_GUIDANCE)
 
 
 @dataclass
@@ -104,6 +147,10 @@ class ExportParams:
     normal_map: bool = True
     straighten: bool = True
     reproject: bool = field(default=True, metadata=REPROJECT)
+    texture_size: Literal[1024, 2048, 4096] | None = field(default=None, metadata=TEXTURE_SIZE)
+    smoothing: int = field(default=0, metadata=SMOOTHING)
+    sharpness: float = field(default=0.0, metadata=SHARPNESS)
+    crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
 
 
 class SamplingProgress:
@@ -258,7 +305,12 @@ class ShapeWorker(Worker):
 
         try:
             mesh, latent = self.backend.generate(
-                self._pipe, prepared, params.resolution, seed, on_step
+                self._pipe,
+                prepared,
+                params.resolution,
+                seed,
+                on_step,
+                geometry_sampling(params.geometry_steps, params.geometry_guidance),
             )
             job.progress("decoding", "Decoding the model", fraction=DECODING[1])
             latent_path = job.output_dir / "latent.npz"
@@ -332,6 +384,10 @@ class ShapeWorker(Worker):
             normal_map=params.normal_map,
             straighten=params.straighten,
             reproject=params.reproject,
+            texture_size=params.texture_size or preset.texture_size,
+            smoothing=params.smoothing,
+            sharpness=params.sharpness,
+            crisp_metal=params.crisp_metal,
         )
         exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
         model_path = job.output_dir / "model.glb"
@@ -343,6 +399,20 @@ class ShapeWorker(Worker):
             job.artefact("views", views_path, "image/png"),
         ]
         return files, exported.facts
+
+
+def geometry_sampling(steps: int | None, guidance: float | None) -> dict[str, Any]:
+    """What a request changes in the sampling of the geometry; empty for the model's settings.
+
+    The texture keeps the model's settings: the prototype tried more guidance there and got
+    burnt colours on three pictures out of four.
+    """
+    changed: dict[str, Any] = {}
+    if steps is not None:
+        changed["steps"] = steps
+    if guidance is not None:
+        changed["guidance_strength"] = guidance
+    return changed
 
 
 def _cut_out_beside(latent: Path) -> Any:

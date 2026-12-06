@@ -12,7 +12,14 @@ from PIL import Image
 import glaise_shape.worker as worker_module
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
-from glaise_shape.worker import MODEL_ID, ExportParams, GenerateParams, SamplingProgress
+from glaise_shape.worker import (
+    FACES,
+    MODEL_ID,
+    ExportParams,
+    GenerateParams,
+    SamplingProgress,
+    geometry_sampling,
+)
 from glaise_worker import Cancelled, InvalidParams
 from glaise_worker.params import json_schema, parse
 
@@ -90,11 +97,12 @@ def test_every_preset_the_schema_offers_exists():
 def test_export_options_are_typed_and_bounded(params, source):
     properties = json_schema(params)["properties"]
     assert properties["faces"]["type"] == ["integer", "null"]
-    assert (properties["faces"]["minimum"], properties["faces"]["maximum"]) == (2_000, 500_000)
-    for bad in (1_999, 500_001, 2_000.5, True):
+    most = FACES["maximum"]
+    assert (properties["faces"]["minimum"], properties["faces"]["maximum"]) == (2_000, most)
+    for bad in (1_999, most + 1, 2_000.5, True):
         with pytest.raises(InvalidParams, match="`faces`"):
             parse(params, {source: "input", "faces": bad})
-    for boundary in (2_000, 500_000):
+    for boundary in (2_000, most):
         assert parse(params, {source: "input", "faces": boundary}).faces == boundary
     for option in ("normal_map", "straighten"):
         assert properties[option] == {"type": "boolean", "default": True}
@@ -259,6 +267,54 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
     assert backend.released == 1
 
 
+@pytest.mark.parametrize("params, source", [(GenerateParams, "image"), (ExportParams, "latent")])
+def test_the_fine_settings_are_neutral_by_default_and_bounded(params, source):
+    values = parse(params, {source: "input"})
+    assert values.texture_size is None and values.smoothing == 0
+    assert values.sharpness == 0.0 and values.crisp_metal is False
+    assert json_schema(params)["properties"]["texture_size"]["enum"] == [1024, 2048, 4096, None]
+    for bad in (
+        {"texture_size": 3000},
+        {"smoothing": -1},
+        {"smoothing": 41},
+        {"sharpness": 1.5},
+        {"sharpness": -0.1},
+        {"crisp_metal": "yes"},
+    ):
+        with pytest.raises(InvalidParams, match=next(iter(bad))):
+            parse(params, {source: "input", **bad})
+    fine = {"texture_size": 1024, "smoothing": 40, "sharpness": 1, "crisp_metal": True}
+    values = parse(params, {source: "input", **fine})
+    assert (values.texture_size, values.smoothing, values.sharpness) == (1024, 40, 1.0)
+
+
+def test_the_geometry_sampling_is_a_setting_of_a_generation_only():
+    for bad in ({"geometry_steps": 3}, {"geometry_steps": 51}, {"geometry_guidance": 0.5}):
+        with pytest.raises(InvalidParams, match=next(iter(bad))):
+            parse(GenerateParams, {"image": "input", **bad})
+    with pytest.raises(InvalidParams, match="geometry_steps"):
+        parse(ExportParams, {"latent": "input", "geometry_steps": 25})
+    assert geometry_sampling(None, None) == {}
+    assert geometry_sampling(25, None) == {"steps": 25}
+    assert geometry_sampling(None, 5.0) == {"guidance_strength": 5.0}
+
+
+def test_generate_passes_the_fine_settings_on(worker, backend, tmp_path, fake_export):
+    generate(
+        worker,
+        tmp_path,
+        texture_size=1024,
+        smoothing=8,
+        sharpness=0.5,
+        crisp_metal=True,
+        geometry_steps=25,
+    )
+    settings = fake_export[0]["preset"]
+    assert (settings.texture_size, settings.smoothing) == (1024, 8)
+    assert settings.sharpness == 0.5 and settings.crisp_metal is True
+    assert backend.generated[0]["geometry"] == {"steps": 25}
+
+
 def test_generate_applies_export_overrides_to_its_preset(worker, tmp_path, fake_export):
     result, _, _ = generate(
         worker, tmp_path, faces=3_000, preset="game", normal_map=False, straighten=False
@@ -276,7 +332,7 @@ def test_a_cancellation_raised_while_sampling_propagates_and_the_backend_is_rele
     cancel = threading.Event()
     original = backend.generate
 
-    def cancel_during_sampling(pipe, picture, resolution, seed, on_step):
+    def cancel_during_sampling(pipe, picture, resolution, seed, on_step, geometry=None):
         def stop_after_the_first_loop(desc, done, total):
             on_step(desc, done, total)
             if desc == SamplingProgress.SHAPE and done == 1:

@@ -44,8 +44,10 @@ class FakeBackend:
         result.putalpha(Image.new("L", picture.size, 255))
         return result
 
-    def generate(self, pipe, picture, resolution, seed, on_step):
-        self.generated.append({"picture": picture, "resolution": resolution, "seed": seed})
+    def generate(self, pipe, picture, resolution, seed, on_step, geometry=None):
+        self.generated.append(
+            {"picture": picture, "resolution": resolution, "seed": seed, "geometry": geometry}
+        )
         loops = [SamplingProgress.STRUCTURE]
         loops += [SamplingProgress.SHAPE] * (1 if resolution == 512 else 2)
         loops.append(SamplingProgress.TEXTURE)

@@ -15,7 +15,7 @@ from test_glb import parse
 from test_normal_map import QuadSurface
 
 from glaise_shape import export
-from glaise_shape.export import PRESETS, _png, _to_gltf_axes, smooth
+from glaise_shape.export import PRESETS, _png, _to_gltf_axes, decide_metal, sharpen, smooth
 
 
 def grid(n: int):
@@ -287,3 +287,27 @@ def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatc
         assert order == ["straighten"]
         assert result.facts["reprojection"] == {"accepted": False, "skipped": "turned_off"}
         assert painted[0].reshape(-1, 3).tolist() == [[1.0, 1.0, 1.0]] * 16
+
+
+def test_sharpening_leaves_a_flat_texture_alone_and_widens_an_edge():
+    flat = torch.full((32, 32, 3), 0.4)
+    assert torch.allclose(sharpen(flat, 1.0), flat, atol=1e-6)
+    step = torch.full((32, 32, 3), 0.3)
+    step[:, 16:] = 0.6
+    sharp = sharpen(step, 0.8)
+    assert sharp.shape == step.shape
+    # Darker just before the edge, lighter just after it, unchanged far from it.
+    assert sharp[16, 15, 0] < 0.3 and sharp[16, 16, 0] > 0.6
+    assert torch.allclose(sharp[:, 2], step[:, 2], atol=1e-3)
+    assert float(sharp.min()) >= 0.0 and float(sharp.max()) <= 1.0
+
+
+def test_an_undecided_metal_map_is_pushed_to_one_side():
+    metallic = torch.tensor([0.0, 0.5, 0.65, 0.775, 0.9, 1.0])
+    decided = decide_metal(metallic)
+    assert decided.tolist() == pytest.approx([0.0, 0.0, 0.0, 0.5, 1.0, 1.0])
+
+
+def test_the_presets_leave_the_fine_settings_neutral():
+    for preset in PRESETS.values():
+        assert (preset.smoothing, preset.sharpness, preset.crisp_metal) == (0, 0.0, False)

@@ -42,6 +42,10 @@ class Preset:
     normal_map: bool = True
     straighten: bool = True
     reproject: bool = True
+    # Fine settings, all neutral by default (the prototype's "advanced" options).
+    smoothing: int = 0  # Taubin passes on the mesh: removes the grain of the voxels
+    sharpness: float = 0.0  # strength of the unsharp mask on the base colour
+    crisp_metal: bool = False  # push an undecided metal map to metal or not metal
 
 
 # The prototype compared the first two on screen and found them indistinguishable at normal
@@ -142,6 +146,13 @@ def export_glb(
     torch.cuda.empty_cache()
     work.simplify(max(preset.faces * 3, INTERMEDIATE_FACES))
     _clean(work)
+    if preset.smoothing > 0:
+        # Before the reference of the normal map is taken, so that the grain leaves both. A new
+        # CuMesh: the vertices change, and one object serves one mesh.
+        grainy_vertices, grainy_faces = work.read()
+        work = cumesh.CuMesh()
+        work.init(smooth(grainy_vertices, grainy_faces, preset.smoothing), grainy_faces)
+        del grainy_vertices, grainy_faces
     reference = None
     if preset.normal_map:
         # The raw mesh has voxel facets. The cleaned intermediate retains the detail without them.
@@ -240,7 +251,15 @@ def export_glb(
     base_colour = painted[..., layout["base_color"]]
     metallic = painted[..., layout["metallic"]]
     roughness = painted[..., layout["roughness"]]
+    if preset.sharpness > 0:
+        base_colour = sharpen(base_colour, preset.sharpness)
+    if preset.crisp_metal:
+        metallic = decide_metal(metallic)
     stats["uv_coverage"] = round(float(covered.float().mean()), 3)
+    stats["texture_size"] = size
+    stats["smoothing"] = preset.smoothing
+    stats["sharpness"] = preset.sharpness
+    stats["crisp_metal"] = preset.crisp_metal
 
     report("writing", "Writing the file", 0.9)
     # glTF packs roughness in green and metalness in blue; red is free (often ambient occlusion,
@@ -277,6 +296,46 @@ def export_glb(
     del painted, base_colour, metallic, roughness, packed, raw_surface
     torch.cuda.empty_cache()
     return Exported(glb=glb.encode(model), views=board, facts=stats)
+
+
+def sharpen(colours: Any, strength: float) -> Any:
+    """Unsharp mask on a square texture (side, side, channels), values from 0 to 1.
+
+    The colours read from the volume are softer than the texture can hold: the difference with
+    a blurred copy is added back, `strength` times. The blur widens with the texture, as in the
+    prototype (one texel at 1400, three at 4096).
+    """
+    import torch
+    import torch.nn.functional as F
+
+    sigma = max(1.0, colours.shape[0] / 1400)
+    radius = math.ceil(3 * sigma)
+    offsets = torch.arange(-radius, radius + 1, device=colours.device, dtype=colours.dtype)
+    kernel = torch.exp(-(offsets**2) / (2 * sigma**2))
+    kernel = kernel / kernel.sum()
+    channels = colours.shape[-1]
+    image = colours.permute(2, 0, 1).unsqueeze(0)  # (1, channels, side, side)
+    across = kernel.view(1, 1, 1, -1).repeat(channels, 1, 1, 1)
+    down = kernel.view(1, 1, -1, 1).repeat(channels, 1, 1, 1)
+    blurred = F.conv2d(
+        F.pad(image, (radius, radius, 0, 0), mode="replicate"), across, groups=channels
+    )
+    blurred = F.conv2d(
+        F.pad(blurred, (0, 0, radius, radius), mode="replicate"), down, groups=channels
+    )
+    sharp = image + strength * (image - blurred)
+    return sharp.clamp(0, 1).squeeze(0).permute(1, 2, 0)
+
+
+def decide_metal(metallic: Any) -> Any:
+    """Push an undecided metal map to one side: below 0.65 not metal, above 0.90 metal.
+
+    A material is a metal or it is not. On stylised subjects TRELLIS.2 hesitates and answers
+    about 0.5 everywhere, skin and hair included: white turns grey and everything shines like
+    chrome. The prototype measured this and applied the same curve.
+    """
+    x = ((metallic - 0.65) / 0.25).clamp(0, 1)
+    return x * x * (3 - 2 * x)
 
 
 def smooth(

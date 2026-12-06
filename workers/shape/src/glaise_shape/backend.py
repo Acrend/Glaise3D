@@ -141,9 +141,18 @@ class TrellisBackend:
         return result
 
     def generate(
-        self, pipe: Any, picture: Any, resolution: int, seed: int, on_step: OnStep
+        self,
+        pipe: Any,
+        picture: Any,
+        resolution: int,
+        seed: int,
+        on_step: OnStep,
+        geometry: dict[str, Any] | None = None,
     ) -> tuple[Any, Any]:
         """Sample a model from a prepared picture. Returns the decoded mesh and its latent.
+
+        `geometry` replaces settings of the two geometry stages (the coarse structure and the
+        shape), such as `steps` or `guidance_strength`; the texture stage keeps the model's.
 
         `on_step` is called at every sampling step; an exception it raises (a cancellation) stops
         the run between two steps.
@@ -161,6 +170,8 @@ class TrellisBackend:
                     picture,
                     seed=seed,
                     preprocess_image=False,
+                    sparse_structure_sampler_params=dict(geometry or {}),
+                    shape_slat_sampler_params=dict(geometry or {}),
                     pipeline_type=PIPELINE_TYPES[resolution],
                     return_latent=True,
                 )

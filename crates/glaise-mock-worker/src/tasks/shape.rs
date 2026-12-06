@@ -25,6 +25,11 @@ pub const MODEL: &str = "trellis-2-4b";
 const RESOLUTIONS: [u32; 3] = [512, 1024, 1536];
 /// The export presets of the real worker. The vase is the same for both: only the name is kept.
 const PRESETS: [&str; 2] = ["all_round", "game"];
+/// The bounds of the face budget and of the fine settings, the real worker's.
+const MIN_FACES: u32 = 2_000;
+const MAX_FACES: u32 = 4_000_000;
+const TEXTURE_SIZES: [u32; 3] = [1024, 2048, 4096];
+const MAX_SMOOTHING: u32 = 40;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +48,15 @@ pub struct Params {
     straighten: bool,
     #[serde(default = "yes")]
     reproject: bool,
+    texture_size: Option<u32>,
+    #[serde(default)]
+    smoothing: u32,
+    #[serde(default)]
+    sharpness: f64,
+    #[serde(default)]
+    crisp_metal: bool,
+    geometry_steps: Option<u32>,
+    geometry_guidance: Option<f64>,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -54,8 +68,60 @@ fn yes() -> bool {
 /// reported as the real worker reports them.
 fn check_faces(faces: Option<u32>) -> Result<(), String> {
     match faces {
-        Some(faces) if !(2_000..=500_000).contains(&faces) => {
-            Err(format!("`faces` must be between 2000 and 500000, got {faces}"))
+        Some(faces) if !(MIN_FACES..=MAX_FACES).contains(&faces) => {
+            Err(format!("`faces` must be between {MIN_FACES} and {MAX_FACES}, got {faces}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The fine settings of the file: neutral when absent, bounded as in the real worker.
+#[derive(Debug, Clone, Copy)]
+struct Fine {
+    texture_size: Option<u32>,
+    smoothing: u32,
+    sharpness: f64,
+    crisp_metal: bool,
+}
+
+impl Fine {
+    fn check(&self) -> Result<(), String> {
+        match self.texture_size {
+            Some(size) if !TEXTURE_SIZES.contains(&size) => {
+                return Err(format!("`texture_size` must be one of {TEXTURE_SIZES:?}, got {size}"));
+            }
+            _ => {}
+        }
+        if self.smoothing > MAX_SMOOTHING {
+            let got = self.smoothing;
+            return Err(format!("`smoothing` must be at most {MAX_SMOOTHING}, got {got}"));
+        }
+        if !(0.0..=1.0).contains(&self.sharpness) {
+            return Err(format!("`sharpness` must be between 0 and 1, got {}", self.sharpness));
+        }
+        Ok(())
+    }
+
+    fn report(&self, metadata: &mut Map<String, Value>, preset: &str) {
+        let of_preset = if preset == "game" { 2048 } else { 4096 };
+        metadata.insert("texture_size".into(), json!(self.texture_size.unwrap_or(of_preset)));
+        metadata.insert("smoothing".into(), json!(self.smoothing));
+        metadata.insert("sharpness".into(), json!(self.sharpness));
+        metadata.insert("crisp_metal".into(), json!(self.crisp_metal));
+    }
+}
+
+/// The sampling of the geometry, a setting of a generation only.
+fn check_geometry(steps: Option<u32>, guidance: Option<f64>) -> Result<(), String> {
+    match steps {
+        Some(steps) if !(4..=50).contains(&steps) => {
+            return Err(format!("`geometry_steps` must be between 4 and 50, got {steps}"));
+        }
+        _ => {}
+    }
+    match guidance {
+        Some(guidance) if !(1.0..=12.0).contains(&guidance) => {
+            Err(format!("`geometry_guidance` must be between 1 and 12, got {guidance}"))
         }
         _ => Ok(()),
     }
@@ -94,6 +160,15 @@ fn default_preset() -> String {
 }
 
 impl Params {
+    fn fine(&self) -> Fine {
+        Fine {
+            texture_size: self.texture_size,
+            smoothing: self.smoothing,
+            sharpness: self.sharpness,
+            crisp_metal: self.crisp_metal,
+        }
+    }
+
     pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
         let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
         if !RESOLUTIONS.contains(&params.resolution) {
@@ -106,6 +181,8 @@ impl Params {
             return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
         }
         check_faces(params.faces)?;
+        params.fine().check()?;
+        check_geometry(params.geometry_steps, params.geometry_guidance)?;
         let image = safe_relative(&params.image).map_err(|e| format!("`image`: {e}"))?;
         if !data_dir.join(image).is_file() {
             return Err(format!("`image`: no file `{}` in the data directory", params.image));
@@ -138,6 +215,7 @@ impl Params {
             self.straighten,
             self.reproject,
         );
+        self.fine().report(&mut metadata, &self.preset);
         Ok(Output { artefacts: vec![model, views, latent], metadata })
     }
 }
@@ -166,16 +244,33 @@ pub struct ExportParams {
     straighten: bool,
     #[serde(default = "yes")]
     reproject: bool,
+    texture_size: Option<u32>,
+    #[serde(default)]
+    smoothing: u32,
+    #[serde(default)]
+    sharpness: f64,
+    #[serde(default)]
+    crisp_metal: bool,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
 impl ExportParams {
+    fn fine(&self) -> Fine {
+        Fine {
+            texture_size: self.texture_size,
+            smoothing: self.smoothing,
+            sharpness: self.sharpness,
+            crisp_metal: self.crisp_metal,
+        }
+    }
+
     pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
         let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
         if !PRESETS.contains(&params.preset.as_str()) {
             return Err(format!("`preset` must be one of all_round, game, got {}", params.preset));
         }
         check_faces(params.faces)?;
+        params.fine().check()?;
         let latent = safe_relative(&params.latent).map_err(|e| format!("`latent`: {e}"))?;
         if !data_dir.join(latent).is_file() {
             return Err(format!("`latent`: no file `{}` in the data directory", params.latent));
@@ -199,6 +294,7 @@ impl ExportParams {
             self.straighten,
             self.reproject,
         );
+        self.fine().report(&mut metadata, &self.preset);
         Ok(Output { artefacts: vec![model, views], metadata })
     }
 }
@@ -292,8 +388,8 @@ pub fn export_schema() -> Value {
             "faces": {
                 "description": "Number of triangles to aim for. Absent: what the preset says.",
                 "type": "integer",
-                "minimum": 2000,
-                "maximum": 500_000
+                "minimum": MIN_FACES,
+                "maximum": MAX_FACES
             },
             "normal_map": {
                 "description": "Bake the detail the reduction loses into a normal map.",
@@ -309,6 +405,30 @@ pub fn export_schema() -> Value {
                 "description": "Project the cut-out source picture onto the texture where it sees the surface well: sharper colours on the side the picture shows.",
                 "type": "boolean",
                 "default": true
+            },
+            "texture_size": {
+                "description": "Side of the square textures, in texels. Absent: what the preset says.",
+                "type": "integer",
+                "enum": TEXTURE_SIZES
+            },
+            "smoothing": {
+                "description": "Smoothing passes on the mesh: they remove the grain of the voxels.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MAX_SMOOTHING,
+                "default": 0
+            },
+            "sharpness": {
+                "description": "Strength of the sharpening of the base colour texture. 0 leaves it as it is.",
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.0
+            },
+            "crisp_metal": {
+                "description": "Push an undecided metal map to metal or not metal: stylised subjects stop shining like chrome.",
+                "type": "boolean",
+                "default": false
             },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
@@ -348,8 +468,8 @@ pub fn schema() -> Value {
             "faces": {
                 "description": "Number of triangles to aim for. Absent: what the preset says.",
                 "type": "integer",
-                "minimum": 2000,
-                "maximum": 500_000
+                "minimum": MIN_FACES,
+                "maximum": MAX_FACES
             },
             "normal_map": {
                 "description": "Bake the detail the reduction loses into a normal map.",
@@ -365,6 +485,42 @@ pub fn schema() -> Value {
                 "description": "Project the cut-out source picture onto the texture where it sees the surface well: sharper colours on the side the picture shows.",
                 "type": "boolean",
                 "default": true
+            },
+            "texture_size": {
+                "description": "Side of the square textures, in texels. Absent: what the preset says.",
+                "type": "integer",
+                "enum": TEXTURE_SIZES
+            },
+            "smoothing": {
+                "description": "Smoothing passes on the mesh: they remove the grain of the voxels.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MAX_SMOOTHING,
+                "default": 0
+            },
+            "sharpness": {
+                "description": "Strength of the sharpening of the base colour texture. 0 leaves it as it is.",
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.0
+            },
+            "crisp_metal": {
+                "description": "Push an undecided metal map to metal or not metal: stylised subjects stop shining like chrome.",
+                "type": "boolean",
+                "default": false
+            },
+            "geometry_steps": {
+                "description": "Sampling steps of the geometry. Absent: the model's own count (12).",
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 50
+            },
+            "geometry_guidance": {
+                "description": "How closely the geometry follows the picture. Absent: the model's (7.5).",
+                "type": "number",
+                "minimum": 1.0,
+                "maximum": 12.0
             },
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
@@ -495,6 +651,37 @@ mod tests {
         for schema in [schema(), export_schema()] {
             assert_eq!(schema["properties"]["reproject"]["default"], json!(true));
         }
+    }
+
+    #[test]
+    fn the_fine_settings_are_bounded_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("in.png"), b"x").unwrap();
+        for bad in [
+            json!({"image": "in.png", "texture_size": 3000}),
+            json!({"image": "in.png", "smoothing": 41}),
+            json!({"image": "in.png", "sharpness": 1.5}),
+            json!({"image": "in.png", "geometry_steps": 3}),
+            json!({"image": "in.png", "geometry_guidance": 0.5}),
+            json!({"image": "in.png", "faces": MAX_FACES + 1}),
+        ] {
+            assert!(Params::parse(&bad, dir.path()).is_err(), "{bad} should be refused");
+        }
+        let fine = json!({
+            "image": "in.png", "preset": "game", "texture_size": 1024, "smoothing": 8,
+            "sharpness": 0.5, "crisp_metal": true, "geometry_steps": 25, "faces": MAX_FACES
+        });
+        let params = Params::parse(&fine, dir.path()).unwrap();
+        let mut metadata = Map::new();
+        params.fine().report(&mut metadata, "game");
+        assert_eq!(metadata["texture_size"], 1024);
+        assert_eq!(metadata["smoothing"], 8);
+        assert_eq!(metadata["crisp_metal"], true);
+        let plain = Params::parse(&json!({"image": "in.png", "preset": "game"}), dir.path());
+        let mut metadata = Map::new();
+        plain.unwrap().fine().report(&mut metadata, "game");
+        assert_eq!(metadata["texture_size"], 2048);
+        assert_eq!(metadata["sharpness"], 0.0);
     }
 
     #[test]
