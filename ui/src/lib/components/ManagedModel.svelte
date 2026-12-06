@@ -2,7 +2,7 @@
   import { tick, type Snippet } from 'svelte';
   import type { ModelDescriptor, WorkerInfo } from '../api/types';
   import { diskSize, fileLabels } from '../models/presentation';
-  import { modelEntry } from '../models/workflows';
+  import { leftToDownloadMb, modelEntry } from '../models/workflows';
   import { fits } from '../stage/memory';
   import { huggingFace } from '../state/hugging-face.svelte';
   import { t } from '../state/language.svelte';
@@ -46,6 +46,7 @@
   let downloadButton = $state<HTMLButtonElement>();
 
   const entry = $derived(modelEntry(worker, model));
+  const left = $derived(leftToDownloadMb(model, entry.files));
   const fit = $derived(fits(model, system.budget));
   const disabled = $derived(
     !entry.files ||
@@ -142,9 +143,9 @@
     {/if}
     {#if entry.files?.state !== 'complete'}
       <span>
-        {model.download_mb == null
+        {left === undefined
           ? t('filesSizeUnknown')
-          : t('filesSizeToDownload', { size: diskSize(model.download_mb) })}
+          : t('filesSizeToDownload', { size: diskSize(left) })}
       </span>
     {/if}
   </div>

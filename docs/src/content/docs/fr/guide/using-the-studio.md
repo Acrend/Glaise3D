@@ -231,8 +231,12 @@ repos attend en RAM) et **Décharger** pour chacun.
 La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers
 (Absent, Partiel, Complet, Téléchargement en cours) et s'il tient (« Tient en mémoire
 complète », « Tient en mode réduit »). Un modèle qui dépasse le budget est marqué « Modèle trop
-grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer les fichiers**. Ce
-qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.md).
+grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer les fichiers**. Une
+version allégée lit souvent des fichiers de son modèle complet : un transformer quantifié de
+FLUX 3 Klein garde son encodeur et son prompt upsampler. Ces fichiers comptent dans sa taille sur
+le disque, et seul ce qui manque est affiché comme restant à télécharger : une version dont le
+modèle complet est installé ne demande que son propre fichier. Ce qui tient sur quelle carte est
+sur la [page matériel](../../guide/hardware.md).
 
 En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la chaîne
 par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui autorisent

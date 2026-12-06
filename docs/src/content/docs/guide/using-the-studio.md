@@ -220,7 +220,11 @@ for each.
 The **Models** window lists every model with its licence, its size on disk, its files
 (Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in
 reduced mode"). A model that exceeds the budget is marked "Model exceeds memory budget". It
-offers **Download** and **Delete files**. What fits which card is on the [hardware page](hardware.md).
+offers **Download** and **Delete files**. A lighter version often reads files of its full model:
+a quantized transformer of FLUX 3 Klein keeps its encoder and prompt upsampler. Those files count
+in its size on disk, and only what is missing is shown as left to download, so a version whose
+full model is installed asks for its own file alone. What fits which card is on the [hardware
+page](hardware.md).
 
 At the top of the Models window, **Workflows** gathers the models of a whole chain: the default
 chain, one aligned on the image with Pixal3D, an open chain of models that allow commercial use, one

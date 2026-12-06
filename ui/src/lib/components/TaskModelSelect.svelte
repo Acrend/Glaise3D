@@ -2,7 +2,7 @@
   import type { ModelDescriptor } from '../api/types';
   import { taskChoiceFields } from '../models/choices';
   import { diskSize } from '../models/presentation';
-  import { modelFiles } from '../models/workflows';
+  import { leftToDownloadMb, modelFiles } from '../models/workflows';
   import { choices } from '../state/choices.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -42,7 +42,7 @@
   function optionTitle(id: string, model: ModelDescriptor | undefined) {
     if (!model || !context) return id;
     const files = modelFiles(context.worker, id);
-    const size = files?.state === 'complete' ? files.disk_mb : model.download_mb;
+    const size = files?.state === 'complete' ? files.disk_mb : leftToDownloadMb(model, files);
     const title =
       size == null
         ? model.title

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommercialUse, ModelDescriptor, TaskDescriptor, WorkerInfo } from '../api/types';
-import { catalogue, resolveWorkflows } from './workflows';
+import { catalogue, leftToDownloadMb, resolveWorkflows } from './workflows';
 
 function model(id: string, commercial_use: CommercialUse = 'allowed'): ModelDescriptor {
   return {
@@ -150,5 +150,32 @@ describe('resolveWorkflows', () => {
     const [workflow] = resolveWorkflows([judge]);
     expect(workflow?.models[0]?.state).toBe('running');
     expect(workflow?.models[0]?.fetch?.progress.fraction).toBe(0.4);
+  });
+});
+
+describe('leftToDownloadMb', () => {
+  it('is the whole declared size when nothing is on disk', () => {
+    expect(leftToDownloadMb({ download_mb: 31800 }, { state: 'missing', disk_mb: 0 })).toBe(31800);
+    expect(leftToDownloadMb({ download_mb: 31800 }, undefined)).toBe(31800);
+  });
+
+  it('leaves out the files a variant already shares with its installed base', () => {
+    // FLUX 3 Klein NVFP4: 26.1 GiB of encoder, VAE and prompt upsampler are those of BF16.
+    expect(leftToDownloadMb({ download_mb: 31800 }, { state: 'partial', disk_mb: 26764 })).toBe(
+      5036
+    );
+  });
+
+  it('is nothing for a complete model', () => {
+    expect(leftToDownloadMb({ download_mb: 100 }, { state: 'complete', disk_mb: 100 })).toBe(0);
+  });
+
+  it('cannot be told without a declared size, or when the cache is already larger', () => {
+    expect(leftToDownloadMb({ download_mb: null }, { state: 'missing', disk_mb: 0 })).toBe(
+      undefined
+    );
+    expect(leftToDownloadMb({ download_mb: 100 }, { state: 'partial', disk_mb: 120 })).toBe(
+      undefined
+    );
   });
 });
