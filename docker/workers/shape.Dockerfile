@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The shape worker: TRELLIS.2 on the Python worker SDK. Build context: the repository root.
 #
-#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # TRELLIS.2 needs three CUDA extensions that no package index distributes. They are compiled here
 # once, as wheels, for the three GPU generations Glaise3D targets, then installed like any other

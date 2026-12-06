@@ -7,7 +7,7 @@ sidebar:
 ---
 
 The design is recorded in [ADR 0012](../decisions/0012-ci-runs-the-taskfile.md). In short: CI runs
-the Taskfile, one status is required, every action is pinned, and evidence is uploaded.
+the Taskfile, two statuses are required, every action is pinned, and evidence is uploaded.
 
 ## The pipeline today
 
@@ -38,22 +38,27 @@ flowchart TB
   pr -- "squash-merge" --> main
   main -- "tag" --> tag
   W["Links<br/>weekly external link check"]
+  S["Security<br/>reports, never required"]
 ```
 
 | Workflow | Trigger | What it does | Local equivalent |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface and the Python worker SDK, builds the application image and the site, runs the browser tests of both | `task ci` |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both | `task ci` |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
 | `release.yml` | A tag `vX.Y.Z` pushed by the owner | Checks the tag, publishes the images, creates the release | `scripts/check-release-tag.sh` for the check |
+| `images.yml` | Called by `release.yml`, or started by hand with a tag | Builds the seven images and publishes them to the GitHub Container Registry | none |
+| `security.yml` | Pull requests, pushes to `main`, weekly | Reports secrets in the history, known vulnerabilities and the bill of materials. Never fails, not a required status | `task security` |
 | `links.yml` | Weekly | Checks external links | `task lint:links:external` |
 
 ## Rules
 
 1. **A job is a task.** If a check is worth running in CI it is worth running locally: add it to
-   `Taskfile.yml` first, then call it from a workflow.
-2. **One required status: `CI / ok`.** It lists every job in `needs`. A new job is added there and
-   nowhere else; repository settings do not change.
+   `Taskfile.yml` first, then call it from a workflow. Three steps call a script of `scripts/`
+   directly instead: the title check, the tag check and the summary of the security report.
+2. **Two required statuses: `CI / ok`**, which lists every CI job in `needs`, **and
+   `PR title / conventional`**. A new job is added to `needs` and nowhere else; repository
+   settings do not change.
 3. **No permissions by default.** Workflows declare `permissions: {}` and each job asks for what
    it needs, with a comment for anything beyond `contents: read`.
 4. **Pull-request jobs get no secrets** and use the `pull_request` trigger, never
@@ -69,9 +74,6 @@ flowchart TB
 2. Add a job to `ci.yml` that sets up Task and runs it. Copy an existing job.
 3. Add the job's name to `needs` of the `ok` job.
 4. Run `task lint:workflows`.
-
-When application code arrives, each component gets its own job (`rust`, `ui`, `workers`), skipped
-when its paths did not change. The `ok` job treats a skipped job as passing.
 
 ## Attaching AI-driven steps
 

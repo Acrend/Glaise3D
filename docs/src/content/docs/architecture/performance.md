@@ -140,44 +140,42 @@ a second. The 3.8 GB is the highest value over all these jobs, not one per job.
 - **Exports.** Unwrapping, baking and reprojection run for 20 to 60 seconds per version. The
   freely licensed rasteriser currently doubles a measured export (93 s against 47 s).
 
-The gateway itself is not a bottleneck. Rust is proposed for structure, typed state machines and a
-single binary; nobody should expect it to make inference faster.
+The control plane itself is not a bottleneck. Rust was chosen for structure, typed state machines
+and a single binary ([ADR 0005](../decisions/0005-rust-control-plane-python-model-plane.md)); nobody
+should expect it to make inference faster.
 
 ## Where the memory goes
 
 - **Budgets bound one framework.** The VRAM cap is applied through PyTorch. The judge, which runs
   on llama.cpp, and everything a worker allocates outside PyTorch ignore it.
-- **Declared needs are about twice the measured ones.** The gateway reserves 80, 50, 30 and 24 GB
-  of RAM to load the image, 3D, judge and rig workers. Measured: about 40, 21 to 24, 8 to 19 and
-  4 to 11 GB. Over-reserving evicts models that could have stayed.
+- **Declared needs are about twice the measured ones.** The prototype's gateway reserves 80, 50, 30
+  and 24 GB of RAM to load the image, 3D, judge and rig workers. Measured: about 40, 21 to 24, 8 to
+  19 and 4 to 11 GB. Over-reserving evicts models that could have stayed.
 - **Leftovers.** After a bake on the freely licensed rasteriser, the 3D worker keeps about 6 GB of
   VRAM, and the large judge cannot load until that worker restarts.
 - **Leaks happened.** Two were found and fixed in the prototype: about 46 GB of RAM per reload
   cycle in the image worker, and 70 GB after eight tasks in the 3D worker.
 
-## Planned work, in order
+## Work on speed and memory, in order
 
-Each item is a hypothesis until its measurement exists.
+Each item that is not done is a hypothesis until its measurement exists.
 
-| # | Work | Expected effect |
-| --- | --- | --- |
-| 1 | Account for memory per process, as reported by the GPU driver and the system, in the resource manager | Budgets that hold; the basis for every hardware profile |
-| 2 | Plan from measured peaks stored with each model, not from constants in code | Fewer needless evictions, more models kept warm |
-| 3 | Load weights from disk straight to where they are used, without a full copy in RAM | Lower RAM peaks: the blocker for 16 GB machines |
-| 4 | Order the queue to avoid switching models when jobs allow it; pick the judge by profile | Less time spent loading |
-| 5 | Make restarting a worker a normal action of the resource manager | No stuck state after a leftover allocation |
-| 6 | Test for leaks in the worker SDK: memory returns to its baseline after repeated load, run and unload cycles | Leaks caught in review instead of overnight |
-| 7 | Bring the freely licensed rasteriser to the speed of the restricted one | A fully open chain that costs nothing in time |
-| 8 | Offer quantised variants of the models where quality holds | The 8 and 12 GB tiers of the [hardware](../guide/hardware.md) page |
-| 9 | Push progress as events instead of polling | A more responsive interface; negligible on total time |
+| # | Work | Expected effect | State |
+| --- | --- | --- | --- |
+| 1 | Account for memory per process, as reported by the GPU driver and the system | Budgets that hold | Not done |
+| 2 | Plan from the needs declared with each model, not from constants in the control plane | Fewer needless evictions, more models kept warm | Done: each worker declares the needs of its models, and the planner reads them |
+| 3 | Load weights from disk straight to where they are used, without a full copy in RAM | Lower RAM peaks: the blocker for 16 GB machines | Not done |
+| 4 | Order the queue to avoid switching models when jobs allow it | Less time spent loading | Not done |
+| 5 | Make restarting a worker a normal action of the control plane | No stuck state after a leftover allocation | Not done |
+| 6 | Test for leaks in the worker SDK: memory returns to its baseline after repeated load, run and unload cycles | Leaks caught in review instead of overnight | Not done |
+| 7 | Bring the freely licensed rasteriser to the speed of the restricted one | A fully open chain that costs nothing in time | Not done |
+| 8 | Offer quantised variants of the models where quality holds | The 8 and 12 GB tiers of the [hardware](../guide/hardware.md) page | Done for the image models (NF4 and GGUF files); the other roles have none |
+| 9 | Push progress as events instead of polling | A more responsive interface; negligible on total time | Done towards the interface (server-sent events); workers are polled, by design |
 
-## How it will be measured
+## How it is measured
 
-- **A fixed subject set**, versioned with the benchmark harness. The prototype converged on ten
-  subjects for routine runs and sixteen for quality comparisons.
-- **Per stage:** wall time cold and warm, VRAM peak and RAM peak sampled per process at device
-  level, and the quality verdict against the reference.
-- **Results are data:** one file per run, with the machine, the hardware profile and the versions
-  of the models, committed for releases so that two versions can be compared.
-- **Where it runs:** on a machine with a GPU, before a release. Never in pull-request CI, which has
-  no GPU. Pull requests run the same harness against mock workers to keep it working.
+There is no benchmark harness in the repository. The figures of this page and of the
+[hardware](../guide/hardware.md) page were taken by hand on the reference machine, through the
+public API, on the dates they give: wall time, and the VRAM and RAM peaks each job reports.
+`task test:gpu:tiers` repeats the measurement of the image and shape models under smaller VRAM
+budgets. None of it runs in pull-request CI, which has no GPU.

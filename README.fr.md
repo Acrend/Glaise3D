@@ -11,8 +11,9 @@ rigge et l'anime, sur votre propre carte graphique NVIDIA. Rien ne quitte votre 
 [Feuille de route](docs/src/content/docs/fr/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Version candidate.** Les fonctions prévues pour la 1.0 sont écrites. Aucune image n'est
-> encore publiée : jusqu'à la première version, l'application se construit depuis les sources.
+> **Version candidate.** Les fonctions prévues pour la 1.0 sont écrites. Chaque version publie
+> ses images sur le GitHub Container Registry ; l'installation depuis ces images est récente et
+> peu testée, et la construction depuis les sources, ci-dessous, fonctionne toujours.
 
 ## Ce qu'il fait
 

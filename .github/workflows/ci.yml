@@ -1,7 +1,8 @@
 # Continuous integration. Each job runs a task from Taskfile.yml: reproduce a failure
 # locally with the task of the same name, or everything at once with `task ci`.
 #
-# Branch protection requires a single status, "CI / ok". Add new jobs to its `needs` list.
+# Branch protection requires "CI / ok" (and the title check of pr-title.yml). Add new jobs to
+# the `needs` list of the `ok` job.
 # Design notes: docs/src/content/docs/contributing/ci-cd.md
 name: CI
 
@@ -158,7 +159,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The only status that branch protection requires. It fails when any job above
+  # The status of this workflow that branch protection requires. It fails when any job above
   # failed or was cancelled, and passes when they succeeded or were skipped.
   ok:
     name: ok

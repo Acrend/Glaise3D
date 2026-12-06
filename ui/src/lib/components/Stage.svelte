@@ -1,14 +1,13 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { lineLicence } from '../jobs/licence';
   import { EXPORT_TASK, REVIEW_TASKS } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import { system } from '../state/system.svelte';
+  import { sources } from '../state/sources.svelte';
   import CreationLine from './CreationLine.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
@@ -79,7 +78,13 @@
         : undefined
   );
   const reviewed = $derived(target && latestReview(jobs.list, target.path));
-  const licence = $derived(job && lineLicence(job, jobs.list, system.workers));
+  const use = $derived(job && sources.useOf(job));
+  const licence = $derived(use?.licence);
+  // The pieces of an assembled character were made in other creations: their jobs are fetched
+  // so that the licence counts their models.
+  $effect(() => {
+    if (use?.unknown.length) sources.load(use.unknown, t('errorLoad'));
+  });
   const origin = $derived(job && jobs.list.find((item) => item.id === job.creation));
   const title = $derived(job && jobSummary(origin ?? line?.picture ?? job, jobs.list));
   const pending = $derived(job?.state === 'queued' || job?.state === 'running');
@@ -119,17 +124,28 @@
           </button>
         {/each}
       </div>
-      {#if licence}
+      {#if licence || use?.unsure}
         <div class="lic-pop">
           <details>
-            <summary class="lic-chip"><LicenceBadge use={licence.use} /></summary>
+            <summary class="lic-chip">
+              {#if licence}
+                <LicenceBadge use={licence.use} />
+              {:else}
+                <LicenceBadge use="conditional" label={t('commercialUnknown')} />
+              {/if}
+            </summary>
             <div class="lic-body">
-              <LicenceBadge use={licence.use} />
-              <p>{t('detailsUseFrom', { model: licence.model.title })}</p>
-              {#if licence.model.licence.url}
-                <a href={licence.model.licence.url} target="_blank" rel="noopener noreferrer">
-                  {t('licenceLink')}
-                </a>
+              {#if licence}
+                <LicenceBadge use={licence.use} />
+                <p>{t('detailsUseFrom', { model: licence.model.title })}</p>
+                {#if licence.model.licence.url}
+                  <a href={licence.model.licence.url} target="_blank" rel="noopener noreferrer">
+                    {t('licenceLink')}
+                  </a>
+                {/if}
+              {/if}
+              {#if use?.unsure}
+                <p>{t('detailsUseUnsure')}</p>
               {/if}
             </div>
           </details>

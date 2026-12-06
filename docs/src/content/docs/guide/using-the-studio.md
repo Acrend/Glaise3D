@@ -87,14 +87,22 @@ alone, full-length and from the front, then from the back and in profile.
 
 **Make 3D model** turns a picture into a textured model. The options:
 
-- **Resolution**: 512, 1024 or 1536.
-- **Export**: the preset. *All-round* is 500k triangles with 4K textures; *Game* is 60k
-  triangles with 2K textures.
-- **Faces (target)**: "Use preset" with its face count, or **Custom** with a number of faces,
-  from 2,000 to 4,000,000. Above the 500,000 of the All-round setting the mesh keeps more of
-  the real relief (useful for printing, sculpting or close views), the file grows (about 115 MB
-  for 2 million faces, 190 MB for 4 million) and the export takes longer: about 40 seconds for
-  1 million, 2 minutes for 2 million and 6 to 8 minutes for 4 million on an RTX 5090.
+- **Mesh and textures delivered**: three big buttons that set everything below at once. *All-round*
+  is 500k faces with 4K textures; *Game / real-time* is 60k faces with 2K textures; *Rig /
+  animation* is the game export at 50k faces. **Save as preset** keeps your own settings under a
+  name, beside them.
+- **Geometry detail**: Fast (512), Standard (1024) or Maximum (1536).
+- **Export**: the export setting of the file, All-round or Game.
+- **Model** and **Background removal**: which model makes the shape (TRELLIS.2 or Pixal3D) and which
+  one cuts the subject out of the picture (BiRefNet or RMBG-2.0). A model whose files are missing is
+  marked "Not downloaded".
+- **Number of faces**: one button per level (Rig, Game, All-round, High, Very high, Maximum), or
+  **Exact number of faces**, up to 4,000,000. Above the 500,000 of the All-round setting the mesh
+  keeps more of the real relief (useful for printing, sculpting or close views), the file grows
+  (about 115 MB for 2 million faces, 190 MB for 4 million) and the export takes longer: about 40
+  seconds for 1 million, 2 minutes for 2 million and 6 to 8 minutes for 4 million on an RTX 5090.
+- **Geometry care**: Standard (12 steps) or Thorough (25 steps), which makes sharper shapes and
+  takes longer.
 - **Normal map**: keeps the fine relief on a lighter mesh.
 - **Straighten and place on the ground**: the model is aligned to the axes, with its origin
   between the feet.
@@ -180,7 +188,7 @@ texture. The result is marked **Assembled**.
 The **Library** keeps every creation: a picture with the models, rigs and clips made from it.
 
 - **Search**: a word of the prompt or of the file name.
-- **Filters**: **Pictures** (All, Generated, Brought by you) and **3D models** (With or without,
+- Two filters: **Pictures** (All, Generated, Brought by you) and **3D models** (With or without,
   With a 3D model, Without a 3D model).
 - **Order**: Latest activity first, Newest first, Oldest first, Best mark first.
 - **Show as grid** or **Show as list**, and **Expand library** or **Collapse library**.
@@ -202,16 +210,29 @@ prototype are only read. An imported 3D model cannot be exported again.
 
 ## Memory
 
-At the top, the gauges show **VRAM** and **RAM**. The **Memory** panel (from the gauges) shows
-the **Memory budget** with its origin (**Detected**, **Configured**, **Chosen**), lets you type a
-**VRAM budget (MiB)** and a **RAM budget (MiB)** and **Save budget**, or **Use automatic
-budget**. It also shows what holds memory, with **Park** (the model of an idle worker waits in
-RAM) and **Unload** for each.
+At the top, the gauges show **VRAM** and **RAM**. The **Memory** panel (from the gauges) shows for
+each what Glaise holds, what other programs hold and what is left to the system. **Limit for
+Glaise** is the budget: a slider and an exact value, in GB, with its origin beside it (**Detected**,
+**Configured**, **Chosen**). **Automatic** goes back to the detected budget. The panel also lists
+what holds memory, with **Park in RAM** (the model of an idle worker waits in RAM) and **Unload**
+for each.
 
 The **Models** window lists every model with its licence, its size on disk, its files
 (Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in
 reduced mode"). A model that exceeds the budget is marked "Model exceeds memory budget". It
 offers **Download** and **Delete files**. What fits which card is on the [hardware page](hardware.md).
+
+At the top of the Models window, **Workflows** gathers the models of a whole chain: the default
+chain, one aligned on the image with Pixal3D, an open chain of models that allow commercial use,
+one for an 8 GB card, and others. Each card says what is installed and what is left to download,
+and **Use this workflow** sets the model of every stage at once. A stage can still be given
+another model where it is asked for: the **Model** list sits beside the button of a picture, a
+3D model, a review, a rig or a clip. The **Hugging Face account** section takes the token that
+some models ask for ([installing](installing.md#the-hugging-face-token)).
+
+The **Colour palette** button opens the looks: three skins (Atelier, Planche, Galet) for the
+shapes and the headings, twenty palettes for the colours, and **Custom**, a palette of your own
+made from five colours, which can be shared as text.
 
 ## One request for everything
 

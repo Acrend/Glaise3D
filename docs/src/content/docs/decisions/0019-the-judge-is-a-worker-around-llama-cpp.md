@@ -5,7 +5,7 @@ sidebar:
   label: "0019 Judge"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-05
+**Status:** Accepted · amended by 0020 and 0029 · **Date:** 2026-12-05
 
 ## Context
 

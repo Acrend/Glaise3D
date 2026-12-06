@@ -5,7 +5,7 @@ sidebar:
   label: "0004 Licensing"
 ---
 
-**Status:** Accepted (licence) · Proposed (mechanism) · **Date:** 2026-12-04
+**Status:** Accepted · amended on 2026-12-06 (note below) · **Date:** 2026-12-04
 
 ## Context
 
@@ -43,3 +43,16 @@ This record describes the project's intent. It is not legal advice.
 - **MIT.** Equally permissive and shorter, but without a patent grant.
 - **AGPL-3.0.** Protects against closed forks offered as a service. Rejected by the maintainers in
   favour of the widest possible reuse.
+
+## Amendment (2026-12-06)
+
+The mechanism was built differently from two sentences of the decision above.
+
+- **No SPDX line in the source files.** The licence of the code is stated once, by the `LICENSE`
+  file at the root of the repository.
+
+- **No separate registry.** Each worker declares, in its manifest, the licence of every model it
+  runs: its name, the address of its text, and whether commercial use is allowed, allowed under
+  conditions or forbidden. The interface shows them in the Models window and on the identity card of
+  a result, which says what may be done with it from the licences of every model of its line. What a
+  licence requires and how to lift a constraint are not recorded as data.

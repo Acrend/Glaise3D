@@ -5,7 +5,7 @@ sidebar:
   label: "0010 GPU images"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-04
+**Status:** Accepted · partly done (note below) · **Date:** 2026-12-04
 
 ## Context
 
@@ -40,3 +40,17 @@ are compiled for that architecture alone. The causes are detailed on the
 - **Keep compiling during `docker build`.** Simple, and the reason for the thirty minutes.
 - **One image per GPU generation.** Three times the storage and a choice users can get wrong.
 - **Wait for upstream wheels.** Some now exist; several research extensions never will have any.
+
+## Not done yet (2026-12-06)
+
+Points 2, 3, 5 and 6 are done: the images are multi-stage, mount build caches, are published to the
+GitHub Container Registry by the release, and no build flag depends on the build machine. The
+extensions are compiled once for the three architectures, inside a build stage of each image.
+
+- **Point 1, wheels published with the release:** not done. The extensions are compiled when an
+  image is built ([images and build times](../architecture/images-and-builds.md)).
+
+- **Point 4, a shared base:** not done. No base image with PyTorch is shared: each Dockerfile
+  installs its own environment.
+
+- **A maintainer-controlled runner:** not done. The images are built on runners hosted by GitHub.

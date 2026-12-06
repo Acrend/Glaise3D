@@ -1,22 +1,92 @@
 // The licence of a result is that of its line (ADR 0021, decision 9): a clip made from a rig made
-// from a picture is as restricted as the most restricted model among the three.
+// from a picture is as restricted as the most restricted model among the three. An assembled
+// character has more than one line: each of its pieces was drawn and shaped in a creation of its
+// own, and those models count as much as the ones above it.
 import type { CommercialUse, Job, ModelDescriptor, WorkerInfo } from '../api/types';
 import { modelUsedBy } from './inspect';
 
 const SEVERITY: Record<CommercialUse, number> = { allowed: 0, conditional: 1, forbidden: 2 };
 
+/** A file a job made is stored under the identifier of that job. */
+const JOB_FILE = /^jobs\/([^/]+)\//;
+
+/**
+ * The most jobs one result is read from. Twelve pieces, each a picture and a model, a block and
+ * the line above come to about thirty; the bound only guards against a loop in bad data.
+ */
+const MOST_JOBS = 128;
+
 export interface LineLicence {
   use: CommercialUse;
-  /** The model that imposes it, and the job of the line that used it. */
+  /** The model that imposes it, and the job that used it. */
   model: ModelDescriptor;
   from: Job;
 }
 
+/** What the interface may say about the use of a result. */
+export interface ResultUse {
+  /** The strictest licence found; null when none is known or when claiming it would mislead. */
+  licence: LineLicence | null;
+  /** The jobs the result was made from that are not known here: to load. */
+  unknown: string[];
+  /** A job the result was made from cannot be had: a stricter model may be missing. */
+  unsure: boolean;
+}
+
+function jobOfFile(path: unknown): string | undefined {
+  return typeof path === 'string' ? JOB_FILE.exec(path)?.[1] : undefined;
+}
+
 /**
- * The most restrictive `commercial_use` among the models of `job` and of the jobs it descends
- * from, found through `parent` among `jobs`. When two models are equally strict the one nearest
- * to `job` is named. A job whose model is unknown (an imported picture, a worker that left)
- * adds no restriction; null when no model of the line is known at all.
+ * The jobs whose files an assembly job reads: the picture of the character, its block model and,
+ * for each piece, its 3D model and its cut-out picture. They belong to other creations, so
+ * `parent` does not lead to them. Empty for any other job.
+ */
+export function assemblySources(job: Job): string[] {
+  if (!job.task.startsWith('assembly.')) return [];
+  const { master, master_cutout, block, pieces } = job.params as Record<string, unknown>;
+  const files: unknown[] = [master, master_cutout, block];
+  if (Array.isArray(pieces)) {
+    for (const piece of pieces as unknown[]) {
+      if (typeof piece !== 'object' || piece === null) continue;
+      const { model, cutout } = piece as Record<string, unknown>;
+      files.push(model, cutout);
+    }
+  }
+  const ids = files.map(jobOfFile).filter((id): id is string => id !== undefined);
+  return [...new Set(ids)];
+}
+
+/**
+ * Everything a result was made from, nearest first: the job, the jobs it descends from through
+ * `parent`, the jobs an assembly took its files from, and what those descend from in turn.
+ * `unknown` lists the ones that are named but are not among `jobs`.
+ */
+function madeFrom(job: Job, jobs: readonly Job[]): { known: Job[]; unknown: string[] } {
+  const byId = new Map(jobs.map((candidate) => [candidate.id, candidate]));
+  const seen = new Set([job.id]);
+  const known = [job];
+  const unknown: string[] = [];
+  // `known` grows while it is read: a breadth-first walk, so that the nearest jobs come first.
+  for (const current of known) {
+    if (seen.size >= MOST_JOBS) break;
+    for (const id of [current.parent, ...assemblySources(current)]) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const found = byId.get(id);
+      if (found) known.push(found);
+      else unknown.push(id);
+    }
+  }
+  return { known, unknown };
+}
+
+/**
+ * The most restrictive `commercial_use` among the models of `job` and of every job it was made
+ * from, found among `jobs`: its ancestors through `parent` and, under an assembly, the jobs that
+ * made the pieces and the block. When two models are equally strict the one nearest to `job` is
+ * named. A job whose model is unknown (an imported picture, a worker that left) adds no
+ * restriction; null when no model is known at all.
  */
 export function lineLicence(
   job: Job,
@@ -24,16 +94,34 @@ export function lineLicence(
   workers: readonly WorkerInfo[]
 ): LineLicence | null {
   let strictest: LineLicence | null = null;
-  let current: Job | undefined = job;
-  // A line is a few jobs long; the bound only guards against a loop in bad data.
-  for (let depth = 0; current && depth < 16; depth++) {
+  for (const current of madeFrom(job, jobs).known) {
     const model = modelUsedBy(current, workers);
     const use = model?.licence.commercial_use;
     if (model && use && (!strictest || SEVERITY[use] > SEVERITY[strictest.use])) {
       strictest = { use, model, from: current };
     }
-    const parent: string | null | undefined = current.parent;
-    current = parent ? jobs.find((candidate) => candidate.id === parent) : undefined;
   }
   return strictest;
+}
+
+/**
+ * The licence to show for `job`, and how sure it is. `lost` holds the jobs that could not be
+ * fetched (the creation of a piece was deleted). While a job the result was made from is not
+ * known, "allowed" is not claimed: the model that is missing may be the one that restricts.
+ * "Forbidden" cannot get stricter and "conditions apply" stays true at least, so both are kept.
+ */
+export function resultUse(
+  job: Job,
+  jobs: readonly Job[],
+  workers: readonly WorkerInfo[],
+  lost: ReadonlySet<string>
+): ResultUse {
+  const licence = lineLicence(job, jobs, workers);
+  const { unknown } = madeFrom(job, jobs);
+  const open = unknown.length > 0 && licence?.use !== 'forbidden';
+  return {
+    licence: open && licence?.use === 'allowed' ? null : licence,
+    unknown,
+    unsure: open && unknown.some((id) => lost.has(id))
+  };
 }

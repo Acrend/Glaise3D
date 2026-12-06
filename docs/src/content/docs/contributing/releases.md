@@ -1,6 +1,6 @@
 ---
 title: Releases
-description: How a release is cut by a tag, who may push it, and what the path from 0.0.1 to 1.0.0 looks like.
+description: How a release is cut by a tag, who may push it, how its number is chosen and what it contains.
 sidebar:
   order: 3
 ---
@@ -47,7 +47,10 @@ last tag.
 | A breaking change (`!`) | minor: `0.2.1` → `0.3.0` | major |
 | Only `docs`, `refactor`, `test`, `build`, `ci`, `chore` | usually no release | usually no release |
 
-- A suffix marks a pre-release, which does not become `latest`: `v1.0.0-rc.1`.
+- A suffix marks a pre-release: `v1.0.0-rc.1`. Its images are tagged `1.0.0-rc.1` only, with no
+  `1.0` and no `latest`, so a plain `docker compose up` does not pull it: it is started with
+  `GLAISE_VERSION=1.0.0-rc.1 docker compose up`. Until a first plain release exists, `latest`
+  does not exist either.
 - Minor versions follow the [roadmap](../guide/roadmap.md) milestones.
 - **1.0.0 is cut on purpose**, when the parity checklist is met.
 - The sources always say `0.0.0` (`version.txt`): that is what a build from the sources reports.
@@ -56,14 +59,15 @@ last tag.
 ## What a release contains
 
 - The tag and the GitHub release with its notes.
-- Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest`.
-- Later: prebuilt extension wheels, then installers.
+- Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest` (the version
+  alone for a pre-release).
 
 The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`) from the
 tagged commit, before the release is created: a published release always has its images. The
 workflow can also be started by hand from the Actions tab, with a tag, to publish the images of an
-existing release again. `compose.yaml` and `compose.gpu.yaml` pull `latest` unless
-`GLAISE_VERSION` names a release.
+existing release again. Done on an older plain release, that moves `X.Y` and `latest` back to it:
+run it again on the newest release afterwards. `compose.yaml` and `compose.gpu.yaml` pull `latest`
+unless `GLAISE_VERSION` names a release.
 
 If one image fails to build, no release is created: run the failed jobs again from the Actions
 tab, the tag does not need to be pushed again.

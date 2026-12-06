@@ -12,23 +12,23 @@ working prototype. The prototype's code is not published here; what was learned 
 in the [origins report](docs/src/content/docs/history/origins.md).
 
 **Current phase: release candidates (the features of the prototype kept for 1.0 are written; the
-publication of images, the upgrade of a library and the access gate are too, and no image has been
-published yet).** The control plane and the interface exist and run without a GPU against
-simulated workers, from the prompt to an animated clip. Six real workers exist. Five need an
-NVIDIA GPU: the image worker (FLUX.2 klein 4B by default, also FLUX 3 Klein and Qwen-Image 2.1
-Turbo), which also edits a picture and draws a character and its pieces, the shape worker
-(TRELLIS.2 4B, or Pixal3D), the judge worker (three models in llama.cpp, Qwen3.5 9B by default),
-which reviews pictures and 3D models, the rig worker (SkinTokens or UniRig), which gives a 3D
-model a skeleton, and the animation worker (UniMate), which makes a clip for a rig from a
-sentence. The model of each role is chosen per request ([ADR
-0029](docs/src/content/docs/decisions/0029-a-task-runs-with-one-of-several-models.md)). The
-assembly worker has no model and runs on the CPU: it places the pieces of a character and merges
-them into one model. UniMate forbids commercial use: it is downloaded only when the user agrees.
-One request can chain a picture, its 3D model, its rig and its clips. The memory budget is
-detected from the machine, and models are parked, unloaded, downloaded and deleted from the
-interface. The interface follows the layout of the prototype (one viewer in the centre, a tab per
-stage, a library of thumbnails). Check the [roadmap](docs/src/content/docs/guide/roadmap.md)
-before assuming a component exists.
+publication of images by a release, the upgrade of a library and the access gate are too).** The
+control plane and the interface exist and run without a GPU against simulated workers, from the
+prompt to an animated clip. Six real workers exist. Five need an NVIDIA GPU: the image worker
+(FLUX.2 klein 4B by default, also FLUX 3 Klein and Qwen-Image 2.1 Turbo), which also edits a picture
+and draws a character and its pieces, the shape worker (TRELLIS.2 4B, or Pixal3D), the judge worker
+(three models in llama.cpp, Qwen3.5 9B by default), which reviews pictures and 3D models, the rig
+worker (SkinTokens or UniRig), which gives a 3D model a skeleton, and the animation worker
+(UniMate), which makes a clip for a rig from a sentence. The model of each role is chosen per
+request ([ADR
+0029](docs/src/content/docs/decisions/0029-a-task-runs-with-one-of-several-models.md)). The assembly
+worker has no model and runs on the CPU: it places the pieces of a character and merges them into
+one model. UniMate forbids commercial use: it is downloaded only when the user agrees. One request
+can chain a picture, its 3D model, its rig and its clips. The memory budget is detected from the
+machine, and models are parked, unloaded, downloaded and deleted from the interface. The interface
+follows the layout of the prototype (one viewer in the centre, a tab per stage, a library of
+thumbnails). Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component
+exists.
 
 ## Map
 
@@ -55,7 +55,7 @@ before assuming a component exists.
 | `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B, FLUX 3 Klein or Qwen-Image 2.1 Turbo; its unit tests need no GPU |
 | `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2 or Pixal3D; its unit tests need no GPU |
 | `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by one of three vision models in llama.cpp; its unit tests need no GPU |
-| `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens or UniRig, run as a child process in its own locked environment (`tool/`); its unit tests need no GPU |
+| `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens or UniRig, run as a child process in its own locked environment (`tool/` for SkinTokens, `unirig-tool/` for UniRig); its unit tests need no GPU |
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
@@ -75,9 +75,9 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | --- | --- |
 | `task` | List every task |
 | `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
-| `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers) |
+| `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers; `GLAISE_VERSION=1.0.0-rc.1` for a pre-release) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
-| `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files |
+| `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
 | `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for about twenty minutes, the first jobs download about 44 GB) |
@@ -85,7 +85,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
-| `task fmt` | Format Rust and interface sources |
+| `task fmt` | Format Rust, interface and Python sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |
 | `task cargo -- <args>` | Run cargo in the toolchain container |
 | `task docs:dev` | Documentation site with hot reload |
@@ -112,10 +112,10 @@ CI calls the same tasks. If a check fails in CI, reproduce it locally with the t
 1. **English in the repository.** Code, comments, commit messages, documentation and issue text are
    in English. Maintainers may talk to you in French: answer in their language, commit in English.
    French content lives only in `README.fr.md` and `docs/src/content/docs/fr/`.
-2. **One logical change per pull request**, titled as a
-   [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/): `feat(ui): add the viewer`.
-   Pull requests are squash-merged and the title becomes a line of the release notes, so choose
-   the type honestly (`!` marks a breaking change). A release is a tag that only the owner pushes: never
+2. **One logical change per pull request**, titled as a [Conventional
+   Commit](https://www.conventionalcommits.org/en/v1.0.0/): `feat(ui): add the viewer`. Pull
+   requests are squash-merged and the title becomes a line of the release notes, so choose the type
+   honestly (`!` marks a breaking change). A release is a tag that only the owner pushes: never
    create or push a tag.
 3. **Decisions are written down.** A choice with lasting consequences (a dependency that shapes the
    design, a protocol, a storage format, a process) needs a record in

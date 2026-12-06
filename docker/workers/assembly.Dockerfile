@@ -2,7 +2,8 @@
 # The assembly worker: places the pieces of a character and merges them into one model, on the
 # Python worker SDK. Build context: the repository root.
 #
-#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # No model and no GPU: numpy, trimesh and Pillow on the CPU. Two stages:
 #

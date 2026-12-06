@@ -84,7 +84,7 @@ for both declarations.
 
 ## What the SDK does for you
 
-- Serves the eight operations, with errors as an HTTP status and an `ErrorInfo` body. A stack
+- Serves the ten operations, with errors as an HTTP status and an `ErrorInfo` body. A stack
   trace never reaches the client; it goes to the log.
 - Builds the manifest from the class and refuses bad parameters (unknown key, missing, wrong type,
   out of range) with `invalid_params` and a message that names the field.

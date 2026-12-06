@@ -273,10 +273,13 @@ fn shape_models() -> Vec<ModelDescriptor> {
         variant_of: None,
         variant: None,
         summary: Some("Builds 3D geometry and PBR textures from one image.".into()),
+        // As the real worker declares it: TRELLIS.2 is MIT, but it reads the picture through
+        // DINOv3, whose licence puts conditions on commercial use. The demo must not promise
+        // more than the real model allows.
         licence: Licence {
-            name: "MIT".into(),
-            url: Some("https://github.com/microsoft/TRELLIS.2".into()),
-            commercial_use: CommercialUse::Allowed,
+            name: "MIT, with DINOv3 under the DINOv3 License".into(),
+            url: Some("https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m".into()),
+            commercial_use: CommercialUse::Conditional,
         },
         memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
         parked_ram_mb: 21_000,
@@ -291,7 +294,7 @@ fn shape_models() -> Vec<ModelDescriptor> {
             title: "Pixal3D (simulated)".into(),
             summary: Some("Projects the reference image into 3D to align the front view.".into()),
             licence: Licence {
-                url: Some("https://github.com/TencentARC/Pixal3D".into()),
+                url: Some("https://huggingface.co/Comfy-Org/Pixal3D".into()),
                 ..base.licence
             },
             memory: MemoryNeed { vram_mb: 15_600, ram_mb: 23_800 },

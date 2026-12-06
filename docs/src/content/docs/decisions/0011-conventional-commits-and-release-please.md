@@ -32,8 +32,8 @@ protected, and work arrives as pull requests from two people and their agents.
 - Version numbers in files are updated inside the release pull request, so no bot pushes to
   `main`.
 - A pull request opened with the workflow's default token does not trigger CI. The release
-  workflow therefore uses a dedicated token when one is configured
-  (see [releases](../contributing/releases.md)).
+  workflow therefore uses a dedicated token when one is configured (historical: release-please
+  is gone, see [ADR 0034](0034-a-release-is-a-tag-pushed-by-the-owner.md)).
 - **Risk:** this repository uses Git's SHA-256 object format, and release-please's support for it
   has not been verified. The first release is the test. The fallback is the `semantic-release`
   tool or a tag created by hand.

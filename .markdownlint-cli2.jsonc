@@ -1,7 +1,7 @@
 // Markdown style. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
 {
   "globs": ["**/*.md", "**/*.mdx"],
-  "ignores": ["**/node_modules/**", "data/**", "docs/dist/**", "graphify-out/**", "CHANGELOG.md", "LICENSE"],
+  "ignores": ["**/node_modules/**", "data/**", "docs/dist/**", "graphify-out/**", ".claude/**", "target/**", "LICENSE"],
   "config": {
     "default": true,
     // Prose wraps at 100 columns; tables and code blocks are exempt because they cannot wrap.

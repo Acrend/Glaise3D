@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -77,7 +76,6 @@ def bake(
     image = torch.empty((face_ids.numel(), 3), dtype=torch.uint8, device=vertices.device)
     image[:, :2], image[:, 2] = 128, 255
     bad = torch.zeros_like(face_ids, dtype=torch.bool)
-    threshold = float(os.environ.get("GLAISE_NORMAL_OUTLIER", NORMAL_OUTLIER))
     hits = torch.nonzero(face_ids >= 0).flatten()
     for start in range(0, len(hits), TEXEL_BATCH):
         batch = hits[start : start + TEXEL_BATCH]
@@ -93,8 +91,7 @@ def bake(
         projected, agreement = tangent_space(high, low, tangents[ids], bitangents[ids])
         # Round as for the other textures so a neutral x or y encodes to 128.
         image[batch] = ((projected * 0.5 + 0.5) * 255).clamp(0, 255).round().byte()
-        if threshold > 0:
-            bad[batch] = agreement < threshold
+        bad[batch] = agreement < NORMAL_OUTLIER
 
     pixels = image.reshape(*face_map.shape, 3).cpu().numpy()
     holes = (face_map < 0).byte().cpu().numpy()

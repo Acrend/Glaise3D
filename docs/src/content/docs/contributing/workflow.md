@@ -5,9 +5,10 @@ sidebar:
   order: 1
 ---
 
-Two maintainers and their coding agents work here, mostly through GitHub. The rules are the same
-for everyone and are short on purpose. The canonical summary is
-[`AGENTS.md`](https://github.com/Acrend/Glaise3D/blob/main/AGENTS.md) at the root of the repository.
+The owner and their coding agents work here, mostly through GitHub. The rules are written so that a
+second maintainer can join: they are the same for everyone and are short on purpose. The canonical
+summary is [`AGENTS.md`](https://github.com/Acrend/Glaise3D/blob/main/AGENTS.md) at the root of the
+repository.
 
 ## From idea to merge
 
@@ -53,11 +54,12 @@ GitHub flow: no other long-lived branch. A release is a tag that the owner alone
 | `refactor`, `test`, `build`, `ci`, `chore` | No change in behaviour | upkeep | none |
 
 A breaking change adds `!` before the colon and explains the migration in the description.
-Suggested scopes: `gateway`, `protocol`, `ui`, `worker-sdk`, `worker-image`, `worker-shape`,
-`worker-judge`, `worker-rig`, `docker`, `docs`, `ci`, `deps`.
+Suggested scopes: `server`, `protocol`, `ui`, `worker-sdk`, `worker-image`, `worker-shape`,
+`worker-judge`, `worker-rig`, `worker-animation`, `worker-assembly`, `docker`, `docs`, `ci`,
+`deps`.
 
 ```sh
-task lint:pr-title -- "feat(gateway): stream job progress as server-sent events"
+task lint:pr-title -- "feat(server): keep the queue order after a restart"
 ```
 
 ## Working with coding agents

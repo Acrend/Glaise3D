@@ -3,12 +3,11 @@
   import type { MessageKey } from '../i18n';
   import { factText, shapeSettingFacts } from '../jobs/facts';
   import { jobModelId, modelUsedBy } from '../jobs/inspect';
-  import { lineLicence } from '../jobs/licence';
   import { IMPORT_TASK } from '../jobs/params';
   import type { Job } from '../api/types';
   import Icon from './Icon.svelte';
-  import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
+  import { sources } from '../state/sources.svelte';
   import { system } from '../state/system.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
 
@@ -21,8 +20,9 @@
 
   let { job }: { job: Job } = $props();
   const model = $derived(job ? modelUsedBy(job, system.workers) : undefined);
-  // The result is as restricted as the strictest model of its line, not only its own.
-  const licence = $derived(job ? lineLicence(job, jobs.list, system.workers) : null);
+  // The result is as restricted as the strictest model it was made from, not only its own.
+  const use = $derived(job ? sources.useOf(job) : null);
+  const licence = $derived(use?.licence ?? null);
   const measure = $derived(job?.result?.measure);
   const shapeSettings = $derived(
     job ? shapeSettingFacts(job.task, job.result?.metadata, job.params) : []
@@ -69,14 +69,22 @@
         <p class="hint">{t('modelUnknown')}</p>
       {/if}
 
-      {#if licence}
+      {#if licence || use?.unsure}
         <dl class="facts">
           <dt>{t('detailsUse')}</dt>
           <dd class="licence">
-            <LicenceBadge use={licence.use} compact />
-            <!-- Named only when it is not the model of this very job, which is shown above. -->
-            {#if licence.from.id !== job.id}
-              <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
+            {#if licence}
+              <LicenceBadge use={licence.use} compact />
+              <!-- Named only when it is not the model of this very job, which is shown above. -->
+              {#if licence.from.id !== job.id}
+                <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
+              {/if}
+            {:else}
+              <!-- Not "allowed": the model that is missing may be the one that restricts. -->
+              <LicenceBadge use="conditional" label={t('commercialUnknown')} compact />
+            {/if}
+            {#if use?.unsure}
+              <span class="hint">{t('detailsUseUnsure')}</span>
             {/if}
           </dd>
         </dl>

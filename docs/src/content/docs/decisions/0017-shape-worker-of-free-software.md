@@ -5,7 +5,7 @@ sidebar:
   label: "0017 Shape worker"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-05
+**Status:** Accepted · amended by [0030](0030-shape-cutout-choice.md) · **Date:** 2026-12-05
 
 ## Context
 

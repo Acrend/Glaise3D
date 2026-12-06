@@ -44,7 +44,8 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   // Image to 3D.
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
-  await expect(card.getByText('Commercial use: allowed')).toHaveCount(2);
+  // TRELLIS.2 reads the picture through DINOv3, whose licence sets conditions.
+  await expect(card.getByText('Commercial use: conditions apply')).toHaveCount(2);
   const formats = stage.getByRole('button', { name: 'Download formats' });
   await formats.click();
   const download = stage.getByRole('link', { name: 'Download GLB' });
