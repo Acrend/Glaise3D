@@ -552,7 +552,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Cancels a job. A queued job is cancelled at once; a running one at its worker's next\ncheckpoint, so the answer may still say `running`.",
+        "summary": "Cancels a job. A queued job is cancelled at once; a running one at its worker's next\ncheckpoint, so the answer may still say `running`. A job last seen `queued` may turn out to\nhave been taken by its worker already: it is then cancelled as a running one.",
         "operationId": "cancel_job",
         "parameters": [
           {
@@ -595,7 +595,7 @@
             }
           },
           "502": {
-            "description": "The worker running the job could not be told",
+            "description": "The worker running the job could not be told, or the worker of a queued job may already run it and does not answer",
             "content": {
               "application/json": {
                 "schema": {

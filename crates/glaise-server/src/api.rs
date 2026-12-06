@@ -347,14 +347,15 @@ async fn get_creation(
 }
 
 /// Cancels a job. A queued job is cancelled at once; a running one at its worker's next
-/// checkpoint, so the answer may still say `running`.
+/// checkpoint, so the answer may still say `running`. A job last seen `queued` may turn out to
+/// have been taken by its worker already: it is then cancelled as a running one.
 #[utoipa::path(
     post, path = "/api/v1/jobs/{id}/cancel", tag = "jobs", params(("id" = String, Path, description = "Job identifier")),
     responses(
         (status = 200, body = Job),
         (status = 404, body = ApiError),
         (status = 409, body = ApiError, description = "The job has already ended"),
-        (status = 502, body = ApiError, description = "The worker running the job could not be told")
+        (status = 502, body = ApiError, description = "The worker running the job could not be told, or the worker of a queued job may already run it and does not answer")
     )
 )]
 async fn cancel_job(
@@ -363,6 +364,14 @@ async fn cancel_job(
 ) -> Result<Json<Job>, Failure> {
     let _turn = app.turn.lock().await;
     let mut job = find(&app, &id)?;
+    // A queued job may already run at its worker, when the answer to its run came too late.
+    if !engine::settle_unanswered_run(&app, &mut job).await? {
+        return Err(Failure::new(
+            StatusCode::BAD_GATEWAY,
+            ErrorCode::WorkerUnavailable,
+            "the worker may already run this job and does not answer: try again",
+        ));
+    }
     match job.state {
         JobState::Queued => engine::finish(&app, &mut job, JobEvent::Cancel, None)?,
         JobState::Running => {

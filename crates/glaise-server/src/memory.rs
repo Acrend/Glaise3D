@@ -155,6 +155,7 @@ mod tests {
             sent_hugging_face: None,
             settings_refused: None,
             unavailable_since: None,
+            unanswered_run: None,
         };
         let mut memory = Memory::new(None, None).into_inner().unwrap();
         memory.observe(std::slice::from_ref(&entry));

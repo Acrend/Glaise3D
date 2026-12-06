@@ -226,7 +226,8 @@ pub(crate) fn start_operation(
         )
     })?;
     let busy = || Failure::new(StatusCode::CONFLICT, ErrorCode::Busy, "the worker is busy");
-    if status.busy || app.moving_models.contains(&worker.name) {
+    // A run that got no answer may be running: a download would replace its result.
+    if status.busy || app.moving_models.contains(&worker.name) || worker.unanswered_run.is_some() {
         return Err(busy());
     }
     if let Operation::Fetch(id) | Operation::Delete(id) = &operation
