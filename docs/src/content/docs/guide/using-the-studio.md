@@ -32,8 +32,8 @@ Press **Generate**. The window offers two sources: **From text** and **From an i
 With **From text**, write a **Prompt**. Optional settings:
 
 - **Seed (optional)**: a whole number from 0 to 4294967295. Left empty, the seed is random.
-- **Number of images**: several pictures of one prompt, to keep the best. With a seed, they take
-  the seeds that follow it.
+- **Number of images**: several pictures of one prompt, to keep the best: any whole number from
+  1 to 16, typed or stepped with **−** and **+**. With a seed, they take the seeds that follow it.
 - **Format**: Auto (portrait if character), Square, Portrait 2:3 or Landscape.
 - **Resolution**: Standard (~1 MP) or High (slower).
 

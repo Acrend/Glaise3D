@@ -88,11 +88,21 @@ test('several images are made at once, and one gives its settings back', async (
   await page.getByLabel('Prompt').fill(prompt);
   await landscape.check();
   await page.getByLabel('Seed (optional)').fill('41');
-  await page.getByLabel('Number of images').selectOption('2');
+  // The exact number is typed or stepped; out of range, the form says so and will not send.
+  const count = page.getByLabel('Number of images');
+  await count.fill('17');
+  await expect(page.getByText('Enter a whole number of images from 1 to 16.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate image' })).toBeDisabled();
+  await count.fill('1');
+  await page.getByRole('button', { name: 'One image more' }).click();
+  await expect(count).toHaveValue('2');
+  // Three: a number the old drop-down of 1, 2 or 4 could not send.
+  await page.getByRole('button', { name: 'One image more' }).click();
+  await expect(count).toHaveValue('3');
   await screenshot(page, testInfo, '26-batch');
   await page.getByRole('button', { name: 'Generate image' }).click();
 
-  // Two jobs, with the seed that was given and the one after it.
+  // Three jobs, with the seed that was given and the ones after it.
   await expect
     .poll(async () => {
       const { jobs } = await (await request.get('/api/v1/jobs?limit=50')).json();
@@ -101,7 +111,7 @@ test('several images are made at once, and one gives its settings back', async (
         .map((job: { params: { seed?: number } }) => job.params.seed)
         .sort();
     })
-    .toEqual([41, 42]);
+    .toEqual([41, 42, 43]);
   // The first of the batch is the one shown.
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
 

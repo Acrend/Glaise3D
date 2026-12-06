@@ -5,13 +5,13 @@
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
-    BATCH_SIZES,
+    MAX_BATCH,
+    batchCount,
     IMAGE_TASK,
     PICTURE_ACCEPT,
     SHAPE_TASK,
     imageBatch,
-    parseSeed,
-    type BatchSize
+    parseSeed
   } from '../jobs/params';
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
@@ -56,7 +56,14 @@
     if (event.target === dialog) dialog.close();
   }
 
-  let count = $state<BatchSize>(1);
+  let countText = $state('1');
+  const count = $derived(batchCount(countText));
+
+  // The two small buttons step the typed number; an invalid one restarts from 1.
+  function stepCount(by: number) {
+    const from = count === 'invalid' ? 1 - by : count;
+    countText = String(Math.min(MAX_BATCH, Math.max(1, from + by)));
+  }
   let sending = $state(false);
   // The picture being sent, to name it while it travels, and whether a file is over the panel.
   let importing = $state<string | null>(null);
@@ -110,7 +117,15 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || blocker || blockedByBudget || !validOptions || seed === 'invalid') return;
+    if (
+      busy ||
+      blocker ||
+      blockedByBudget ||
+      !validOptions ||
+      seed === 'invalid' ||
+      count === 'invalid'
+    )
+      return;
     sending = true;
     const params = pictureParams(imageDraft.prompt, imageDraft.framing);
     const batch = imageBatch(imageDraft.prompt, undefined, seed.seed, count).map((job) => ({
@@ -252,10 +267,38 @@
           </div>
           <div class="field">
             <label class="label" for="count">{t('countLabel')}</label>
-            <select id="count" bind:value={count} aria-describedby="count-help">
-              {#each BATCH_SIZES as option (option)}<option value={option}>{option}</option>{/each}
-            </select>
-            <p id="count-help" class="hint">{t('countHint')}</p>
+            <div class="image-count">
+              <button
+                type="button"
+                class="count-step"
+                aria-label={t('countFewer')}
+                disabled={count !== 'invalid' && count <= 1}
+                onclick={() => stepCount(-1)}
+              >
+                −
+              </button>
+              <input
+                id="count"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                bind:value={countText}
+                aria-invalid={count === 'invalid'}
+                aria-describedby="count-help"
+              />
+              <button
+                type="button"
+                class="count-step"
+                aria-label={t('countMore')}
+                disabled={count !== 'invalid' && count >= MAX_BATCH}
+                onclick={() => stepCount(1)}
+              >
+                +
+              </button>
+            </div>
+            <p id="count-help" class={count === 'invalid' ? 'error-text' : 'hint'}>
+              {count === 'invalid' ? t('countInvalid', { max: MAX_BATCH }) : t('countHint')}
+            </p>
           </div>
         </div>
       </form>
@@ -334,7 +377,12 @@
             form="generate-form"
             class="btn primary"
             type="submit"
-            disabled={blockedByBudget || !!blocker || !validOptions || seed === 'invalid' || busy}
+            disabled={blockedByBudget ||
+              !!blocker ||
+              !validOptions ||
+              seed === 'invalid' ||
+              count === 'invalid' ||
+              busy}
             aria-describedby="create-blocker"
           >
             {t(blockedByBudget ? 'modelDoesNotFit' : 'generateImage')}<Icon name="arrow" />
@@ -344,3 +392,47 @@
     </div>
   {/if}
 </dialog>
+
+<style>
+  /* The number of images: an exact value between two small step buttons, no native spinner. */
+  .image-count {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    max-width: 148px;
+  }
+  .image-count > input {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: calc(10px * var(--r));
+    padding: 9px 6px;
+  }
+  .image-count > input[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+  .count-step {
+    flex: none;
+    width: 34px;
+    border: 1px solid var(--line);
+    border-radius: calc(10px * var(--r));
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+  .count-step:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .count-step:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+</style>

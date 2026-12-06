@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_ANIMATION_DRAFT,
   EMPTY_DRAFT,
+  MAX_BATCH,
   MAX_SEED,
   animationDraftOf,
   animationParams,
   draftOf,
   exportParams,
+  batchCount,
   imageBatch,
   imageParams,
   isHeavyForRig,
@@ -27,6 +29,18 @@ describe('reviewLanguage', () => {
 
   it('uses the worker default for a UI language the worker cannot write', () => {
     expect(reviewLanguage('de', schema)).toBe('en');
+  });
+});
+
+describe('batchCount', () => {
+  it('reads a whole number of images from 1 to the ceiling', () => {
+    expect(batchCount(' 3 ')).toBe(3);
+    expect(batchCount(String(MAX_BATCH))).toBe(MAX_BATCH);
+  });
+
+  it('refuses what is not a whole number in range', () => {
+    for (const text of ['', '0', String(MAX_BATCH + 1), '2.5', '-1', 'two'])
+      expect(batchCount(text)).toBe('invalid');
   });
 });
 

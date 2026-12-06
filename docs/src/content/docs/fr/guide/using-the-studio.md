@@ -34,8 +34,9 @@ Avec **Depuis un texte**, écrivez un **Prompt**. Réglages facultatifs :
 
 - **Graine (facultatif)** : un nombre entier de 0 à 4294967295. Laissée vide, la graine est
   aléatoire.
-- **Nombre d'images** : plusieurs images d'un même prompt, pour garder la meilleure. Avec une
-  graine, elles prennent les graines suivantes.
+- **Nombre d'images** : plusieurs images d'un même prompt, pour garder la meilleure : n'importe
+  quel nombre entier de 1 à 16, saisi ou ajusté avec **−** et **+**. Avec une graine, elles
+  prennent les graines suivantes.
 - **Format** : Auto (portrait si personnage), Carré, Portrait 2:3 ou Paysage.
 - **Définition** : Standard (~1 Mpx) ou Haute (plus lent).
 
