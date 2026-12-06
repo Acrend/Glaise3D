@@ -120,12 +120,12 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
   **Réinitialiser** les remet tous à zéro, et la fiche d'identité d'un modèle montre ceux avec
   lesquels il a été fait.
 
-Chaque nouveau modèle 3D d'une création est une variante (**Nouvelle variante 3D**, V1, V2…).
-**Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un autre
-réglage d'export. La visionneuse tourne à la souris (glissez pour tourner, faites défiler pour
-zoomer, clic droit ou Maj et glisser pour déplacer) et montre le modèle **Texturé**, en
-**Couleur**, en **Argile** ou en **Fil de fer** ; elle peut aussi montrer la grille au sol et le
-squelette.
+Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvelle variante 3D** ouvre
+**Éditer** sur le formulaire qui en fait une, le focus sur son premier choix, **Finesse de la
+géométrie**. **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un
+autre réglage d'export. La visionneuse tourne à la souris (glissez pour tourner, faites défiler pour
+zoomer, clic droit ou Maj et glisser pour déplacer) et montre le modèle **Texturé**, en **Couleur**,
+en **Argile** ou en **Fil de fer** ; elle peut aussi montrer la grille au sol et le squelette.
 
 La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence, le coût mesuré
 (durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé.

@@ -8,6 +8,7 @@
   import ModelsWindow from '../lib/components/ModelsWindow.svelte';
   import MobileNav from '../lib/components/MobileNav.svelte';
   import Stage from '../lib/components/Stage.svelte';
+  import { focusVariantForm } from '../lib/stage/variant-form';
   import { jobs } from '../lib/state/jobs.svelte';
   import { t } from '../lib/state/language.svelte';
   import { system } from '../lib/state/system.svelte';
@@ -85,7 +86,7 @@
   async function editVariant() {
     setEdit(true);
     await tick();
-    document.getElementById('resolution')?.focus();
+    focusVariantForm(document);
   }
 
   function generate() {
