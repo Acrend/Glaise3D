@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Glaise3D web interface (Svelte 5 and SvelteKit, built as a static single-page application).",
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",

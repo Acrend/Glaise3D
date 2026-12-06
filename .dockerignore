@@ -11,3 +11,7 @@ docs/.astro
 ui/build
 ui/.svelte-kit
 graphify-out
+# Local state that must never reach a build: tokens, and the working copies of coding agents.
+.env
+.env.*
+.claude

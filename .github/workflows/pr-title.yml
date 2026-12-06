@@ -1,5 +1,6 @@
-# Pull requests are squash-merged: the title becomes the commit on main, and release
-# automation computes the next version from it. This check enforces the convention.
+# Pull requests are squash-merged: the title becomes the commit on main and a line of the
+# generated release notes; the owner reads the titles to choose the next version.
+# This check enforces the convention.
 # The same script runs locally:  task lint:pr-title -- "feat(ui): add the viewer"
 name: PR title
 

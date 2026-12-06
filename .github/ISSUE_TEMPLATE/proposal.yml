@@ -26,4 +26,4 @@ body:
     attributes:
       label: Decision record
       options:
-        - label: This changes an accepted decision in `docs/decisions/` and needs a new record.
+        - label: This changes an accepted decision in `docs/src/content/docs/decisions/` and needs a new record.

@@ -2,7 +2,8 @@
 # The judge worker: a local vision model that reviews results, on the Python worker SDK.
 # Build context: the repository root.
 #
-#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # The model runs in llama.cpp's own server, which the worker starts when the model is loaded and
 # stops when it is unloaded (ADR 0019). llama.cpp publishes no binary for the three GPU

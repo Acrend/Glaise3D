@@ -2,7 +2,7 @@
 # The Glaise3D application image: the control plane (`glaise`), the interface it serves, and the
 # simulated worker (`glaise-mock-worker`) used by the demo and the tests.
 #
-#   docker compose up            builds it on first use (see compose.yaml)
+#   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
 #
 # Three stages, so that compilers and node_modules never reach the image that runs.
 
