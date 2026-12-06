@@ -5,6 +5,7 @@ use glaise_protocol::common::{Lane, MemoryNeed};
 use glaise_protocol::worker::{
     CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
 };
+use serde_json::json;
 
 use crate::tasks::{animation, assembly, image, redraw, review, rig, shape};
 
@@ -36,9 +37,12 @@ impl Profile {
         Self { kind, manifest: manifest(kind) }
     }
 
-    /// The only model of the worker, for the profiles that have one.
-    pub fn model(&self) -> Option<&ModelDescriptor> {
-        self.manifest.models.first()
+    /// Look up a model by id, or return the worker default when no id was given.
+    pub fn model(&self, id: Option<&str>) -> Option<&ModelDescriptor> {
+        match id {
+            Some(id) => self.manifest.models.iter().find(|model| model.id == id),
+            None => self.manifest.models.first(),
+        }
     }
 }
 
@@ -48,10 +52,11 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
         title: title.into(),
         lane: Lane::Gpu,
         model: Some(model.into()),
+        models: Vec::new(),
         params_schema,
         starts_creation: false,
     };
-    let (name, tasks, model) = match kind {
+    let (name, mut tasks, models) = match kind {
         ProfileKind::Image => (
             "image",
             vec![
@@ -97,7 +102,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     )
                 },
             ],
-            Some(image_model()),
+            image_models(),
         ),
         ProfileKind::Shape => (
             "shape",
@@ -115,7 +120,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     shape::export_schema(),
                 ),
             ],
-            Some(shape_model()),
+            shape_models(),
         ),
         ProfileKind::Judge => (
             "judge",
@@ -133,7 +138,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     review::model_schema(),
                 ),
             ],
-            Some(judge_model()),
+            judge_models(),
         ),
         ProfileKind::Rig => (
             "rig",
@@ -143,7 +148,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                 rig::MODEL,
                 rig::schema(),
             )],
-            Some(rig_model()),
+            rig_models(),
         ),
         ProfileKind::Animation => (
             "animation",
@@ -153,7 +158,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                 animation::MODEL,
                 animation::schema(),
             )],
-            Some(animation_model()),
+            vec![animation_model()],
         ),
         ProfileKind::Assembly => {
             let cpu_task = |name: &str, title: &str, params_schema| TaskDescriptor {
@@ -161,6 +166,7 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                 title: title.into(),
                 lane: Lane::Cpu,
                 model: None,
+                models: Vec::new(),
                 params_schema,
                 starts_creation: false,
             };
@@ -176,81 +182,205 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     assembly::merge_schema(),
                 ),
             ];
-            ("assembly", tasks, None)
+            ("assembly", tasks, Vec::new())
         }
     };
-    WorkerManifest {
-        protocol: PROTOCOL,
-        name: name.into(),
-        simulated: true,
-        tasks,
-        models: model.into_iter().collect(),
+    if models.len() > 1 {
+        for task in &mut tasks {
+            task.models = models.iter().map(|model| model.id.clone()).collect();
+            task.params_schema["properties"]["model"] = json!({
+                "type": "string",
+                "enum": task.models,
+                "default": task.model,
+                "description": "Model to run this task with.",
+            });
+        }
     }
+    WorkerManifest { protocol: PROTOCOL, name: name.into(), simulated: true, tasks, models }
 }
 
 // The memory figures below are illustrative: they are plausible for the real models, not
 // measurements of anything this worker does.
 
-fn image_model() -> ModelDescriptor {
-    ModelDescriptor {
+fn image_models() -> Vec<ModelDescriptor> {
+    let base = ModelDescriptor {
         id: image::MODEL.into(),
-        title: "FLUX 3 Klein (simulated)".into(),
+        title: "FLUX.2 klein 4B (simulated)".into(),
+        role: Some("image".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some("Generates images quickly in four sampling steps.".into()),
         licence: Licence {
-            name: "FLUX Non-Commercial License".into(),
-            url: None,
-            commercial_use: CommercialUse::Conditional,
+            name: "Apache-2.0".into(),
+            url: Some("https://huggingface.co/black-forest-labs/FLUX.2-klein-4B".into()),
+            commercial_use: CommercialUse::Allowed,
         },
         memory: MemoryNeed { vram_mb: 11_800, ram_mb: 40_000 },
         parked_ram_mb: 20_000,
         reduced_memory: None,
-        download_mb: Some(8_000),
-    }
+        download_mb: Some(22_630),
+    };
+    vec![
+        base.clone(),
+        ModelDescriptor {
+            id: "flux-2-klein-4b-nf4".into(),
+            title: "FLUX.2 klein 4B NF4 (simulated)".into(),
+            variant_of: Some(image::MODEL.into()),
+            variant: Some("nf4".into()),
+            summary: Some("Quantizes the base weights at load time to fit smaller GPUs.".into()),
+            memory: MemoryNeed { vram_mb: 3_050, ram_mb: 6_000 },
+            parked_ram_mb: 5_000,
+            download_mb: Some(0),
+            ..base.clone()
+        },
+        ModelDescriptor {
+            id: "flux-3-klein".into(),
+            title: "FLUX 3 Klein (simulated)".into(),
+            summary: Some("Draws clean areas of colour that give sharper 3D textures.".into()),
+            licence: Licence {
+                name: "FLUX Kommunity License v1.0".into(),
+                url: Some("https://huggingface.co/black-forest-labs/flux-3-image-klein".into()),
+                commercial_use: CommercialUse::Conditional,
+            },
+            memory: MemoryNeed { vram_mb: 18_400, ram_mb: 40_000 },
+            download_mb: Some(37_683),
+            ..base.clone()
+        },
+        ModelDescriptor {
+            id: "qwen-image-2.1-turbo".into(),
+            title: "Qwen-Image 2.1 Turbo (simulated)".into(),
+            summary: Some("Follows prompts closely with an illustrated look.".into()),
+            licence: Licence {
+                name: "Qwen Research License".into(),
+                url: Some("https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo".into()),
+                commercial_use: CommercialUse::Forbidden,
+            },
+            memory: MemoryNeed { vram_mb: 24_000, ram_mb: 40_000 },
+            parked_ram_mb: 31_000,
+            download_mb: Some(30_925),
+            ..base
+        },
+    ]
 }
 
-fn shape_model() -> ModelDescriptor {
-    ModelDescriptor {
+fn shape_models() -> Vec<ModelDescriptor> {
+    let base = ModelDescriptor {
         id: shape::MODEL.into(),
         title: "TRELLIS.2-4B (simulated)".into(),
-        licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
+        role: Some("shape".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some("Builds 3D geometry and PBR textures from one image.".into()),
+        licence: Licence {
+            name: "MIT".into(),
+            url: Some("https://github.com/microsoft/TRELLIS.2".into()),
+            commercial_use: CommercialUse::Allowed,
+        },
         memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
         parked_ram_mb: 21_000,
         reduced_memory: None,
-        download_mb: Some(13_000),
-    }
+        download_mb: Some(15_667),
+    };
+    vec![
+        base.clone(),
+        ModelDescriptor {
+            id: "pixal3d".into(),
+            title: "Pixal3D (simulated)".into(),
+            summary: Some("Projects the reference image into 3D to align the front view.".into()),
+            licence: Licence {
+                url: Some("https://github.com/TencentARC/Pixal3D".into()),
+                ..base.licence
+            },
+            memory: MemoryNeed { vram_mb: 15_600, ram_mb: 23_800 },
+            download_mb: Some(12_595),
+            ..base
+        },
+    ]
 }
 
-fn judge_model() -> ModelDescriptor {
-    ModelDescriptor {
+fn judge_models() -> Vec<ModelDescriptor> {
+    let base = ModelDescriptor {
         id: review::MODEL.into(),
         title: "Qwen3.5 9B (simulated)".into(),
+        role: Some("judge".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some("Gives a quick review of an image or a 3D model.".into()),
         licence: Licence {
-            name: "Apache-2.0".into(),
-            url: None,
+            name: "Unreviewed (Unsloth GGUF)".into(),
+            url: Some("https://huggingface.co/unsloth".into()),
             commercial_use: CommercialUse::Allowed,
         },
         memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
         parked_ram_mb: 0,
         reduced_memory: None,
-        download_mb: Some(6_000),
-    }
+        download_mb: Some(9_933),
+    };
+    vec![
+        base.clone(),
+        ModelDescriptor {
+            id: "gemma-4-12b".into(),
+            title: "Gemma 4 12B (simulated)".into(),
+            summary: Some("Offers a second opinion from a different model family.".into()),
+            memory: MemoryNeed { vram_mb: 13_000, ram_mb: 3_000 },
+            download_mb: Some(12_288),
+            ..base.clone()
+        },
+        ModelDescriptor {
+            id: "qwen3.8-27b".into(),
+            title: "Qwen3.8 27B (simulated)".into(),
+            summary: Some("Pays closer attention to small defects in a review.".into()),
+            memory: MemoryNeed { vram_mb: 20_480, ram_mb: 4_000 },
+            download_mb: Some(19_866),
+            ..base
+        },
+    ]
 }
 
-fn rig_model() -> ModelDescriptor {
-    ModelDescriptor {
+fn rig_models() -> Vec<ModelDescriptor> {
+    let base = ModelDescriptor {
         id: rig::MODEL.into(),
         title: "SkinTokens (simulated)".into(),
-        licence: Licence { name: "MIT".into(), url: None, commercial_use: CommercialUse::Allowed },
+        role: Some("rig".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some("Generates a skeleton and skin weights for a 3D model.".into()),
+        licence: Licence {
+            name: "MIT (with Qwen3-0.6B, Apache-2.0)".into(),
+            url: Some("https://github.com/VAST-AI-Research/SkinTokens".into()),
+            commercial_use: CommercialUse::Allowed,
+        },
         memory: MemoryNeed { vram_mb: 9_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
         reduced_memory: None,
-        download_mb: Some(4_000),
-    }
+        download_mb: Some(1_536),
+    };
+    vec![
+        base.clone(),
+        ModelDescriptor {
+            id: "unirig".into(),
+            title: "UniRig (simulated)".into(),
+            summary: Some("Offers an alternative skeleton and skin weights.".into()),
+            licence: Licence {
+                name: "MIT".into(),
+                url: Some("https://github.com/VAST-AI-Research/UniRig".into()),
+                commercial_use: CommercialUse::Allowed,
+            },
+            memory: MemoryNeed { vram_mb: 8_000, ram_mb: 12_000 },
+            download_mb: Some(5_530),
+            ..base
+        },
+    ]
 }
 
 fn animation_model() -> ModelDescriptor {
     ModelDescriptor {
         id: animation::MODEL.into(),
         title: "UniMate (simulated)".into(),
+        role: Some("animation".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some("Generates a motion clip for a rig from a text prompt.".into()),
         licence: Licence {
             name: "CC BY-NC 4.0".into(),
             url: Some("https://creativecommons.org/licenses/by-nc/4.0/".into()),

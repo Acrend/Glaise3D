@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 use futures_util::future::join_all;
 use glaise_core::job::{JobEvent, transition};
 use glaise_core::memory::{Action, Holder, make_room, working_need};
+use glaise_core::model::{model_param, select_model};
 use glaise_core::schedule::{Slot, next_to_start};
 use glaise_protocol::api::{Event, Job, JobState, WorkerInfo};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Lane, Progress, TimestampMs};
 use glaise_protocol::worker::{
-    PROTOCOL, RunRequest, TaskDescriptor, WorkerJobKind, WorkerJobState, WorkerManifest,
-    WorkerStatus,
+    ModelDescriptor, PROTOCOL, RunRequest, TaskDescriptor, WorkerJobKind, WorkerJobState,
+    WorkerManifest, WorkerStatus,
 };
 
 use crate::app::App;
@@ -268,19 +269,22 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
         return finish(app, &mut job, JobEvent::Fail, Some(withdrawn));
     };
 
+    let model = match select_model(task, model_param(task, &job.params)) {
+        Ok(model) => model,
+        Err(error) => {
+            let invalid = ErrorInfo::new(ErrorCode::InvalidParams, error.to_string());
+            return finish(app, &mut job, JobEvent::Fail, Some(invalid));
+        }
+    };
     // The worker loads its model by itself when the job starts; our part is to make room first.
-    match make_room_for(app, &entry, task) {
+    match make_room_for(app, &entry, model.and_then(|id| entry.model(id))) {
         Ok(()) => {}
         Err(Blocked::Wait) => return Ok(()),
         Err(Blocked::Refuse(error)) => return finish(app, &mut job, JobEvent::Fail, Some(error)),
     }
 
-    let request = RunRequest {
-        job_id: job.id.clone(),
-        task: job.task.clone(),
-        params: job.params.clone(),
-        output_dir: format!("{JOBS_DIR}/{}", job.id),
-    };
+    let supports_choice = entry.manifest.as_ref().is_some_and(|m| m.protocol.minor >= 3);
+    let request = run_request(&job, task, model.filter(|_| supports_choice));
     match app.client.run(&entry.url, &request).await {
         Ok(_accepted) => {
             let now = TimestampMs::now();
@@ -295,6 +299,32 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
     }
 }
 
+fn run_request(job: &Job, task: &TaskDescriptor, model: Option<&str>) -> RunRequest {
+    let mut params = job.params.clone();
+    if let Some(fields) = params.as_object_mut() {
+        if model_param(task, &job.params).is_some() {
+            fields.remove("model");
+        }
+        if task.name == "rig.generate" {
+            // Translate the GLB input to the name declared by this rigger.
+            if task.params_schema["properties"].get("source_model").is_some() {
+                if let Some(source) = fields.remove("model") {
+                    fields.insert("source_model".into(), source);
+                }
+            } else if let Some(source) = fields.remove("source_model") {
+                fields.insert("model".into(), source);
+            }
+        }
+    }
+    RunRequest {
+        job_id: job.id.clone(),
+        task: job.task.clone(),
+        model: model.map(str::to_owned),
+        params,
+        output_dir: format!("{JOBS_DIR}/{}", job.id),
+    }
+}
+
 /// Why a job cannot start right now.
 enum Blocked {
     /// Try again at the next turn.
@@ -303,15 +333,18 @@ enum Blocked {
     Refuse(ErrorInfo),
 }
 
-/// Asks other workers to park or unload their model until the model of `task` fits the budget.
+/// Asks other workers to park or unload their model until the chosen model fits the budget.
 ///
 /// Moving a model out of the GPU takes a worker seconds, sometimes tens of seconds. The orders
 /// are therefore sent from tasks of their own and the job waits in the queue meanwhile: the
 /// engine's turn ends at once, so cancelling a job or queuing another is never held up by a
 /// model on the move. When an order is answered the engine is woken, sees the new placement at
 /// its next poll of the workers, and plans again.
-fn make_room_for(app: &Arc<App>, entry: &Entry, task: &TaskDescriptor) -> Result<(), Blocked> {
-    let model = task.model.as_deref().and_then(|id| entry.model(id));
+fn make_room_for(
+    app: &Arc<App>,
+    entry: &Entry,
+    model: Option<&ModelDescriptor>,
+) -> Result<(), Blocked> {
     let (Some((budget, _)), Some(model)) = (app.memory().budget(), model) else {
         return Ok(());
     };
@@ -370,4 +403,38 @@ fn holders(app: &App, except: &str) -> Vec<Holder> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn run_request_translates_model_choice_and_the_riggers_glb_input() {
+        let mut task: TaskDescriptor = serde_json::from_value(json!({
+            "name": "rig.generate", "title": "Rig a model", "lane": "gpu",
+            "model": "skintokens", "params_schema": {
+                "properties": {"model": {"type": "string"}}
+            }
+        }))
+        .unwrap();
+        let path = "jobs/shape/model.glb";
+        let job = chain::new_job(
+            task.name.clone(),
+            json!({"model": "skintokens", "source_model": path}),
+            Vec::new(),
+            "rig".into(),
+        );
+        let legacy = serde_json::to_value(run_request(&job, &task, None)).unwrap();
+        assert!(legacy.get("model").is_none());
+        assert_eq!(legacy["params"], json!({"model": path}));
+
+        task.models = vec!["skintokens".into(), "unirig".into()];
+        task.params_schema = json!({"properties": {"source_model": {"type": "string"}}});
+        let modern = serde_json::to_value(run_request(&job, &task, Some("skintokens"))).unwrap();
+        assert_eq!(modern["model"], "skintokens");
+        assert_eq!(modern["params"], json!({"source_model": path}));
+        assert_eq!(job.params["model"], "skintokens");
+    }
 }

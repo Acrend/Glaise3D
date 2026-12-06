@@ -6,6 +6,7 @@
 //! person who asked for the chain sees where it stopped and why.
 
 use glaise_core::chain::{Follower, followers};
+use glaise_core::model::{model_param, select_model};
 use glaise_protocol::api::{CONTROL_PLANE, Event, Job, JobState, Step};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Lane, TimestampMs};
 use serde_json::Value;
@@ -41,10 +42,21 @@ pub(crate) fn continue_after(app: &App, finished: &Job) -> store::Result<()> {
     for follower in followers(finished.result.as_ref(), &finished.then) {
         let job = match (&follower.missing, app.registry.find_task(&follower.task)) {
             (None, Some(offer)) => {
-                let Follower { task, params, then, .. } = follower;
-                // Linked by the file it is given, as a job created by a client would be.
-                let job = new_job(task, params, then, offer.worker);
-                app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?
+                match select_model(&offer.task, model_param(&offer.task, &follower.params)) {
+                    Ok(_) => {
+                        let Follower { task, params, then, .. } = follower;
+                        // Linked by the file it is given, as a job created by a client would be.
+                        let job = new_job(task, params, then, offer.worker);
+                        app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?
+                    }
+                    Err(error) => stopped(
+                        app,
+                        finished,
+                        follower,
+                        ErrorCode::InvalidParams,
+                        error.to_string(),
+                    )?,
+                }
             }
             (Some(role), _) => {
                 let reason = format!("the job before it gave no file of role {role:?}");

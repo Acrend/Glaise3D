@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use super::{Output, Rng, SimulatedFailure, Stage, artefact_path, default_seed, fnv1a};
 
 pub const TASK: &str = "image.generate";
-pub const MODEL: &str = "flux-3-klein";
+pub const MODEL: &str = "flux-2-klein-4b";
 
 const DEFAULT_SIZE: u32 = 1024;
 const SIZE_RANGE: std::ops::RangeInclusive<u32> = 256..=2048;

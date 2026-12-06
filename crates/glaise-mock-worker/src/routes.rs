@@ -23,7 +23,7 @@ type App = State<Arc<Shared>>;
 #[openapi(
     info(
         title = "Glaise3D worker protocol",
-        version = "1.2",
+        version = "1.3",
         description = "HTTP and JSON between the control plane and one model worker."
     ),
     paths(manifest, status, run, load, fetch, delete_files, cancel, park, unload, config),

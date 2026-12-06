@@ -19,6 +19,7 @@ use axum::{Json, Router};
 use futures_util::stream::{self, Stream, StreamExt};
 use glaise_core::chain::{all_steps, check_plan};
 use glaise_core::job::JobEvent;
+use glaise_core::model::{model_param, select_model};
 use glaise_core::picture;
 use glaise_protocol::api::{
     ApiError, CONTROL_PLANE, CreateJob, Creation, CreationList, CreationOrder, Deleted, Event,
@@ -197,6 +198,9 @@ async fn create_job(
             "params must be an object",
         ));
     }
+    select_model(&offer.task, model_param(&offer.task, &request.params)).map_err(|error| {
+        Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, error.to_string())
+    })?;
     check_plan(&request.then).map_err(|error| {
         Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, error.to_string())
     })?;

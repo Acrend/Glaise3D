@@ -24,7 +24,8 @@ const MAX_TRIES: u32 = 3;
 #[serde(deny_unknown_fields)]
 pub struct Params {
     /// Path of a GLB model artefact, relative to the data directory.
-    model: String,
+    #[serde(alias = "model")]
+    source_model: String,
     #[serde(default = "one")]
     tries: u32,
     seed: Option<u32>,
@@ -41,9 +42,13 @@ impl Params {
         if !(1..=MAX_TRIES).contains(&params.tries) {
             return Err(format!("`tries` must be from 1 to {MAX_TRIES}, got {}", params.tries));
         }
-        let model = safe_relative(&params.model).map_err(|e| format!("`model`: {e}"))?;
+        let model =
+            safe_relative(&params.source_model).map_err(|e| format!("`source_model`: {e}"))?;
         if !data_dir.join(model).is_file() {
-            return Err(format!("`model`: no file `{}` in the data directory", params.model));
+            return Err(format!(
+                "`source_model`: no file `{}` in the data directory",
+                params.source_model
+            ));
         }
         Ok(params)
     }
@@ -66,7 +71,7 @@ impl Params {
     }
 
     pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
-        let (mesh, colour) = rigged::read(&data_dir.join(&self.model))?;
+        let (mesh, colour) = rigged::read(&data_dir.join(&self.source_model))?;
         let rig = rigged::rig_for(&mesh);
         let glb = rigged::encode(&mesh, colour, &rig, None);
         let artefacts = vec![
@@ -77,9 +82,11 @@ impl Params {
         let mut metadata = Map::new();
         metadata.insert("bone_count".into(), json!(rig.bones.len()));
         metadata.insert("tries".into(), json!(self.tries));
-        metadata
-            .insert("seed".into(), json!(self.seed.unwrap_or_else(|| default_seed(&self.model))));
-        metadata.insert("source_model".into(), json!(self.model));
+        metadata.insert(
+            "seed".into(),
+            json!(self.seed.unwrap_or_else(|| default_seed(&self.source_model))),
+        );
+        metadata.insert("source_model".into(), json!(self.source_model));
         Ok(Output { artefacts, metadata })
     }
 }
@@ -109,10 +116,10 @@ pub fn write_file(
 pub fn schema() -> Value {
     json!({
         "type": "object",
-        "required": ["model"],
+        "required": ["source_model"],
         "additionalProperties": false,
         "properties": {
-            "model": {
+            "source_model": {
                 "description": "Path of a GLB model artefact, relative to the data directory.",
                 "type": "string"
             },

@@ -132,6 +132,10 @@ class ModelDescriptor:
     title: str
     download_mb: int | None = None
     reduced_memory: MemoryNeed | None = None
+    role: str | None = None
+    summary: str | None = None
+    variant: str | None = None
+    variant_of: str | None = None
 
 
 @dataclass
@@ -165,6 +169,7 @@ class RunRequest:
     output_dir: str
     params: dict[str, Any]
     task: str
+    model: str | None = None
 
 
 Severity: TypeAlias = Literal['blocking', 'major', 'minor']
@@ -177,6 +182,7 @@ class TaskDescriptor:
     params_schema: dict[str, Any]
     title: str
     model: str | None = None
+    models: list[str] | None = None
     starts_creation: bool | None = None
 
 

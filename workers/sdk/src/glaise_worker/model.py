@@ -31,3 +31,7 @@ class Model:
     reduced_ram_mb: int | None = None
     download_mb: int | None = None
     repos: tuple[Repo, ...] = ()  # the selection used by the loader
+    role: str | None = None
+    variant_of: str | None = None
+    variant: str | None = None
+    summary: str | None = None

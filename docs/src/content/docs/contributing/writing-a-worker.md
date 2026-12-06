@@ -61,6 +61,27 @@ class ImageWorker(Worker):
 **An entry point**: `serve(ImageWorker())`. It reads `GLAISE_WORKER_LISTEN` (default
 `0.0.0.0:8000`) and `GLAISE_DATA_DIR`.
 
+### Several models for one task
+
+Declare each model in the worker's `models` list, and pass the selectable IDs to the task.
+
+```python
+@task("image.generate", title="Generate an image", models=("image-base", "image-nf4"))
+def generate(self, params: GenerateParams, job: Job) -> Result:
+    ...
+```
+
+The first ID is the default. To choose another default, pass it as `model` and include it in
+`models`. The SDK adds the optional `model` selector to the parameter schema and strips it before
+building the dataclass. Use a distinct name for inputs such as a source GLB. The handler can
+read the selected `Model` as `job.model`, and `load(model, job)` receives the same model. If the
+worker holds another model, the SDK calls `unload()` before calling `load()`.
+
+Set `role` on interchangeable models, such as `image`, and use `summary` for one sentence about
+what each model does well. A lighter model can also declare `variant_of="image-base"` and
+`variant="nf4"`. See the [demo worker](https://github.com/Acrend/Glaise3D/blob/main/workers/examples/demo_worker.py)
+for both declarations.
+
 ## What the SDK does for you
 
 - Serves the eight operations, with errors as an HTTP status and an `ErrorInfo` body. A stack

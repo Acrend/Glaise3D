@@ -9,6 +9,7 @@
 //! - [`job`]: which state a job may move to.
 //! - [`schedule`]: which waiting jobs may start now.
 //! - [`memory`]: which models must leave the GPU or the RAM before another one works.
+//! - [`model`]: which model a task can run with.
 //! - [`picture`]: what kind of picture a file brought by a user is.
 //! - [`prototype`]: what an item of a library of the prototype becomes here.
 //! - [`lineage`]: which job a new job is made from.
@@ -19,6 +20,7 @@ pub mod chain;
 pub mod job;
 pub mod lineage;
 pub mod memory;
+pub mod model;
 pub mod picture;
 pub mod prototype;
 pub mod review;
