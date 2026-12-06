@@ -28,8 +28,8 @@ rigge et l'anime, sur votre propre carte graphique NVIDIA. Rien ne quitte votre 
 
 ## Prérequis
 
-- Docker avec Compose v2, et [Task](https://taskfile.dev/installation/) (`go-task` sur certaines
-  distributions Linux).
+- Docker avec Compose 2.24.4 ou plus récent, et [Task](https://taskfile.dev/installation/)
+  (`go-task` sur certaines distributions Linux).
 - Pour les vrais workers : un GPU NVIDIA et son runtime de conteneurs.
 - Environ 44 Go de premiers téléchargements pour la chaîne par défaut.
 

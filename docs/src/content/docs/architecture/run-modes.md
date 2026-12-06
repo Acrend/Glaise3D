@@ -10,7 +10,7 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | | Developer mode | User mode |
 | --- | --- | --- |
 | For | Maintainers, contributors, coding agents | Anyone who wants to use the application |
-| Needs | Docker with Compose v2, [Task](https://taskfile.dev) | Docker with Compose v2, an NVIDIA GPU with the NVIDIA Container Toolkit |
+| Needs | Docker with Compose 2.24.4 or newer, [Task](https://taskfile.dev) | Docker with Compose 2.24.4 or newer, an NVIDIA GPU with the NVIDIA Container Toolkit |
 | Start | `task up` | `docker compose up` |
 | Images | Built locally from the sources, layers cached | Pulled prebuilt from the registry |
 | Source code | Built into local images; only the interface reloads on an edit (`task ui:dev`) | Baked into the images |
@@ -94,9 +94,10 @@ either variant.
 
 Two settings choose the release: `GLAISE_VERSION` (`latest` by default, or a release such as
 `1.2.3`) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by default, for a mirror). To upgrade, pull the
-newer images (`docker compose pull`) or set a newer `GLAISE_VERSION`, and
-run `docker compose up` again: the data and models volumes are kept, and the library is copied
-before it is brought forward ([Upgrading](../guide/upgrading.md)).
+newer images or set a newer `GLAISE_VERSION`, and run `docker compose up` again, each time with
+the same files (`-f compose.yaml -f compose.gpu.yaml` for the real workers): the data and models
+volumes are kept, and the library is copied before it is brought forward
+([Upgrading](../guide/upgrading.md)).
 
 `latest` follows the plain releases only (`v1.2.3`). A pre-release such as `v1.0.0-rc.1` is
 published under its own version and nothing else, so it must be named:

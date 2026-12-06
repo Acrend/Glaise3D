@@ -69,8 +69,8 @@ exists.
 
 ## Commands
 
-Everything runs in containers. The only host requirements are Docker with Compose v2 and
-[Task](https://taskfile.dev) (the binary is called `go-task` on some Linux distributions).
+Everything runs in containers. The only host requirements are Docker with Compose 2.24.4 or newer
+and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux distributions).
 
 | Command | Effect |
 | --- | --- |

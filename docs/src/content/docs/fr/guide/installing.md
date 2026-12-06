@@ -18,8 +18,10 @@ demandent un GPU NVIDIA et téléchargent des modèles. Les deux servent l'appli
 
 ## Ce qu'il vous faut
 
-- **Docker avec Compose v2.** Rien d'autre n'est installé sur la machine : chaque outil tourne
-  dans un conteneur.
+- **Docker avec Compose 2.24.4 ou plus récent** (`docker compose version` l'affiche). Les
+  surcouches utilisent les balises `!reset` et `!override` des fichiers compose, que les versions
+  plus anciennes refusent, et `task down` les lit même pour la démo. Rien d'autre n'est installé
+  sur la machine : chaque outil tourne dans un conteneur.
 - **Pour les vrais workers :** un GPU NVIDIA, son pilote et le NVIDIA Container Toolkit sur
   l'hôte. Les GPU visés et la mémoire dont chaque étape a besoin sont sur la
   [page matériel](../../guide/hardware.md) ; les chiffres ne sont pas répétés ici. Pour vérifier
@@ -84,9 +86,11 @@ Klein (FLUX Kommunity License, usage commercial sous conditions), Qwen-Image 2.1
 Research License, usage commercial interdit : l'interface demande donc votre accord) et des versions
 allégées de ces modèles. Elle réserve le GPU aux workers et leur donne un volume pour les modèles.
 
-Depuis les images publiées :
+Depuis les images publiées, téléchargez la surcouche à côté de `compose.yaml` :
 
 ```sh
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.gpu.yaml
 docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
@@ -133,7 +137,7 @@ Tous sont facultatifs.
 | `GLAISE_RAM_BUDGET_MB` | détecté | Un budget de mémoire système, en Mio. Même règle |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplie les durées simulées. Démo uniquement |
 | `GLAISE_PROTOTYPE_LIBRARY` | aucun | Un dossier de cette machine qui contient une bibliothèque du prototype (son dossier `items`, son dossier de données ou son dépôt). L'interface propose alors de l'importer. Il est monté en lecture seule |
-| `GLAISE_MODELS_DIR` | le volume `models` | Où sont rangés les modèles : un dossier de cette machine. Vrais workers uniquement |
+| `GLAISE_MODELS_DIR` | le volume `models` | Où sont rangés les modèles : un dossier de cette machine, où les workers doivent pouvoir écrire (voir [Un dossier de modèles à vous](#un-dossier-de-modèles-à-vous)). Vrais workers uniquement |
 | `HF_TOKEN` | aucun | Un jeton Hugging Face, pour les modèles qui demandent un compte (voir plus bas) ; il peut aussi être saisi dans la fenêtre Modèles. Vrais workers uniquement |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | Le nom du volume qui contient la bibliothèque. Changez-le pour tenir un essai à l'écart de votre bibliothèque |
 
@@ -206,15 +210,45 @@ le budget mémoire. Elle télécharge un modèle et supprime ses fichiers.
 Avec le nom de projet par défaut, Docker Compose nomme le volume des modèles `glaise3d_models`.
 Pour déplacer ou sauvegarder la bibliothèque, voyez [Mettre à jour](upgrading.md).
 
+### Un dossier de modèles à vous
+
+Les workers tournent sous l'utilisateur `glaise`, uid 10001, pas sous le vôtre. Un dossier nommé
+par `GLAISE_MODELS_DIR` doit donc appartenir à cet utilisateur, sinon les téléchargements
+échouent sur une erreur de permission. Créez-le avant le premier démarrage : un dossier absent est
+créé par Docker et appartient à root.
+
+```sh
+sudo mkdir -p /srv/glaise3d-models
+sudo chown -R 10001:10001 /srv/glaise3d-models
+```
+
+Sur un système avec SELinux en mode enforcing (Fedora, par exemple), les conteneurs ne peuvent
+même pas lire le dossier tant qu'il n'est pas étiqueté pour eux :
+
+```sh
+sudo chcon -Rt container_file_t /srv/glaise3d-models
+```
+
+Le volume `models`, utilisé quand `GLAISE_MODELS_DIR` n'est pas défini, n'a besoin d'aucune de ces
+deux étapes.
+
 ## Arrêter et effacer
 
 - **Arrêter :** `docker compose down`, ou `task down`, qui arrête l'une ou l'autre variante. La
   bibliothèque et les modèles sont conservés.
 - **Lire les journaux :** `docker compose logs`, ou `task logs` pour les suivre.
-- **Effacer la bibliothèque :** `docker compose down --volumes` supprime le volume de données.
-  Le commentaire de `compose.gpu.yaml` dit que le volume des modèles vous appartient : supprimez-le
-  à la main avec `docker volume rm` une fois l'application arrêtée, ou supprimez un modèle depuis
-  la fenêtre Modèles.
+- **Effacer la bibliothèque :** arrêtez l'application, puis supprimez le volume que nomme
+  `GLAISE_DATA_VOLUME`, `glaise3d_data` par défaut : `docker volume rm glaise3d_data`. Vérifiez le
+  nom d'abord si vous l'avez changé, pour ne pas supprimer une autre bibliothèque.
+- **Effacer les modèles :** supprimez un modèle depuis la fenêtre Modèles, ou arrêtez
+  l'application et supprimez tout le volume avec `docker volume rm glaise3d_models`. Un dossier de
+  `GLAISE_MODELS_DIR` n'est jamais supprimé par Docker : effacez-le vous-même.
+
+> [!CAUTION]
+> `docker compose down --volumes` supprime chaque volume que déclarent les fichiers qu'on lui
+> donne. Avec `compose.yaml` seul, c'est la bibliothèque ; avec `-f compose.gpu.yaml` en plus,
+> c'est aussi le volume des modèles, environ 44 Go à télécharger de nouveau. `task down` ne
+> supprime jamais de volume.
 
 L'effacement est définitif : aucune copie n'est gardée.
 

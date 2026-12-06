@@ -11,10 +11,47 @@ Your library (the database and the files of every job) lives in the Docker volum
 
 ## Upgrade
 
-1. Stop the application: `docker compose down`. The volume stays.
-2. Get the new version: pull the new images with `docker compose pull`, or, if you build from
-   the sources, `git pull`, then `docker compose build`.
-3. Start it: `docker compose up -d`.
+Use the same compose files as when you installed: without `-f compose.gpu.yaml`, Docker pulls and
+starts the simulated workers, and a machine with a GPU silently falls back to the demo. Every way
+below keeps the library and the downloaded models.
+
+**From the sources**, in your checkout, with Task:
+
+```sh
+task down
+git pull
+task up        # or: task up:gpu, for the real workers
+```
+
+Without Task, use the files of [Installing](installing.md) for both steps, for example with the
+real workers:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml down
+git pull
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml up --build -d
+```
+
+For the demo, leave out the two GPU files. `docker compose build` alone builds nothing:
+`compose.yaml` holds no build, only the overlays do.
+
+**From the released images**, in the folder of your compose files. Take the compose files of the
+release you move to, not those of `main`: a release may change them, for example by adding a
+worker. Here the release is `1.2.3`; leave out `compose.gpu.yaml` for the demo.
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml down
+export GLAISE_VERSION=1.2.3
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/v$GLAISE_VERSION/compose.yaml
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/v$GLAISE_VERSION/compose.gpu.yaml
+docker compose -f compose.yaml -f compose.gpu.yaml pull
+docker compose -f compose.yaml -f compose.gpu.yaml up -d
+```
+
+A value exported in the shell wins over the one in `.env`. Write `GLAISE_VERSION=1.2.3` in `.env`
+as well, so that the next start, from another shell, runs the same release.
 
 ## What happens to the library
 
@@ -48,7 +85,12 @@ upgrade is lost from the database; its files stay in the volume and are no longe
       cp /data/glaise.db.before-step-4 /data/glaise.db'
    ```
 
-4. Start the older version: check out its sources or use its images, then `docker compose up -d`.
+4. Start the older version, here `1.2.0`. From the sources, check out its tag
+   (`git checkout v1.2.0`), then start it as in the upgrade above: `task up` or `task up:gpu`, or
+   the `docker compose ... up --build -d` command. From the released images, follow the upgrade
+   above with `GLAISE_VERSION=1.2.0`: its compose files, its images, and the same value in
+   `.env`. A newer version still exported in the shell would win over `.env` and open the
+   restored library with the newer release.
 
 ## Make a full backup
 

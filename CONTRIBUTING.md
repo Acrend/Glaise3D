@@ -64,8 +64,9 @@ The full release process is described in the
 
 ## Working locally
 
-You need Docker with Compose v2 and [Task](https://taskfile.dev/installation/) (named `go-task` on
-some Linux distributions). Nothing else is installed on your machine: every tool runs in a container.
+You need Docker with Compose 2.24.4 or newer and [Task](https://taskfile.dev/installation/) (named
+`go-task` on some Linux distributions). Nothing else is installed on your machine: every tool runs
+in a container.
 
 ```sh
 task            # list the tasks
