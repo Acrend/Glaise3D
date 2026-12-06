@@ -3,6 +3,7 @@
   import { access } from '../state/access.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { system } from '../state/system.svelte';
   import { SKINS, theme, THEMES } from '../state/theme.svelte';
 
   const name = $derived(THEMES.find(([id]) => id === theme.current)?.[1] ?? 'Atelier');
@@ -88,6 +89,9 @@
         <span>{t(`theme${label}`)}<small>{t(`tone${label}`)}</small></span>
       </button>
     {/each}
+    {#if system.version}
+      <p class="version num">{t('versionLabel', { version: system.version })}</p>
+    {/if}
     {#if access.required}
       <button type="button" class="lock-opt" onclick={lock}>{t('accessLock')}</button>
     {/if}

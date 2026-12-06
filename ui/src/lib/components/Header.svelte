@@ -117,9 +117,6 @@
     </button>
     <LanguageMenu />
     <ThemeMenu />
-    {#if system.version}<span class="version num">
-        {t('versionLabel', { version: system.version })}
-      </span>{/if}
   </div>
 </header>
 
@@ -130,12 +127,6 @@
   .icon-btn[aria-expanded='true'] {
     color: var(--accent);
     border-color: var(--accent);
-  }
-  /* The version gives its place to the names of the chips on an ordinary laptop screen. */
-  @media (max-width: 1500px) {
-    .version {
-      display: none;
-    }
   }
   @media (max-width: 980px) {
     .compact-memory {

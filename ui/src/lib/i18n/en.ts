@@ -301,6 +301,7 @@ export const en = {
   memoryDescription: 'What is loaded, and what Glaise is allowed to use.',
   memoryPin: 'Keep the panel open',
   memoryGauge: '{kind} {value} {unit}',
+  memoryEstimate: '~{size}',
   memorySize: '{value} {unit}',
   memoryUnavailable: '—',
   memoryGlaise: 'Glaise {size}',

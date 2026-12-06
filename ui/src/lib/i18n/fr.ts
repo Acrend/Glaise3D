@@ -304,6 +304,7 @@ const fr: Messages = {
   memoryDescription: 'Ce qui est chargé, et ce que Glaise a le droit d’occuper.',
   memoryPin: 'Garder le panneau ouvert',
   memoryGauge: '{kind} {value} {unit}',
+  memoryEstimate: '~{size}',
   memorySize: '{value} {unit}',
   memoryUnavailable: '—',
   memoryGlaise: 'Glaise {size}',

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { roleOptions, workerTasks } from '../models/choices';
+  import { distinctDiskMb } from '../models/disk';
   import { diskSize, roleTitle } from '../models/presentation';
   import { catalogue, resolveWorkflows } from '../models/workflows';
   import { choices } from '../state/choices.svelte';
@@ -22,7 +23,7 @@
   );
   const workflows = $derived(resolveWorkflows(system.workers));
   const installed = $derived(models.filter(({ files }) => files?.state === 'complete').length);
-  const diskTotal = $derived(models.reduce((sum, { files }) => sum + (files?.disk_mb ?? 0), 0));
+  const diskTotal = $derived(distinctDiskMb(models));
   const hasDiskReport = $derived(models.some(({ files }) => files !== undefined));
   const hasFullDiskReport = $derived(models.every(({ files }) => files !== undefined));
   const digits = $derived(new Intl.NumberFormat(language.current));

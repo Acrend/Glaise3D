@@ -10,7 +10,6 @@
     value,
     min = 0,
     max,
-    step = 1,
     scale = 1,
     fieldStep = 1,
     unit,
@@ -30,7 +29,6 @@
     value: number;
     min?: number;
     max: number;
-    step?: number;
     scale?: number;
     fieldStep?: number;
     unit: string;
@@ -47,7 +45,11 @@
     onkeydown?: (event: KeyboardEvent) => void;
   } = $props();
 
-  const shown = (raw: number) => String(Math.round((raw / scale) * 100) / 100);
+  // Everything the user sees or types sits on the grid of the arrows (`fieldStep` displayed units),
+  // and the slider steps on the same grid, so a figure from the server never shows as 23.17.
+  const grid = $derived(fieldStep * scale);
+  const snap = (raw: number) => Math.round(raw / grid) * grid;
+  const shown = (raw: number) => String(Math.round((snap(raw) / scale) * 100) / 100);
   let text = $state('');
   let editing = false;
 
@@ -57,7 +59,7 @@
     if (!editing) text = next;
   });
 
-  const clamp = (raw: number) => Math.min(max, Math.max(min, Math.round(raw)));
+  const clamp = (raw: number) => Math.min(max, Math.max(min, Math.round(snap(raw))));
 
   function commitText() {
     editing = false;
@@ -80,7 +82,7 @@
     type="range"
     {min}
     {max}
-    {step}
+    step={grid}
     {value}
     aria-label={sliderLabel}
     aria-valuetext={valueText}

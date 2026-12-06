@@ -689,13 +689,28 @@
   .sys .chip .chip-kind {
     display: none;
   }
+}
+/* From 1440 px the chips name their kind in full: the dot (the icon already pulses while a worker
+   works) and the theme name give the room, and nothing in a chip may shrink. */
+@media (min-width: 1440px) and (max-width: 1679px) {
+  .sys .chip {
+    flex: none;
+  }
+  .sys .chip .dot {
+    display: none;
+  }
+  .sys .chip .chip-kind {
+    display: inline;
+    overflow: visible;
+  }
+}
+@media (min-width: 981px) and (max-width: 1679px) {
   #theme-name {
     display: none;
   }
 }
 @media (min-width: 981px) and (max-width: 1679px) {
-  .topbar[data-busy='1'] #theme-name,
-  .topbar[data-busy='1'] .version {
+  .topbar[data-busy='1'] #theme-name {
     display: none;
   }
   .topbar[data-busy='1'] .activity-text > span:not(.activity-plan) {
@@ -768,8 +783,13 @@
 .swatch {
   background: conic-gradient(var(--surface) 0 50%, var(--accent) 50% 78%, var(--c-image) 78%);
 }
-.version {
+.theme-menu .version {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .screens a {
