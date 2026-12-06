@@ -1,0 +1,216 @@
+---
+title: Native packages
+description: The plan for installing Glaise3D without Docker after 1.0.0 - Linux first, one small package whose engines are fetched from the interface - and the tracks open for Windows and macOS.
+sidebar:
+  order: 6
+---
+
+> [!NOTE]
+> This page is a plan. What is decided is in
+> [ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes
+> [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
+> engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
+> archives.
+
+Version 1.0 runs in containers: one image for the control plane and one per worker, started by
+Docker Compose. A native package removes Docker from what a user must install. Linux comes first:
+it is the platform the workers already run on, so the work is packaging, not porting. Windows and
+macOS are listed below as tracks, each meant to become an issue of its own.
+
+## What already makes this possible
+
+Two lines held since the start ([ADR 0014](../decisions/0014-desktop-packaging-stays-open.md)):
+
+- The control plane is one Rust binary with no Python inside. It builds for any target Rust
+  supports, and serves the interface from a folder (`GLAISE_UI_DIR`).
+- The control plane reaches the workers only through the [worker protocol](protocol.md), by URL.
+  It does not care whether a worker runs in a container, as a process, or on another machine, as
+  long as both see the same data directory (files are not sent over HTTP).
+
+What is tied to Linux or to Docker today:
+
+| Piece | Tie | Where |
+| --- | --- | --- |
+| RAM detection of the control plane | reads `/proc/meminfo` | `crates/glaise-server/src/memory.rs` |
+| RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
+| Starting and stopping workers | done by Docker Compose, not by the control plane | `compose.gpu.yaml` |
+| Compiled extensions (flash-attn, the TRELLIS.2 extensions, llama.cpp) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50 | `docker/workers/` |
+| Blender as a module (rig, animation) | unpacked inside the images | `docker/workers/blender-as-module.sh` |
+
+## The Linux deliverable: one small package, engines fetched from the interface
+
+A user downloads one file of about 100 MB: an AppImage first, a `.deb` later if users ask. It holds
+the control plane, the interface, the simulated workers, the Python code of the real workers with
+their `uv.lock`, and [uv](https://docs.astral.sh/uv/). It starts at once, in demo mode.
+
+The rest is fetched from the interface, as models already are. The Models window shows, for each
+worker, its **engine** (Python, PyTorch, the CUDA libraries and the compiled parts) with its size,
+and installs or deletes it with a progress bar. Asking for a model whose worker has no engine
+installs the engine first. The only thing the user installs alone is the NVIDIA driver; the
+application checks its version at start and says plainly when it is too old.
+
+Why the engines and the models are not inside the package:
+
+| Part | Size | Comes from | Changes |
+| --- | --- | --- | --- |
+| Glaise3D itself (control plane, interface, worker code) | about 100 MB | this repository | every release |
+| Engines (PyTorch, CUDA libraries, compiled parts, Blender) | about 75 GB for the six workers today | PyPI, PyTorch's index, the release | rarely |
+| Models (the weights) | about 44 GB, depending on what is chosen | Hugging Face, from their authors | when the user picks another model |
+
+- A GitHub release refuses files above 2 GiB, and the engines alone are tens of GB.
+- Most of an engine is not ours. In the image worker, the NVIDIA libraries take 4.2 GB, PyTorch
+  1.6 GB and Triton 0.6 GB; the worker's own code takes a few MB. The rig worker holds two whole
+  environments of about 10 GB each (SkinTokens and UniRig need different PyTorch versions). These
+  libraries are already compiled: they are large because they carry kernels for every operation,
+  number type and GPU generation.
+- Models are published by their authors under their own licences; some ask for a Hugging Face
+  token, and UniMate is downloaded only when the user agrees to its terms. Nobody wants every
+  variant of every task.
+- A fix of two lines must not download 100 GB again.
+
+Where an engine comes from: PyTorch and the CUDA libraries from PyPI and PyTorch's index, pinned by
+each worker's `uv.lock`; the parts the images compile today (the flash-attn and TRELLIS.2 wheels for
+CUDA 12.8 and RTX 30, 40 and 50, a llama.cpp server) and Blender as a module from the GitHub release,
+each under 2 GiB. Compiling CUDA code needs the toolkit, not a GPU, so CI can build them.
+
+## Linux, in steps
+
+Each step can be released on its own and leaves the Docker path untouched.
+
+### Step 1: the control plane as an archive
+
+The release workflow also builds `glaise` and `glaise-mock-worker` for `x86_64` and `aarch64`
+Linux, with the interface beside them, and attaches one archive per architecture to the GitHub
+release, with its checksum.
+
+- Outcome: the demo runs from an archive, with no Docker (`glaise serve` and six simulated
+  workers).
+- Work: a build job per architecture, a static or old-glibc target so that one binary runs on
+  every current distribution, a small script or `glaise demo` command that starts the simulated
+  workers.
+- Real workers: still the released images, reached by URL.
+
+### Step 2: the control plane starts its workers
+
+A second implementation of the worker launcher of ADR 0014, beside Docker Compose: `glaise`
+starts each worker as a child process, restarts it when it dies, stops it with the application,
+and keeps its log.
+
+- Outcome: one command starts everything, once the engines exist.
+- Work: a launcher in `glaise-server` (which worker, which command, which port), a pure rule in
+  `glaise-core` for restarts.
+
+### Step 3: engines installed from the interface
+
+Each worker's engine is installed with uv into the user's data folder
+(`~/.local/share/glaise3d/engines/<name>` by default). uv also downloads the Python version the
+worker needs.
+
+- Work: an engine state per worker in the protocol (absent, installing, installed), the
+  installation run by the control plane, the engine lines of the Models window in English and
+  French, and the release publishing the compiled parts and Blender as files.
+- Outcome: the real workers run with no Docker, on a machine that has only the NVIDIA driver.
+
+### Step 4: smaller engines
+
+uv keeps one cache and links environments to it with hard links: a package of exactly the same
+version is stored once on disk, however many engines use it. So the more workers share one version
+of Python, PyTorch and the CUDA libraries, the less is downloaded and stored.
+
+- Align the workers on one Python and one PyTorch where their models allow it. The rig is the hard
+  case: flash-attn is compiled against the PyTorch SkinTokens runs.
+- Leave out what no worker uses, such as NCCL (383 MB), which only serves several GPUs working
+  together, after checking that nothing loads it.
+- Expected: from about 75 GB to perhaps 15 to 20 GB, to be measured.
+
+Two heavier ways are left for later: rebuilding PyTorch for RTX 30, 40 and 50 only (hours of build
+for every PyTorch version), and moving models to a light C++ runtime as the judge does with
+llama.cpp (none exists for the 3D, rig and animation models).
+
+### Step 5: the package
+
+Steps 1 to 4 put into the file a desktop user expects:
+
+- an AppImage first: one file, every distribution, nothing to host. A `.deb` (and a `.rpm`) later if
+  users ask; it brings a clean systemd unit, but each covers one family and updates need an APT
+  repository. Flatpak isolates the GPU driver in a way that fights CUDA;
+- a `.desktop` entry and an icon that start the application and open the browser;
+- a systemd user unit, for those who want it running in the background.
+
+A desktop window around the interface (a Rust shell such as Tauri, which can embed the control
+plane) can come later; the browser is enough to start.
+
+### How it is tested
+
+CI has no GPU. Steps 1 and 2 are tested in CI with the simulated workers. Steps 3 to 5 are tested
+on a clean distribution in a container (Ubuntu, Debian, Fedora), where the package is installed as
+a user would, with the GPU given to the container. That imitates a fresh machine without installing
+anything on the maintainer's own.
+
+### What the owner must decide or provide for Linux
+
+- **Accepted:** ADR 0037 supersedes ADR 0014. Step 2 still changes how workers start: Docker
+  stops being the only way.
+- **The publication of compiled wheels and binaries** in the release: their licences allow it
+  (flash-attn BSD, llama.cpp MIT, Blender GPL as a separate program, as in the images), but it makes
+  the release publish more than images.
+- **A first start that takes long**: tens of GB of engines, then the models. The interface shows the
+  progress of each, but it stays a long wait on a slow connection.
+- **A GPU runner**, or not. Without one, steps 3 to 5 are tested by hand before each release, as
+  `task test:gpu` is today. A paid GPU runner would test them on every tag.
+- **The oldest system supported**: the NVIDIA driver version (570 or newer for CUDA 12.8) and the
+  glibc of the oldest distribution.
+
+## Windows: tracks for later issues
+
+| Track | What it gives | Cost | Open question |
+| --- | --- | --- | --- |
+| **W1. WSL 2 and Docker Desktop, tested and documented** | The full application, today's images | Low: testing and a guide page | `compose.gpu.yaml` through WSL 2 has never run; the paths of a mounted prototype library differ |
+| **W2. A native `glaise.exe`** | The control plane and the demo without Docker or WSL | Low: RAM detection through the Windows API instead of `/proc`, the Ctrl-C path, a build job | The real workers stay in WSL 2 or Docker, which must see the same data folder |
+| **W3. Native workers** | Everything without WSL | High, worker by worker | PyTorch, bitsandbytes, llama.cpp and Blender as a module exist for Windows; flash-attn and the TRELLIS.2 extensions have no maintained Windows build and would have to be compiled and kept working there |
+
+W1 is the first one to do: it may be enough for most Windows users. W2 is the same work as Linux
+step 1. W3 is only worth it if testers say WSL 2 is the obstacle.
+
+What the owner would have to provide: a Windows machine with an NVIDIA card to test on, and, for
+any `.exe` or installer handed out, a code-signing certificate (or a signing service such as Azure
+Trusted Signing); without it SmartScreen warns every user away.
+
+## macOS: tracks for later issues
+
+macOS has no CUDA. Apple GPUs are reached through Metal (PyTorch's MPS backend, MLX, llama.cpp's
+Metal backend). So a Mac cannot run today's workers as they are.
+
+| Track | What it gives | Cost | Open question |
+| --- | --- | --- | --- |
+| **M1. The Mac as a client of a GPU machine** | The full application on a Mac, run by a Linux machine with the GPU | Very low: it already works with the access token ([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)); a guide page | None technical |
+| **M2. A native demo** | The control plane and the simulated workers, for trying the interface | Low: the same as Linux step 1, for `aarch64-apple-darwin` | Is a demo worth a signed package? |
+| **M3. Some workers on Metal** | Local work on Apple Silicon | Medium to high, and partial | The judge (llama.cpp has Metal) and the assembly (CPU) should move easily. The image models could run on MPS, without bitsandbytes, so with another way to fit them in memory. TRELLIS.2, Pixal3D and the flash-attn of the rig and animation workers are CUDA kernels with no Metal version: the 3D model would still need a GPU machine |
+| **M4. Mixed: Metal workers here, CUDA workers there** | M3 completed by a remote GPU machine | High | Files are not sent over the worker protocol: the two machines would need a shared folder, or the protocol a way to move files, which is a protocol change |
+
+M1 is the first one to do. M3 and M4 depend on what the models of the day can do on Metal; they
+should be measured before anything is promised.
+
+What the owner would have to provide for anything handed out on a Mac: an Apple Developer account
+(99 USD a year) to sign and notarise the application, else Gatekeeper refuses to open it; and a Mac
+with Apple Silicon to test on.
+
+## Issues
+
+One issue per step or track, in the order they are meant to be taken:
+
+| Order | Issue | Step or track |
+| --- | --- | --- |
+| 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives (done in #31) |
+| 2 | [#21](https://github.com/Acrend/Glaise3D/issues/21) | Windows W1: the GPU path through WSL 2 |
+| 3 | [#22](https://github.com/Acrend/Glaise3D/issues/22) | macOS M1: the Mac as a client of a GPU machine |
+| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers |
+| 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
+| 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
+| 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |
+| 8 | [#27](https://github.com/Acrend/Glaise3D/issues/27) | Windows W2 and macOS M2: native control plane and demo |
+| 9 | [#28](https://github.com/Acrend/Glaise3D/issues/28) | macOS M3: what runs on Apple Silicon |
+| 10 | [#29](https://github.com/Acrend/Glaise3D/issues/29) | Windows W3: what native Windows workers would take |
+
+Step 3 counts an engine's size the way a model's is counted. That accounting is being reworked in
+[#17](https://github.com/Acrend/Glaise3D/issues/17), so step 3 starts after it.

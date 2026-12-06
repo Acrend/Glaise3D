@@ -170,3 +170,6 @@ What makes this possible is the split described in the [overview](overview.md): 
 is one static binary with no Python in it, and it reaches workers only through a network protocol.
 Whether a worker runs in a container, in a local process or on another machine is a detail of how
 it is launched.
+
+The [native packages](native-packages.md) page plans the native shape for Linux first, in steps,
+and lists the tracks open for Windows and macOS.
