@@ -704,6 +704,8 @@ export const en = {
   detailsMeasure: 'Measured cost',
   detailsUse: 'Use of this result',
   detailsUseFrom: 'Because of {model}',
+  detailsUseUnsure:
+    'A model that contributed to this result is not known (a piece may have been deleted): its licence may restrict the use further.',
   measureDuration: 'Duration',
   measureVram: 'GPU memory peak',
   measureRam: 'RAM peak',
@@ -711,6 +713,7 @@ export const en = {
   commercialAllowed: 'Commercial use: allowed',
   commercialConditional: 'Commercial use: conditions apply',
   commercialForbidden: 'Commercial use: forbidden',
+  commercialUnknown: 'Commercial use: not known',
   licenceLink: 'Read the licence',
   modelImported: 'This picture was brought by you: no model made it.',
   modelFreeAssembly: 'Assembly uses no AI model.',
