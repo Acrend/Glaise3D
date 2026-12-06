@@ -37,8 +37,8 @@ class RoutingBackend(FakeBackend):
         self.opened_with.append(("flux3", (path, pup, checkpoint)))
         return self.pipeline
 
-    def open_qwen(self, path: Path, checkpoint: Path | None) -> FakePipeline:
-        self.opened_with.append(("qwen", (path, checkpoint)))
+    def open_qwen(self, path: Path) -> FakePipeline:
+        self.opened_with.append(("qwen", (path,)))
         return self.pipeline
 
 
@@ -131,9 +131,8 @@ def test_the_manifest_is_valid_and_the_engine_refuses_a_model_a_task_does_not_li
         ("flux-2-klein-4b-q8_0", "flux2-file"),
         ("flux-3-klein", "flux3"),
         ("flux-3-klein-fp8r", "flux3"),
-        ("flux-3-klein-q4_k_m", "flux3"),
         ("qwen-image-2.1-turbo", "qwen"),
-        ("qwen-image-2.1-turbo-q8_0", "qwen"),
+        ("flux-3-klein-nvfp4", "flux3"),
     ],
 )
 def test_each_model_is_opened_by_its_own_loader(routed, tmp_path, model_id, opener):
@@ -160,15 +159,11 @@ def test_a_file_version_gets_the_checkpoint_of_its_own_repository(routed, tmp_pa
     assert checkpoint == tmp_path / "repo1" / "flux-2-klein-4b-Q4_K_M.gguf"
 
 
-def test_flux3_checkpoints_come_from_the_variant_folder_or_the_gguf_repository(routed, tmp_path):
+def test_flux3_checkpoints_come_from_the_variant_folder(routed, tmp_path):
     worker, backend = routed
     for model_id, expected in [
         ("flux-3-klein", None),
         ("flux-3-klein-nvfp4", tmp_path / "repo0" / "variants/nvfp4/model.safetensors"),
-        (
-            "flux-3-klein-q8_0",
-            tmp_path / "repo2" / "flux-3-image-klein-Q8_0.gguf",
-        ),
     ]:
         model = by_id(model_id)
         worker.load(model, job_for(tmp_path, model))
@@ -217,7 +212,7 @@ def test_a_non_commercial_model_is_never_downloaded_by_a_task(monkeypatch, tmp_p
 
 def test_the_sampling_of_the_chosen_model_reaches_the_pipeline(routed, tmp_path):
     worker, backend = routed
-    model = by_id("qwen-image-2.1-turbo-q8_0")
+    model = qwen.BASE
     job = job_for(tmp_path, model)
     worker.load(model, job)
     result = worker.generate(parse(GenerateParams, {"prompt": "a teapot", "seed": 1}), job)

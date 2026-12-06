@@ -61,10 +61,7 @@ BASE = Model(
 
 def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
     config = weights.without_transformer_weights(REPO)
-    if checkpoint.id == REPO.id:
-        repos = (replace(config, files=(*config.files, *checkpoint.files)), PUP)
-    else:
-        repos = (config, PUP, checkpoint)
+    repos = (replace(config, files=(*config.files, *checkpoint.files)), PUP)
     # Unmeasured. The prompt upsampler is unchanged and still sets the offload VRAM peak.
     # Estimate RAM from the selected weights and leave the same headroom as BF16.
     return replace(
@@ -81,28 +78,20 @@ def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
     )
 
 
+# GGUF versions (unsloth/flux-3-image-klein-GGUF, Q8_0 and Q4_K_M) were tried on a GPU on
+# 2026-12-06 and removed: both fail with "expected mat1 and mat2 to have the same dtype, but
+# got: unsigned char != c10::BFloat16", because the GGUF weights are not dequantised on the
+# path of the modular pipeline.
 MODELS = (
     BASE,
     _file_variant("nvfp4", Repo(REPO.id, files=("variants/nvfp4/model.safetensors",)), 31800),
     _file_variant("fp8r", Repo(REPO.id, files=("variants/fp8r/model.safetensors",)), 32744),
-    _file_variant(
-        "q8_0",
-        weights.gguf_repo("unsloth/flux-3-image-klein-GGUF", "flux-3-image-klein", "Q8_0"),
-        32573,
-    ),
-    _file_variant(
-        "q4_k_m",
-        weights.gguf_repo("unsloth/flux-3-image-klein-GGUF", "flux-3-image-klein", "Q4_K_M"),
-        30265,
-    ),
 )
 
 
 def checkpoint_path(model: Model, paths: list[Path]) -> Path | None:
     if model.variant is None:
         return None
-    if len(paths) == 3:
-        return paths[2] / model.repos[2].files[0]  # the GGUF repo follows the prompt upsampler
     return paths[0] / f"variants/{model.variant}/model.safetensors"
 
 

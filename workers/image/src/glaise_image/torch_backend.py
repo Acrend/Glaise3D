@@ -31,8 +31,8 @@ class TorchBackend:
     def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> Any:
         return flux3.open_pipeline(path, pup, checkpoint)
 
-    def open_qwen(self, path: Path, checkpoint: Path | None) -> Any:
-        return qwen.open_pipeline(path, checkpoint)
+    def open_qwen(self, path: Path) -> Any:
+        return qwen.open_pipeline(path)
 
     def make_generator(self, seed: int) -> Any:
         import torch

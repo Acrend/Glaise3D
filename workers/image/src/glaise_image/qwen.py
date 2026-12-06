@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from glaise_worker import Licence, Model
 from glaise_worker.weights import Repo
-
-from . import weights
 
 STEPS = 8
 GUIDANCE = 1.0  # QwenImage21Pipeline calls this true_cfg_scale
@@ -43,43 +40,14 @@ BASE = Model(
 )
 
 
-def _gguf_variant(variant: str, download_mb: int, vram_mb: int, ram_mb: int) -> Model:
-    # Unmeasured. Use the same margins with VARIANTS' smaller transformer file.
-    return replace(
-        BASE,
-        id=f"{BASE.id}-{variant.lower()}",
-        title=f"{BASE.title} {variant}",
-        vram_mb=vram_mb,
-        ram_mb=ram_mb,
-        parked_ram_mb=download_mb,
-        reduced_ram_mb=ram_mb,
-        download_mb=download_mb,
-        repos=(
-            weights.without_transformer_weights(REPO),
-            weights.gguf_repo("unsloth/Qwen-Image-2.1-Turbo-GGUF", BASE.id, variant),
-        ),
-        variant_of=BASE.id,
-        variant=variant.lower(),
-        summary=f"{variant} transformer with the original BF16 vision-language encoder.",
-    )
+# GGUF versions (unsloth/Qwen-Image-2.1-Turbo-GGUF, Q8_0 and Q4_K_M) were tried on a GPU on
+# 2026-12-06 and removed: both fail with "The size of tensor a (4096) must match the size of
+# tensor b (8192) at non-singleton dimension 2".
+MODELS = (BASE,)
 
 
-MODELS = (
-    BASE,
-    _gguf_variant("Q8_0", 24627, 30000, 32000),
-    _gguf_variant("Q4_K_M", 21384, 27000, 29000),
-)
-
-
-def open_pipeline(path: Path, checkpoint: Path | None) -> Any:
+def open_pipeline(path: Path) -> Any:
     import torch
-    from diffusers import DiffusionPipeline, QwenImage21Transformer2DModel
+    from diffusers import DiffusionPipeline
 
-    components = {}
-    if checkpoint is not None:
-        components["transformer"] = weights.open_transformer(
-            QwenImage21Transformer2DModel, path, checkpoint
-        )
-    return DiffusionPipeline.from_pretrained(
-        path, dtype=torch.bfloat16, local_files_only=True, **components
-    )
+    return DiffusionPipeline.from_pretrained(path, dtype=torch.bfloat16, local_files_only=True)

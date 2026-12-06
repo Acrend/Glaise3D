@@ -107,9 +107,9 @@ class ImageWorker(Worker):
         family = model.variant_of or model.id
         if family == flux3.BASE.id:
             return self.backend.open_flux3(path, paths[1], flux3.checkpoint_path(model, paths))
-        checkpoint = paths[1] / model.repos[1].files[0] if len(paths) > 1 else None
         if family == qwen.BASE.id:
-            return self.backend.open_qwen(path, checkpoint)
+            return self.backend.open_qwen(path)
+        checkpoint = paths[1] / model.repos[1].files[0] if len(paths) > 1 else None
         if model == flux2.NF4:
             return self.backend.open_nf4(path, self.vram_budget_mb)
         if checkpoint is not None:
