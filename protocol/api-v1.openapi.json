@@ -1639,8 +1639,36 @@
               }
             ]
           },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A stable role grouping interchangeable models, such as `image` or `judge`."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One sentence describing what the model is good at."
+          },
           "title": {
             "type": "string"
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short name of the variant, for example `nf4`."
+          },
+          "variant_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the base model for this variant."
           }
         }
       },
@@ -2005,7 +2033,14 @@
               "string",
               "null"
             ],
-            "description": "Identifier of the model the task needs in memory, if any."
+            "description": "Identifier of the default model the task needs in memory, if any."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Models the task can run with; empty means only the default model."
           },
           "name": {
             "type": "string",
@@ -2170,7 +2205,7 @@
               "string",
               "null"
             ],
-            "description": "The model being fetched, when this is a download."
+            "description": "The model chosen for this job, if reported by the worker."
           },
           "progress": {
             "$ref": "#/components/schemas/Progress"

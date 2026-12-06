@@ -584,7 +584,15 @@ export interface components {
              */
             parked_ram_mb: number;
             reduced_memory?: components["schemas"]["MemoryNeed"] | null;
+            /** @description A stable role grouping interchangeable models, such as `image` or `judge`. */
+            role?: string | null;
+            /** @description One sentence describing what the model is good at. */
+            summary?: string | null;
             title: string;
+            /** @description Short name of the variant, for example `nf4`. */
+            variant?: string | null;
+            /** @description Identifier of the base model for this variant. */
+            variant_of?: string | null;
         };
         /** @description The files of one model in the worker's cache. */
         ModelFiles: {
@@ -732,8 +740,10 @@ export interface components {
         /** @description One kind of work a worker can do. */
         TaskDescriptor: {
             lane: components["schemas"]["Lane"];
-            /** @description Identifier of the model the task needs in memory, if any. */
+            /** @description Identifier of the default model the task needs in memory, if any. */
             model?: string | null;
+            /** @description Models the task can run with; empty means only the default model. */
+            models?: string[];
             /** @description Unique across workers, written `<family>.<verb>`, for example `image.generate`. */
             name: string;
             /** @description JSON Schema of the task's parameters. */
@@ -779,7 +789,7 @@ export interface components {
             /** @description The identifier the control plane sent with the request. */
             id: string;
             kind: components["schemas"]["WorkerJobKind"];
-            /** @description The model being fetched, when this is a download. */
+            /** @description The model chosen for this job, if reported by the worker. */
             model?: string | null;
             progress: components["schemas"]["Progress"];
             result?: components["schemas"]["TaskResult"] | null;

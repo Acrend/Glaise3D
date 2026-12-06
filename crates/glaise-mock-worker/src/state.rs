@@ -47,11 +47,7 @@ struct Inner {
 
 impl Inner {
     fn placement_for(&self, model: &str) -> Placement {
-        if self.model.id.as_deref() == Some(model) {
-            self.model.placement
-        } else {
-            Placement::None
-        }
+        if self.model.id.as_deref() == Some(model) { self.model.placement } else { Placement::None }
     }
 
     fn drop_model(&mut self) {
