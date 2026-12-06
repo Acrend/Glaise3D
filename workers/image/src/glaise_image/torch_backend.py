@@ -12,7 +12,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-from glaise_worker import torch_memory
+from glaise_worker import gpu, torch_memory
 
 from . import flux2, flux3, qwen
 
@@ -48,9 +48,9 @@ class TorchBackend:
         return torch.inference_mode()
 
     # The memory figures are the SDK's: they answer 0 until torch was imported, so a status
-    # request never loads it.
+    # request never loads it. The free VRAM is the driver's, for the whole card.
     def free_vram_mb(self) -> int:
-        return torch_memory.free_vram_mb()
+        return gpu.free_vram_mb()
 
     def empty_cache(self) -> None:
         torch_memory.empty_cache()

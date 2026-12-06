@@ -32,7 +32,10 @@ def _torch() -> Any | None:
 
 
 def gpu_report() -> GpuReport | None:
-    """Whole-card memory from the driver, once the worker has imported torch."""
+    """The card as PyTorch sees it, once the worker has imported torch.
+
+    Only the fallback of `gpu.report()`: under WSL2 its free figure misses other processes.
+    """
     try:
         torch = _torch()
         if torch is None:
@@ -46,15 +49,6 @@ def gpu_report() -> GpuReport | None:
     except (AttributeError, RuntimeError, OSError):
         # A concurrent CUDA initialisation or a driver failure must not break status.
         return None
-
-
-def free_vram_mb() -> int:
-    """What the driver says is free on the GPU, whoever uses the rest. 0 before torch is loaded."""
-    torch = _torch()
-    if torch is None:
-        return 0
-    free, _total = torch.cuda.mem_get_info()
-    return int(free) // MIB
 
 
 def empty_cache() -> None:

@@ -1,4 +1,10 @@
-"""Whole-card memory before torch is loaded, or when work runs in a child process."""
+"""Whole-card memory, as the driver reports it for every process on the card.
+
+The driver is asked through `nvidia-smi`, which a container gets with the NVIDIA toolkit. PyTorch's
+`mem_get_info()` is only the fallback for a machine without it: under WSL2 it does not count what
+other processes hold, so a worker that imported torch would see a nearly empty card while the
+desktop and the other workers fill it.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +24,13 @@ _observed: GpuReport | None = None
 
 def report(fresh: bool = False) -> GpuReport | None:
     """The card as seen now. `fresh` skips the short cache: use it to measure across an action."""
-    return torch_memory.gpu_report() or _driver_report(fresh)
+    return _driver_report(fresh) or torch_memory.gpu_report()
+
+
+def free_vram_mb() -> int:
+    """What is free on the whole card right now, whoever uses the rest; 0 when no card is seen."""
+    card = report(fresh=True)
+    return 0 if card is None else card.vram_free_mb
 
 
 def _driver_report(fresh: bool = False) -> GpuReport | None:

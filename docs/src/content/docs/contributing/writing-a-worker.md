@@ -141,8 +141,10 @@ With `download` false nothing is fetched: when files are missing, `ensure` raise
 before it touches the network, the job fails with `model_missing`, and the interface asks.
 
 **GPU memory.** `glaise_worker.torch_memory` gives `reserved_mb()`, `reset_peak()`,
-`peak_reserved_mb()`, `free_vram_mb()` and `empty_cache()` for a model that runs on PyTorch. It
-never imports PyTorch itself: it uses the one your worker has imported and answers zero before.
+`peak_reserved_mb()` and `empty_cache()` for a model that runs on PyTorch. It never imports
+PyTorch itself: it uses the one your worker has imported and answers zero before. What is free on
+the whole card comes from `glaise_worker.gpu.free_vram_mb()`, which asks the driver: PyTorch's own
+figure misses the memory of other processes under WSL2.
 
 **A tool run as a child process.** Some models come as a command line with an environment of
 their own. `glaise_worker.child.run(command, cwd, job.check, name="SkinTokens", env={...})` runs
