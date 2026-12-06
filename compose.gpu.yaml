@@ -9,7 +9,7 @@
 #
 # It replaces the simulated workers by the real ones: `image` (FLUX.2 klein 4B), `shape`
 # (TRELLIS.2 4B), `judge` (Qwen3.5 9B in llama.cpp), `rig` (SkinTokens) and `animation`
-# (UniMate), and adds `assembly`, which places and merges the pieces of a character on the CPU.
+# (UniMate), and `assembly`, which places and merges the pieces of a character on the CPU.
 # The first image downloads about 16 GB of model files into the `models` volume, the
 # first 3D model about 16 GB more, the first review about 10 GB and the first rig about 2 GB;
 # later starts reuse them. UniMate (about 2 GB) forbids commercial use: it is downloaded only
@@ -22,9 +22,10 @@
 # the worker images too):
 #   GLAISE_MODELS_DIR      where models are stored: a folder on this machine, or the `models` volume
 #                          by default
-#   HF_TOKEN               a Hugging Face token, for the one model that asks for an account:
-#                          TRELLIS.2 reads pictures with DINOv3, which Meta gives to accounts
-#                          that accepted its licence (the documentation says how)
+#   HF_TOKEN               a Hugging Face token, for the models that ask for an account:
+#                          DINOv3, which TRELLIS.2 reads pictures with, FLUX 3 Klein and
+#                          RMBG-2.0 (the documentation says how). It can also be entered in
+#                          the Models window.
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 x-real-worker: &real-worker

@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The image worker: FLUX and Qwen on the Python worker SDK. Build context: the repository root.
 #
-#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # PyTorch's wheels bring their own CUDA libraries, so no CUDA base image is needed: the host only
 # needs the NVIDIA driver and the NVIDIA container runtime. Two stages, so that the package

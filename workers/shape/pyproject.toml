@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "glaise-shape"
 version = "0.0.0"
-description = "Shape worker of Glaise3D: image to textured 3D model with TRELLIS.2."
+description = "Shape worker of Glaise3D: image to textured 3D model with TRELLIS.2 or Pixal3D."
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 # What the worker and TRELLIS.2's inference code import. Versions are pinned by uv.lock, not here.

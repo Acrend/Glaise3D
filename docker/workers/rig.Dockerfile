@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # The rig worker: SkinTokens and UniRig behind the Python worker SDK. Build from the repo root.
 #
-#   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
+#   docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+#     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # The image holds three Python environments:
 #

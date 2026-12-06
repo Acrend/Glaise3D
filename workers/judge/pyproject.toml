@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "glaise-judge"
 version = "0.0.0"
-description = "Judge worker of Glaise3D: a local vision model reviews pictures, through llama.cpp."
+description = "Judge worker of Glaise3D: a local vision model reviews pictures and 3D models, through llama.cpp."
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 # The model itself runs in llama.cpp's server, a program the image brings (see

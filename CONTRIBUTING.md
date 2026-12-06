@@ -73,3 +73,7 @@ task ci         # everything CI runs
 
 Glaise3D is released under the [Apache License 2.0](LICENSE). By submitting a contribution you agree
 that it is licensed under the same terms (section 5 of the licence).
+
+## Code of conduct
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

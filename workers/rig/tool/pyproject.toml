@@ -13,7 +13,7 @@ requires-python = ">=3.11,<3.12"
 # pinned by uv.lock, not here. flash-attn is not listed: no published wheel covers the RTX 30, 40
 # and 50 series at once, so the image compiles it and adds it to this environment.
 dependencies = [
-  # The version the prototype ran SkinTokens on for weeks. Moving it is a change to test on a GPU.
+  # The version the prototype ran SkinTokens on. Moving it is a change to test on a GPU.
   "torch==2.7.1",
   # Reads and writes the model files, and writes the FBX of a rig. Blender 4.2 needs numpy 1.
   "bpy==4.2.0",

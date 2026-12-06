@@ -68,7 +68,7 @@ tasks:
     cmds: ["{{.GPU_SRC}} up --build --detach"]
 
   up:release:
-    desc: Pull and start the released images in demo mode, without building (to try a release candidate)
+    desc: Pull and start the released images in demo mode, without building (GLAISE_VERSION=1.0.0-rc.1 for a pre-release)
     cmds: ["{{.DEMO}} up --pull always --detach"]
 
   up:release:gpu:
@@ -287,5 +287,5 @@ tasks:
   clean:
     desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
     cmds:
-      - "{{.DC}} --profile tools --profile docs down --remove-orphans"
+      - "{{.DC}} --profile tools --profile docs --profile app down --remove-orphans"
       - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit target data/cache data/playwright .task

@@ -400,7 +400,6 @@ const fr: Messages = {
   modelsStageJudge: 'Contrôle qualité',
   modelsStageRig: 'Squelette',
   modelsStageAnimation: 'Animation',
-  modelsStageOther: 'Autres modèles',
   modelsStageCutout: 'Détourage',
   modelField: 'Modèle',
   modelVariants: 'Variantes',
@@ -514,9 +513,7 @@ const fr: Messages = {
   // Create panel
   promptLabel: 'Prompt',
   promptPlaceholder: 'Une théière en céramique émaillée bleu nuit, lumière de studio',
-  sizeLegend: 'Format',
   sizeSquare: 'Carré, 1024 × 1024',
-  sizePortrait: 'Portrait, 832 × 1216',
   sizeLandscape: 'Paysage, 1216 × 832',
   seedLabel: 'Graine (facultatif)',
   seedHint: 'Laisser vide pour une graine aléatoire, ou saisir un nombre entier de 0 à 4294967295.',
@@ -603,7 +600,6 @@ const fr: Messages = {
   exportAgain: 'Exporter à nouveau',
   noWorkerForExport: 'Aucun worker ne propose l’export de modèles 3D pour le moment.',
   modelReady: 'Modèle 3D prêt',
-  fileSize: 'Taille du fichier',
   chainTitle: 'Ensuite',
   chainSummary: 'Ensuite : {steps}',
   chainModelOne: 'modèle 3D',
@@ -667,8 +663,6 @@ const fr: Messages = {
   viewerNoWebgl:
     'Ce navigateur ne peut pas afficher la 3D. Vous pouvez tout de même télécharger le modèle.',
   viewerLoadFailed: 'Le modèle n’a pas pu être affiché. Vous pouvez tout de même le télécharger.',
-  viewerHelp:
-    'Glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour déplacer.',
   viewModeGroup: 'Mode d’affichage',
   viewModeTextured: 'Texturé',
   viewModeColour: 'Couleur',

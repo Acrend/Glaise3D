@@ -11,6 +11,11 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    # A major version is raised by hand, in its own pull request: it needs a reading of the
+    # changes that a grouped update does not get.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
@@ -24,6 +29,11 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # A major version is raised by hand, in its own pull request: it needs a reading of the
+    # changes that a grouped update does not get.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       javascript:
         patterns: ["*"]
@@ -41,9 +51,9 @@ updates:
       python:
         patterns: ["*"]
 
-  # The model workers (image, shape, judge, rig, animation) are not listed: their locks pin
+  # The workers are not listed. The locks of the image, shape, rig and animation workers pin
   # PyTorch builds from indexes Dependabot cannot read, so every run failed to resolve them.
-  # Their versions follow the models and are raised by hand, with a run on a GPU.
+  # The versions of every worker follow the models and are raised by hand, with a run on a GPU.
 
   - package-ecosystem: docker-compose
     directory: /
@@ -70,12 +80,17 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # A major version is raised by hand, in its own pull request: it needs a reading of the
+    # changes that a grouped update does not get.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       rust:
         patterns: ["*"]
 
   - package-ecosystem: docker
-    directories: ["/docker", "/docker/dev", "/docker/workers"]
+    directories: ["/docker", "/docker/dev"]
     schedule:
       interval: weekly
     cooldown:
@@ -85,4 +100,24 @@ updates:
       include: scope
     groups:
       base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /docker/workers
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    # The Python and CUDA versions of a worker are pinned by its models: CI does not run the
+    # GPU workers, so a green check proves nothing. They are raised by hand, with a run on a GPU.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "nvidia/cuda"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      worker-base-images:
         patterns: ["*"]

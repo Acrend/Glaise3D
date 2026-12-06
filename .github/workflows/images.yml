@@ -48,25 +48,25 @@ jobs:
           - name: worker-image
             image: ghcr.io/acrend/glaise3d-worker-image
             dockerfile: docker/workers/image.Dockerfile
-            description: Glaise3D image worker (FLUX.2 klein 4B)
+            description: Glaise3D image worker (FLUX.2 klein 4B, FLUX 3 Klein or Qwen-Image 2.1 Turbo)
             large: true
             timeout: 240
           - name: worker-shape
             image: ghcr.io/acrend/glaise3d-worker-shape
             dockerfile: docker/workers/shape.Dockerfile
-            description: Glaise3D shape worker (TRELLIS.2 4B)
+            description: Glaise3D shape worker (TRELLIS.2 4B or Pixal3D)
             large: true
             timeout: 360
           - name: worker-judge
             image: ghcr.io/acrend/glaise3d-worker-judge
             dockerfile: docker/workers/judge.Dockerfile
-            description: Glaise3D judge worker (Qwen3.5 9B in llama.cpp)
+            description: Glaise3D judge worker (a vision model in llama.cpp, Qwen3.5 9B by default)
             large: true
             timeout: 240
           - name: worker-rig
             image: ghcr.io/acrend/glaise3d-worker-rig
             dockerfile: docker/workers/rig.Dockerfile
-            description: Glaise3D rig worker (SkinTokens)
+            description: Glaise3D rig worker (SkinTokens or UniRig)
             large: true
             timeout: 360
           - name: worker-animation
