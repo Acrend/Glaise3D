@@ -117,7 +117,7 @@ FROM python:3.11.18-slim-trixie
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
       libgl1 libegl1 libgles2 libglib2.0-0t64 libgomp1 libsm6 libice6 libx11-6 libxext6 \
-      libxrender1 libxi6 libxfixes3 libxxf86vm1 libxkbcommon0 \
+      libxrender1 libxi6 libxfixes3 libxxf86vm1 libxkbcommon0 libusb-1.0-0 libidn2-0 \
  && rm -rf /var/lib/apt/lists/*
 # Same unprivileged user as the application image; the directories it owns are what a fresh
 # volume mounted there inherits.

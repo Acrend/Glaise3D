@@ -106,8 +106,8 @@ RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF;
       && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels . \
       || exit 1; \
     done
-# natten is on PyPI as source only: its CUDA kernels are compiled here, like the extensions above.
-RUN uv pip install --python /opt/build-venv/bin/python pip \
+# natten is on PyPI as source only: its CUDA kernels are compiled here, like the extensions above. CMake comes from PyPI for this one build.
+RUN uv pip install --python /opt/build-venv/bin/python pip cmake \
  && NATTEN_CUDA_ARCH="8.6;8.9;12.0" NATTEN_N_WORKERS=4 \
     /opt/build-venv/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir /wheels natten==0.21.0
 
