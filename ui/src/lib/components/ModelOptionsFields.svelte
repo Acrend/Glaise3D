@@ -280,6 +280,5 @@
   input[type='range'] {
     width: 100%;
     margin: 0;
-    accent-color: var(--accent);
   }
 </style>

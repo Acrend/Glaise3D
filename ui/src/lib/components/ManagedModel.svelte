@@ -117,7 +117,7 @@
       <h5 {id} tabindex="-1">
         {compact ? (model.variant?.toUpperCase() ?? model.title) : model.title}
       </h5>
-      <LicenceBadge use={model.licence.commercial_use} subtle />
+      <LicenceBadge use={model.licence.commercial_use} compact />
     </div>
     {#if model.summary}<p class="summary">{model.summary}</p>{/if}
     <div class="model-facts">

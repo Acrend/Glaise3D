@@ -3,20 +3,26 @@
    a checked or filled control is --k (the colour of the stage) when there is one, else the accent.
    Loaded after base.css, so these rules win over its generic ones at the same specificity. */
 
+/* The box is drawn on the surface colour with a border mixed from the muted text colour, so an
+   empty box stays visible (at least 3:1) in the dark palettes and in the light ones; the old
+   --line-strong border was nearly the same as the surface in Porcelaine, Sable, Lavande and Cerise.
+   Checked fills with the accent, and the mark uses --accent-ink, the readable colour on it. */
 input[type='checkbox'],
 input[type='radio'] {
+  --box-line: color-mix(in srgb, var(--muted) 82%, var(--surface));
+  --box-on: var(--k, var(--accent));
   appearance: none;
   flex: none;
   display: inline-grid;
   place-content: center;
-  width: 1.0625rem;
-  height: 1.0625rem;
-  min-width: 1.0625rem;
-  min-height: 1.0625rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: 1.125rem;
+  min-height: 1.125rem;
   margin: 0;
   padding: 0;
-  border: 1.5px solid var(--line-strong);
-  background: var(--surface-2);
+  border: 1.5px solid var(--box-line);
+  background: var(--surface);
   cursor: pointer;
   transition:
     background 0.15s,
@@ -39,22 +45,26 @@ input[type='radio']::before {
   transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 input[type='checkbox']::before {
-  clip-path: polygon(20% 52%, 30% 42%, 43% 55%, 72% 24%, 82% 34%, 43% 75%);
+  clip-path: polygon(14% 54%, 27% 41%, 42% 56%, 73% 21%, 87% 34%, 42% 82%);
 }
 input[type='radio']::before {
-  width: 42%;
-  height: 42%;
+  width: 44%;
+  height: 44%;
   border-radius: 50%;
 }
 input[type='checkbox']:hover:not(:disabled),
 input[type='radio']:hover:not(:disabled) {
-  border-color: var(--k, var(--accent));
-  background: color-mix(in srgb, var(--k, var(--accent)) 12%, var(--surface-2));
+  border-color: var(--box-on);
+  background: color-mix(in srgb, var(--box-on) 16%, var(--surface));
 }
 input[type='checkbox']:checked,
 input[type='radio']:checked {
-  border-color: var(--k, var(--accent));
-  background: var(--k, var(--accent));
+  border-color: var(--box-on);
+  background: var(--box-on);
+}
+input[type='checkbox']:checked:hover:not(:disabled),
+input[type='radio']:checked:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--box-on) 86%, var(--text));
 }
 input[type='checkbox']:checked::before,
 input[type='radio']:checked::before {
@@ -63,34 +73,49 @@ input[type='radio']:checked::before {
 input[type='checkbox']:focus-visible,
 input[type='radio']:focus-visible,
 input[type='range']:focus-visible {
-  outline: 2px solid var(--k, var(--accent));
+  outline: 2px solid var(--box-on, var(--k, var(--accent)));
   outline-offset: 2px;
 }
+/* Disabled: faded and flat, never the accent, so it cannot be mistaken for "on". */
 input[type='checkbox']:disabled,
 input[type='radio']:disabled {
-  opacity: 0.45;
+  border-color: var(--line-strong);
+  background: var(--surface-3);
   cursor: not-allowed;
 }
+input[type='checkbox']:disabled::before,
+input[type='radio']:disabled::before {
+  background: var(--muted);
+}
+input[type='checkbox']:disabled:not(:checked),
+input[type='radio']:disabled:not(:checked) {
+  opacity: 0.6;
+}
+input[type='checkbox']:disabled:checked,
+input[type='radio']:disabled:checked {
+  opacity: 0.75;
+}
 
-/* A switch is a checkbox with role="switch": same input, a sliding knob instead of a tick. */
+/* A switch is a checkbox with role="switch": same input, a sliding knob instead of a tick.
+   Off: empty track with a visible border and a muted knob. On: track filled, knob in the ink. */
 input[type='checkbox'][role='switch'] {
   display: inline-block;
-  width: 2rem;
-  min-width: 2rem;
-  height: 1.125rem;
-  min-height: 1.125rem;
+  width: 2.125rem;
+  min-width: 2.125rem;
+  height: 1.25rem;
+  min-height: 1.25rem;
   border-radius: var(--r-pill);
   position: relative;
 }
 input[type='checkbox'][role='switch']::before {
   position: absolute;
   inset: 2px auto 2px 2px;
-  width: calc(1.125rem - 7px);
+  width: auto;
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
   clip-path: none;
-  background: var(--muted);
+  background: var(--box-line);
   transform: none;
   transition:
     translate 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -98,7 +123,10 @@ input[type='checkbox'][role='switch']::before {
 }
 input[type='checkbox'][role='switch']:checked::before {
   background: var(--accent-ink);
-  translate: calc(2rem - 1.125rem) 0;
+  translate: calc(2.125rem - 1.25rem) 0;
+}
+input[type='checkbox'][role='switch']:hover:not(:disabled):not(:checked)::before {
+  background: var(--box-on);
 }
 
 /* Select: its own chevron, drawn with two gradients so it follows the palette. */

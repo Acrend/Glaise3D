@@ -127,11 +127,6 @@
     padding: var(--space-2) 0;
   }
 
-  .check input {
-    width: auto;
-    accent-color: var(--accent);
-  }
-
   .warning {
     padding: var(--space-2) var(--space-3);
     border-left: 3px solid var(--warn);

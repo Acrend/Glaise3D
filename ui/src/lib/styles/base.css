@@ -498,7 +498,6 @@ ul {
 }
 .chain-toggle input {
   flex: none;
-  accent-color: var(--k, var(--accent));
 }
 .chain-fields .field {
   max-width: 12rem;

@@ -107,7 +107,6 @@
   }
 
   .framing-options input {
-    accent-color: var(--k, var(--accent));
     margin: 0;
   }
 

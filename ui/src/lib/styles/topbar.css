@@ -832,3 +832,135 @@
   grid-column: 1 / -1;
   font-size: 10.5px;
 }
+
+/* The palette choice: a compact grid of swatches. The name shows on hover and focus and, for the
+   chosen one, in the line below, so twenty palettes fit without a long list. */
+.palette-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  max-height: 10.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.palette-opt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: calc(10px * var(--r));
+  background: transparent;
+}
+.palette-opt:hover {
+  background: var(--surface-2);
+}
+.palette-opt.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.palette-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.palette-opt .swatch {
+  width: 28px;
+  height: 28px;
+}
+.palette-name {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  z-index: 2;
+  translate: -50% 0;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: calc(6px * var(--r));
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.palette-opt:hover .palette-name,
+.palette-opt:focus-visible .palette-name {
+  opacity: 1;
+}
+.palette-current {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 4px;
+}
+.palette-current small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.swatch-custom {
+  background: conic-gradient(var(--surface) 0 50%, var(--accent) 50% 78%, var(--c-image) 78%);
+}
+.custom-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.custom-editor h4 {
+  margin: 0 4px;
+}
+.custom-base {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.custom-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px;
+  font-weight: 600;
+}
+.custom-field input[type='color'] {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: calc(6px * var(--r));
+  background: transparent;
+  cursor: pointer;
+}
+.custom-field code {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.custom-share {
+  display: grid;
+  gap: 4px;
+  padding: 2px 4px;
+  font-weight: 600;
+}
+.custom-share textarea {
+  width: 100%;
+  resize: vertical;
+  font: 500 11.5px var(--font-num);
+}
+.custom-error {
+  margin: 0 4px;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+.custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
