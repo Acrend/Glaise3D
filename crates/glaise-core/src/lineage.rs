@@ -6,17 +6,34 @@
 //! lineage rule, and it needs no knowledge of any task: a new kind of worker is linked to what
 //! it builds on without a line of code here.
 
+use glaise_protocol::api::Step;
+
 /// The folder of the data directory that holds one folder per job.
 pub const JOBS_DIR: &str = "jobs";
 
 /// The identifier of the job that wrote the file at `path`, when the path is one of a job's.
 ///
-/// `path` is relative to the data directory, as artefacts are written in the protocol.
+/// `path` is relative to the data directory, as artefacts are written in the protocol. A worker
+/// reads it as the system resolves it, so `./jobs/a/x.png` and `jobs/b/../a/x.png` are files of
+/// `a` too; a path that is absolute or leaves the data directory is refused by the worker, and
+/// names no job here either.
 pub fn job_of_path(path: &str) -> Option<&str> {
-    let inside = path.strip_prefix(JOBS_DIR)?.strip_prefix('/')?;
-    let (id, file) = inside.split_once('/')?;
+    if path.starts_with('/') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    let [JOBS_DIR, id, _file, ..] = parts.as_slice() else { return None };
     let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    (plain && !file.is_empty()).then_some(id)
+    plain.then_some(*id)
 }
 
 /// The job a new job is made from: the first of its parameters that names a file of a job.
@@ -26,6 +43,38 @@ pub fn job_of_path(path: &str) -> Option<&str> {
 /// of several jobs descends from the first; no task does that yet.
 pub fn source_job<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     values.into_iter().find_map(job_of_path)
+}
+
+/// Every job whose files `params` name, at any depth (a list of pieces, for example): the job
+/// that has these parameters reads those files when it runs.
+pub fn jobs_read(params: &serde_json::Value) -> Vec<&str> {
+    use serde_json::Value;
+    match params {
+        Value::String(text) => job_of_path(text).into_iter().collect(),
+        Value::Array(values) => values.iter().flat_map(jobs_read).collect(),
+        Value::Object(fields) => fields.values().flat_map(jobs_read).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Every job whose files the steps of a chain name in their own parameters, at any depth: the
+/// jobs of those steps will read them once they are created. The parameter a step receives its
+/// file in is left out: the chain writes it with a file of the job before.
+pub fn jobs_read_by_steps(steps: &[Step]) -> Vec<&str> {
+    steps
+        .iter()
+        .flat_map(|step| {
+            let own: Vec<&str> = match step.params.as_object() {
+                Some(fields) => fields
+                    .iter()
+                    .filter(|(name, _)| **name != step.param)
+                    .flat_map(|(_, value)| jobs_read(value))
+                    .collect(),
+                None => jobs_read(&step.params),
+            };
+            own.into_iter().chain(jobs_read_by_steps(&step.then))
+        })
+        .collect()
 }
 
 /// Where a new job stands among the others.
@@ -116,6 +165,49 @@ mod tests {
         ] {
             assert_eq!(job_of_path(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn every_file_of_a_job_named_at_any_depth_is_read() {
+        let params = serde_json::json!({
+            "image": "jobs/picture/image.png",
+            "instruction": "no hat, see jobs/notes",
+            "pieces": [{ "model": "jobs/head/model.glb" }, { "model": "jobs/body/model.glb" }],
+            "steps": 8,
+        });
+        let mut read = jobs_read(&params);
+        read.sort_unstable();
+        assert_eq!(read, ["body", "head", "picture"]);
+        assert!(jobs_read(&serde_json::json!({ "prompt": "a teapot" })).is_empty());
+    }
+
+    #[test]
+    fn a_path_names_the_job_the_worker_would_read_from() {
+        assert_eq!(job_of_path("./jobs/01a2/image.png"), Some("01a2"));
+        assert_eq!(job_of_path("jobs/./01a2//image.png"), Some("01a2"));
+        assert_eq!(job_of_path("jobs/other/../01a2/image.png"), Some("01a2"));
+        assert_eq!(job_of_path("../jobs/01a2/image.png"), None, "outside the data directory");
+        assert_eq!(job_of_path("jobs/01a2/x/../.."), None, "no file");
+    }
+
+    #[test]
+    fn the_steps_of_a_chain_read_what_they_name_but_not_the_file_they_are_given() {
+        let review = Step {
+            task: "model.review".into(),
+            params: serde_json::json!({ "reference": "jobs/picture/image.png",
+                                        "model": "jobs/old/model.glb" }),
+            param: "model".into(),
+            role: "model".into(),
+            then: Vec::new(),
+        };
+        let shape = Step {
+            task: "shape.generate".into(),
+            params: serde_json::json!({ "steps": 8 }),
+            param: "image".into(),
+            role: "image".into(),
+            then: vec![review],
+        };
+        assert_eq!(jobs_read_by_steps(&[shape]), ["picture"]);
     }
 
     #[test]

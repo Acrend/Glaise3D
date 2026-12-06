@@ -502,7 +502,7 @@
           "jobs"
         ],
         "summary": "Deletes a job, every job made from it, and their files. Deleting the first job of a\ncreation deletes the creation.",
-        "description": "Refused while one of those jobs is queued or running: cancel it first.",
+        "description": "Refused while one of those jobs is queued or running, or while a job that reads one of their\nfiles is (an edit of a picture, for example): cancel it first, or let it end.",
         "operationId": "delete_job",
         "parameters": [
           {
@@ -535,7 +535,7 @@
             }
           },
           "409": {
-            "description": "A job of the line is queued or running",
+            "description": "A job of the line, or a job that reads one of its files, is queued or running",
             "content": {
               "application/json": {
                 "schema": {

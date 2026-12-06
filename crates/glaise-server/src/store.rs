@@ -11,6 +11,7 @@
 //! the first job of its line). The library is read from those two columns: a creation is the
 //! set of jobs that share one.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -363,7 +364,9 @@ impl Store {
         line_from(&self.connection(), id)
     }
 
-    /// Forgets a job and every job made from it, unless one of them is still queued or running.
+    /// Forgets a job and every job made from it, unless one of them is still queued or running,
+    /// or a job that is reads one of their files, now or in a step of its chain: an edit of a
+    /// picture is a creation of its own, yet the picture must stay until the edit has read it.
     /// Their files are the caller's business.
     pub fn delete_line(&self, id: &str) -> Result<LineDeletion> {
         let mut connection = self.connection();
@@ -372,6 +375,17 @@ impl Store {
             return Ok(LineDeletion::Missing);
         }
         if line.iter().any(|job| !job.state.is_final()) {
+            return Ok(LineDeletion::AtWork);
+        }
+        let ids: HashSet<&str> = line.iter().map(|job| job.id.as_str()).collect();
+        let (queued, running) = (keyword(&JobState::Queued)?, keyword(&JobState::Running)?);
+        let at_work = select(&connection, "WHERE state IN (?1, ?2)", [queued, running])?;
+        let reads_the_line = |job: &Job| {
+            let read = lineage::jobs_read(&job.params);
+            let to_read = lineage::jobs_read_by_steps(&job.then);
+            read.into_iter().chain(to_read).any(|read| ids.contains(read))
+        };
+        if at_work.iter().any(|(job, _lane)| reads_the_line(job)) {
             return Ok(LineDeletion::AtWork);
         }
         let transaction = connection.transaction()?;
@@ -955,6 +969,56 @@ mod tests {
         };
         assert_eq!(gone, ["picture"]);
         assert!(store.get("edit").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_source_is_not_deleted_while_a_job_that_reads_it_waits() {
+        let store = Store::in_memory().unwrap();
+        let picture = Job { state: JobState::Succeeded, ..job("picture", 10) };
+        store.insert(&picture, Lane::Gpu).unwrap();
+        let mut edit = job("edit", 20);
+        edit.params = json!({ "image": "jobs/picture/image.png", "instruction": "no hat" });
+        store.insert_linked(edit, Lane::Gpu, true).unwrap();
+        // A job given files of several jobs, the second being the picture.
+        let mut merge = job("merge", 30);
+        merge.params = json!({ "pieces": [{ "model": "jobs/other/model.glb" },
+                                          { "model": "jobs/picture/image.png" }] });
+        store.insert(&merge, Lane::Gpu).unwrap();
+
+        assert_eq!(store.delete_line("picture").unwrap(), LineDeletion::AtWork);
+        store
+            .connection()
+            .execute("UPDATE jobs SET state = 'cancelled' WHERE id = 'edit'", [])
+            .unwrap();
+        assert_eq!(store.delete_line("picture").unwrap(), LineDeletion::AtWork, "the merge waits");
+        store
+            .connection()
+            .execute("UPDATE jobs SET state = 'failed' WHERE id = 'merge'", [])
+            .unwrap();
+        assert!(matches!(store.delete_line("picture").unwrap(), LineDeletion::Deleted(_)));
+    }
+
+    #[test]
+    fn a_source_is_not_deleted_while_a_step_of_a_waiting_chain_names_it() {
+        let store = Store::in_memory().unwrap();
+        let picture = Job { state: JobState::Succeeded, ..job("picture", 10) };
+        store.insert(&picture, Lane::Gpu).unwrap();
+        // A 3D model of another picture, to be reviewed against this one once it is made.
+        let mut shape = job("shape", 20);
+        shape.params = json!({ "image": "jobs/other/image.png" });
+        shape.then = vec![Step {
+            task: "model.review".into(),
+            params: json!({ "reference": "./jobs/picture/image.png" }),
+            param: "model".into(),
+            role: "model".into(),
+            then: Vec::new(),
+        }];
+        store.insert(&shape, Lane::Gpu).unwrap();
+
+        assert_eq!(store.delete_line("picture").unwrap(), LineDeletion::AtWork);
+        let failed = "UPDATE jobs SET state = 'failed' WHERE id = 'shape'";
+        store.connection().execute(failed, []).unwrap();
+        assert!(matches!(store.delete_line("picture").unwrap(), LineDeletion::Deleted(_)));
     }
 
     #[test]

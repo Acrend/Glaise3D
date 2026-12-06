@@ -163,7 +163,9 @@ picture edited by an instruction, a character taken from a photograph, a piece o
 The task says so in the manifest of its worker (`starts_creation`). Such a job has no `parent`
 and starts its own creation; it names the job it was drawn from as its `source`, which is a
 fact and not a tie: deleting the source leaves it
-([ADR 0025](../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)).
+([ADR 0025](../decisions/0025-a-creation-drawn-from-another-keeps-a-source.md)). The source
+cannot be deleted while a job that reads one of its files is queued or running: the answer is
+409, as for a job of its own line.
 
 The image worker offers five tasks. `image.generate` takes a prompt and a `framing` (`auto`,
 `object`, `character`, `creature` or `none`) that completes the prompt and decides the format

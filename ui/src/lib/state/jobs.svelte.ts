@@ -132,11 +132,11 @@ export const jobs = {
     return adopt(api.importImage(file, failureMessage), failureMessage);
   },
 
-  /** Deletes a job and everything made from it. */
-  async remove(id: string, failureMessage: string) {
+  /** Deletes a job and everything made from it. `atWorkMessage` says why the server refused. */
+  async remove(id: string, failureMessage: string, atWorkMessage: string) {
     failure = null;
     try {
-      this.forget(await api.deleteJob(id, failureMessage));
+      this.forget(await api.deleteJob(id, failureMessage, atWorkMessage));
     } catch (error) {
       fail(error, failureMessage);
     }

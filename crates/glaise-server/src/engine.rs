@@ -283,6 +283,7 @@ pub(crate) fn finish(
 ) -> store::Result<()> {
     match transition(job.state, event) {
         Ok(state) => {
+            let _handoff = app.handoff();
             job.state = state;
             job.error = error;
             job.progress = None;

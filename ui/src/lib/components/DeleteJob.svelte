@@ -36,7 +36,7 @@
 
   async function remove() {
     deleting = true;
-    await jobs.remove(job.id, t('errorDelete'));
+    await jobs.remove(job.id, t('errorDelete'), t('errorDeleteAtWork'));
     deleting = false;
     close();
   }

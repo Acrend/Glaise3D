@@ -26,7 +26,9 @@ library. It needs no model and no GPU, and takes seconds.
 
 - **A task may start a creation.** A worker says so in its manifest (`starts_creation`). A job
   of such a task that is given a file of another job gets no parent: it is the first job of a
-  new creation and keeps the other job as its `source`. The source may be deleted without it.
+  new creation and keeps the other job as its `source`. The source may be deleted without it,
+  once it has read the source's file: while it waits or runs, the deletion is refused (see
+  [the API](../architecture/protocol.md)).
   The library can be narrowed to the creations drawn from one job.
 - **The sentences live in the image worker.** Editing, the views of a character and the pieces
   are tasks of the image worker (`image.edit`, `image.character`, `image.view`, `image.piece`):

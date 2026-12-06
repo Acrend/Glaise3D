@@ -162,6 +162,26 @@ async function importImage(file: File, fallbackMessage: string): Promise<Job> {
   return body as Job;
 }
 
+/**
+ * Deletes a job and every job made from it. Answers the identifiers of what is gone. A refusal
+ * because a job is at work (409) gets `atWorkMessage`: the server's reason is in English.
+ */
+async function deleteJob(
+  id: string,
+  fallbackMessage: string,
+  atWorkMessage: string
+): Promise<string[]> {
+  const url = `/api/v1/jobs/${encodeURIComponent(id)}`;
+  const response = await send(url, { method: 'DELETE' }, fallbackMessage);
+  const body = await bodyOf(response);
+  if (response.status === 409) throw new ApiRequestError(atWorkMessage);
+  if (!response.ok || typeof body !== 'object' || body === null || !('jobs' in body)) {
+    noticeLostSession(response.status, body);
+    throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+  }
+  return (body as { jobs: string[] }).jobs;
+}
+
 export const api = {
   access: accessState,
   enter,
@@ -248,9 +268,7 @@ export const api = {
   cancelJob: (id: string, failure: string) =>
     unwrap<Job>(client.POST('/api/v1/jobs/{id}/cancel', { params: { path: { id } } }), failure),
 
-  /** Deletes a job and every job made from it. Answers the identifiers of what is gone. */
-  deleteJob: async (id: string, failure: string): Promise<string[]> =>
-    (await unwrap(client.DELETE('/api/v1/jobs/{id}', { params: { path: { id } } }), failure)).jobs,
+  deleteJob,
 
   /** The library as a view asks for it: searched, filtered and ordered by the server. */
   /** One page of the library, from `offset` on, with how many creations the view holds. */

@@ -810,7 +810,9 @@ const fr: Messages = {
   errorCreate: 'Impossible de créer le travail.',
   errorImport: 'Impossible d’envoyer l’image.',
   errorCancel: 'Impossible d’annuler le travail.',
-  errorDelete: 'Impossible de supprimer ce résultat.'
+  errorDelete: 'Impossible de supprimer ce résultat.',
+  errorDeleteAtWork:
+    'Ce résultat ne peut pas être supprimé tant qu’un travail qui en est tiré, ou qui lit ses fichiers, attend ou tourne. Annulez ce travail ou laissez-le finir.'
 };
 
 export default fr;

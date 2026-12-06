@@ -802,7 +802,9 @@ export const en = {
   errorCreate: 'Could not create the job.',
   errorImport: 'Could not send the picture.',
   errorCancel: 'Could not cancel the job.',
-  errorDelete: 'Could not delete this result.'
+  errorDelete: 'Could not delete this result.',
+  errorDeleteAtWork:
+    'This result cannot be deleted while a job made from it, or one that reads its files, waits or runs. Cancel that job or let it end.'
 };
 
 export type Messages = typeof en;
