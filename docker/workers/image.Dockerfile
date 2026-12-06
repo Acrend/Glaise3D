@@ -8,7 +8,7 @@
 # installer and its cache never reach the image that runs.
 
 # ── Build: the virtual environment, exactly as locked ───────────────────────
-FROM python:3.12.16-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
 # The SDK is a path dependency of the worker, so both are needed (but no tests, no other worker).
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --project workers/image --frozen --no-dev --no-editable
 
 # ── What runs ───────────────────────────────────────────────────────────────
-FROM python:3.12.16-slim-trixie
+FROM python:3.15.2-slim-trixie
 # A C compiler stays in the image on purpose: the text encoders run Triton kernels, and Triton
 # compiles a small helper module with it the first time a kernel runs in a process.
 RUN apt-get update \

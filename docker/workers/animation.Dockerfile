@@ -17,7 +17,7 @@
 # of the application asked for it.
 
 # ── Build: the two virtual environments, exactly as locked, and UniMate's code ──
-FROM python:3.11.18-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
 ENV UV_LINK_MODE=copy \
@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --project workers/animation --frozen --no-dev --no-editable
 
 # ── What runs ───────────────────────────────────────────────────────────────
-FROM python:3.11.18-slim-trixie
+FROM python:3.15.2-slim-trixie
 # What Blender as a module loads even without a screen (OpenGL, X11 and their friends), and
 # OpenMP. PyTorch's wheels bring every CUDA library they need.
 RUN apt-get update \

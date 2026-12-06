@@ -22,7 +22,7 @@
 # program, never linked into the worker).
 
 # ── flash-attn, compiled once for RTX 30, 40 and 50; both tools' code ─────────
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS flash
+FROM nvidia/cuda:13.5.0-devel-ubuntu24.04 AS flash
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends git ca-certificates \
@@ -85,7 +85,7 @@ RUN git init --quiet /ext/UniRig && cd /ext/UniRig \
  && mkdir /unirig-code && cp -r run.py launch src configs LICENSE /unirig-code/
 
 # ── Build: the virtual environments, exactly as locked ─────────────────────
-FROM python:3.11.18-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
 ENV UV_PYTHON_DOWNLOADS=never \
@@ -111,7 +111,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --project workers/rig --frozen --no-dev --no-editable
 
 # ── What runs ───────────────────────────────────────────────────────────────
-FROM python:3.11.18-slim-trixie
+FROM python:3.15.2-slim-trixie
 # What Blender as a module loads even without a screen (OpenGL, X11 and their friends), and
 # OpenMP. PyTorch's wheels bring every CUDA library they need.
 RUN apt-get update \

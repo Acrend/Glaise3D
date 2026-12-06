@@ -18,7 +18,7 @@
 
 # ── Extensions: compiled once, for RTX 30, 40 and 50 ────────────────────────
 # Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS extensions
+FROM nvidia/cuda:13.5.0-devel-ubuntu24.04 AS extensions
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends python3.12 python3.12-dev git ca-certificates \
@@ -112,7 +112,7 @@ RUN uv pip install --python /opt/build-venv/bin/python pip cmake \
     /opt/build-venv/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir /wheels natten==0.21.0
 
 # ── Build: the virtual environment, exactly as locked, plus the wheels ──────
-FROM python:3.12.16-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
 COPY workers/sdk/pyproject.toml workers/sdk/README.md workers/sdk/
@@ -135,7 +135,7 @@ RUN --mount=type=bind,from=extensions,source=/code,target=/code \
     cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf
 
 # ── What runs ───────────────────────────────────────────────────────────────
-FROM python:3.12.16-slim-trixie
+FROM python:3.15.2-slim-trixie
 # The compiled extensions use OpenMP; PyTorch's wheels bring every CUDA library they need.
 # A C compiler stays in the image on purpose: FlexGEMM's convolutions are Triton kernels, and
 # Triton compiles a small helper module with it the first time a kernel runs in a process.

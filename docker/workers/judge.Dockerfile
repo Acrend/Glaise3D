@@ -16,7 +16,7 @@
 # NVIDIA's own licence: the other workers get the same libraries from PyTorch's wheels.
 
 # ── llama.cpp: compiled once, for RTX 30, 40 and 50 ─────────────────────────
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS llama
+FROM nvidia/cuda:13.5.0-devel-ubuntu24.04 AS llama
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
@@ -47,7 +47,7 @@ RUN cmake -S /src -B /build -G Ninja \
 
 # ── Build: the virtual environment, exactly as locked ───────────────────────
 # Same distribution as the run stage, so that the environment finds its Python there.
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04 AS build
+FROM nvidia/cuda:13.5.0-runtime-ubuntu24.04 AS build
 ARG DEBIAN_FRONTEND=noninteractive
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 RUN apt-get update \
@@ -69,7 +69,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ── What runs ───────────────────────────────────────────────────────────────
 # The CUDA runtime image brings the libraries `llama-server` links against (cuBLAS, the runtime).
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.0-runtime-ubuntu24.04
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \

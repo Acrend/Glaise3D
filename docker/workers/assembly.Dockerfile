@@ -10,7 +10,7 @@
 #   (last)   what runs: Python and the environment
 
 # ── Build: the virtual environment, exactly as locked ───────────────────────
-FROM python:3.12.16-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
 # The SDK is a path dependency of the worker, so both are needed (but no tests, no other worker).
@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ── What runs ───────────────────────────────────────────────────────────────
 # Same base as the build stage, so that the environment finds its Python at the same path.
-FROM python:3.12.16-slim-trixie
+FROM python:3.15.2-slim-trixie
 # Same unprivileged user as the application image; the directory it owns is what a fresh volume
 # mounted there inherits.
 RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
