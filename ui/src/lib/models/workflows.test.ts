@@ -56,21 +56,31 @@ describe('resolveWorkflows', () => {
   });
 
   it('shows a workflow naming a model only when that model is declared', () => {
-    const shape = worker('shape', [model('trellis'), model('pixal3d')], ['shape.generate'], {
-      model: 'trellis',
-      models: ['trellis', 'pixal3d']
-    });
+    const shape = worker(
+      'shape',
+      [model('trellis'), { ...model('trellis-int8'), variant: 'int8' }, model('pixal3d')],
+      ['shape.generate'],
+      { model: 'trellis', models: ['trellis', 'trellis-int8', 'pixal3d'] }
+    );
     const image = worker(
       'image',
-      [model('klein'), { ...model('klein-nf4'), variant: 'NF4' }],
+      [
+        model('klein'),
+        { ...model('klein-nf4'), variant: 'NF4' },
+        { ...model('klein3-int8'), variant: 'INT8' }
+      ],
       ['image.generate'],
-      { model: 'klein', models: ['klein', 'klein-nf4'] }
+      { model: 'klein', models: ['klein', 'klein-nf4', 'klein3-int8'] }
     );
     const find = (workers: WorkerInfo[], id: string) =>
       resolveWorkflows(workers).find((workflow) => workflow.id === id);
     expect(find([image, shape], 'aligned')?.selected).toEqual({ shape: 'pixal3d', image: 'klein' });
-    expect(find([image, shape], 'light')?.selected.image).toBe('klein-nf4');
+    expect(find([image, shape], 'light')?.selected).toEqual({
+      image: 'klein3-int8',
+      shape: 'trellis-int8'
+    });
     expect(find([worker('image', [model('klein')]), shape], 'light')).toBeUndefined();
+    expect(find([image, worker('shape', [model('trellis')])], 'light')).toBeUndefined();
     expect(find([image, worker('shape', [model('trellis')])], 'aligned')).toBeUndefined();
     expect(find([image, shape], 'default')?.selected).toEqual({ image: 'klein', shape: 'trellis' });
   });

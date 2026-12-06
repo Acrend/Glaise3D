@@ -181,6 +181,14 @@ of profiles is still an intent, not something the application selects.
 - **Test small tiers honestly.** Capped runs on the reference machine come first. A tier is called
   supported only after a run on a real card of that size.
 
+- **The 8 GB card workflow** of the Models window uses FLUX 3 Klein and TRELLIS.2 in INT8
+  ([ADR 0035](../decisions/0035-int8-convrot-weights-without-comfyui.md)): about 5.4 GiB of
+  transformer and 4.5 GiB of encoder for the image, 5 GiB of flows for the 3D model, read from
+  the files their makers publish for ComfyUI. It is planned for 8 GB of VRAM and 32 GB of RAM;
+  the prompt is not rewritten and 3D models start at 1024. Its figures are estimates until a run
+  on such a machine measures them. On Windows, give WSL 2 more than its default half of the RAM
+  (`memory=28GB` under `[wsl2]` in `%UserProfile%\.wslconfig`), or the budget stays near 12 GB.
+
 If you own an RTX card with 8 to 16 GB and want to help validate a tier: start the real
 workers, run `task test:gpu:tiers` with the budget the memory panel shows as detected, and
 open an issue with its output.

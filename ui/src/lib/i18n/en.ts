@@ -340,7 +340,8 @@ export const en = {
   workflowOpen: 'Open chain',
   workflowOpenDescription: 'Uses models that allow commercial use wherever available.',
   workflowLight: '8 GB card',
-  workflowLightDescription: 'Uses lighter NF4 image weights for smaller GPUs.',
+  workflowLightDescription:
+    'FLUX 3 Klein and TRELLIS.2 in INT8, for 8 GB of VRAM and 32 GB of RAM. Prompts are not rewritten and 3D models start at 1024.',
   workflowUse: 'Use this workflow',
   workflowPieces: 'Character in pieces',
   workflowPiecesDescription:

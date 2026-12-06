@@ -345,7 +345,8 @@ const fr: Messages = {
   workflowOpenDescription:
     'Utilise les modèles à usage commercial libre lorsqu’ils sont disponibles.',
   workflowLight: 'Carte de 8 Go',
-  workflowLightDescription: 'Utilise les poids d’image allégés en NF4 pour les petites cartes.',
+  workflowLightDescription:
+    'FLUX 3 Klein et TRELLIS.2 en INT8, pour 8 Go de VRAM et 32 Go de RAM. Les prompts ne sont pas réécrits et les modèles 3D partent de 1024.',
   workflowUse: 'Utiliser ce workflow',
   workflowPieces: 'Personnage en pièces',
   workflowPiecesDescription:

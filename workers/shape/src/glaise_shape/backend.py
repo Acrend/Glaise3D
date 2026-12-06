@@ -38,6 +38,7 @@ class Folders:
     trellis: Path  # microsoft/TRELLIS.2-4B: pipeline.json and ckpts/
     structure_decoder: Path  # microsoft/TRELLIS-image-large: one decoder TRELLIS.2 reuses
     image_encoder: Path  # facebook/dinov3-vitl16-pretrain-lvd1689m
+    int8_flows: Path | None = None  # Comfy-Org/TRELLIS.2's INT8 file, for the INT8 version
 
 
 class Backend:
@@ -94,9 +95,7 @@ class TrellisBackend(Backend):
         # every file is read from a folder that `weights.py` checked (nothing is looked up on
         # the network), and upstream's cut-out model is left out (RMBG-2.0, non-commercial).
         args = json.loads((folders.trellis / "pipeline.json").read_text(encoding="utf-8"))["args"]
-        networks = {}
-        for name, where in args["models"].items():
-            networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
+        networks = self.read_networks(models, folders, args["models"])
         pipe = Trellis2ImageTo3DPipeline(networks)
         for stage in ("sparse_structure", "shape_slat", "tex_slat"):
             sampler = args[f"{stage}_sampler"]
@@ -115,6 +114,13 @@ class TrellisBackend(Backend):
 
         release_before_cumesh(pipe)
         return pipe
+
+    def read_networks(self, models: Any, folders: Folders, names: dict[str, str]) -> dict[str, Any]:
+        """Every network of the pipeline, from TRELLIS.2's own checkpoints."""
+        return {
+            name: models.from_pretrained(str(checkpoint(folders, where)))
+            for name, where in names.items()
+        }
 
     def generate(
         self,
@@ -167,6 +173,71 @@ class TrellisBackend(Backend):
 
     def _networks(self, pipe: Any) -> list[Any]:
         return [*pipe.models.values(), pipe.image_cond_model]
+
+
+# Pipeline network name to its prefix in Comfy-Org's INT8 file. The 512 texture flow is not there.
+INT8_FLOWS = {
+    "sparse_structure_flow_model": "structure_model",
+    "shape_slat_flow_model_512": "img2shape_512",
+    "shape_slat_flow_model_1024": "img2shape",
+    "tex_slat_flow_model_1024": "shape2txt",
+}
+
+
+class TrellisInt8Backend(TrellisBackend):
+    """TRELLIS.2 with its flows in INT8 ConvRot (ADR 0035): 5.3 GB of them in RAM, not 13 GB.
+
+    Each flow is built from TRELLIS.2's configuration, its linear layers are attached in INT8, and
+    the rest is read from the same file. A flow keeps the INT8 tensors as buffers: it goes to the
+    GPU for its step and back, as in the BF16 version.
+    """
+
+    def read_networks(self, models: Any, folders: Folders, names: dict[str, str]) -> dict[str, Any]:
+        if folders.int8_flows is None:
+            raise RuntimeError("The INT8 version of TRELLIS.2 needs its INT8 file.")
+        networks = {}
+        for name, where in names.items():
+            if name in INT8_FLOWS:
+                networks[name] = int8_flow(
+                    models, checkpoint(folders, where), folders.int8_flows, INT8_FLOWS[name]
+                )
+            elif name not in FLOWS_LEFT_OUT:
+                networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
+        return networks
+
+
+FLOWS_LEFT_OUT = ("tex_slat_flow_model_512",)
+
+
+def int8_flow(models: Any, config: Path, file: Path, prefix: str) -> Any:
+    """One flow of TRELLIS.2 built from its configuration, with the weights of the INT8 file."""
+    import torch
+    from safetensors import safe_open
+
+    from glaise_worker import int8_convrot
+
+    spec = json.loads(config.with_name(config.name + ".json").read_text(encoding="utf-8"))
+    model = getattr(models, spec["name"])(**spec["args"])
+    with safe_open(str(file), framework="pt", device="cpu") as handle:
+        plain, quantised = int8_convrot.read(int8_convrot.lazy(handle), prefix=f"model.{prefix}.")
+    for key, weight in quantised.items():
+        int8_convrot.attach(
+            model.get_submodule(key.removesuffix(".weight")), weight, torch.bfloat16
+        )
+    result = model.load_state_dict(plain, strict=False)
+    # RoPE phases are recomputed, so the file does not store them; the INT8 buffers are set.
+    missing = [
+        key
+        for key in result.missing_keys
+        if "rope" not in key and not key.endswith(("weight_int8", "weight_int8_scale"))
+    ]
+    if missing or result.unexpected_keys:
+        raise RuntimeError(
+            f"TRELLIS.2 INT8 weights {prefix}: {len(missing)} missing keys, "
+            f"{len(result.unexpected_keys)} unexpected ({(missing + result.unexpected_keys)[:3]})."
+        )
+    gc.collect()  # the BF16 weights the INT8 layers replaced
+    return model.eval()
 
 
 @dataclass

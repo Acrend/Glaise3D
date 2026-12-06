@@ -23,8 +23,8 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Editing a picture by an instruction | Done |
 | Starting again from a picture or from its settings | Done |
 | Fineness of the 3D model: 512, 1024 or 1536 | Done |
-| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Each one drew pictures on an RTX 5090; the GGUF files of FLUX 3 Klein and Qwen-Image and the NVFP4 file of FLUX.2 were tried and are not offered |
-| Choice of the cut-out model, the rasteriser and the 3D engine | Done for the 3D engine (TRELLIS.2 or Pixal3D) and the cut-out model (BiRefNet by default, RMBG-2.0 on request), [ADR 0030](../decisions/0030-shape-cutout-choice.md). ISNet and the choice of the rasteriser: drop proposed |
+| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files, and an INT8 ConvRot version without the prompt upsampler, [ADR 0035](../decisions/0035-int8-convrot-weights-without-comfyui.md), not run on a GPU yet) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Each one drew pictures on an RTX 5090; the GGUF files of FLUX 3 Klein and Qwen-Image and the NVFP4 file of FLUX.2 were tried and are not offered |
+| Choice of the cut-out model, the rasteriser and the 3D engine | Done for the 3D engine (TRELLIS.2, its INT8 ConvRot version from 1024 up, or Pixal3D) and the cut-out model (BiRefNet by default, RMBG-2.0 on request), [ADR 0030](../decisions/0030-shape-cutout-choice.md). ISNet and the choice of the rasteriser: drop proposed |
 | A character taken from a photograph (front, back and profile pictures) | Done |
 | One switch that chains picture, closed mesh, rig and animations | Done: picture, 3D model, rig and the five usual clips in one request. The closed mesh for rigging is the game export for now |
 | Queue with progress, cancellation and clearing | Done |

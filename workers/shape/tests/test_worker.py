@@ -14,6 +14,7 @@ from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
 from glaise_shape.worker import (
     FACES,
+    INT8,
     MODEL_ID,
     ExportParams,
     GenerateParams,
@@ -64,12 +65,23 @@ def generate(worker, tmp_path, cancel=None, **params):
 # ─── Manifest ───────────────────────────────────────────────────────────────────────────────────
 
 
-def test_both_tasks_offer_the_two_engines(worker):
+def test_both_tasks_offer_the_engines(worker):
     specs = {spec.name: spec for spec in worker.tasks()}
     assert set(specs) == {"shape.generate", "shape.export"}
     assert {spec.model for spec in specs.values()} == {MODEL_ID}
-    assert all(spec.model_ids == (MODEL_ID, "pixal3d") for spec in specs.values())
-    assert [model.id for model in worker.models] == [MODEL_ID, "pixal3d", "birefnet", "rmbg-2.0"]
+    engines = (MODEL_ID, "trellis-2-4b-int8", "pixal3d")
+    assert all(spec.model_ids == engines for spec in specs.values())
+    assert [model.id for model in worker.models] == [*engines, "birefnet", "rmbg-2.0"]
+
+
+def test_the_int8_version_starts_at_1024(worker, backend, tmp_path, fake_export):
+    job, _ = make_job(tmp_path)
+    job.model = INT8
+    worker._backends[INT8.id] = (backend, lambda job: None)
+    worker.load(INT8, job)
+    values = parse(GenerateParams, {"image": write_picture(tmp_path), "resolution": 512})
+    worker.generate(values, job)
+    assert backend.generated[0]["resolution"] == 1024
 
 
 def test_the_generate_parameters_schema():

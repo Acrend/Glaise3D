@@ -45,4 +45,6 @@ the reduced need of a model from it ([ADR
 0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)). **The
 selection of a profile is not done:** the application does not choose model variants or resolutions
 from the hardware. The Models window offers workflows that the user picks, one of them for an 8 GB
-card. The table of profiles on the [hardware](../guide/hardware.md) page is still an intent.
+card: since [ADR 0035](0035-int8-convrot-weights-without-comfyui.md) it uses the INT8 versions of
+FLUX 3 Klein and TRELLIS.2, planned for 8 GB of VRAM and 32 GB of RAM, whose figures are not
+measured yet. The table of profiles on the [hardware](../guide/hardware.md) page is still an intent.
