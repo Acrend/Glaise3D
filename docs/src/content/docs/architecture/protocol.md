@@ -37,7 +37,11 @@ decides that on its own.
 
 Version 1.2 adds optional `reduced_memory` and `download_mb` to each model. Status can include
 the driver's card name, total and free VRAM, and each managed model's file state (`missing`,
-`partial` or `complete`) and disk size. Fetch jobs report their model and progress in status.
+`partial` or `complete`) and disk size. The disk size counts only the files the model wants,
+including those it shares with another model of the same repository, so `download_mb` minus
+`disk_mb` is what is left to fetch. A worker can also report `files_disk_mb`, the space all its
+managed files occupy with each shared file counted once, which the interface prefers to adding
+the models up. Fetch jobs report their model and progress in status.
 The control plane also accepts version 1.1 workers without those fields or operations.
 
 Version 1.3 lets a task run with one of several models

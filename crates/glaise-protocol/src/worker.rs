@@ -188,6 +188,10 @@ pub struct WorkerStatus {
     /// On-disk state of the models whose files this worker manages.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<ModelFiles>,
+    /// Space all the files this worker manages occupy, in mebibytes, each file counted once even
+    /// when several models read it. Absent when the worker does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files_disk_mb: Option<u32>,
 }
 
 /// The files of one model in the worker's cache.
@@ -197,7 +201,8 @@ pub struct ModelFiles {
     pub model: String,
     /// Whether the files are available locally.
     pub state: FilesState,
-    /// Space the files occupy, in mebibytes.
+    /// Space the files this model wants occupy, in mebibytes, including files it shares with
+    /// another model. Other files of the same repositories are not counted.
     pub disk_mb: u32,
 }
 

@@ -394,6 +394,7 @@ def test_status_fetch_and_deletion_work_without_loading(start, monkeypatch):
         return client.status()["files"][0]
 
     assert files() == {"model": model, "state": "missing", "disk_mb": 0}
+    assert client.status()["files_disk_mb"] == 0
     assert hub.listed == []
     assert client.post("/v1/fetch", {"job_id": "download"}) == (200, {"job_id": "download"})
     try:
@@ -414,6 +415,7 @@ def test_status_fetch_and_deletion_work_without_loading(start, monkeypatch):
     assert client.status()["model"]["placement"] == "none"
     assert files()["state"] == "complete"
     assert files()["disk_mb"] == 1
+    assert client.status()["files_disk_mb"] == 1
 
     assert client.post("/v1/load", {"job_id": "load"})[0] == 200
     assert client.wait()[0]["state"] == "succeeded"
@@ -549,3 +551,56 @@ def test_deleting_a_model_keeps_the_files_another_model_reads(start, monkeypatch
     assert client.post("/v1/files/delete", {"model": base.id})[0] == 200
     assert weights.find_local(SECOND) is None
     assert weights.find_local(FIRST) is not None  # the lighter version still reads it
+
+
+def _put(repo_id: str, revision: str, name: str, mib: int) -> None:
+    path = weights.snapshot_dir(Repo(repo_id), revision) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as file:
+        file.truncate(mib * 1024**2)  # sparse: the apparent size is what is counted
+
+
+def test_a_model_counts_only_the_files_it_wants_from_a_shared_repository():
+    # A quantized version reads the encoder of the full model and brings its own transformer.
+    _put("o/m", "rev", "encoder/model.bin", 8)
+    _put("o/m", "rev", "transformer/model.bin", 10)
+    _put("o/m", "rev", "variants/small/model.bin", 5)
+    full = Repo("o/m", folders=("encoder/", "transformer/"))
+    small = Repo("o/m", folders=("encoder/",), files=("variants/small/model.bin",))
+
+    assert weights.model_files("full", [full]).disk_mb == 18
+    assert weights.model_files("small", [small]).disk_mb == 13
+
+
+def test_a_model_whose_shared_files_alone_are_present_is_partial():
+    _put("o/m", "rev", "encoder/model.bin", 8)
+    small = Repo("o/m", folders=("encoder/",), files=("variants/small/model.bin",))
+    other = Repo("o/m", files=("variants/other/model.bin",))
+
+    assert weights.model_files("small", [small]).state == "partial"
+    assert weights.model_files("small", [small]).disk_mb == 8
+    assert weights.model_files("other", [other]).state == "missing"
+    assert weights.model_files("other", [other]).disk_mb == 0
+
+
+def test_a_file_kept_in_two_snapshots_is_counted_once():
+    _put("o/m", "old", "model.bin", 4)
+    _put("o/m", "new", "model.bin", 4)
+    assert weights.model_files("m", [Repo("o/m")]).disk_mb == 4
+
+
+def test_a_pinned_revision_counts_only_its_own_snapshot():
+    _put("o/m", "old", "model.bin", 4)
+    _put("o/m", "new", "extra.bin", 2)
+    assert weights.model_files("m", [Repo("o/m", revision="old")]).disk_mb == 4
+
+
+def test_repositories_read_by_several_models_are_counted_once_in_the_total():
+    _put("o/m", "rev", "encoder/model.bin", 8)
+    _put("o/m", "rev", "transformer/model.bin", 10)
+    _put("o/m", "rev", "variants/small/model.bin", 5)
+    _put("o/other", "rev", "model.bin", 2)
+    full = Repo("o/m", folders=("encoder/", "transformer/"))
+    small = Repo("o/m", folders=("encoder/",), files=("variants/small/model.bin",))
+
+    assert weights.disk_mb([full, small, Repo("o/other")]) == 25

@@ -143,11 +143,13 @@ class Engine:
         report = MemoryReport(
             vram_used_mb=self._vram_used_mb(), ram_used_mb=memory.ram_used_mb(), gpu=gpu.report()
         )
-        files = [
-            weights.model_files(model.id, model.repos)
-            for model in self._models.values()
-            if model.repos
-        ]
+        managed = [model for model in self._models.values() if model.repos]
+        files = [weights.model_files(model.id, model.repos) for model in managed]
+        files_disk_mb = (
+            weights.disk_mb([repo for model in managed for repo in model.repos])
+            if managed
+            else None
+        )
         with self._lock:
             resident = self._resident
             job = replace(self._job, progress=replace(self._job.progress)) if self._job else None
@@ -161,6 +163,7 @@ class Engine:
                 job=job,
                 memory=report,
                 files=files,
+                files_disk_mb=files_disk_mb,
             )
 
     def _is_busy(self) -> bool:

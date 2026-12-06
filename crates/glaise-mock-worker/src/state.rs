@@ -130,6 +130,8 @@ impl Shared {
                     }
                 })
                 .collect(),
+            // The simulated files share nothing: the total is left to the interface.
+            files_disk_mb: None,
         }
     }
 

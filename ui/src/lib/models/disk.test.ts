@@ -30,3 +30,27 @@ describe('distinctDiskMb', () => {
     ).toBe(3000);
   });
 });
+
+describe('distinctDiskMb with a total reported by the worker', () => {
+  function reported(id: string, disk_mb: number, total: number, variant_of?: string) {
+    return {
+      worker: { name: 'image', status: { files_disk_mb: total } },
+      model: { id, variant_of },
+      files: { model: id, state: 'complete', disk_mb }
+    } as unknown as Parameters<typeof distinctDiskMb>[0][number];
+  }
+
+  it('takes the worker total instead of adding models that share files', () => {
+    // A base and a variant that both read an 8 GiB encoder: 18 + 13 on their own, 23 together.
+    const entries = [reported('base', 18432, 23552), reported('small', 13312, 23552, 'base')];
+    expect(distinctDiskMb(entries)).toBe(23552);
+  });
+
+  it('adds the estimate of a worker that reports no total', () => {
+    const entries = [
+      reported('base', 18432, 23552),
+      { ...entry('judge', 9000), worker: { name: 'judge' } }
+    ];
+    expect(distinctDiskMb(entries as Parameters<typeof distinctDiskMb>[0])).toBe(32552);
+  });
+});
