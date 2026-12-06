@@ -338,16 +338,29 @@ class Engine:
         model = self._managed_model(_object(request))
 
         def delete() -> None:
+            # A version that reads exactly the files of another (FLUX.2 klein 4B NF4 quantizes
+            # the weights of FLUX.2 klein 4B while it loads) cannot keep them apart: both lose them.
+            twins = [o for o in self.worker.models if o is not model and o.repos == model.repos]
             if self._resident == model and self._placement != "none":
                 raise ApiError(409, "conflict", "unload the model before deleting its files")
-            # A repository is one folder on disk: what another model also reads stays.
+            for twin in twins:
+                if self._resident == twin and self._placement != "none":
+                    raise ApiError(
+                        409, "conflict", f"unload {twin.title} first: it reads these files"
+                    )
+            # Models of one worker often read the same repository: a lighter version keeps the
+            # encoder of its full model. A file stays while another installed model wants it; a
+            # model whose own files were deleted no longer holds the ones it shared.
             sharers = [
                 other
                 for other in self.worker.models
-                if other is not model and {r.id for r in other.repos} & {r.id for r in model.repos}
+                if other is not model
+                and all(other is not twin for twin in twins)
+                and {r.id for r in other.repos} & {r.id for r in model.repos}
+                and weights.model_files(other.id, other.repos).state == "complete"
             ]
-            shared = {repo.id for other in sharers for repo in other.repos}
-            own = [repo for repo in model.repos if repo.id not in shared]
+            others = [repo for other in sharers for repo in other.repos]
+            own = [repo for repo in model.repos if not weights.covered(repo, others)]
             if not own and model.repos:
                 names = ", ".join(other.title for other in sharers)
                 raise ApiError(
@@ -355,7 +368,8 @@ class Engine:
                     "conflict",
                     f"{model.title} has no files of its own: they are those of {names}",
                 )
-            weights.delete_repos(own)
+            for repo in own:
+                weights.delete_own_files(repo, others)
 
         return self._exclusive_operation(delete)
 

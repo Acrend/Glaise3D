@@ -553,6 +553,169 @@ def test_deleting_a_model_keeps_the_files_another_model_reads(start, monkeypatch
     assert weights.find_local(FIRST) is not None  # the lighter version still reads it
 
 
+def test_deleting_a_model_removes_the_files_it_alone_wants_from_a_shared_repository(tmp_path):
+    from demo_worker import DemoWorker
+
+    from glaise_worker.engine import ApiError, Engine
+
+    # Two versions read `a.json` of one repository, each with a file of its own; a third reads
+    # `a.json` alone.
+    first = Repo("o/first", files=("a.json", "b.bin"), revision="rev1")
+    second = Repo("o/first", files=("a.json", "skip.md"), revision="rev1")
+    common = Repo("o/first", files=("a.json",), revision="rev1")
+    model = DemoWorker.models[0]
+
+    class SharingWorker(DemoWorker):
+        models = [
+            dataclasses.replace(model, repos=(first,)),
+            dataclasses.replace(model, id="second", title="Second", repos=(second,)),
+            dataclasses.replace(model, id="common", title="Common", repos=(common,)),
+            *DemoWorker.models[1:],
+        ]
+
+    engine = Engine(SharingWorker(), tmp_path)
+    weights.ensure(make_job(tmp_path)[0], [first, second, common], FakeHub())
+    snapshot = weights.snapshot_dir(first, "rev1")
+
+    with pytest.raises(ApiError, match="Common has no files of its own") as error:
+        engine.delete_files({"model": "common"})
+    assert error.value.status == 409
+
+    engine.delete_files({"model": "second"})  # its own file is `skip.md`
+    assert sorted(p.name for p in snapshot.iterdir()) == ["a.json", "b.bin"]
+    states = {files.model: files.state for files in engine.status().files}
+    assert states == {model.id: "complete", "second": "partial", "common": "complete"}
+
+    engine.delete_files({"model": model.id})
+    assert [p.name for p in snapshot.iterdir()] == ["a.json"]
+    assert weights.find_local(common) is not None
+
+
+def _link(repo_id: str, name: str, blob: str, size: int = 1) -> None:
+    """Lay a file out as the Hub does: its content in `blobs`, a link to it in the snapshot."""
+    folder = weights.repo_dir(Repo(repo_id))
+    target = folder / "blobs" / blob
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"x" * size)
+    link = folder / "snapshots" / "rev" / name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target)
+
+
+def test_a_blob_goes_with_the_last_link_to_it_and_the_folder_with_the_last_file():
+    # Two names with the same content share one blob.
+    _link("o/m", "encoder/model.bin", "encoder")
+    _link("o/m", "variants/small/model.bin", "small")
+    _link("o/m", "variants/copy/model.bin", "small")
+    full = Repo("o/m", folders=("encoder/", "variants/small/"))
+    copy = Repo("o/m", files=("variants/copy/model.bin",))
+    blobs = weights.repo_dir(full) / "blobs"
+
+    weights.delete_own_files(full, [copy])
+    assert sorted(p.name for p in blobs.iterdir()) == ["small"]  # still read through the copy
+    snapshot = weights.repo_dir(full) / "snapshots" / "rev"
+    assert [p.relative_to(snapshot).as_posix() for p in snapshot.rglob("*")] == [
+        "variants",
+        "variants/copy",
+        "variants/copy/model.bin",
+    ]
+
+    weights.delete_own_files(copy, [full])
+    assert not weights.repo_dir(full).exists()
+
+
+def sharing_engine(tmp_path, *declared):
+    """An engine whose models read the given selections, one model per (id, repos) pair."""
+    from demo_worker import DemoWorker
+
+    from glaise_worker.engine import Engine
+
+    model = DemoWorker.models[0]
+
+    class SharingWorker(DemoWorker):
+        models = [
+            dataclasses.replace(model, id=model_id, title=model_id.title(), repos=repos)
+            for model_id, repos in declared
+        ] + DemoWorker.models  # the demo task needs its own models, which have no files
+
+    return Engine(SharingWorker(), tmp_path)
+
+
+def test_versions_that_read_the_same_files_lose_them_together(tmp_path):
+    # FLUX.2 klein 4B NF4 quantizes the weights of FLUX.2 klein 4B while it loads: one
+    # selection, so neither could ever delete its files if each kept them for the other.
+    from glaise_worker.engine import ApiError
+
+    full = Repo("o/first", files=("a.json", "b.bin"), revision="rev1")
+    other = Repo("o/first", files=("a.json",), revision="rev1")
+    engine = sharing_engine(tmp_path, ("full", (full,)), ("nf4", (full,)), ("other", (other,)))
+    weights.ensure(make_job(tmp_path)[0], [full, other], FakeHub())
+
+    engine.load({"job_id": "load", "model": "nf4"})
+    engine._thread.join(5)
+    with pytest.raises(ApiError, match="unload Nf4 first") as error:
+        engine.delete_files({"model": "full"})
+    assert error.value.status == 409
+    engine.unload()
+
+    engine.delete_files({"model": "full"})
+    snapshot = weights.snapshot_dir(full, "rev1")
+    assert [p.name for p in snapshot.iterdir()] == ["a.json"]  # the other model still reads it
+    states = {files.model: files.state for files in engine.status().files}
+    assert states == {"full": "partial", "nf4": "partial", "other": "complete"}
+
+
+def test_a_version_reading_only_shared_files_can_delete_them_once_the_full_model_is_gone(tmp_path):
+    from glaise_worker.engine import ApiError
+
+    full = Repo("o/first", files=("a.json", "b.bin"), revision="rev1")
+    light = Repo("o/first", files=("a.json",), revision="rev1")
+    engine = sharing_engine(tmp_path, ("full", (full,)), ("light", (light,)))
+    weights.ensure(make_job(tmp_path)[0], [full, light], FakeHub())
+
+    with pytest.raises(ApiError, match="Light has no files of its own: they are those of Full"):
+        engine.delete_files({"model": "light"})
+    engine.delete_files({"model": "full"})  # its own file goes, the shared one stays
+    assert weights.find_local(light) is not None
+    engine.delete_files({"model": "light"})  # the full model is no longer installed
+    assert not weights.repo_dir(light).exists()
+
+
+def test_a_snapshot_folder_that_is_a_link_is_not_entered(tmp_path):
+    _link("o/m", "model.bin", "model")
+    outside = tmp_path / "outside"
+    (outside / "model.bin").parent.mkdir(parents=True)
+    (outside / "model.bin").write_bytes(b"keep")
+    (weights.repo_dir(Repo("o/m")) / "snapshots" / "elsewhere").symlink_to(outside)
+
+    weights.delete_own_files(Repo("o/m"), [])
+    assert (outside / "model.bin").read_bytes() == b"keep"
+
+
+def test_a_deletion_stopped_between_a_link_and_its_blob_is_finished_by_the_next_one():
+    _link("o/m", "own.bin", "own", size=3)
+    _link("o/m", "shared.bin", "shared")
+    (weights.repo_dir(Repo("o/m")) / "blobs" / "next.incomplete").write_bytes(b"x")
+    own = Repo("o/m", files=("own.bin", "shared.bin"))
+    keeper = Repo("o/m", files=("shared.bin",))
+    # The first deletion removed the link and stopped before the blob.
+    (weights.repo_dir(own) / "snapshots" / "rev" / "own.bin").unlink()
+
+    weights.delete_own_files(own, [keeper])
+    blobs = weights.repo_dir(own) / "blobs"
+    assert sorted(p.name for p in blobs.iterdir()) == ["next.incomplete", "shared"]
+
+
+def test_a_selection_is_covered_only_by_selections_that_want_all_of_it():
+    encoder = Repo("o/m", folders=("encoder/",))
+    assert weights.covered(encoder, [Repo("o/m")])
+    assert weights.covered(encoder, [Repo("o/m", folders=("enc",))])
+    assert not weights.covered(encoder, [Repo("o/m", files=("encoder/model.bin",))])
+    assert not weights.covered(encoder, [Repo("o/other")])
+    assert not weights.covered(Repo("o/m"), [encoder])
+    assert weights.covered(Repo("o/m", files=("encoder/model.bin",)), [encoder])
+
+
 def _put(repo_id: str, revision: str, name: str, mib: int) -> None:
     path = weights.snapshot_dir(Repo(repo_id), revision) / name
     path.parent.mkdir(parents=True, exist_ok=True)

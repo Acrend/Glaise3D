@@ -88,6 +88,14 @@ def test_variants_point_to_their_base_and_carry_files_to_fetch():
             assert model.repos
 
 
+def test_only_flux2_klein_4b_and_its_nf4_version_read_exactly_the_same_files():
+    # Deleting the files of one of them deletes them for the other: the guide says so.
+    twins = {
+        tuple(sorted((a.id, b.id))) for a in ALL for b in ALL if a is not b and a.repos == b.repos
+    }
+    assert twins == {(flux2.BASE.id, flux2.NF4.id)}
+
+
 def test_licences_are_declared_honestly():
     assert flux2.BASE.licence.commercial_use == "allowed"
     assert flux3.BASE.licence.commercial_use == "conditional"
