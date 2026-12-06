@@ -12,9 +12,23 @@ import {
   isHeavyForRig,
   otherPreset,
   parseSeed,
+  reviewLanguage,
   rigParams,
   shapeParams
 } from './params';
+
+describe('reviewLanguage', () => {
+  const schema = { properties: { language: { enum: ['en', 'fr'], default: 'en' } } };
+
+  it('uses the language or regional base when offered by the worker', () => {
+    expect(reviewLanguage('fr', schema)).toBe('fr');
+    expect(reviewLanguage('fr-CA', schema)).toBe('fr');
+  });
+
+  it('uses the worker default for a UI language the worker cannot write', () => {
+    expect(reviewLanguage('de', schema)).toBe('en');
+  });
+});
 
 describe('imageBatch', () => {
   it('asks for one image like `imageParams`', () => {

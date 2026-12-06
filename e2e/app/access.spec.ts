@@ -81,7 +81,7 @@ test('a locked studio asks for the token, loads nothing before it, and can be lo
   await expect.poll(() => loaded).toContain('/api/v1/events');
 
   // The user menu can end the session of this browser: the gate comes back.
-  await page.getByRole('button', { name: 'Language and colour palette' }).click();
+  await page.getByRole('button', { name: 'Colour palette' }).click();
   await page.getByRole('button', { name: 'Lock this browser' }).click();
   await expect(token).toBeVisible();
   await expect(generate).toHaveCount(0);
@@ -94,7 +94,8 @@ test('an open studio shows no gate and no lock', async ({ page }) => {
     page.getByRole('banner').getByRole('button', { name: 'Generate', exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel('Access token')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Language and colour palette' }).click();
-  await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Language: English', exact: true }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'English', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Colour palette' }).click();
   await expect(page.getByRole('button', { name: 'Lock this browser' })).toHaveCount(0);
 });

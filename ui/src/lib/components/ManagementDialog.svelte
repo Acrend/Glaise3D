@@ -8,8 +8,15 @@
     panel,
     title,
     subtitle,
-    children
-  }: { panel: 'models'; title: string; subtitle?: string; children: Snippet } = $props();
+    children,
+    footer
+  }: {
+    panel: 'models';
+    title: string;
+    subtitle?: string;
+    children: Snippet;
+    footer?: Snippet;
+  } = $props();
 
   let dialog: HTMLDialogElement;
   let returnTo: HTMLElement | null = null;
@@ -53,6 +60,7 @@
   <div class="management-body">
     {@render children()}
   </div>
+  {#if footer}{@render footer()}{/if}
 </dialog>
 
 <style>
@@ -72,6 +80,13 @@
     flex-direction: column;
     animation: rise 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  #models-dialog {
+    height: min(880px, calc(100dvh - 48px));
+    border-color: var(--line);
+  }
+  #models-dialog::backdrop {
+    background: color-mix(in srgb, var(--bg) 62%, transparent);
+  }
   .management-dialog::backdrop {
     background: rgb(0 0 0 / 55%);
   }
@@ -82,6 +97,19 @@
     scrollbar-gutter: stable;
     overscroll-behavior: contain;
     padding: 16px 20px 20px;
+  }
+  @media (max-width: 980px) {
+    #models-dialog > .management-body {
+      padding: 12px;
+    }
+  }
+  @media (max-width: 700px) {
+    #models-dialog {
+      inset: env(safe-area-inset-top) 0 0;
+      height: auto;
+      border: 0;
+      border-radius: 0;
+    }
   }
   @media (max-width: 700px) {
     .management-dialog {

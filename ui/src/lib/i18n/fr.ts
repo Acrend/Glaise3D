@@ -1,7 +1,7 @@
 import type { Messages } from './en';
 
 // French catalogue. Typed against the English one: a missing or extra key does not compile.
-export const fr: Messages = {
+const fr: Messages = {
   taskImageEdit: 'Modifier l’image',
   taskImageCharacter: 'En tirer un personnage',
   taskImageView: 'Dessiner une vue du personnage',
@@ -232,10 +232,9 @@ export const fr: Messages = {
   libraryKind3d: '3D',
   libraryKindRig: 'Rig',
   libraryTabs: 'Bibliothèque et historique',
-  themeLanguage: 'Langue et palette de couleurs',
   themePalette: 'Palette de couleurs',
-  languageEnglish: 'English',
-  languageFrench: 'Français',
+  languageName: 'Français',
+  languageMenuLabel: 'Langue : {language}',
   viewGrid: 'Grille au sol',
   viewScrub: 'Position dans l’animation',
   downloadPicture: 'Télécharger l’image',
@@ -278,10 +277,42 @@ export const fr: Messages = {
   memoryActionFailed: 'Impossible de modifier le réglage de mémoire.',
   modelDoesNotFit: 'Modèle trop grand pour le budget mémoire',
   chainDoesNotFit: 'Un modèle de cette chaîne dépasse le budget mémoire.',
-  modelsManageHint: 'Télécharge et gère les modèles utilisés par cet atelier.',
+  modelsManageHint: 'Télécharge et gère les modèles de la chaîne, depuis Hugging Face.',
   modelsTitle: 'Modèles',
   modelsOpen: 'Ouvrir la fenêtre Modèles',
   modelsEmpty: 'Les modèles apparaîtront lorsque les workers seront connectés.',
+  modelsDemoTitle: 'Maquette, disque d’essai.',
+  modelsDemoText:
+    'En simulation, les téléchargements se font sans récupérer les poids des modèles.',
+  workflowsTitle: 'Workflows',
+  workflowsHint: 'Chaque workflow apporte tous les modèles qu’il lui faut.',
+  workflowDefault: 'Chaîne par défaut',
+  workflowDefaultDescription: 'Du texte ou d’une image au modèle 3D texturé.',
+  workflowPieces: 'Personnage en pièces',
+  workflowPiecesDescription:
+    'Dessine le personnage et ses pièces, transforme les pièces en modèles 3D, puis assemble-les.',
+  workflowRig: 'Rig et animation',
+  workflowRigDescription:
+    'Donne un squelette et des poids à un modèle 3D, puis génère des mouvements à partir d’un texte.',
+  workflowReview: 'Contrôle qualité',
+  workflowReviewDescription: 'Le juge local qui note images et modèles 3D.',
+  workflowRecommended: 'Recommandé',
+  workflowInstalled: '{installed}/{total} installés',
+  workflowLicenceAllowed: 'usage commercial libre',
+  workflowLicenceConditional: 'commercial sous conditions',
+  workflowLicenceForbidden: 'non commercial',
+  workflowLicenceCause: '· à cause de {models}',
+  workflowEverythingInstalled: 'Tout est installé',
+  workflowDownload: 'Télécharger ce qui manque',
+  workflowDownloadSize: 'Télécharger ce qui manque ({size})',
+  workflowResumeSize: 'Reprendre le téléchargement ({size})',
+  workflowDownloading: 'Téléchargement des modèles…',
+  modelsConsentTitle: 'Licence non commerciale',
+  modelsConsentDownload: 'Accepter et télécharger',
+  modelsIndividual: 'Les modèles un par un',
+  modelsIndividualHint: 'Par étape de la chaîne.',
+  modelsDiskCount: '{installed} modèles sur le disque, sur {total}',
+  modelsReportedDiskSize: '{size} signalés sur le disque',
   modelsStageImage: 'Image',
   modelsStageShape: 'Modèle 3D',
   modelsStageJudge: 'Évaluation',
@@ -300,6 +331,8 @@ export const fr: Messages = {
   modelFitsReduced: 'Tient en mode réduit',
   modelFitsUnknown: 'Compatibilité mémoire inconnue',
   modelDownload: 'Télécharger',
+  modelResume: 'Reprendre',
+  modelDownloadProgress: 'Téléchargement de {model}',
   modelDelete: 'Supprimer les fichiers',
   modelDeleteQuestion: 'Supprimer les fichiers locaux de {model} ?',
   modelActionFailed: 'Impossible de modifier les fichiers du modèle.',
@@ -656,3 +689,5 @@ export const fr: Messages = {
   errorCancel: 'Impossible d’annuler le travail.',
   errorDelete: 'Impossible de supprimer ce résultat.'
 };
+
+export default fr;

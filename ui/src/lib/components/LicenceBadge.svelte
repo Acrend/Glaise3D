@@ -12,11 +12,15 @@
 
   const ICON = { allowed: 'check', conditional: 'warning', forbidden: 'forbidden' } as const;
 
-  let { use, compact = false }: { use: CommercialUse; compact?: boolean } = $props();
+  let {
+    use,
+    compact = false,
+    subtle = false
+  }: { use: CommercialUse; compact?: boolean; subtle?: boolean } = $props();
 </script>
 
 <!-- Three looks that differ in border, fill and icon, so the verdict never depends on colour. -->
-<span class="badge {use}" class:compact>
+<span class="badge {use}" class:compact class:subtle>
   <Icon name={ICON[use]} />
   {t(TEXT[use])}
 </span>
@@ -56,7 +60,31 @@
 
   .forbidden {
     background: var(--danger);
-    color: #2b0a07;
+    color: var(--bg);
     border: 1px solid var(--danger);
+  }
+
+  .subtle {
+    --use-color: var(--ok);
+    gap: 4px;
+    max-width: 100%;
+    padding: 1px 5px;
+    border: 0;
+    border-radius: calc(5px * var(--r));
+    background: color-mix(in srgb, var(--use-color) 15%, var(--surface-2));
+    color: var(--use-color);
+    font: 500 0.6875rem var(--font-num);
+  }
+  .subtle.conditional {
+    --use-color: var(--warn);
+    color: color-mix(in srgb, var(--warn) 58%, var(--text));
+  }
+  .subtle.forbidden {
+    --use-color: var(--danger);
+  }
+  .subtle :global(svg) {
+    flex: none;
+    width: 12px;
+    height: 12px;
   }
 </style>

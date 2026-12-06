@@ -1,7 +1,13 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { imageOf, jobPrompt, referenceOf, viewsOf } from '../jobs/inspect';
-  import { MODEL_REVIEW_TASK, REVIEW_TASK, modelReviewParams, reviewParams } from '../jobs/params';
+  import {
+    MODEL_REVIEW_TASK,
+    REVIEW_TASK,
+    modelReviewParams,
+    reviewLanguage,
+    reviewParams
+  } from '../jobs/params';
   import { latestReview } from '../jobs/review';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
@@ -18,14 +24,10 @@
   async function ask() {
     if (!target || overBudget || asking) return;
     const reference = model ? referenceOf(job, jobs.list) : null;
+    const locale = reviewLanguage(language.current, system.schema(task));
     const params = model
-      ? modelReviewParams(
-          target.path,
-          reference?.image ?? null,
-          reference?.request ?? null,
-          language.current
-        )
-      : reviewParams(target.path, jobPrompt(job), language.current);
+      ? modelReviewParams(target.path, reference?.image ?? null, reference?.request ?? null, locale)
+      : reviewParams(target.path, jobPrompt(job), locale);
     asking = true;
     try {
       await jobs.create(task, params, t('errorCreate'));

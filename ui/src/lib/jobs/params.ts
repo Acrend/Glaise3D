@@ -143,6 +143,20 @@ export function exportParams(latent: string, preset: Preset): Record<string, unk
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export const PICTURE_ACCEPT = [...PICTURE_TYPES, '.png', '.jpg', '.jpeg', '.webp'].join(',');
 
+/** The interface can have more translations than the judge can write a review in. */
+export function reviewLanguage(locale: string, schema: unknown): string {
+  const field = (
+    schema as { properties?: { language?: { enum?: unknown; default?: unknown } } } | undefined
+  )?.properties?.language;
+  if (!Array.isArray(field?.enum)) return locale;
+  if (field.enum.includes(locale)) return locale;
+  const base = locale.split('-')[0];
+  if (base && field.enum.includes(base)) return base;
+  return typeof field.default === 'string' && field.enum.includes(field.default)
+    ? field.default
+    : (field.enum.find((option): option is string => typeof option === 'string') ?? locale);
+}
+
 /**
  * `image` is the `path` of an image artefact; `request` is what the picture was asked to show,
  * when a prompt made it; `language` is the one the review should be written in.
