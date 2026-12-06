@@ -229,11 +229,11 @@ page](hardware.md).
 At the top of the Models window, **Workflows** gathers the models of a whole chain: the default
 chain, one aligned on the image with Pixal3D, an open chain of models that allow commercial use, one
 for an 8 GB card (FLUX 3 Klein and TRELLIS.2 in INT8, for 8 GB of VRAM and 32 GB of RAM: the prompt
-is not rewritten and 3D models start at 1024), and others. Each card says what is installed and what
-is left to download, and **Use this workflow** sets the model of every stage at once. A stage can
-still be given another model where it is asked for: the **Model** list sits beside the button of a
-picture, a 3D model, a review, a rig or a clip. The **Hugging Face account** section takes the token
-that some models ask for ([installing](installing.md#the-hugging-face-token)).
+is not rewritten and 3D models are made at 1024), and others. Each card says what is installed
+and what is left to download, and **Use this workflow** sets the model of every stage at once. A
+stage can still be given another model where it is asked for: the **Model** list sits beside the
+button of a picture, a 3D model, a review, a rig or a clip. The **Hugging Face account** section
+takes the token that some models ask for ([installing](installing.md#the-hugging-face-token)).
 
 The **Colour palette** button opens the looks: three skins (Atelier, Planche, Galet) for the
 shapes and the headings, twenty palettes for the colours, and **Custom**, a palette of your own

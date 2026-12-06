@@ -49,7 +49,7 @@ recommendations waiting for their review.
 | [0032](0032-a-hugging-face-token-entered-in-the-interface.md) | A Hugging Face token can be entered in the interface and is kept in a private file | Accepted |
 | [0033](0033-repository-rules-that-carry-to-several-repositories.md) | The rules of `main`, the checks and the security reports are files that a second repository can adopt | Accepted |
 | [0034](0034-a-release-is-a-tag-pushed-by-the-owner.md) | GitHub flow; a release is a tag pushed by the owner, which publishes the images and the release | Accepted |
-| [0035](0035-int8-convrot-weights-without-comfyui.md) | INT8 ConvRot weights of FLUX 3 Klein and TRELLIS.2 are read by the workers, without ComfyUI, for the 8 GB card workflow | Accepted · not measured yet |
+| [0035](0035-int8-convrot-weights-without-comfyui.md) | INT8 ConvRot weights of FLUX 3 Klein and TRELLIS.2 are read by the workers, without ComfyUI, for the 8 GB card workflow | Accepted · measured on an 8 GB card |
 | [0037](0037-linux-packages-come-first-and-stay-small.md) | Native packages start with Linux: static binaries in a small package; engines and models are fetched, never bundled | Accepted |
 
 ## The three choices that shape everything else

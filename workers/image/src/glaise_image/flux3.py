@@ -113,20 +113,24 @@ INT8_CONFIG = replace(
     ),
 )
 
-# For a card of 8 GB and a machine of 32 GB. NOT MEASURED YET (issue #30): estimates from the
-# file sizes. The weights stay in INT8: 5.4 GiB of transformer, 4.5 GiB of encoder (its 0.7 GiB
-# embedding table is rebuilt in BF16 once), 0.3 GiB of VAE read in FP32. The components take
-# turns on the GPU; one that does not fit beside its margin keeps the rest of its layers in RAM
-# and copies each to the GPU when it runs (`int8_convrot.stream`), which sets the reduced need.
+# For a card of 8 GB and a machine of 32 GB. The weights stay in INT8: 5.4 GiB of transformer,
+# 4.5 GiB of encoder (its 0.7 GiB embedding table is rebuilt in BF16 once), 0.3 GiB of VAE read
+# in FP32. The components take turns on the GPU; one that does not fit beside its margin keeps
+# the rest of its layers in RAM and copies each to the GPU when it runs (`int8_convrot.stream`).
+# Measured on an RTX 5060 Laptop with 8 GB (6 December 2026) with scripts/gpu-memory-tiers.sh,
+# 1024 x 1024 pictures: the VRAM peak follows the budget (5060 MiB under 5800, 5462 under 6200);
+# RAM peaked at 15767 and 16679 MiB under 6200. Under 5800 two pictures peaked at 22342 and
+# 25413 MiB, which nothing explains yet (issue #30): the RAM figures follow the runs that agree
+# with the sizes above. The 4000 MiB reduced VRAM is still an estimate.
 INT8 = replace(
     BASE,
     id=f"{BASE.id}-int8",
     title=f"{BASE.title} INT8",
     vram_mb=7500,
-    ram_mb=16000,
+    ram_mb=17000,
     parked_ram_mb=12500,
     reduced_vram_mb=4000,
-    reduced_ram_mb=16000,
+    reduced_ram_mb=17000,
     download_mb=10524,
     repos=(INT8_CONFIG, COMFY),
     variant_of=BASE.id,
