@@ -108,6 +108,6 @@ These are set once by the repository owner. They cannot be expressed in files.
 | Default branch protection | Settings → Rules → Rulesets → import `.github/rulesets/main.json` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes and deletion; require linear history; squash only |
 | Merge method | Settings → General → Pull Requests | Allow squash merging only; default commit message: pull request title and description; automatically delete head branches |
 | Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; GitHub Actions may not create or approve pull requests |
-| Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled |
+| Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled, its security updates off (the locks of the model workers cannot be resolved by it) |
 | Private vulnerability reporting | Settings → Advanced Security | Enabled |
 | Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a `v*` tag, see [releases](releases.md) |
