@@ -115,7 +115,8 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
   fort, il efface les petits détails. **Netteté de la texture** accentue les couleurs. **Carte
   métal franche** sert aux sujets stylisés qui brillent comme du chrome. **Pas de géométrie**
   et **Guidage de la géométrie** changent l'échantillonnage de la forme (les valeurs du modèle
-  sont 12 et 7,5) : plus de pas affinent les formes et allongent le calcul en proportion.
+  sont 12 et 7,5) : plus de pas affinent les formes et allongent le calcul en proportion. Vider
+  **Lissage**, **Pas de géométrie** ou **Guidage de la géométrie** revient à la valeur du modèle.
   **Réinitialiser** les remet tous à zéro, et la fiche d'identité d'un modèle montre ceux avec
   lesquels il a été fait.
 

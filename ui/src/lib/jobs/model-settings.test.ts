@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  advancedModelOptionsParams,
   DEFAULT_MODEL_OPTIONS,
   modelFields,
   modelOptionsOf,
   modelOptionsParams,
-  validModelOptions
+  validModelOptions,
+  type ModelOptions
 } from './model-settings';
+import { applyModelPreset, modelPresetOf, parseModelPreset } from './presets';
 
 const exportProperties = {
   texture_size: { enum: [null, 1024, 2048, 4096] },
@@ -155,5 +158,38 @@ describe('shape options from the task manifest', () => {
     expect(modelOptionsParams(advancedOptions, stepsOnly)).toEqual({ geometry_steps: 12 });
     const guidanceOnly = modelFields({ properties: { geometry_guidance: {} } });
     expect(modelOptionsParams(advancedOptions, guidanceOnly)).toEqual({ geometry_guidance: 7.5 });
+  });
+});
+
+describe('an emptied number field', () => {
+  // `bind:value` on an emptied `<input type="number">` writes null, not undefined.
+  const fields = modelFields({ properties: generationProperties });
+  const emptied = (field: 'smoothing' | 'geometrySteps' | 'geometryGuidance') =>
+    ({ ...DEFAULT_MODEL_OPTIONS, [field]: null }) as unknown as ModelOptions;
+
+  it('means the default of the worker: nothing is sent and the options stay valid', () => {
+    for (const field of ['smoothing', 'geometrySteps', 'geometryGuidance'] as const) {
+      const options = emptied(field);
+      expect(advancedModelOptionsParams(options, fields)).toEqual({});
+      expect(validModelOptions(options, fields)).toBe(true);
+    }
+  });
+
+  it('is saved in a preset as no override, which clears one when the preset is applied', () => {
+    const saved = (field: 'smoothing' | 'geometrySteps' | 'geometryGuidance') =>
+      parseModelPreset(
+        JSON.parse(JSON.stringify(modelPresetOf('all_round', 1024, emptied(field))))
+      )!;
+    const overridden = {
+      ...DEFAULT_MODEL_OPTIONS,
+      smoothing: 8,
+      geometrySteps: 25,
+      geometryGuidance: 9
+    };
+    const applied = (field: 'smoothing' | 'geometrySteps' | 'geometryGuidance') =>
+      advancedModelOptionsParams(applyModelPreset(saved(field), overridden), fields);
+    expect(applied('smoothing')).not.toHaveProperty('smoothing');
+    expect(applied('geometrySteps')).not.toHaveProperty('geometry_steps');
+    expect(applied('geometryGuidance')).not.toHaveProperty('geometry_guidance');
   });
 });

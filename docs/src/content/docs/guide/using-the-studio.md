@@ -112,8 +112,9 @@ alone, full-length and from the front, then from the back and in profile.
   much melts small details. **Texture sharpness** sharpens the colours. **Crisp metal map** is
   for stylised subjects that shine like chrome. **Geometry steps** and **Geometry guidance**
   change how the shape is sampled (the model's own values are 12 and 7.5): more steps make
-  sharper shapes and take longer in proportion. **Reset** puts them all back, and the identity
-  card of a model shows the ones it was made with.
+  sharper shapes and take longer in proportion. Emptying **Smoothing**, **Geometry steps** or
+  **Geometry guidance** goes back to the model's own value. **Reset** puts them all back, and the
+  identity card of a model shows the ones it was made with.
 
 Each new 3D model of a creation is a variant (**New 3D variant**, V1, V2…). **Export again**
 builds the file again from the same generation with another export setting. The viewer turns
