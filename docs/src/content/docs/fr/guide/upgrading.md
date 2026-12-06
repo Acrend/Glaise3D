@@ -11,10 +11,48 @@ selon la règle de l'[ADR 0028](../../decisions/0028-a-library-is-upgraded-in-pl
 
 ## Mettre à jour
 
-1. Arrêtez l'application : `docker compose down`. Le volume reste.
-2. Récupérez la nouvelle version : tirez les nouvelles images avec `docker compose pull` ou, si
-   vous construisez depuis les sources, `git pull` puis `docker compose build`.
-3. Démarrez : `docker compose up -d`.
+Utilisez les mêmes fichiers compose qu'à l'installation : sans `-f compose.gpu.yaml`, Docker
+récupère et démarre les workers simulés, et une machine avec GPU retombe sans prévenir sur la
+démo. Chaque façon ci-dessous garde la bibliothèque et les modèles téléchargés.
+
+**Depuis les sources**, dans votre copie du dépôt, avec Task :
+
+```sh
+task down
+git pull
+task up        # ou : task up:gpu, pour les vrais workers
+```
+
+Sans Task, utilisez les fichiers de l'[installation](installing.md) pour les deux étapes, par
+exemple avec les vrais workers :
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml down
+git pull
+docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
+  -f compose.gpu.build.yaml up --build -d
+```
+
+Pour la démo, retirez les deux fichiers GPU. `docker compose build` seul ne construit rien :
+`compose.yaml` ne contient aucune construction, seules les surcouches en ont.
+
+**Depuis les images publiées**, dans le dossier de vos fichiers compose. Prenez les fichiers
+compose de la version visée, pas ceux de `main` : une version peut les changer, par exemple en
+ajoutant un worker. Ici la version est `1.2.3` ; retirez `compose.gpu.yaml` pour la démo.
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml down
+export GLAISE_VERSION=1.2.3
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/v$GLAISE_VERSION/compose.yaml
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/v$GLAISE_VERSION/compose.gpu.yaml
+docker compose -f compose.yaml -f compose.gpu.yaml pull
+docker compose -f compose.yaml -f compose.gpu.yaml up -d
+```
+
+Une valeur exportée dans le shell l'emporte sur celle de `.env`. Écrivez aussi
+`GLAISE_VERSION=1.2.3` dans `.env`, pour que le prochain démarrage, depuis un autre shell, lance la
+même version.
 
 ## Ce qui arrive à la bibliothèque
 
@@ -51,8 +89,12 @@ mise à jour disparaît de la base ; ses fichiers restent dans le volume sans ê
       cp /data/glaise.db.before-step-4 /data/glaise.db'
    ```
 
-4. Démarrez l'ancienne version : récupérez ses sources ou ses images, puis
-   `docker compose up -d`.
+4. Démarrez l'ancienne version, ici `1.2.0`. Depuis les sources, récupérez son tag
+   (`git checkout v1.2.0`), puis démarrez-la comme pour la mise à jour ci-dessus : `task up` ou
+   `task up:gpu`, ou la commande `docker compose ... up --build -d`. Depuis les images publiées,
+   suivez la mise à jour ci-dessus avec `GLAISE_VERSION=1.2.0` : ses fichiers compose, ses
+   images et la même valeur dans `.env`. Une version plus récente encore exportée dans le shell
+   l'emporterait sur `.env` et ouvrirait la bibliothèque restaurée avec la version plus récente.
 
 ## Faire une sauvegarde complète
 

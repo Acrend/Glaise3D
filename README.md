@@ -28,8 +28,8 @@ rigs and animates it, on your own NVIDIA GPU. Nothing leaves your machine.
 
 ## Requirements
 
-- Docker with Compose v2, and [Task](https://taskfile.dev/installation/) (`go-task` on some
-  Linux distributions).
+- Docker with Compose 2.24.4 or newer, and [Task](https://taskfile.dev/installation/) (`go-task`
+  on some Linux distributions).
 - For the real workers: an NVIDIA GPU and its container runtime.
 - About 44 GB of first downloads for the default chain.
 

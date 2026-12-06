@@ -16,8 +16,10 @@ GPU and download models. Both serve the application on <http://localhost:7900>.
 
 ## What you need
 
-- **Docker with Compose v2.** Nothing else is installed on the machine: every tool runs in a
-  container.
+- **Docker with Compose 2.24.4 or newer** (`docker compose version` prints it). The overlays use
+  the `!reset` and `!override` tags of the compose files, which older versions refuse, and
+  `task down` reads them even for the demo. Nothing else is installed on the machine: every tool
+  runs in a container.
 - **For the real workers:** an NVIDIA GPU, its driver and the NVIDIA Container Toolkit on the
   host. The GPUs aimed at, and how much memory each stage needs, are on the
   [hardware page](hardware.md); the numbers are not repeated here. To check that Docker sees
@@ -80,9 +82,11 @@ conditions apply), Qwen-Image 2.1 Turbo (Qwen Research License, forbidden for co
 interface asks for consent) and lighter versions of them. It reserves the GPU for the workers and
 gives them a volume for the models.
 
-From the released images:
+From the released images, download the overlay beside `compose.yaml`:
 
 ```sh
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
+curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.gpu.yaml
 docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
@@ -128,7 +132,7 @@ one is optional.
 | `GLAISE_RAM_BUDGET_MB` | detected | A budget of system memory, in MiB. Same rule |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplies the simulated durations. Demo only |
 | `GLAISE_PROTOTYPE_LIBRARY` | none | A folder of this machine that holds a library of the prototype (its `items` folder, its data directory or its checkout). The interface then offers to import it. It is mounted read-only |
-| `GLAISE_MODELS_DIR` | the `models` volume | Where models are stored: a folder of this machine. Real workers only |
+| `GLAISE_MODELS_DIR` | the `models` volume | Where models are stored: a folder of this machine, which the workers must be able to write (see [A models folder of your own](#a-models-folder-of-your-own)). Real workers only |
 | `HF_TOKEN` | none | A Hugging Face token, for the models that ask for an account (see below); it can also be entered in the Models window. Real workers only |
 | `GLAISE_DATA_VOLUME` | `glaise3d_data` | The name of the volume that holds the library. Change it to keep a test away from your library |
 
@@ -199,14 +203,43 @@ budget. It downloads a model and deletes its files.
 With the default project name, Docker Compose names the models volume `glaise3d_models`. To move
 or back up the library, see [Upgrading](upgrading.md).
 
+### A models folder of your own
+
+The workers run as the user `glaise`, uid 10001, not as you. A folder named by
+`GLAISE_MODELS_DIR` must therefore belong to that user, or downloads fail with a permission
+error. Create it before the first start: a folder that does not exist is created by Docker and
+belongs to root.
+
+```sh
+sudo mkdir -p /srv/glaise3d-models
+sudo chown -R 10001:10001 /srv/glaise3d-models
+```
+
+On a system with SELinux in enforcing mode (Fedora, for example), the containers cannot even read
+the folder until it is labelled for them:
+
+```sh
+sudo chcon -Rt container_file_t /srv/glaise3d-models
+```
+
+The `models` volume, used when `GLAISE_MODELS_DIR` is unset, needs neither step.
+
 ## Stopping and erasing
 
 - **Stop:** `docker compose down`, or `task down`, which stops either variant. The library and
   the models are kept.
 - **Look at the logs:** `docker compose logs`, or `task logs` to follow them.
-- **Erase the library:** `docker compose down --volumes` removes the data volume. The comment of
-  `compose.gpu.yaml` says the models volume is yours to erase: remove it by hand with
-  `docker volume rm` once the application is stopped, or delete a model from the Models window.
+- **Erase the library:** stop the application, then remove the volume that `GLAISE_DATA_VOLUME`
+  names, `glaise3d_data` by default: `docker volume rm glaise3d_data`. Check the name first if you
+  changed it, so that you do not remove another library.
+- **Erase the models:** delete a model from the Models window, or stop the application and remove
+  the whole volume with `docker volume rm glaise3d_models`. A folder of `GLAISE_MODELS_DIR` is
+  never removed by Docker: delete it yourself.
+
+> [!CAUTION]
+> `docker compose down --volumes` removes every volume that the files it is given declare. With
+> `compose.yaml` alone that is the library; with `-f compose.gpu.yaml` as well, it is also the
+> models volume, about 44 GB to download again. `task down` never removes a volume.
 
 Erasing is final: no copy is kept.
 

@@ -21,7 +21,8 @@
 # Settings, in addition to those of compose.yaml (GLAISE_VERSION and GLAISE_REGISTRY apply to
 # the worker images too):
 #   GLAISE_MODELS_DIR      where models are stored: a folder on this machine, or the `models` volume
-#                          by default
+#                          by default. The workers run as uid 10001: the folder must belong to it
+#                          (and be labelled container_file_t under SELinux)
 #   HF_TOKEN               a Hugging Face token, for the models that ask for an account:
 #                          DINOv3, which TRELLIS.2 reads pictures with, FLUX 3 Klein and
 #                          RMBG-2.0 (the documentation says how). It can also be entered in
@@ -115,5 +116,7 @@ services:
       GLAISE_DATA_DIR: /data
 
 volumes:
-  # Downloaded model files. `docker compose down` keeps it, even with `--volumes` it is yours to erase.
+  # Downloaded model files. `docker compose down` keeps it, but `down --volumes` with this file
+  # removes it too. To erase only the library, remove its own volume: the name GLAISE_DATA_VOLUME
+  # gives, glaise3d_data by default.
   models:
