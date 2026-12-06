@@ -1,7 +1,7 @@
 // The facts a worker records with a result (`result.metadata`), prepared for display. Their
 // shape depends on the task: what is known gets a proper format, the rest is shown as it came.
 import { formatDuration, formatFact, formatPercent } from '../format';
-import type { Language } from '../i18n';
+import type { Language, MessageKey } from '../i18n';
 import { presetTextureSize } from './model-settings';
 import { EXPORT_TASK, SHAPE_TASK } from './params';
 
@@ -16,13 +16,84 @@ const LINEAGE_FACTS: readonly string[] = [
   'source_rig'
 ];
 
+/**
+ * Facts the workers record for diagnosis: the camera found for Pixal3D, the scores of every try,
+ * the widths of the bands of an atlas. They help when a result is studied from the API, and mean
+ * nothing on a card. The engine is the model, which the identity card names; the seconds are the
+ * time of the job, which the viewer shows; a review has a panel of its own.
+ */
+const DIAGNOSTIC_FACTS: readonly string[] = [
+  'review',
+  'engine',
+  'camera',
+  'decimation_silhouette_iou',
+  'bands',
+  'seconds',
+  'method',
+  'measures',
+  'scores',
+  'retouches'
+];
+
+/** Words for the facts the workers report. Any other key is shown as it came. */
+export const FACT_LABELS: Readonly<Record<string, MessageKey>> = {
+  prompt: 'promptLabel',
+  framing: 'framingLegend',
+  prompt_sent: 'metaPromptSent',
+  imported_from: 'prototypeSource',
+  role: 'metaPictureRole',
+  view: 'metaPictureView',
+  mirror: 'metaMirror',
+  key: 'metaKeyColour',
+  normal_map: 'normalMap',
+  straighten: 'straighten',
+  reproject: 'reproject',
+  instruction: 'instructionLabel',
+  subject: 'characterSubject',
+  precision: 'characterPrecision',
+  pose: 'poseLabel',
+  keep_held: 'keepHeld',
+  seed: 'metaSeed',
+  resolution: 'metaResolution',
+  width: 'metaWidth',
+  height: 'metaHeight',
+  face_count: 'metaFaces',
+  vertex_count: 'metaVertices',
+  // The assembly worker names its counts more briefly.
+  faces: 'metaFaces',
+  vertices: 'metaVertices',
+  preset: 'metaPreset',
+  texture_size: 'metaTextureSize',
+  raw_face_count: 'metaRawFaces',
+  requested_face_count: 'metaRequestedFaces',
+  yaw_degrees: 'metaYaw',
+  reprojection: 'metaReprojection',
+  uv_coverage: 'metaUvCoverage',
+  pieces: 'pieces',
+  atlas: 'metaAtlas',
+  bone_count: 'metaBones',
+  bones_merged: 'metaBonesMerged',
+  steps: 'metaSteps',
+  smoothing_passes: 'metaSmoothingPasses',
+  tries: 'metaTries',
+  duration_s: 'metaClipLength',
+  loop: 'metaLoop'
+};
+
 const LOCALIZED_NUMBER_FACTS: readonly string[] = [
   'face_count',
   'vertex_count',
+  'faces',
+  'vertices',
   'raw_face_count',
+  'requested_face_count',
   'texture_size',
+  'atlas',
   'sharpness'
 ];
+
+/** Angles in degrees. */
+const DEGREE_FACTS: readonly string[] = ['yaw_degrees'];
 
 /** Fractions from 0 to 1, shown as percentages. */
 const FRACTION_FACTS: readonly string[] = ['uv_coverage'];
@@ -42,6 +113,7 @@ export function shownFacts(
   return Object.entries(metadata ?? {}).filter(
     ([key]) =>
       !LINEAGE_FACTS.includes(key) &&
+      !DIAGNOSTIC_FACTS.includes(key) &&
       !(isShapeTask(task) && SHAPE_SETTING_KEYS.some((setting) => setting === key))
   );
 }
@@ -80,7 +152,24 @@ export function factText(key: string, value: unknown, language: Language): strin
       return new Intl.NumberFormat(language).format(value);
     }
     if (FRACTION_FACTS.includes(key)) return formatPercent(value, language);
+    if (DEGREE_FACTS.includes(key)) {
+      return new Intl.NumberFormat(language, {
+        style: 'unit',
+        unit: 'degree',
+        unitDisplay: 'narrow'
+      }).format(value);
+    }
     if (key === 'duration_s') return formatDuration(value * 1000, language);
   }
   return formatFact(value);
+}
+
+/**
+ * Whether the source picture was projected onto the texture. The shape worker reports the
+ * projection as an object (`accepted`, and why it was skipped or how well it fitted); the card
+ * only says yes or no.
+ */
+export function reprojectionAccepted(value: unknown): boolean | undefined {
+  if (!value || typeof value !== 'object' || !('accepted' in value)) return undefined;
+  return value.accepted === true;
 }

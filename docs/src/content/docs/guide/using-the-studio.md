@@ -114,7 +114,9 @@ alone, full-length and from the front, then from the back and in profile.
   change how the shape is sampled (the model's own values are 12 and 7.5): more steps make
   sharper shapes and take longer in proportion. Emptying **Smoothing**, **Geometry steps** or
   **Geometry guidance** goes back to the model's own value. **Reset** puts them all back, and the
-  identity card of a model shows the ones it was made with.
+  identity card of a model shows the ones it was made with. Its **Facts** card gives the faces
+  requested and made, the rotation applied to straighten it, and whether the picture was projected
+  onto the texture.
 
 Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** opens **Edit** at the
 form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**

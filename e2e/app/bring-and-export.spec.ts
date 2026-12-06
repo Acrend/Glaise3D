@@ -114,6 +114,21 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   // The preset is told with the words of the form, and the path of the latent is not a fact to read.
   await expect(facts.getByText('Game: 60k triangles, 2K textures')).toBeVisible();
   await expect(facts.getByText(/jobs\//)).toHaveCount(0);
+  // The facts the shape worker adds have words, in both languages, and no raw key or JSON.
+  const factValue = (card: typeof facts, label: string) =>
+    card.locator('dt').filter({ hasText: label }).locator('+ dd');
+  await expect(factValue(facts, 'Faces requested')).toHaveText('60,000');
+  await expect(factValue(facts, 'Picture projected onto the texture')).toHaveText(/^(Yes|No)$/);
+  await expect(facts.getByText(/requested_face_count|reprojection|\{/)).toHaveCount(0);
+  await switchLanguage(page, 'Français');
+  // The region takes the French name too.
+  const informations = page
+    .getByRole('region', { name: 'Résultat' })
+    .getByRole('heading', { name: 'Informations' })
+    .locator('xpath=..');
+  await expect(factValue(informations, 'Faces demandées')).toHaveText(/^60\s000$/);
+  await expect(factValue(informations, 'Image projetée sur la texture')).toHaveText(/^(Oui|Non)$/);
+  await switchLanguage(page, 'English');
   await showHistory(page);
   await expect(
     history

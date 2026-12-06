@@ -2,43 +2,9 @@
   // The facts a worker recorded with a result, with words for the ones it is known to report.
   import type { Job } from '../api/types';
   import type { MessageKey } from '../i18n';
-  import { factText, shownFacts } from '../jobs/facts';
+  import { FACT_LABELS, factText, reprojectionAccepted, shownFacts } from '../jobs/facts';
   import { FRAMING_LABELS, PIECE_LABELS, PRESET_LABELS, VIEW_LABELS } from '../labels';
   import { language, t } from '../state/language.svelte';
-
-  // Facts a worker is known to report. Any other key is shown as it came.
-  const FACT_LABELS: Record<string, MessageKey> = {
-    prompt: 'promptLabel',
-    framing: 'framingLegend',
-    prompt_sent: 'metaPromptSent',
-    imported_from: 'prototypeSource',
-    role: 'metaPictureRole',
-    view: 'metaPictureView',
-    mirror: 'metaMirror',
-    key: 'metaKeyColour',
-    normal_map: 'normalMap',
-    straighten: 'straighten',
-    reproject: 'reproject',
-    instruction: 'instructionLabel',
-    subject: 'characterSubject',
-    precision: 'characterPrecision',
-    pose: 'poseLabel',
-    keep_held: 'keepHeld',
-    seed: 'metaSeed',
-    resolution: 'metaResolution',
-    width: 'metaWidth',
-    height: 'metaHeight',
-    face_count: 'metaFaces',
-    vertex_count: 'metaVertices',
-    preset: 'metaPreset',
-    texture_size: 'metaTextureSize',
-    raw_face_count: 'metaRawFaces',
-    uv_coverage: 'metaUvCoverage',
-    bone_count: 'metaBones',
-    tries: 'metaTries',
-    duration_s: 'metaClipLength',
-    loop: 'metaLoop'
-  };
 
   let { job }: { job: Job } = $props();
 
@@ -49,7 +15,8 @@
     return label ? t(label) : key;
   }
 
-  function factValue(key: string, value: unknown): string {
+  function factValue(key: string, given: unknown): string {
+    const value = key === 'reprojection' ? (reprojectionAccepted(given) ?? given) : given;
     // A preset is a keyword of the protocol: show the words the forms use for it.
     if (key === 'preset' && (value === 'all_round' || value === 'game')) {
       return t(PRESET_LABELS[value]);
@@ -92,7 +59,9 @@
 <style>
   .facts {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    /* A bounded label column that wraps, as in the identity card: a long label must not push the
+       values out of a narrow sidebar. */
+    grid-template-columns: fit-content(44%) minmax(0, 1fr);
     gap: var(--space-1) var(--space-4);
   }
 

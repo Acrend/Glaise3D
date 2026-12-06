@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { factText, shapeSettingFacts, shownFacts } from './facts';
+import {
+  FACT_LABELS,
+  factText,
+  reprojectionAccepted,
+  shapeSettingFacts,
+  shownFacts
+} from './facts';
 
 describe('shownFacts', () => {
   it('leaves out the paths a job started from and keeps the order', () => {
@@ -93,5 +99,81 @@ describe('shapeSettingFacts', () => {
     ]);
     expect(shapeSettingFacts('assembly.merge', metadata, {})).toEqual([]);
     expect(shownFacts({ texture_size: 2048 }, 'assembly.merge')).toEqual([['texture_size', 2048]]);
+  });
+});
+
+// What the workers of this repository record with a result, task by task (values shortened).
+const REPORTED: Record<string, Record<string, unknown>> = {
+  'shape.generate': {
+    seed: 7,
+    resolution: 1024,
+    preset: 'all_round',
+    source_image: 'jobs/a/image.png',
+    engine: 'pixal3d',
+    camera: { camera_angle_x: 0.69, distance: 1.4, mesh_scale: 1 },
+    raw_face_count: 1_200_000,
+    requested_face_count: 500_000,
+    decimation_silhouette_iou: 0.98,
+    reprojection: { accepted: true, iou: 0.93, coverage: 0.41, mirrored: false },
+    uv_coverage: 0.56,
+    texture_size: 4096,
+    smoothing: 0,
+    sharpness: 0,
+    crisp_metal: false,
+    face_count: 499_998,
+    vertex_count: 250_100,
+    yaw_degrees: 12.5
+  },
+  'assembly.place': { pieces: 4, method: 'head', seconds: 3.1 },
+  'assembly.merge': {
+    faces: 53_698,
+    vertices: 48_104,
+    pieces: 4,
+    atlas: 2048,
+    bands: [1024, 512, 512],
+    seconds: 7.2
+  },
+  'image.generate': { seed: 7, steps: 4, width: 1024, height: 1024 },
+  'image.review': { review: { mark: 7, verdict: 'keep', notes: ['clean'] } },
+  'rig.generate': {
+    bone_count: 52,
+    tries: 3,
+    scores: [0.7, 0.8, null],
+    smoothing_passes: 2,
+    seed: 7,
+    measures: { spread: 0.2 }
+  },
+  'animation.generate': {
+    duration_s: 2.5,
+    loop: true,
+    tries: 2,
+    scores: [0.6, 0.9],
+    seed: 7,
+    measures: { foot_slide: 0.01 },
+    retouches: { ground: true },
+    bones_merged: 12
+  }
+};
+
+describe('the facts the workers report', () => {
+  it('each have words in the catalogues, or are left out of the card', () => {
+    for (const [task, metadata] of Object.entries(REPORTED)) {
+      const unlabelled = shownFacts(metadata, task)
+        .map(([key]) => key)
+        .filter((key) => !(key in FACT_LABELS));
+      expect(unlabelled, task).toEqual([]);
+    }
+  });
+
+  it('show a turn in degrees and the counts of an assembly with separators', () => {
+    expect(factText('yaw_degrees', 12.5, 'en')).toBe('12.5°');
+    expect(factText('faces', 53698, 'en')).toBe('53,698');
+    expect(factText('atlas', 2048, 'en')).toBe('2,048');
+  });
+
+  it('say whether the picture was projected onto the texture', () => {
+    expect(reprojectionAccepted({ accepted: true, iou: 0.9 })).toBe(true);
+    expect(reprojectionAccepted({ accepted: false, skipped: 'turned_off' })).toBe(false);
+    expect(reprojectionAccepted('odd')).toBeUndefined();
   });
 });
