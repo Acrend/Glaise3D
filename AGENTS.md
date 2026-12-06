@@ -114,8 +114,9 @@ CI calls the same tasks. If a check fails in CI, reproduce it locally with the t
    French content lives only in `README.fr.md` and `docs/src/content/docs/fr/`.
 2. **One logical change per pull request**, titled as a
    [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/): `feat(ui): add the viewer`.
-   Pull requests are squash-merged and the title drives the next version number, so choose the type
-   honestly (`feat` and `fix` appear in release notes, `!` marks a breaking change).
+   Pull requests are squash-merged and the title becomes a line of the release notes, so choose
+   the type honestly (`!` marks a breaking change). A release is a tag that only the owner pushes: never
+   create or push a tag.
 3. **Decisions are written down.** A choice with lasting consequences (a dependency that shapes the
    design, a protocol, a storage format, a process) needs a record in
    `docs/src/content/docs/decisions/`. Do not work against an accepted record: propose a new one

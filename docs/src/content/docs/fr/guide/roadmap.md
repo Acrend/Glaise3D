@@ -97,8 +97,8 @@ Deux modèles d'une création se comparent côte à côte, caméras liées.
 
 Pour la 0.9.x, les versions candidates, l'empaquetage est écrit. Un workflow réutilisable construit
 les sept images (l'application et les six workers) et les publie sur le GitHub Container Registry
-quand Release Please crée une version. `compose.yaml` et `compose.gpu.yaml` récupèrent désormais ces
-images, et les constructions depuis les sources sont passées dans deux surcouches,
+quand le propriétaire pousse un tag de version. `compose.yaml` et `compose.gpu.yaml` récupèrent
+désormais ces images, et les constructions depuis les sources sont passées dans deux surcouches,
 `compose.build.yaml` et `compose.gpu.build.yaml`, que le Taskfile utilise pour que le flux des
 développeurs ne change pas. [Mettre à jour](upgrading.md), c'est indiquer une version plus récente :
 la bibliothèque est copiée, puis mise à niveau sur place, et une bibliothèque écrite par une version
@@ -154,7 +154,7 @@ Pistes regardées et pas commencées, aucune n'est décidée :
 
 ## Comment les versions avancent
 
-Les numéros de version sont calculés à partir des pull requests fusionnées depuis la dernière
-release, selon le [versionnage sémantique](https://semver.org/lang/fr/). Avant la 1.0.0, une
-nouvelle capacité augmente le numéro mineur et un correctif le numéro de patch. Les détails sont
+Les numéros de version sont choisis par le propriétaire à partir des pull requests fusionnées depuis
+la dernière release, selon le [versionnage sémantique](https://semver.org/lang/fr/). Avant la 1.0.0,
+une nouvelle capacité augmente le numéro mineur et un correctif le numéro de patch. Les détails sont
 dans la page [releases](../../contributing/releases.md).

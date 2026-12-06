@@ -5,7 +5,8 @@ sidebar:
   label: "0011 Releases"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-04
+**Status:** Titles and squash merges accepted · release-please superseded by
+[ADR 0034](0034-a-release-is-a-tag-pushed-by-the-owner.md) · **Date:** 2026-12-04
 
 ## Context
 

@@ -9,7 +9,7 @@
 #   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
 #
 # Settings (in the environment or in a `.env` file beside this one):
-#   GLAISE_VERSION         the release to run, the one this file belongs to by default
+#   GLAISE_VERSION         the release to run (1.2.3), the newest one by default
 #   GLAISE_REGISTRY        where the images come from, ghcr.io/acrend by default
 #   GLAISE_PORT            port on this machine, 7900 by default
 #   GLAISE_BIND            address of this machine the port is opened on: 127.0.0.1 (this
@@ -28,8 +28,7 @@
 name: glaise3d
 
 x-app: &app
-  # Release Please keeps the version after `:-` in step with the release (the marker below).
-  image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+  image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d:${GLAISE_VERSION:-latest}
   restart: unless-stopped
   # The containers need nothing beyond their own files and the data volume.
   read_only: true

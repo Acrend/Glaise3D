@@ -99,7 +99,7 @@ one is optional.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `GLAISE_VERSION` | the release the file belongs to | The release of the images to run, for the application and the workers |
+| `GLAISE_VERSION` | `latest` | The release of the images to run, for the application and the workers |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | Where the images come from (for a mirror, for example) |
 | `GLAISE_PORT` | `7900` | The port of this machine the application is published on |
 | `GLAISE_BIND` | `127.0.0.1` | The address it is published on: this machine only by default. See [Remote access](remote-access.md) |

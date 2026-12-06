@@ -1,66 +1,69 @@
 ---
 title: Releases
-description: How version numbers are computed, how a release is cut, and what the path from 0.0.1 to 1.0.0 looks like.
+description: How a release is cut by a tag, who may push it, and what the path from 0.0.1 to 1.0.0 looks like.
 sidebar:
   order: 3
 ---
 
-Releases follow [Semantic Versioning](https://semver.org/) and are computed, not typed. The
-decision is recorded in [ADR 0011](../decisions/0011-conventional-commits-and-release-please.md).
+Releases follow [Semantic Versioning](https://semver.org/). A release is a tag, and only the owner
+of the repository pushes it. The decision is recorded in
+[ADR 0034](../decisions/0034-a-release-is-a-tag-pushed-by-the-owner.md).
 
 ## How a release happens
 
 1. Pull requests are squash-merged into `main` with [Conventional Commit titles](workflow.md).
-2. After each merge, the `Release` workflow updates a **release pull request**. It contains the
-   next version number, the new section of `CHANGELOG.md` and the updated `version.txt`.
-3. When the maintainers want to ship, they review and merge that pull request.
-4. The workflow then creates the tag (`v0.3.0`) and the GitHub release with its notes.
+   `main` is always releasable.
+2. When the owner wants to ship, they tag a commit of `main` and push the tag:
 
-Nothing else is needed: no local command, no manual tag.
+   ```sh
+   git switch main && git pull
+   git tag v0.3.0
+   git push origin v0.3.0
+   ```
+
+3. The `Release` workflow checks the tag (its name, who pushed it, that it is on `main`), builds
+   and publishes the seven images, then creates the GitHub release. Its notes are generated from
+   the pull requests merged since the previous tag.
+
+Nothing else creates a version: no bot, no release pull request, no button.
+
+## Who may tag
+
+Only the owner. The ruleset in `.github/rulesets/tags.json` forbids creating, moving and deleting
+a `v*` tag to everyone but the repository administrator; it is imported once in
+Settings → Rules → Rulesets. The workflow also refuses a tag pushed by anyone else.
+
+A tag that was pushed is not moved. A release that went wrong is followed by a new one.
 
 ## Version numbers
 
-There is one version for the whole product.
+There is one version for the whole product, chosen by the owner from what was merged since the
+last tag.
 
 | Change merged since the last release | Before 1.0.0 | From 1.0.0 |
 | --- | --- | --- |
 | At least one `feat` | minor: `0.2.1` → `0.3.0` | minor |
 | Only `fix`, `perf` or `revert` | patch: `0.2.1` → `0.2.2` | patch |
 | A breaking change (`!`) | minor: `0.2.1` → `0.3.0` | major |
-| Only `docs`, `refactor`, `test`, `build`, `ci`, `chore` | no release | no release |
+| Only `docs`, `refactor`, `test`, `build`, `ci`, `chore` | usually no release | usually no release |
 
-- The first release is **0.0.1**: the foundations, without an application.
+- A suffix marks a pre-release, which does not become `latest`: `v1.0.0-rc.1`.
 - Minor versions follow the [roadmap](../guide/roadmap.md) milestones.
-- **1.0.0 is cut on purpose**, when the parity checklist is met, by merging a commit whose body
-  contains the line `Release-As: 1.0.0`.
+- **1.0.0 is cut on purpose**, when the parity checklist is met.
+- The sources always say `0.0.0` (`version.txt`): that is what a build from the sources reports.
+  A released image reports the version of its tag.
 
 ## What a release contains
 
-| Version | Artefacts |
-| --- | --- |
-| 0.0.x | The tag, the release notes and the documentation site |
-| From 0.9.0 | Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest` |
-| Later | Prebuilt extension wheels, then installers |
+- The tag and the GitHub release with its notes.
+- Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest`.
+- Later: prebuilt extension wheels, then installers.
 
-The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`), which the
-`Release` workflow calls only when Release Please has just created a release, from the tagged
-commit. It can also be started by hand from the Actions tab, with a tag, to publish the images of
-an existing release again. Release Please keeps the default of `GLAISE_VERSION` in `compose.yaml`
-and `compose.gpu.yaml` in step with each release (the `x-release-please-version` markers).
+The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`) from the
+tagged commit, before the release is created: a published release always has its images. The
+workflow can also be started by hand from the Actions tab, with a tag, to publish the images of an
+existing release again. `compose.yaml` and `compose.gpu.yaml` pull `latest` unless
+`GLAISE_VERSION` names a release.
 
-## The release token
-
-GitHub does not start workflows for pull requests opened with a workflow's default token. Without
-further setup, the release pull request therefore shows no CI status. Two ways to handle it:
-
-- **Simple:** close and reopen the release pull request. The checks start, because the event now
-  comes from a person.
-- **Automatic:** create a fine-grained personal access token, or a GitHub App, limited to this
-  repository with read and write access to *Contents* and *Pull requests*, and store it as the
-  Actions secret `RELEASE_TOKEN`. The workflow uses it when it exists.
-
-## Known risk
-
-This repository uses Git's SHA-256 object format. The support of release-please for it has not
-been verified. If the first release fails for that reason, the fallback is to tag by hand and
-revisit the tool in a new decision record.
+If one image fails to build, no release is created: run the failed jobs again from the Actions
+tab, the tag does not need to be pushed again.

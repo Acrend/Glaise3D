@@ -29,5 +29,6 @@ mod prototype;
 pub mod store;
 pub mod workers;
 
-/// Product version, from `version.txt` at the root of the repository (release automation owns it).
+/// Product version, from `version.txt` at the root of the repository (0.0.0 in the
+/// sources; the build of a released image writes the version of its tag there).
 pub const VERSION: &str = include_str!("../../../version.txt").trim_ascii();

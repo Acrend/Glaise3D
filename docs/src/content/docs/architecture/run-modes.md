@@ -88,15 +88,15 @@ local cache. The Taskfile builds from the sources (`task up`, `task up:gpu`, `ta
 `task up:release` and `task up:release:gpu` start the released images instead, to try a release
 candidate. `task down` stops either variant.
 
-Two settings choose the release: `GLAISE_VERSION` (the version the file belongs to by default,
-kept in step with each release by Release Please) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by
-default, for a mirror). To upgrade, set a newer `GLAISE_VERSION` or download the newer files and
+Two settings choose the release: `GLAISE_VERSION` (`latest` by default, or a release such as
+`1.2.3`) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by default, for a mirror). To upgrade, pull the
+newer images (`docker compose pull`) or set a newer `GLAISE_VERSION`, and
 run `docker compose up` again: the data and models volumes are kept, and the library is copied
 before it is brought forward ([Upgrading](../guide/upgrading.md)).
 
 ### Where the images come from
 
-When Release Please creates a release, the `Release` workflow calls the reusable `Images`
+When the owner pushes a release tag, the `Release` workflow calls the reusable `Images`
 workflow, which builds seven images from the tagged commit and pushes them to the GitHub
 Container Registry: `ghcr.io/acrend/glaise3d` (control plane, interface and simulated workers)
 and `ghcr.io/acrend/glaise3d-worker-<name>` for the image, shape, judge, rig, animation and

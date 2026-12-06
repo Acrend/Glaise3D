@@ -25,7 +25,7 @@ recommendations waiting for their review.
 | [0008](0008-sqlite-metadata-files-artefacts.md) | SQLite for metadata, plain files for artefacts | Accepted |
 | [0009](0009-two-run-modes-one-set-of-images.md) | Developer workflow and plain `docker compose up`, on the same images | Accepted · mechanics proposed |
 | [0010](0010-gpu-images-built-once.md) | GPU extensions built once as wheels for RTX 30, 40 and 50; images published | Proposed |
-| [0011](0011-conventional-commits-and-release-please.md) | Conventional Commits and release-please for versions and releases | Proposed |
+| [0011](0011-conventional-commits-and-release-please.md) | Conventional Commits and release-please for versions and releases | Titles accepted · release-please superseded by 0034 |
 | [0012](0012-ci-runs-the-taskfile.md) | CI runs the Taskfile behind one required check, with explicit extension points | Proposed |
 | [0013](0013-documentation-with-astro-starlight.md) | Documentation with Astro Starlight on GitHub Pages | Proposed |
 | [0014](0014-desktop-packaging-stays-open.md) | Desktop packaging is deferred; three shapes stay reachable | Accepted |
@@ -48,6 +48,7 @@ recommendations waiting for their review.
 | [0031](0031-unirig-in-the-rig-worker.md) | The rig worker offers UniRig and SkinTokens through one task | Proposed |
 | [0032](0032-a-hugging-face-token-entered-in-the-interface.md) | A Hugging Face token can be entered in the interface and is kept in a private file | Proposed |
 | [0033](0033-repository-rules-that-carry-to-several-repositories.md) | The rules of `main`, the checks and the security reports are files that a second repository can adopt | Proposed |
+| [0034](0034-a-release-is-a-tag-pushed-by-the-owner.md) | GitHub flow; a release is a tag pushed by the owner, which publishes the images and the release | Accepted |
 
 ## The three choices that shape everything else
 

@@ -57,7 +57,7 @@ services:
 
   image:
     <<: *real-worker
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-image:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-image:${GLAISE_VERSION:-latest}
     # Triton compiles a small helper module under /tmp and loads it from there, which the
     # default options of a tmpfs (noexec) forbid.
     tmpfs: !override
@@ -70,7 +70,7 @@ services:
 
   shape:
     <<: *real-worker
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-shape:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-shape:${GLAISE_VERSION:-latest}
     # Triton compiles a small helper module under /tmp and loads it from there, which the
     # default options of a tmpfs (noexec) forbid.
     tmpfs: !override
@@ -83,28 +83,28 @@ services:
 
   judge:
     <<: *real-worker
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-judge:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-judge:${GLAISE_VERSION:-latest}
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 
   rig:
     <<: *real-worker
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-rig:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-rig:${GLAISE_VERSION:-latest}
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 
   animation:
     <<: *real-worker
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-animation:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-animation:${GLAISE_VERSION:-latest}
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
 
   # No model and no GPU: it only places and merges pieces, on the CPU.
   assembly:
-    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-assembly:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-assembly:${GLAISE_VERSION:-latest}
     entrypoint: !reset null
     command: !reset []
     tmpfs:

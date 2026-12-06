@@ -4,8 +4,8 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-# The crates are not published. The product version lives in version.txt, which release
-# automation updates; the binaries read it at build time.
+# The crates are not published. The product version is read from version.txt at build time:
+# 0.0.0 in the sources, the version of the tag in a released image.
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.100"

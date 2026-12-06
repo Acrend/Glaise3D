@@ -19,7 +19,7 @@ flowchart LR
   C -- red --> B
   C -- green --> R["Review"]
   R --> M["Squash-merge<br/>into main"]
-  M --> RP["Release pull request<br/>updated automatically"]
+  M --> RP["Release<br/>when the owner pushes a tag"]
 ```
 
 1. **Issue first.** Work starts from an issue so that it is visible before it is written. The
@@ -33,7 +33,9 @@ flowchart LR
 5. **Review.** The reviewer reads the change, not only the green check.
 6. **Squash-merge.** The title becomes the commit on `main`. The branch is deleted.
 
-`main` is always releasable. Nobody pushes to it directly, maintainers included.
+`main` is always releasable. Nobody pushes to it directly, maintainers included. This is the
+GitHub flow: no other long-lived branch. A release is a tag that the owner alone pushes
+([releases](releases.md)).
 
 ## Pull-request titles
 
@@ -41,14 +43,14 @@ flowchart LR
 <type>(<optional scope>): <subject>
 ```
 
-| Type | Use it for | In release notes | Version effect before 1.0 |
+| Type | Use it for | Counts as | Next version before 1.0 |
 | --- | --- | --- | --- |
-| `feat` | A new capability | yes | minor |
-| `fix` | A bug fix | yes | patch |
-| `perf` | A measured speed or memory gain | yes | patch |
-| `revert` | Reverting an earlier change | yes | patch |
-| `docs` | Documentation only | no | none |
-| `refactor`, `test`, `build`, `ci`, `chore` | No change in behaviour | no | none |
+| `feat` | A new capability | a change for users | minor |
+| `fix` | A bug fix | a change for users | patch |
+| `perf` | A measured speed or memory gain | a change for users | patch |
+| `revert` | Reverting an earlier change | a change for users | patch |
+| `docs` | Documentation only | upkeep | none |
+| `refactor`, `test`, `build`, `ci`, `chore` | No change in behaviour | upkeep | none |
 
 A breaking change adds `!` before the colon and explains the migration in the description.
 Suggested scopes: `gateway`, `protocol`, `ui`, `worker-sdk`, `worker-image`, `worker-shape`,
