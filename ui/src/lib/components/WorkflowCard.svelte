@@ -6,6 +6,7 @@
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
+  import LicenceBadge from './LicenceBadge.svelte';
   import ModelTransfer from './ModelTransfer.svelte';
 
   let { workflow, active }: { workflow: Workflow; active: boolean } = $props();
@@ -129,8 +130,11 @@
 
   {#if workflow.models.length}
     <p class="licence" data-use={workflow.licence.level}>
-      <span class="dot" aria-hidden="true"></span>
-      <span>{t(licenceLabels[workflow.licence.level])}</span>
+      <LicenceBadge
+        use={workflow.licence.level}
+        label={t(licenceLabels[workflow.licence.level])}
+        compact
+      />
       {#if workflow.licence.causes.length}
         <small>{t('workflowLicenceCause', { models: list.format(workflow.licence.causes) })}</small>
       {/if}
@@ -303,24 +307,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 6px;
-    color: var(--ok);
     font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .licence[data-use='conditional'] {
-    color: color-mix(in srgb, var(--warn) 58%, var(--text));
-  }
-  .licence[data-use='conditional'] .dot {
-    background: var(--warn);
-  }
-  .licence[data-use='forbidden'] {
-    color: var(--danger);
-  }
-  .licence .dot {
-    width: 7px;
-    height: 7px;
-    border: 0;
-    background: currentColor;
   }
   .licence small {
     color: var(--muted);

@@ -47,12 +47,4 @@
     background: var(--accent-soft);
     color: var(--text);
   }
-  input {
-    flex: none;
-    width: 0.875rem;
-    height: 0.875rem;
-    padding: 0;
-    margin: 0;
-    accent-color: var(--accent);
-  }
 </style>

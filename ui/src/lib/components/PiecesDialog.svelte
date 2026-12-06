@@ -353,7 +353,6 @@
   .part-check input {
     flex: none;
     margin: 0;
-    accent-color: var(--k);
   }
   .part-check input:focus-visible {
     outline: 2px solid var(--k);

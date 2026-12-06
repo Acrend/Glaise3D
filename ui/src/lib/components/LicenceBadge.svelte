@@ -15,34 +15,33 @@
   let {
     use,
     compact = false,
-    subtle = false
-  }: { use: CommercialUse; compact?: boolean; subtle?: boolean } = $props();
+    label
+  }: { use: CommercialUse; compact?: boolean; label?: string } = $props();
 </script>
 
 <!-- Three levels that differ in icon and words as well as colour, so the verdict never depends on colour alone. -->
-<span class="badge {use}" class:compact class:subtle>
+<span class="licence-badge {use}" class:compact>
   <Icon name={ICON[use]} />
-  {t(TEXT[use])}
+  {label ?? t(TEXT[use])}
 </span>
 
 <style>
-  /* One quiet solid chip for every level: a tinted fill, the icon and the words. The tint comes
-     from the level, the text is mixed with the theme text so it reads on dark and light themes. */
-  .badge {
+  /* Plain information, never a button: icon and words in the colour of the level, no fill and no
+     border. The same grammar is used on the stage, in the model lists, in the workflow cards and
+     in the identity card; only the size changes (normal or compact). The text mixes the level
+     colour with the theme text so it reads on dark and on light palettes. */
+  .licence-badge {
     --use-color: var(--ok);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 10px 3px 8px;
-    border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--use-color) 16%, var(--surface-2));
-    color: color-mix(in srgb, var(--use-color) 70%, var(--text));
+    gap: 5px;
+    color: color-mix(in srgb, var(--use-color) 65%, var(--text));
+    font-family: var(--font-ui);
     font-size: 0.8125rem;
     font-weight: 600;
-    line-height: 1.25;
-    white-space: nowrap;
+    line-height: 1.3;
   }
-  .badge :global(svg) {
+  .licence-badge :global(svg) {
     flex: none;
     width: 14px;
     height: 14px;
@@ -55,22 +54,10 @@
   .forbidden {
     --use-color: var(--danger);
   }
-
   .compact {
-    max-width: 100%;
-    padding-block: 2px;
     font-size: 0.75rem;
-    white-space: normal;
-    overflow-wrap: normal;
   }
-
-  .subtle {
-    gap: 4px;
-    max-width: 100%;
-    padding: 1px 6px 1px 5px;
-    font: 500 0.6875rem var(--font-num);
-  }
-  .subtle :global(svg) {
+  .compact :global(svg) {
     width: 12px;
     height: 12px;
   }

@@ -220,7 +220,6 @@
   }
   .view-choices input {
     margin: 0;
-    accent-color: var(--k);
   }
   .held-choice {
     display: grid;
