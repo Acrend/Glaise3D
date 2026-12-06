@@ -41,18 +41,9 @@ updates:
       python:
         patterns: ["*"]
 
-  - package-ecosystem: uv
-    directory: /workers/image
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: build
-      include: scope
-    groups:
-      python-image:
-        patterns: ["*"]
+  # The model workers (image, shape, judge, rig, animation) are not listed: their locks pin
+  # PyTorch builds from indexes Dependabot cannot read, so every run failed to resolve them.
+  # Their versions follow the models and are raised by hand, with a run on a GPU.
 
   - package-ecosystem: docker-compose
     directory: /
@@ -63,6 +54,9 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # Images built here from compose.dev.yaml: they exist in no registry.
+    ignore:
+      - dependency-name: "glaise3d-dev-*"
     groups:
       tool-images:
         patterns: ["*"]
