@@ -185,11 +185,13 @@ Vous pouvez **Ajouter une pièce…** (un vêtement ou un accessoire, que vous n
 une pièce. **Faire aussi les modèles 3D** fait aussi un modèle 3D léger du personnage entier,
 d'après lequel les pièces sont placées. **Séparer** lance le travail.
 
-**Assembler** ouvre l'éditeur. Choisissez une pièce, puis déplacez les poignées ou saisissez sa
-**Position**, sa **Rotation** et sa **Taille** (les outils sont **Déplacer**, **Tourner** et
-**Taille**, avec **Miroir**, **Poser au sol**, **Remettre à zéro**, **Tout voir**, et les vues
-**Profil** et **Dessus**). Il faut au moins deux pièces en 3D. **Fusionner en un modèle** les
-fusionne en un seul modèle, avec une seule texture. Le résultat porte la mention **Assemblé**.
+**Assembler** place les pièces, puis ouvre l'éditeur. Vous pouvez regarder ailleurs pendant le
+placement : l'éditeur s'ouvre quand vous revenez au personnage, et **Reprendre l’assemblage** le
+rouvre plus tard. Choisissez une pièce, puis déplacez les poignées ou saisissez sa **Position**, sa
+**Rotation** et sa **Taille** (les outils sont **Déplacer**, **Tourner** et **Taille**, avec
+**Miroir**, **Poser au sol**, **Remettre à zéro**, **Tout voir**, et les vues **Profil** et
+**Dessus**). Il faut au moins deux pièces en 3D. **Fusionner en un modèle** les fusionne en un seul
+modèle, avec une seule texture. Le résultat porte la mention **Assemblé**.
 
 ## La bibliothèque
 

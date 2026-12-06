@@ -2,6 +2,7 @@ import { api } from '../api/client';
 import type { Job, Step } from '../api/types';
 import { applyJob, missingJobs } from '../jobs/reducer';
 import { withStepChoices } from '../models/choices';
+import { placements } from './placements.svelte';
 import { system } from './system.svelte';
 
 let list = $state<Job[]>([]);
@@ -92,6 +93,7 @@ export const jobs = {
   /** Forgets jobs that were deleted, here or from another window. */
   forget(ids: readonly string[]) {
     for (const id of ids) deleted.add(id);
+    placements.forgetJobs(ids);
     const selected = list.find((job) => job.id === selectedId);
     list = list.filter((job) => !ids.includes(job.id));
     if (!selected || !ids.includes(selected.id)) return;

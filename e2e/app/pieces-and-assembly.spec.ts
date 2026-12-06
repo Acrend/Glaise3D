@@ -4,6 +4,7 @@ import {
   openGenerate,
   screenshot,
   showEdit,
+  showHistory,
   watchForErrors,
 } from "./helpers";
 
@@ -118,13 +119,12 @@ test("the front and back of a new character can both be opened", async ({
 
 test("two pieces can be modeled, placed, moved, and merged into an assembled version", async ({
   page,
+  request,
 }, testInfo) => {
   test.setTimeout(120_000);
   const errors = watchForErrors(page);
-  const result = await generateMaster(
-    page,
-    `A clay adventurer ${testInfo.project.name} ${Date.now()}`,
-  );
+  const prompt = `A clay adventurer ${testInfo.project.name} ${Date.now()}`;
+  const result = await generateMaster(page, prompt);
   const edit = await showEdit(page);
   const pieces = edit.getByRole("region", { name: "Parts", exact: true });
   await pieces.getByRole("button", { name: "Split into parts" }).click();
@@ -144,8 +144,41 @@ test("two pieces can be modeled, placed, moved, and merged into an assembled ver
   ).toHaveCount(2, { timeout: 60_000 });
   await pieces.scrollIntoViewIfNeeded();
   await screenshot(page, testInfo, "37-pieces-2-ready");
+
+  // The placement survives leaving the card while it runs: its request is held while the user
+  // opens a piece, then the user comes back to the character and finds the editor open.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let placementsSent = 0;
+  const isPlacement = (sent: { method(): string; url(): string; postDataJSON(): unknown }) =>
+    sent.method() === "POST" &&
+    sent.url().endsWith("/api/v1/jobs") &&
+    (sent.postDataJSON() as { task?: string } | null)?.task === "assembly.place";
+  await page.route("**/api/v1/jobs", async (route) => {
+    if (isPlacement(route.request())) {
+      placementsSent += 1;
+      await held;
+    }
+    await route.continue();
+  });
   await pieces.getByRole("button", { name: "Assemble", exact: true }).click();
+  await pieces.getByTestId("piece-tile").first().locator(".piece-open").click();
+  const created = page.waitForResponse((answer) => isPlacement(answer.request()));
+  release();
+  const placeId = ((await (await created).json()) as { id: string }).id;
+  await expect
+    .poll(async () => (await (await request.get(`/api/v1/jobs/${placeId}`)).json()).state)
+    .toBe("succeeded");
+  await page.unroute("**/api/v1/jobs");
+  await showHistory(page);
+  await page
+    .getByRole("region", { name: "History" })
+    .getByRole("button", { name: new RegExp(`Image ${prompt}`) })
+    .click();
   const assembly = page.getByRole("dialog", { name: "Assemble", exact: true });
+  if (!(await assembly.isVisible())) await showEdit(page);
+  await expect(assembly).toBeVisible();
+  expect(placementsSent).toBe(1);
   const merge = assembly.getByRole("button", { name: "Merge into one model" });
   await expect(merge).toBeEnabled({ timeout: 30_000 });
   await assembly
