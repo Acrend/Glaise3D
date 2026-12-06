@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommercialUse, Job, ModelDescriptor, WorkerInfo } from '../api/types';
-import { lineLicence } from './licence';
+import { assemblySources, lineLicence, resultUse } from './licence';
 
 function job(id: string, worker: string, task: string, parent?: string): Job {
   return { id, task, params: {}, state: 'succeeded', worker, created_at: 1, creation: 'p', parent };
@@ -93,5 +93,126 @@ describe('lineLicence', () => {
     const a = job('a', 'rig', 'rig.generate', 'b');
     const b = job('b', 'rig', 'rig.generate', 'a');
     expect(lineLicence(a, [a, b], workers)?.use).toBe('allowed');
+  });
+});
+
+// An assembled character: its picture is its parent, its pieces come from two other creations
+// (a picture of the piece, then its 3D model) and its block from a model of its own picture.
+// No worker is declared for the assembly: it has no model, so its jobs add nothing by themselves.
+function assembly(shapeUse: CommercialUse, pieceUse: CommercialUse = 'allowed') {
+  const all = [
+    worker('image', 'image.generate', model('flux', 'allowed')),
+    worker('pieces', 'image.pieces', model('qwen', pieceUse)),
+    worker('shape', 'shape.generate', model('trellis', shapeUse))
+  ];
+  const knight = job('knight', 'image', 'image.generate');
+  const block = job('block', 'shape', 'shape.generate', 'knight');
+  const helmetPicture = job('helmet', 'pieces', 'image.pieces');
+  const helmetModel = job('helmet-3d', 'shape', 'shape.generate', 'helmet');
+  const swordPicture = job('sword', 'pieces', 'image.pieces');
+  const swordModel = job('sword-3d', 'shape', 'shape.generate', 'sword');
+  const merged: Job = {
+    ...job('merged', 'assembly', 'assembly.merge', 'knight'),
+    params: {
+      master: 'jobs/knight/image.png',
+      block: 'jobs/block/model.glb',
+      pieces: [
+        { model: 'jobs/helmet-3d/model.glb', cutout: 'jobs/helmet-3d/cut_out.png', role: 'worn' },
+        { model: 'jobs/sword-3d/model.glb', role: 'held' }
+      ]
+    }
+  };
+  const pieces = [helmetPicture, helmetModel, swordPicture, swordModel];
+  return { all, knight, block, pieces, merged, helmetModel, helmetPicture, swordModel };
+}
+
+describe('assemblySources', () => {
+  it('names each job an assembly reads a file of, once', () => {
+    const { merged, knight } = assembly('allowed');
+    expect(assemblySources(merged)).toEqual(['knight', 'block', 'helmet-3d', 'sword-3d']);
+    expect(assemblySources(knight)).toEqual([]);
+  });
+
+  it('ignores parameters that are not paths of job files', () => {
+    const odd = { ...job('odd', 'assembly', 'assembly.place'), params: { pieces: [3, null, {}] } };
+    expect(assemblySources(odd)).toEqual([]);
+    expect(assemblySources({ ...odd, params: { block: 'imports/a.glb', pieces: 'none' } })).toEqual(
+      []
+    );
+  });
+});
+
+describe('lineLicence of an assembled character', () => {
+  it('reads conditional and names the shape model that made the pieces', () => {
+    const { all, knight, block, pieces, merged } = assembly('conditional');
+    const answer = lineLicence(merged, [knight, block, ...pieces, merged], all);
+    expect(answer?.use).toBe('conditional');
+    expect(answer?.model.id).toBe('trellis');
+  });
+
+  it('reads forbidden when the picture of one piece was drawn by a forbidden model', () => {
+    const { all, knight, block, pieces, merged, helmetPicture } = assembly('allowed', 'forbidden');
+    const answer = lineLicence(merged, [knight, block, ...pieces, merged], all);
+    expect(answer?.use).toBe('forbidden');
+    expect(answer?.model.id).toBe('qwen');
+    expect(answer?.from).toBe(helmetPicture);
+  });
+
+  it('counts the pieces under a rig made from the assembled model', () => {
+    const { all, knight, block, pieces, merged } = assembly('conditional');
+    const rigged = job('rigged', 'rig', 'rig.generate', 'merged');
+    const rigWorker = worker('rig', 'rig.generate', model('skin', 'allowed'));
+    const answer = lineLicence(
+      rigged,
+      [knight, block, ...pieces, merged, rigged],
+      [...all, rigWorker]
+    );
+    expect(answer?.use).toBe('conditional');
+    expect(answer?.model.id).toBe('trellis');
+  });
+});
+
+describe('resultUse', () => {
+  const none = new Set<string>();
+
+  it('is the licence of the line, and sure, when every job is known', () => {
+    const answer = resultUse(clip, line, workers, none);
+    expect(answer.licence?.use).toBe('forbidden');
+    expect(answer.unknown).toEqual([]);
+    expect(answer.unsure).toBe(false);
+  });
+
+  it('asks for the jobs of the pieces, then for the pictures they were made from', () => {
+    const { all, knight, block, merged, helmetModel, swordModel } = assembly('conditional');
+    const first = resultUse(merged, [knight, block, merged], all, none);
+    expect(first.unknown).toEqual(['helmet-3d', 'sword-3d']);
+    const second = resultUse(merged, [knight, block, merged, helmetModel, swordModel], all, none);
+    expect(second.unknown).toEqual(['helmet', 'sword']);
+  });
+
+  it('does not claim "allowed" while a piece is not known, and says so once it is lost', () => {
+    const { all, knight, merged } = assembly('conditional');
+    const loading = resultUse(merged, [knight, merged], all, none);
+    expect(loading.licence).toBeNull();
+    expect(loading.unsure).toBe(false);
+    const lost = resultUse(merged, [knight, merged], all, new Set(['sword-3d']));
+    expect(lost.licence).toBeNull();
+    expect(lost.unsure).toBe(true);
+  });
+
+  it('keeps a restriction already found when a piece is lost', () => {
+    const { all, knight, block, pieces, merged, swordModel } = assembly('conditional');
+    const known = [knight, block, ...pieces, merged].filter((one) => one !== swordModel);
+    const answer = resultUse(merged, known, all, new Set(['sword-3d']));
+    expect(answer.licence?.use).toBe('conditional');
+    expect(answer.unsure).toBe(true);
+  });
+
+  it('is sure of "forbidden" whatever is missing: nothing is stricter', () => {
+    const { all, knight, pieces, merged, swordModel } = assembly('allowed', 'forbidden');
+    const known = [knight, ...pieces, merged].filter((one) => one !== swordModel);
+    const answer = resultUse(merged, known, all, new Set(['block', 'sword-3d']));
+    expect(answer.licence?.use).toBe('forbidden');
+    expect(answer.unsure).toBe(false);
   });
 });

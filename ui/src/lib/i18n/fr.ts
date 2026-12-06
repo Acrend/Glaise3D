@@ -706,6 +706,8 @@ const fr: Messages = {
   detailsMeasure: 'Coût mesuré',
   detailsUse: 'Usage de ce résultat',
   detailsUseFrom: 'À cause de {model}',
+  detailsUseUnsure:
+    'Un modèle qui a contribué à ce résultat n’est pas connu (une pièce a peut-être été supprimée) : sa licence peut restreindre davantage l’usage.',
   measureDuration: 'Durée',
   measureVram: 'Pic de mémoire GPU',
   measureRam: 'Pic de RAM',
@@ -713,6 +715,7 @@ const fr: Messages = {
   commercialAllowed: 'Usage commercial : autorisé',
   commercialConditional: 'Usage commercial : sous conditions',
   commercialForbidden: 'Usage commercial : interdit',
+  commercialUnknown: 'Usage commercial : inconnu',
   licenceLink: 'Lire la licence',
   modelImported: 'Cette image a été apportée par vous : aucun modèle ne l’a créée.',
   modelFreeAssembly: 'L’assemblage n’utilise aucun modèle d’IA.',
