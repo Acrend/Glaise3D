@@ -16,6 +16,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 60_000,
+  // A simulated 3D model takes a few seconds, more on a slow CI machine: the default five
+  // seconds of an expectation failed there by a hair. The tests check behaviour, not speed.
+  expect: { timeout: 15_000 },
   globalSetup: './app/wait-for-app.ts',
   use: {
     baseURL: appUrl,
