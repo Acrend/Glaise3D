@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -38,6 +39,59 @@ def test_yaw_matches_the_prototype_on_a_rotated_symmetric_cloud(
     assert math.degrees(yaw) == pytest.approx(np.clip(-turned, -52, 52), abs=0.25)
     assert yaw == pytest.approx(expected, abs=1e-14)
     assert scores == {"score": score, "median_score": median_score, "confident": True}
+
+
+def test_what_hangs_low_does_not_turn_a_symmetric_body():
+    # A character whose body and legs face the camera, with two tails generated low on either
+    # side, symmetric about a plane turned by 30 degrees: the prototype's search followed the
+    # tails. Measured on a real fox, the body was the better guide.
+    rng = np.random.default_rng(7)
+    body = asymmetric_in_depth(rng)
+    body = body[body[:, 1] > -0.2] * np.array([1.0, 0.9, 1.0]) + np.array([0.0, 0.4, 0.0])
+    legs = np.column_stack(
+        [rng.normal(0.15, 0.03, 600), rng.uniform(-1, -0.2, 600), rng.normal(0, 0.03, 600)]
+    )
+    legs = np.vstack([legs, legs * np.array([-1, 1, 1])])
+    # Each tail about half as large as the body, as on the fox.
+    tail = np.column_stack(
+        [rng.normal(0.75, 0.12, 700), rng.normal(-0.75, 0.1, 700), rng.normal(-0.35, 0.1, 700)]
+    )
+    tails = rotate_y(np.vstack([tail, tail * np.array([-1, 1, 1])]), math.radians(30))
+    yaw, scores = symmetry_yaw(np.vstack([body, legs, tails]))
+    assert scores["confident"]
+    assert abs(math.degrees(yaw)) <= 1
+
+
+def test_a_plane_of_the_upper_part_alone_does_not_turn_the_model():
+    # A large lower part symmetric about a plane turned by 15 degrees, under a smaller upper part
+    # symmetric about one turned the other way by 30: the prototype's measure finds the upper
+    # plane worse than a typical angle, so the lower one decides, as in the prototype.
+    def slab(rng, count, height, angle):
+        y = rng.uniform(-0.2, 0.2, count)
+        x = rng.uniform(0.06, 0.45, count)
+        z = 3 * (0.2 * y + 0.26 * np.abs(y) + rng.exponential(0.075, count))
+        half = np.column_stack([x, y + height, z])
+        return rotate_y(np.vstack([half, half * np.array([-1, 1, 1])]), math.radians(angle))
+
+    rng = np.random.default_rng(42)
+    yaw, scores = symmetry_yaw(np.vstack([slab(rng, 300, 0, 15), slab(rng, 100, 1, -30)]))
+    assert scores["confident"]
+    assert scores["score"] < scores["median_score"]
+    assert math.degrees(yaw) == pytest.approx(-15, abs=0.25)
+
+
+def test_a_flat_mesh_is_straightened_as_in_the_prototype():
+    # Every face at one height leaves the upper part empty: it must not take part in the search.
+    x, z = np.meshgrid(np.linspace(-1, 1, 41), np.linspace(-2, 2, 31))
+    centres = np.column_stack([x.ravel(), np.zeros(x.size), z.ravel()])
+    corners = np.array([[-0.01, 0, -0.01], [0.01, 0, -0.01], [0.0, 0, 0.02]])
+    positions = (centres[:, None, :] + corners).reshape(-1, 3)
+    faces = np.arange(len(positions)).reshape(-1, 3)
+    normals = np.tile([0.0, 1.0, 0.0], (len(positions), 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, _, yaw = straighten_mesh(positions, normals, faces)
+    assert yaw == 0.0
 
 
 def test_a_rotationally_symmetric_cylinder_keeps_zero_yaw():
