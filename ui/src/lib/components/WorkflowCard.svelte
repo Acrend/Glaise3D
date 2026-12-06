@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { diskSize, fileLabels } from '../models/presentation';
-  import type { Workflow } from '../models/workflows';
+  import { leftToDownloadMb, type Workflow } from '../models/workflows';
   import { choices } from '../state/choices.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -101,6 +101,7 @@
 
   <ul>
     {#each workflow.models as { model, files, state, fetch } (model.id)}
+      {@const left = leftToDownloadMb(model, files)}
       <li data-state={state}>
         <div class="model">
           <span
@@ -112,8 +113,8 @@
           <span class="model-name">{model.title}</span>
           {#if files && state === 'complete'}
             <span class="size num">{diskSize(files.disk_mb)}</span>
-          {:else if model.download_mb != null}
-            <span class="size num">{diskSize(model.download_mb)}</span>
+          {:else if left !== undefined}
+            <span class="size num">{diskSize(left)}</span>
           {:else}
             <span class="size">{t('filesSizeUnknown')}</span>
           {/if}

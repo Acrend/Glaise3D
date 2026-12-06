@@ -79,6 +79,24 @@ export function modelEntry(worker: WorkerInfo, model: ModelDescriptor) {
 
 export type ModelEntry = ReturnType<typeof modelEntry>;
 
+/**
+ * Mebibytes still to fetch before a model is complete, or undefined when it cannot be told.
+ *
+ * The files on disk count those the model shares with another one (a quantized variant reads
+ * the encoder of its full model), so a variant whose base is installed is left with its own
+ * file only. The declared size is an estimate: when the cache of an unfinished download is
+ * already larger, nothing sensible can be said.
+ */
+export function leftToDownloadMb(
+  model: Pick<ModelDescriptor, 'download_mb'>,
+  files: { state: FilesState; disk_mb: number } | undefined
+): number | undefined {
+  if (files?.state === 'complete') return 0;
+  if (model.download_mb == null) return undefined;
+  const left = model.download_mb - (files?.disk_mb ?? 0);
+  return left > 0 ? left : undefined;
+}
+
 export function catalogue(workers: readonly WorkerInfo[]) {
   return workers.flatMap((worker) =>
     (worker.manifest?.models ?? []).map((model) => ({
@@ -185,10 +203,8 @@ export function resolveWorkflows(workers: readonly WorkerInfo[]) {
     const { selected, models, schemaOnly } = resolved;
     const needed = models.filter(({ state }) => state === 'missing' || state === 'partial');
     const remaining = needed.reduce<number | undefined>((total, { model, files }) => {
-      if (total === undefined || model.download_mb == null) return undefined;
-      const left = model.download_mb - (files?.disk_mb ?? 0);
-      // The declared estimate can be smaller than the cache of an unfinished download.
-      return left > 0 ? total + left : undefined;
+      const left = leftToDownloadMb(model, files);
+      return total === undefined || left === undefined ? undefined : total + left;
     }, 0);
 
     return [
