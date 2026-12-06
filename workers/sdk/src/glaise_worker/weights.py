@@ -16,6 +16,7 @@ its own dependencies, and its manifest and unit tests still run without it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -111,18 +112,29 @@ def snapshot_dir(repo: Repo, revision: str) -> Path:
     return repo_dir(repo) / "snapshots" / revision
 
 
-def _record_path(repo: Repo) -> Path:
-    return hub_cache().parent / "glaise" / (repo.id.replace("/", "--") + ".json")
-
-
 def _wanted_key(repo: Repo) -> dict[str, list[str]]:
     return {"folders": list(repo.folders), "files": list(repo.files)}
 
 
+def _legacy_record_path(repo: Repo) -> Path:
+    """Where the record was when a repository had one record, whatever was wanted from it."""
+    return hub_cache().parent / "glaise" / (repo.id.replace("/", "--") + ".json")
+
+
+def _record_path(repo: Repo) -> Path:
+    """One record per selection: two models may want different files of the same repository."""
+    key = json.dumps(_wanted_key(repo), sort_keys=True).encode("utf-8")
+    name = repo.id.replace("/", "--") + "--" + hashlib.sha256(key).hexdigest()[:12] + ".json"
+    return hub_cache().parent / "glaise" / name
+
+
 def _read_record(repo: Repo) -> Listing | None:
     """The saved list of wanted files, unless it was written for another selection or revision."""
+    path = _record_path(repo)
+    if not path.exists():
+        path = _legacy_record_path(repo)
     try:
-        data = json.loads(_record_path(repo).read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         if data["wanted"] != _wanted_key(repo):
             return None
         if repo.revision is not None and data["revision"] != repo.revision:
@@ -197,7 +209,10 @@ def delete_repos(repos: Sequence[Repo]) -> None:
     for repo in repos:
         with suppress(FileNotFoundError):
             shutil.rmtree(repo_dir(repo))
-        _record_path(repo).unlink(missing_ok=True)
+        prefix = repo.id.replace("/", "--")
+        for record in (hub_cache().parent / "glaise").glob(prefix + "*.json"):
+            if record.name == prefix + ".json" or record.name.startswith(prefix + "--"):
+                record.unlink(missing_ok=True)
 
 
 def _bytes_on_disk(repo: Repo, revision: str, wanted: list[RepoFile]) -> int:

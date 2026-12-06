@@ -328,7 +328,14 @@ class Engine:
         def delete() -> None:
             if self._resident == model and self._placement != "none":
                 raise ApiError(409, "conflict", "unload the model before deleting its files")
-            weights.delete_repos(model.repos)
+            # A repository is one folder on disk: what another model also reads stays.
+            shared = {
+                repo.id
+                for other in self.worker.models
+                if other is not model
+                for repo in other.repos
+            }
+            weights.delete_repos([repo for repo in model.repos if repo.id not in shared])
 
         return self._exclusive_operation(delete)
 

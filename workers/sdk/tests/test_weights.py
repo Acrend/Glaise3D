@@ -516,3 +516,15 @@ def test_without_a_token_the_hub_library_finds_the_environment_by_itself(recordi
     hub.list_files(Repo("o/m"))
     hub.download(Repo("o/m"), "a.json", "rev")
     assert recording_hub_library == [("list", None), ("download", None)]
+
+
+def test_two_selections_of_one_repository_keep_their_own_records(tmp_path):
+    whole = weights.Repo("o/first")
+    part = weights.Repo("o/first", files=("b.bin",))
+    hub = FakeHub()
+    weights.ensure(make_job(tmp_path)[0], [whole], hub)
+    weights.ensure(make_job(tmp_path)[0], [part], hub)
+    assert weights.find_local(whole) is not None
+    assert weights.find_local(part) is not None
+    weights.delete_repos([part])
+    assert weights.find_local(whole) is None

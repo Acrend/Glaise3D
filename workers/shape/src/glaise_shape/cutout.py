@@ -49,7 +49,7 @@ RMBG = Model(
         Repo(
             "briaai/RMBG-2.0",
             files=FILES,
-            revision="5df4c9c76d8170882c34f6986e848ee07fd0ba43",
+            revision="6a88d6a65119856a743be87ec1e6bee6f08e1f93",
             access_url=RMBG_URL,
         ),
     ),
