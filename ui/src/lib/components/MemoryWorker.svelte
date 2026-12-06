@@ -38,6 +38,11 @@
   const amount = $derived(
     where === 'gpu' ? status?.memory?.vram_used_mb : status?.memory?.ram_used_mb
   );
+  // A worker may report no figure for what it holds (0 or nothing): the model's declared need,
+  // marked as an estimate, then says more than "0 GB".
+  const estimate = $derived(
+    where === 'gpu' ? model?.memory.vram_mb : model?.parked_ram_mb || model?.memory.ram_mb
+  );
   const file = $derived(status?.files?.find((entry) => entry.model === model?.id));
   const digits = $derived(new Intl.NumberFormat(language.current, { maximumFractionDigits: 1 }));
   const working = $derived(!!status?.busy || pending);
@@ -86,7 +91,11 @@
     {/if}
   </div>
   {#if loaded}
-    {#if amount !== undefined}<span class="row-size num">{size(amount)}</span>{/if}
+    {#if amount}
+      <span class="row-size num">{size(amount)}</span>
+    {:else if estimate}
+      <span class="row-size num">{t('memoryEstimate', { size: size(estimate) })}</span>
+    {/if}
     <div class="row-actions">
       {#if where === 'gpu'}
         <button

@@ -65,7 +65,7 @@
   }
 </script>
 
-<div class="bar">
+<div class="preset-bar">
   <PresetButtons {items} {active} {legend} {variant} showCustom={variant === 'cards'} {onpick} />
   {#if mode === 'idle'}
     <div class="manage">
@@ -120,7 +120,7 @@
 </div>
 
 <style>
-  .bar {
+  .preset-bar {
     display: grid;
     gap: var(--space-2);
     min-width: 0;
