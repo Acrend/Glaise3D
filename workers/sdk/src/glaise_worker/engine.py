@@ -453,6 +453,8 @@ class Engine:
             return False
         if resident is not None and resident != model and placement != "none":
             self._lose_model()  # another model occupies the worker: it leaves first
+            # The peak of the job is what its own model needs, not what the one before held.
+            self._reset_vram_peak()
         job._enter_phase(0.0, share, stage="loading")
         job.progress("loading", LOADING_LABEL)
         try:
