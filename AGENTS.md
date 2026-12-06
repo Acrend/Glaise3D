@@ -44,6 +44,7 @@ exists.
 | `docker/`, `compose.yaml` | The application image and the plain `docker compose up`, which pulls the released image |
 | `compose.build.yaml` | Overlay on `compose.yaml` that builds the application image from the sources |
 | `docker/workers/` | Images of the real model workers (GPU), built from the repository root |
+| `docker/archive.Dockerfile`, `packaging/linux/` | The Linux archive (static control plane, interface, demo launcher), attached to each release |
 | `compose.gpu.yaml` | Overlay on `compose.yaml` that swaps the simulated workers for the real ones (released images) |
 | `compose.gpu.build.yaml` | Overlay on `compose.gpu.yaml` that builds the six worker images from the sources |
 | `docs/` | Documentation site (Astro Starlight): configuration and a small link plugin |
@@ -85,6 +86,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
 | `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
+| `task package:linux` / `task test:archive` | Build the Linux archive into `data/dist/`, then try it in a bare Alpine container |
 | `task fmt` | Format Rust, interface and Python sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |
 | `task cargo -- <args>` | Run cargo in the toolchain container |

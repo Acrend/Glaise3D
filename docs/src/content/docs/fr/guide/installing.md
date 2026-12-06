@@ -54,6 +54,26 @@ Avec Task, `task up` fait la même chose, et `task up:release` démarre les imag
 lieu de construire. La première construction prend quelques minutes. Ouvrez ensuite
 <http://localhost:7900>.
 
+### La démo sans Docker, sous Linux
+
+Chaque release porte aussi la démo sous forme d'archive pour Linux en `x86_64` et en `aarch64`
+(ARM) : le plan de contrôle, l'interface et les workers simulés, en binaires statiques qui
+tournent sur n'importe quelle distribution. Rien d'autre n'est nécessaire, pas même Docker.
+
+```sh
+# Prenez l'archive de votre architecture (uname -m) sur la page des releases, puis :
+sha256sum -c glaise3d-X.Y.Z-linux-x86_64.tar.gz.sha256
+tar -xzf glaise3d-X.Y.Z-linux-x86_64.tar.gz
+glaise3d-X.Y.Z-linux-x86_64/glaise-demo
+```
+
+Ouvrez ensuite <http://127.0.0.1:7900> ; Ctrl-C l'arrête. Sa bibliothèque est gardée dans
+`~/.local/share/glaise3d-demo`, à part de la vraie. `glaise-demo` lit `GLAISE_LISTEN`,
+`GLAISE_DATA_DIR`, `GLAISE_DEMO_PORT` (le premier des six ports locaux des workers simulés, 7911
+par défaut) et `GLAISE_MOCK_SPEED`. Les vrais workers ne sont pas encore dans l'archive : ils
+tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sources,
+`task package:linux` construit l'archive dans `data/dist/` et `task test:archive` l'essaie.
+
 ## Les vrais workers, avec un GPU NVIDIA
 
 `compose.gpu.yaml` est une surcouche : elle remplace les workers simulés par les vrais (FLUX.2 klein

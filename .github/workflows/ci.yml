@@ -159,12 +159,40 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The Linux archive, built on each architecture it is released for and tried in a bare Alpine
+  # container (no glibc, nothing installed). The release builds it the same way.
+  archive:
+    name: archive (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Build the archive
+        run: task package:linux
+      - name: Unpack it and run the demo from it
+        run: task test:archive
+
   # The status of this workflow that branch protection requires. It fails when any job above
   # failed or was cancelled, and passes when they succeeded or were skipped.
   ok:
     name: ok
     if: ${{ always() }}
-    needs: [lint, rust, ui, python, app, docs]
+    needs: [lint, rust, ui, python, app, docs, archive]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

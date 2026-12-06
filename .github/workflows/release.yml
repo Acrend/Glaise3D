@@ -1,6 +1,7 @@
 # A release is a tag: vX.Y.Z, pushed by the owner of the repository on a commit of main.
-# This workflow checks the tag, builds and publishes the seven images, then creates the GitHub
-# release with notes generated from the pull requests merged since the previous tag.
+# This workflow checks the tag, builds and publishes the seven images, builds the Linux archives,
+# then creates the GitHub release with notes generated from the pull requests merged since the
+# previous tag, and the archives attached.
 # Nothing here creates a tag: only a person does (.github/rulesets/tags.json).
 # Process: docs/src/content/docs/contributing/releases.md
 name: Release
@@ -46,21 +47,65 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
 
-  # Last, so that a published release always has its images.
+  # The control plane, the interface and the demo as one .tar.gz per architecture, built on a
+  # runner of that architecture and tried before it is attached (docker/archive.Dockerfile).
+  archives:
+    name: archive (${{ matrix.arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+      # The sources say 0.0.0: a released archive is named after, and reports, the version of its tag.
+      - name: Write the version of the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: printf '%s\n' "${TAG#v}" > version.txt
+      - name: Build the archive
+        run: task package:linux
+      - name: Unpack it and run the demo from it
+        run: task test:archive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.arch }}
+          path: data/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Last, so that a published release always has its images and its archives.
   release:
     name: release
-    needs: [check, images]
+    needs: [check, images, archives]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write # create the GitHub release
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
       - name: Create the release with generated notes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          set -- "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          set -- "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes dist/*
           # A tag such as v1.0.0-rc.1 is a pre-release: it does not become "latest".
           case "$TAG" in *-*) set -- "$@" --prerelease ;; esac
           gh release create "$@"

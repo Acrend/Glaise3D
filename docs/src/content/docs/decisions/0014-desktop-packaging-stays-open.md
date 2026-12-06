@@ -5,7 +5,7 @@ sidebar:
   label: "0014 Desktop packaging"
 ---
 
-**Status:** Accepted (deferred on purpose) · **Date:** 2026-12-04
+**Status:** Superseded by [0037](0037-linux-packages-come-first-and-stay-small.md) · **Date:** 2026-12-04
 
 ## Context
 

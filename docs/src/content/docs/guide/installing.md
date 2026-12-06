@@ -50,6 +50,26 @@ docker compose -f compose.yaml -f compose.build.yaml up --build
 With Task, `task up` does the same, and `task up:release` starts the released images instead of
 building. The first build takes a few minutes. Then open <http://localhost:7900>.
 
+### The demo without Docker, on Linux
+
+Each release also carries the demo as an archive for Linux on `x86_64` and on `aarch64` (ARM):
+the control plane, the interface and the simulated workers, as static binaries that run on any
+distribution. Nothing else is needed, not even Docker.
+
+```sh
+# Pick the archive of your architecture (uname -m) on the releases page, then:
+sha256sum -c glaise3d-X.Y.Z-linux-x86_64.tar.gz.sha256
+tar -xzf glaise3d-X.Y.Z-linux-x86_64.tar.gz
+glaise3d-X.Y.Z-linux-x86_64/glaise-demo
+```
+
+Then open <http://127.0.0.1:7900>; Ctrl-C stops it. Its library is kept in
+`~/.local/share/glaise3d-demo`, apart from the real one. `glaise-demo` reads `GLAISE_LISTEN`,
+`GLAISE_DATA_DIR`, `GLAISE_DEMO_PORT` (the first of six local ports for the simulated workers,
+7911 by default) and `GLAISE_MOCK_SPEED`. The real workers are not in the archive yet: they still
+run as container images, described below. From the sources, `task package:linux` builds the archive
+into `data/dist/` and `task test:archive` tries it.
+
 ## The real workers, with an NVIDIA GPU
 
 `compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2 klein

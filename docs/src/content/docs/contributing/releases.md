@@ -22,7 +22,8 @@ of the repository pushes it. The decision is recorded in
    ```
 
 3. The `Release` workflow checks the tag (its name, who pushed it, that it is on `main`), builds
-   and publishes the seven images, then creates the GitHub release. Its notes are generated from
+   and publishes the seven images, builds the two Linux archives, then creates the GitHub release
+   with the archives attached. Its notes are generated from
    the pull requests merged since the previous tag.
 
 Nothing else creates a version: no bot, no release pull request, no button.
@@ -61,6 +62,11 @@ last tag.
 - The tag and the GitHub release with its notes.
 - Seven container images on `ghcr.io/acrend`, tagged `X.Y.Z`, `X.Y` and `latest` (the version
   alone for a pre-release).
+- Two Linux archives attached to the release, `glaise3d-X.Y.Z-linux-x86_64.tar.gz` and
+  `glaise3d-X.Y.Z-linux-aarch64.tar.gz`, each with its `.sha256`: the control plane, the interface
+  and the demo, as static binaries ([ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md)).
+  Each is built on a runner of its architecture and tried in a bare Alpine container before the
+  release is created.
 
 The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`) from the
 tagged commit, before the release is created: a published release always has its images. The

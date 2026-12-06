@@ -21,6 +21,7 @@ flowchart TB
     PY["CI / python<br/>ruff, generated types, tests on two Pythons"]
     A["CI / app<br/>image build, browser tests of the demo"]
     D["CI / docs<br/>build, browser checks, screenshots"]
+    AR["CI / archive<br/>Linux archive on x86_64 and aarch64, demo run from it"]
     OK["CI / ok"]
     L --> OK
     RS --> OK
@@ -28,12 +29,13 @@ flowchart TB
     PY --> OK
     A --> OK
     D --> OK
+    AR --> OK
   end
   subgraph main["On every push to main"]
     P["Pages<br/>build and deploy the site"]
   end
   subgraph tag["When the owner pushes a tag vX.Y.Z"]
-    R["Release<br/>check the tag, publish the images,<br/>create the release"]
+    R["Release<br/>check the tag, publish the images,<br/>build the Linux archives, create the release"]
   end
   pr -- "squash-merge" --> main
   main -- "tag" --> tag
@@ -43,10 +45,10 @@ flowchart TB
 
 | Workflow | Trigger | What it does | Local equivalent |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both | `task ci` |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it | `task ci` |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
-| `release.yml` | A tag `vX.Y.Z` pushed by the owner | Checks the tag, publishes the images, creates the release | `scripts/check-release-tag.sh` for the check |
+| `release.yml` | A tag `vX.Y.Z` pushed by the owner | Checks the tag, publishes the images, builds and tries the Linux archives, creates the release with them | `scripts/check-release-tag.sh` for the check, `task package:linux test:archive` for an archive |
 | `images.yml` | Called by `release.yml`, or started by hand with a tag | Builds the seven images and publishes them to the GitHub Container Registry | none |
 | `security.yml` | Pull requests, pushes to `main`, weekly | Reports secrets in the history, known vulnerabilities and the bill of materials. Never fails, not a required status | `task security` |
 | `links.yml` | Weekly | Checks external links | `task lint:links:external` |
