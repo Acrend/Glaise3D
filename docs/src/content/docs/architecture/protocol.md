@@ -113,7 +113,8 @@ and `live` otherwise.
 
 The budget is chosen, configured or detected, in that order. Detection uses the first GPU report
 and Linux's available RAM, counts the memory held by workers, and leaves reserves for the rest
-of the system. Clearing a saved choice restores the configured limits or takes a fresh reading.
+of the system. A simulated GPU comes with 64 GiB of simulated RAM, so that the demo runs the same
+on any machine. Clearing a saved choice restores the configured limits or takes a fresh reading.
 See [ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md).
 
 The worker and model management routes return 404 for an unknown name or identifier and

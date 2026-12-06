@@ -61,7 +61,7 @@ services:
       GLAISE_PUBLISHED_ADDRESS: ${GLAISE_BIND:-127.0.0.1}
       GLAISE_ACCESS_TOKEN: ${GLAISE_ACCESS_TOKEN:-}
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
-      # With both variables unset, detect from the simulated GPU and the host's available RAM.
+      # With both variables unset, detect from the simulated GPU and its simulated 64 GiB of RAM.
       GLAISE_VRAM_BUDGET_MB:
       GLAISE_RAM_BUDGET_MB:
       GLAISE_PROTOTYPE_LIBRARY: /prototype

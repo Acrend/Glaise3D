@@ -55,7 +55,11 @@ impl Memory {
 
     pub fn detect(&mut self, entries: &[Entry]) {
         let reports = entries.iter().filter_map(|entry| entry.status.as_ref()?.memory.as_ref());
-        let Some(gpu) = reports.clone().find_map(|memory| memory.gpu.as_ref()) else {
+        let card = entries.iter().find_map(|entry| {
+            let gpu = entry.status.as_ref()?.memory.as_ref()?.gpu.as_ref()?;
+            Some((gpu, entry.manifest.as_ref().is_some_and(|manifest| manifest.simulated)))
+        });
+        let Some((gpu, simulated)) = card else {
             // A reset during an outage will detect again when a card answers.
             self.seen = None;
             self.detected = None;
@@ -66,7 +70,9 @@ impl Memory {
             (vram.saturating_add(report.vram_used_mb), ram.saturating_add(report.ram_used_mb))
         });
         let GpuReport { name, vram_total_mb, vram_free_mb } = gpu;
-        let ram = machine_ram();
+        // A simulated card comes with simulated RAM: the demo must run the same on a laptop
+        // and on a workstation, and its jobs allocate nothing of what their models announce.
+        let ram = if simulated { SIMULATED_RAM } else { machine_ram() };
         let seen = Machine {
             vram_total_mb: Some(*vram_total_mb),
             vram_free_mb: *vram_free_mb,
@@ -86,6 +92,10 @@ struct Ram {
     total: Option<u32>,
     available: Option<u32>,
 }
+
+/// The RAM of the machine that goes with a simulated GPU, all of it available.
+const SIMULATED_RAM: Ram = Ram { total: Some(SIMULATED_RAM_MB), available: Some(SIMULATED_RAM_MB) };
+const SIMULATED_RAM_MB: u32 = 65_536;
 
 fn machine_ram() -> Ram {
     std::fs::read_to_string("/proc/meminfo")
