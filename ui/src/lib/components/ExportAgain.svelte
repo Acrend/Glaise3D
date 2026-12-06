@@ -57,7 +57,12 @@
         </select>
       </div>
     </div>
-    <ModelOptionsFields task={EXPORT_TASK} {preset} bind:options />
+    <ModelOptionsFields
+      task={EXPORT_TASK}
+      {preset}
+      bind:options
+      onPreset={(next) => (preset = next)}
+    />
     <div>
       <button
         class="btn ghost"

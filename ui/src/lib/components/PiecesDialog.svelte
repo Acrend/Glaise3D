@@ -216,7 +216,10 @@
           <ModelOptionsFields
             task={SHAPE_TASK}
             preset={settings.preset}
+            resolution={settings.resolution}
             bind:options={settings.options}
+            onPreset={(next) => (settings.preset = next)}
+            onResolution={(next) => (settings.resolution = next)}
           />
         {/if}
       </section>

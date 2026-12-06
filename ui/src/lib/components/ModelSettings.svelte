@@ -2,6 +2,7 @@
   import { PRESETS, RESOLUTIONS, type Preset, type Resolution } from '../jobs/params';
   import { PRESET_LABELS } from '../labels';
   import { t } from '../state/language.svelte';
+  import PresetButtons from './PresetButtons.svelte';
 
   let {
     resolution = $bindable(1024),
@@ -11,17 +12,27 @@
   }: { resolution: Resolution; preset: Preset; forRig?: boolean; prefix?: string } = $props();
 
   const presetHint = $derived(`${prefix}preset-hint`);
+  // The names and figures of the prototype's "Finesse de la géométrie".
+  const names = { 512: 'detailFast', 1024: 'detailStandard', 1536: 'detailMaximum' } as const;
+  const items = $derived(
+    RESOLUTIONS.map((option) => ({
+      id: String(option),
+      label: t(names[option]),
+      hint: option === 1536 ? `1536 · ${t('detailMaximumHint')}` : String(option)
+    }))
+  );
 </script>
 
+<PresetButtons
+  {items}
+  active={String(resolution)}
+  legend={t('detailLegend')}
+  showCustom={false}
+  onpick={(picked) => {
+    resolution = RESOLUTIONS.find((option) => String(option) === picked) ?? resolution;
+  }}
+/>
 <div class="grid2">
-  <div class="field">
-    <label class="label" for={`${prefix}resolution`}>{t('resolutionLabel')}</label>
-    <select id={`${prefix}resolution`} bind:value={resolution}>
-      {#each RESOLUTIONS as option (option)}
-        <option value={option}>{option}</option>
-      {/each}
-    </select>
-  </div>
   <div class="field">
     <label class="label" for={`${prefix}preset`}>{t('presetLabel')}</label>
     <select

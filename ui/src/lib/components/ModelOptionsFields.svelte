@@ -8,20 +8,43 @@
     presetTextureSize,
     type ModelOptions
   } from '../jobs/model-settings';
-  import type { Preset } from '../jobs/params';
+  import type { Preset, Resolution } from '../jobs/params';
+  import { CARE_LEVELS, careOf, careSteps } from '../jobs/presets';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import FacesField from './FacesField.svelte';
   import Icon from './Icon.svelte';
+  import ModelPresetBar from './ModelPresetBar.svelte';
+  import PresetButtons from './PresetButtons.svelte';
 
+  // `onPreset` and `onResolution` let the named presets set what the form above keeps (the export
+  // preset, the resolution); a form that has no resolution leaves `resolution` out.
   let {
     task,
     preset,
-    options = $bindable()
-  }: { task: string; preset: Preset; options: ModelOptions } = $props();
+    resolution,
+    options = $bindable(),
+    onPreset,
+    onResolution
+  }: {
+    task: string;
+    preset: Preset;
+    resolution?: Resolution;
+    options: ModelOptions;
+    onPreset: (preset: Preset) => void;
+    onResolution?: (resolution: Resolution) => void;
+  } = $props();
   const id = $props.id();
   const fields = $derived(modelFields(system.schema(task)));
   const digits = $derived(new Intl.NumberFormat(language.current));
-  const heavyFaces = $derived(options.faces !== undefined && options.faces > 500000);
+  const care = $derived(careOf(options.geometrySteps));
+  const careItems = $derived(
+    CARE_LEVELS.map((level) => ({
+      id: level.id,
+      label: t(level.id === 'standard' ? 'careStandard' : 'careThorough'),
+      hint: t('careSteps', { count: level.steps })
+    }))
+  );
   const hasAdvanced = $derived(
     fields.textureSize ||
       fields.smoothing ||
@@ -45,40 +68,34 @@
   }
 </script>
 
+<ModelPresetBar
+  {preset}
+  {resolution}
+  bind:options
+  hasFaces={!!fields.faces}
+  {onPreset}
+  {onResolution}
+/>
 <TaskModelSelect {task} />
 <TaskModelSelect {task} field="cutout" />
 
 {#if fields.faces || fields.normalMap || fields.straighten || fields.reproject || hasAdvanced}
   <div class="model-options">
     {#if fields.faces}
-      <div class="grid2">
-        <div class="field">
-          <label class="label" for={`${id}-count`}>{t('facesTarget')}</label>
-          <select id={`${id}-count`} bind:value={options.count}>
-            <option value="preset">
-              {t('usePreset', { count: digits.format(presetFaces(preset)) })}
-            </option>
-            <option value="custom">{t('facesCustom')}</option>
-          </select>
-        </div>
-        {#if options.count === 'custom'}
-          <div class="field">
-            <label class="label" for={`${id}-faces`}>{t('metaFaces')}</label>
-            <input
-              id={`${id}-faces`}
-              type="number"
-              min={fields.faces.min}
-              max={fields.faces.max}
-              step="1"
-              required
-              bind:value={options.faces}
-              aria-describedby={heavyFaces ? `${id}-heavy-faces` : undefined}
-            />
-            {#if heavyFaces}
-              <p class="hint" id={`${id}-heavy-faces`}>{t('heavyFacesHint')}</p>
-            {/if}
-          </div>
-        {/if}
+      <FacesField bind:options {preset} range={fields.faces} />
+    {/if}
+    {#if fields.geometrySteps}
+      <div class="care">
+        <PresetButtons
+          items={careItems}
+          active={care?.id}
+          legend={t('careLegend')}
+          onpick={(picked) => {
+            const level = CARE_LEVELS.find((item) => item.id === picked);
+            if (level) options.geometrySteps = careSteps(level);
+          }}
+        />
+        <p class="hint">{t('careHint')}</p>
       </div>
     {/if}
     {#if fields.normalMap}
@@ -231,6 +248,11 @@
   .model-options {
     display: grid;
     gap: var(--space-2);
+  }
+
+  .care {
+    display: grid;
+    gap: var(--space-1);
   }
 
   .advanced {

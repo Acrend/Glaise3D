@@ -64,7 +64,14 @@
 <form class="rig-card" id="make-3d" onsubmit={submit}>
   <h3>{t(inModel ? 'newVariant' : 'makeModel')}</h3>
   <ModelSettings bind:resolution bind:preset forRig={rig} />
-  <ModelOptionsFields task={SHAPE_TASK} preset={rig ? 'game' : preset} bind:options />
+  <ModelOptionsFields
+    task={SHAPE_TASK}
+    preset={rig ? 'game' : preset}
+    {resolution}
+    bind:options
+    onPreset={(next) => (preset = next)}
+    onResolution={(next) => (resolution = next)}
+  />
   <RigChainFields bind:rig bind:rigTries bind:clips bind:clipTries />
   <button
     class="btn primary"
