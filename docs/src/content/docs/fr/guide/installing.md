@@ -101,7 +101,7 @@ Tous sont facultatifs.
 
 | Réglage | Défaut | Ce qu'il fait |
 | --- | --- | --- |
-| `GLAISE_VERSION` | la version à laquelle le fichier appartient | La version des images à lancer, pour l'application et les workers |
+| `GLAISE_VERSION` | `latest` | La version des images à lancer, pour l'application et les workers |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | D'où viennent les images (pour un miroir, par exemple) |
 | `GLAISE_PORT` | `7900` | Le port de cette machine sur lequel l'application est publiée |
 | `GLAISE_BIND` | `127.0.0.1` | L'adresse sur laquelle elle est publiée : cette machine seulement par défaut. Voir [Accès à distance](remote-access.md) |

@@ -31,9 +31,12 @@ flowchart TB
   end
   subgraph main["On every push to main"]
     P["Pages<br/>build and deploy the site"]
-    R["Release<br/>update the release pull request,<br/>or tag and publish when it is merged"]
+  end
+  subgraph tag["When the owner pushes a tag vX.Y.Z"]
+    R["Release<br/>check the tag, publish the images,<br/>create the release"]
   end
   pr -- "squash-merge" --> main
+  main -- "tag" --> tag
   W["Links<br/>weekly external link check"]
 ```
 
@@ -42,7 +45,7 @@ flowchart TB
 | `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface and the Python worker SDK, builds the application image and the site, runs the browser tests of both | `task ci` |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
-| `release.yml` | Pushes to `main` | Maintains the release pull request; tags and publishes | none |
+| `release.yml` | A tag `vX.Y.Z` pushed by the owner | Checks the tag, publishes the images, creates the release | `scripts/check-release-tag.sh` for the check |
 | `links.yml` | Weekly | Checks external links | `task lint:links:external` |
 
 ## Rules
@@ -82,7 +85,6 @@ leaves room for them:
 | The pull request itself | Diff, description, title | Code review as comments |
 | Issue forms | Structured context, outcome, acceptance criteria | Triage, or picking up a task |
 | `AGENTS.md` and the decision records | The project's rules, in one place | Instructions for any agent |
-| The release pull request | The pending changelog | Release-note review |
 
 The rules for such a step:
 
@@ -103,8 +105,9 @@ These are set once by the repository owner. They cannot be expressed in files.
 | Setting | Where | Value |
 | --- | --- | --- |
 | Pages source | Settings → Pages → Build and deployment | GitHub Actions |
-| Default branch protection | Settings → Rules → Rulesets → new branch ruleset on `main` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes; require linear history |
+| Default branch protection | Settings → Rules → Rulesets → import `.github/rulesets/main.json` | Require a pull request; require status checks `CI / ok` and `PR title / conventional`; block force pushes and deletion; require linear history; squash only |
 | Merge method | Settings → General → Pull Requests | Allow squash merging only; default commit message: pull request title and description; automatically delete head branches |
-| Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; allow GitHub Actions to create and approve pull requests |
+| Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; GitHub Actions may not create or approve pull requests |
+| Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled |
 | Private vulnerability reporting | Settings → Advanced Security | Enabled |
-| Release token (optional) | Settings → Secrets and variables → Actions | `RELEASE_TOKEN`, see [releases](releases.md) |
+| Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a `v*` tag, see [releases](releases.md) |

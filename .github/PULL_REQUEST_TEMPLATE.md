@@ -1,5 +1,5 @@
 <!--
-The title must be a Conventional Commit: it becomes the commit on main and drives the next version.
+The title must be a Conventional Commit: it becomes the commit on main and a line of the release notes.
   feat(ui): add the model viewer        fix: keep the queue order after a restart
 Check it with:  task lint:pr-title -- "<title>"
 -->

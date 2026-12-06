@@ -90,7 +90,7 @@ compared side by side with linked cameras.
 
 For 0.9.x, the release candidates, the packaging is written. A reusable workflow builds the seven
 images (the application and the six workers) and publishes them to the GitHub Container Registry
-when Release Please creates a release. `compose.yaml` and `compose.gpu.yaml` now pull those images
+when the owner pushes a release tag. `compose.yaml` and `compose.gpu.yaml` now pull those images
 and the builds from the sources moved to two overlays, `compose.build.yaml` and
 `compose.gpu.build.yaml`, which the Taskfile uses so that the developer workflow does not change.
 [Upgrading](upgrading.md) is setting a newer version: the library is copied, then brought forward in
@@ -143,6 +143,6 @@ Candidates looked at and not started, none of them decided:
 
 ## How versions move
 
-Version numbers are computed from the pull requests merged since the last release, following
+Version numbers are chosen by the owner from the pull requests merged since the last release, following
 [Semantic Versioning](https://semver.org/). Before 1.0.0, a new capability raises the minor number
 and a fix raises the patch number. The details are in [releases](../contributing/releases.md).
