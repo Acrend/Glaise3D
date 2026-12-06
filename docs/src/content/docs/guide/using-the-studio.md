@@ -90,11 +90,22 @@ alone, full-length and from the front, then from the back and in profile.
 - **Resolution**: 512, 1024 or 1536.
 - **Export**: the preset. *All-round* is 500k triangles with 4K textures; *Game* is 60k
   triangles with 2K textures.
-- **Faces (target)**: "Use preset" with its face count, or **Custom** with a number of faces.
+- **Faces (target)**: "Use preset" with its face count, or **Custom** with a number of faces,
+  from 2,000 to 4,000,000. Above the 500,000 of the All-round setting the mesh keeps more of
+  the real relief (useful for printing, sculpting or close views), the file grows (about 115 MB
+  for 2 million faces, 190 MB for 4 million) and the export takes longer: about 40 seconds for
+  1 million, 2 minutes for 2 million and 6 to 8 minutes for 4 million on an RTX 5090.
 - **Normal map**: keeps the fine relief on a lighter mesh.
 - **Straighten and place on the ground**: the model is aligned to the axes, with its origin
   between the feet.
 - **Project the picture onto the texture**: sharper colours where the picture shows the model.
+- **Advanced**, closed by default, holds the fine settings. **Texture size** (1,024, 2,048 or
+  4,096) replaces the size of the preset. **Smoothing** removes the grain of the voxels; too
+  much melts small details. **Texture sharpness** sharpens the colours. **Crisp metal map** is
+  for stylised subjects that shine like chrome. **Geometry steps** and **Geometry guidance**
+  change how the shape is sampled (the model's own values are 12 and 7.5): more steps make
+  sharper shapes and take longer in proportion. **Reset** puts them all back, and the identity
+  card of a model shows the ones it was made with.
 
 Each new 3D model of a creation is a variant (**New 3D variant**, V1, V2…). **Export again**
 builds the file again from the same generation with another export setting. The viewer turns

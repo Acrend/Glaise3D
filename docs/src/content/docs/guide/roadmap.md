@@ -93,14 +93,16 @@ images (the application and the six workers) and publishes them to the GitHub Co
 when Release Please creates a release. `compose.yaml` and `compose.gpu.yaml` now pull those images
 and the builds from the sources moved to two overlays, `compose.build.yaml` and
 `compose.gpu.build.yaml`, which the Taskfile uses so that the developer workflow does not change.
-[Upgrading](upgrading.md) is setting a newer version: the library is copied, then brought forward
-in place, and a library written by a newer version is refused untouched
-([ADR 0028](../decisions/0028-a-library-is-upgraded-in-place-after-a-copy.md)). The application
-opens to another machine with one token, asked by the control plane itself, which refuses to
-start reachable without one
-([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)). A user
-guide covers installing, the studio, remote access and troubleshooting, in English and French.
-No image has been published yet, so the one-command install is untested.
+[Upgrading](upgrading.md) is setting a newer version: the library is copied, then brought forward in
+place, and a library written by a newer version is refused untouched ([ADR
+0028](../decisions/0028-a-library-is-upgraded-in-place-after-a-copy.md)). The application opens to
+another machine with one token, asked by the control plane itself, which refuses to start reachable
+without one ([ADR 0027](../decisions/0027-one-token-opens-the-application-to-another-machine.md)). A
+user guide covers installing, the studio, remote access and troubleshooting, in English and French.
+A 3D model takes up to four million triangles instead of 500,000, and the fine settings of the
+prototype are back under Advanced: texture size, smoothing, sharpness, a crisp metal map, the steps
+and the guidance of the geometry. The mark of the application takes the colours of the palette. No
+image has been published yet, so the one-command install is untested.
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

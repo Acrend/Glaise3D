@@ -18,7 +18,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | --- | --- |
 | Text or a brought picture to a 3D model, from one window | Done |
 | Several pictures of one prompt; seed | Done |
-| Steps and guidance of the picture | Drop proposed: the image model is distilled to four steps and takes no guidance |
+| Steps and guidance of the picture | Drop proposed: the image model is distilled to four steps and takes no guidance. The steps and the guidance of the geometry of a 3D model are done, under **Advanced** |
 | Framing presets (auto, object, character, free) and the warning about held objects | Done, with a creature preset too |
 | Editing a picture by an instruction | Done |
 | Starting again from a picture or from its settings | Done |
@@ -45,11 +45,11 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | All-round preset (500,000 triangles, 4K) and game preset (60,000, 2K) | Done |
 | Rig preset (50,000 triangles, openings closed) | Drop proposed: every export is already one closed skin, and the game preset (60,000 triangles) is what a rig wants ([ADR 0021](../decisions/0021-rig-and-animation-workers.md)) |
 | The source picture projected onto the texture | Done by a search of the camera without gradients; the repainted back and side views are not ported |
-| A number of triangles chosen freely; normal map | Done |
+| A number of triangles chosen freely; normal map | Done, up to 4,000,000 triangles (the prototype stopped at 500,000) |
 | Quad retopology | Not done. Drop proposed for 1.0: it needs Blender in the shape worker |
 | Neural low-poly (LATO.2), relief refinement (Hi3D) | Drop proposed: both were experimental in the prototype |
 | Refined or grafted head; back and sides painted again | Drop proposed: kept "on demand" only in the prototype, minutes per model, and they need the duels below |
-| Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Automatic straightening: done. The others: drop proposed |
+| Smoothing, sharpness, crisp metal map, automatic straightening, WebP textures | Done, under **Advanced**, with the texture size. WebP textures: drop proposed |
 | GLB | Done |
 | OBJ and STL | Done, built in the interface ([ADR 0023](../decisions/0023-derived-files-are-built-in-the-interface.md)) |
 | Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB | Rigged GLB and FBX, animations in GLB and FBX, every clip in one GLB: done. One FBX per clip |

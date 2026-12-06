@@ -93,11 +93,23 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Export** : le préréglage. *Polyvalent* donne 500k triangles et des textures 4K ; *Jeu* donne
   60k triangles et des textures 2K.
 - **Faces (cible)** : « Utiliser le préréglage » avec son nombre de faces, ou **Au choix** avec
-  un nombre de faces.
+  un nombre de faces, de 2 000 à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
+  maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
+  rapprochées), le fichier grossit (environ 115 Mo pour 2 millions de faces, 190 Mo pour
+  4 millions) et l'export est plus long : environ 40 secondes pour 1 million, 2 minutes pour
+  2 millions et 6 à 8 minutes pour 4 millions sur une RTX 5090.
 - **Normal map** : garde le relief fin sur un maillage allégé.
 - **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
   pieds.
 - **Projeter l'image sur la texture** : couleurs plus nettes là où l'image montre le modèle.
+- **Avancé**, replié par défaut, contient les réglages fins. **Taille de texture** (1 024,
+  2 048 ou 4 096) remplace celle du préréglage. **Lissage** enlève le grain des voxels ; trop
+  fort, il efface les petits détails. **Netteté de la texture** accentue les couleurs. **Carte
+  métal franche** sert aux sujets stylisés qui brillent comme du chrome. **Pas de géométrie**
+  et **Guidage de la géométrie** changent l'échantillonnage de la forme (les valeurs du modèle
+  sont 12 et 7,5) : plus de pas affinent les formes et allongent le calcul en proportion.
+  **Réinitialiser** les remet tous à zéro, et la fiche d'identité d'un modèle montre ceux avec
+  lesquels il a été fait.
 
 Chaque nouveau modèle 3D d'une création est une variante (**Nouvelle variante 3D**, V1, V2…).
 **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un autre

@@ -144,9 +144,13 @@ the plain colour (`key`: `green`, `magenta` or `blue`) the head under it was pai
 assembly tasks take that name as it is.
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
-to 500,000), `normal_map` (the detail the reduction loses is baked into a normal map) and
+to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and
 `straighten` (the model is turned to face the front, by its symmetry). The last two are on
-unless told otherwise.
+unless told otherwise. Fine settings are neutral unless given: `texture_size` (1024, 2048 or
+4096), `smoothing` (0 to 40 passes that remove the grain of the voxels), `sharpness` (0 to 1,
+on the base colour texture) and `crisp_metal` (an undecided metal map is pushed to metal or not
+metal). A generation also takes `geometry_steps` (4 to 50, the model's own is 12) and
+`geometry_guidance` (1 to 12, the model's own is 7.5); the texture keeps the model's sampling.
 
 A library of the prototype is imported as finished jobs
 ([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)). The folder

@@ -108,7 +108,10 @@ une autre machine avec un seul jeton, demandé par le plan de contrôle lui-mêm
 démarrer joignable sans jeton ([ADR
 0027](../../decisions/0027-one-token-opens-the-application-to-another-machine.md)). Un guide
 utilisateur couvre l'installation, l'atelier, l'accès à distance et le dépannage, en français et en
-anglais. Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas testée.
+anglais. Un modèle 3D accepte jusqu'à quatre millions de triangles au lieu de 500 000, et les
+réglages fins du prototype reviennent sous Avancé : taille de texture, lissage, netteté, carte métal
+franche, pas et guidage de la géométrie. Le logo de l'application prend les couleurs de la palette.
+Aucune image n'a encore été publiée : l'installation en une commande n'est donc pas testée.
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
