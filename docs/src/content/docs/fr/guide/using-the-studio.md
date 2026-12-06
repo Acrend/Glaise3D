@@ -140,11 +140,12 @@ l'image**, et liste des défauts, comme pour une image. Il conseille ; il n'éca
 
 ## Rig et animations
 
-Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse
-être mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs
-résultats sur un modèle léger : l'interface vous demande d'exporter d'abord le modèle à nouveau
-avec le réglage jeu, qui le limite à 60 000 faces. **Essais** dit combien de rigs sont dessinés ;
-plus d'essais prennent plus de temps, et le meilleur est gardé.
+Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse être
+mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs résultats sur un
+modèle léger : l'interface vous demande d'exporter d'abord le modèle à nouveau avec le réglage jeu,
+qui le limite à 60 000 faces. Un modèle qui ne peut pas être exporté à nouveau (un personnage
+assemblé, un modèle importé) reçoit seulement l'avertissement qu'il est lourd. **Essais** dit
+combien de rigs sont dessinés ; plus d'essais prennent plus de temps, et le meilleur est gardé.
 
 Sur un rig, **Animer** prend un **Mouvement** décrit en une phrase (« avance, puis fait un signe
 de la main »), une option **Boucle** et un nombre d'essais, et fabrique un clip pour ce

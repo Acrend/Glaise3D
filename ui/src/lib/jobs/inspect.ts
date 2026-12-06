@@ -14,6 +14,25 @@ export function jobFileName(job: Job): string | null {
   return typeof name === 'string' && name.trim() !== '' ? name.trim() : null;
 }
 
+type Metadata = Record<string, unknown> | null | undefined;
+
+function count(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * The number of faces of a 3D model. The shape worker reports `face_count`; the assembly worker,
+ * which merges the pieces of a character, reports `faces`.
+ */
+export function faceCountOf(metadata: Metadata): number | undefined {
+  return count(metadata?.face_count) ?? count(metadata?.faces);
+}
+
+/** The number of vertices of a 3D model: `vertex_count`, or `vertices` for an assembly. */
+export function vertexCountOf(metadata: Metadata): number | undefined {
+  return count(metadata?.vertex_count) ?? count(metadata?.vertices);
+}
+
 /** The artefacts of a succeeded job; empty before that. */
 export function artefactsOf(job: Job): Artefact[] {
   return job.result?.artefacts ?? [];

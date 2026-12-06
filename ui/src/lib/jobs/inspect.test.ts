@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Job, WorkerInfo } from '../api/types';
 import {
+  faceCountOf,
   imageOf,
   jobFileName,
   jobPrompt,
@@ -10,12 +11,14 @@ import {
   modelJobAt,
   modelOf,
   modelOfTask,
+  vertexCountOf,
   rigOf,
   modelUsedBy,
   referenceOf,
   sourceJobOf,
   viewsOf
 } from './inspect';
+import { isHeavyForRig } from './params';
 
 function job(overrides: Partial<Job>): Job {
   return {
@@ -284,5 +287,26 @@ describe('modelOfTask', () => {
     expect(
       modelOfTask('animation.generate', [worker('image', ['image.generate'])])
     ).toBeUndefined();
+  });
+});
+
+describe('faceCountOf and vertexCountOf', () => {
+  it('read the counts of a model from the shape worker', () => {
+    const metadata = { face_count: 482923, vertex_count: 357910 };
+    expect(faceCountOf(metadata)).toBe(482923);
+    expect(vertexCountOf(metadata)).toBe(357910);
+  });
+
+  it('read the counts of a character the assembly worker merged', () => {
+    const metadata = { faces: 70000, vertices: 48104, pieces: 12 };
+    expect(faceCountOf(metadata)).toBe(70000);
+    expect(vertexCountOf(metadata)).toBe(48104);
+    // Twelve pieces can go well past what rigging handles: the hint must see it.
+    expect(isHeavyForRig(faceCountOf(metadata))).toBe(true);
+  });
+
+  it('know nothing without a number', () => {
+    expect(faceCountOf(undefined)).toBeUndefined();
+    expect(vertexCountOf({ vertices: 'many' })).toBeUndefined();
   });
 });

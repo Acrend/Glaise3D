@@ -634,6 +634,8 @@ export const en = {
   rigAsk: 'Rig this model',
   rigHeavyHint:
     'A rig works best on a light model. Export this model again with the game setting first.',
+  rigHeavyGeneralHint:
+    'A rig works best on a light model. This one has many faces: the rig may come out less well.',
   rigReady: 'Rig ready',
   animationReady: 'Animation ready',
   triesLabel: 'Tries',

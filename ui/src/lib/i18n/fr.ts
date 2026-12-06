@@ -642,6 +642,8 @@ const fr: Messages = {
   rigAsk: 'Rigger ce modèle',
   rigHeavyHint:
     'Un rig donne de meilleurs résultats sur un modèle léger. Exportez d’abord ce modèle à nouveau avec le réglage jeu.',
+  rigHeavyGeneralHint:
+    'Un rig donne de meilleurs résultats sur un modèle léger. Celui-ci a beaucoup de faces : le rig peut être moins réussi.',
   rigReady: 'Rig prêt',
   animationReady: 'Animation prête',
   triesLabel: 'Essais',
