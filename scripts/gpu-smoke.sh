@@ -224,7 +224,7 @@ check(sixth.job.parent === second.job.id, "the rig says it was made from the mod
 // A clip for the rig, from a sentence: the job the step became. Its model is fetched only when
 // a person agreed: asked without that agreement, the job either finds the files or says they
 // are missing.
-const line = [first.job.id, second.job.id, third.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
+const line = [first.job.id, second.job.id, third.job.id, fine.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
 const followed = await waitFor("the clip that follows the rig", 60000, async () => {
   const { body } = await api("/api/v1/jobs");
   const job = body.jobs.find((candidate) => candidate.parent === sixth.job.id);
@@ -266,7 +266,7 @@ if (seventh) {
 // All these jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
 const held = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(held === line.join(" "), `the library holds the image, its model, the export, the two reviews, the rig and what was asked of it as one creation (${line.length} jobs)`);
+check(held === line.join(" "), `the library holds the image, its model, the two exports, the two reviews, the rig and what was asked of it as one creation (${line.length} jobs)`);
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
