@@ -1,52 +1,61 @@
-"""The four repositories TRELLIS.2 needs, and where their files are once downloaded.
+"""The three repositories TRELLIS.2 needs, and where their files are once downloaded.
 
 Every revision is pinned. The code at docker/workers/shape.Dockerfile's commit of TRELLIS.2 is
-only known to work with these files, and one repository (the cut-out model) holds Python code
-that is executed: "the latest" of someone else's repository must never run by itself.
+only known to work with these files.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
 
 from glaise_worker import Job, weights
 from glaise_worker.weights import Repo
 
 from .backend import Folders
 
+
+def checkpoint_files(*names: str) -> tuple[str, ...]:
+    return tuple(f"{name}.{extension}" for name in names for extension in ("json", "safetensors"))
+
+
+SLAT_DECODERS = checkpoint_files(
+    "ckpts/shape_dec_next_dc_f16c32_fp16",
+    "ckpts/tex_dec_next_dc_f16c32_fp16",
+)
+
+
 REPOS = (
     # The networks of TRELLIS.2 (MIT). Its two encoders are not wanted: they turn an existing
     # mesh into a latent, which generation never does.
     Repo(
         "microsoft/TRELLIS.2-4B",
-        folders=(
-            "ckpts/ss_flow_",
-            "ckpts/slat_flow_",
-            "ckpts/shape_dec_",
-            "ckpts/tex_dec_",
+        files=(
+            "pipeline.json",
+            *checkpoint_files(
+                "ckpts/ss_flow_img_dit_1_3B_64_bf16",
+                "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16",
+                "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16",
+                "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16",
+                "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16",
+            ),
+            *SLAT_DECODERS,
         ),
-        files=("pipeline.json",),
         revision="af44b45f2e35a493886929c6d786e563ec68364d",
     ),
-    # One decoder of the first TRELLIS (MIT), which TRELLIS.2 reuses.
+    # One decoder of the first TRELLIS (MIT), which both engines reuse.
     Repo(
         "microsoft/TRELLIS-image-large",
-        folders=("ckpts/ss_dec_conv3d_16l8_fp16.",),
+        files=checkpoint_files("ckpts/ss_dec_conv3d_16l8_fp16"),
         revision="25e0d31ffbebe4b5a97464dd851910efc3002d96",
     ),
-    # How TRELLIS.2 reads the picture. Meta gives it under its own licence, to accounts that
-    # accepted it: the only part of the chain that is not freely downloadable.
+    # Meta distributes DINOv3 to accounts that accepted its licence.
     Repo(
         "facebook/dinov3-vitl16-pretrain-lvd1689m",
         files=("config.json", "model.safetensors"),
         revision="ea8dc2863c51be0a264bab82070e3e8836b02d51",
         access_url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
-    ),
-    # The cut-out model (MIT), with its code.
-    Repo(
-        "ZhengPeng7/BiRefNet",
-        files=("config.json", "model.safetensors", "birefnet.py", "BiRefNet_config.py"),
-        revision="e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
     ),
 )
 
@@ -54,6 +63,60 @@ FindWeights = Callable[[Job], Folders]
 
 
 def ensure_weights(job: Job) -> Folders:
-    """The folders of the four repositories, complete, downloading what is missing first."""
-    trellis, structure_decoder, image_encoder, cut_out = weights.ensure(job, REPOS)
-    return Folders(trellis, structure_decoder, image_encoder, cut_out)
+    """The folders of the three repositories, complete, downloading what is missing first."""
+    trellis, structure_decoder, image_encoder = ensure_repos(job, REPOS)
+    return Folders(trellis, structure_decoder, image_encoder)
+
+
+PIXAL_FLOW_FILE = "diffusion_models/pixal3d_bf16.safetensors"
+MOGE_FILE = "model.pt"
+PIXAL_REPOS = (
+    replace(
+        REPOS[0],
+        files=("pipeline.json", *SLAT_DECODERS),
+    ),
+    *REPOS[1:],
+    Repo("Comfy-Org/Pixal3D", files=(PIXAL_FLOW_FILE,)),
+    Repo("Ruicheng/moge-2-vitl", files=(MOGE_FILE,)),
+)
+
+
+def cached_files(repo: Repo) -> Path | None:
+    """Find an exact file selection in an existing Hub snapshot, including prototype caches.
+
+    The Hub puts completed files in snapshots. The SDK's status additionally requires its
+    own record, which a Hub download by the prototype does not write.
+    """
+    if (folder := weights.find_local(repo)) is not None:
+        return folder
+    if not repo.files or repo.folders:
+        return None
+    revision = repo.revision
+    if revision is None:
+        try:
+            revision = (weights.repo_dir(repo) / "refs/main").read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        if len(revision) != 40 or any(char not in "0123456789abcdef" for char in revision):
+            return None
+    folder = weights.snapshot_dir(repo, revision)
+    if all((folder / name).is_file() for name in repo.files):
+        return folder
+    return None
+
+
+def ensure_repos(job: Job, repos: tuple[Repo, ...]) -> list[Path]:
+    """Reuse complete Hub caches from the prototype before asking the SDK to fetch files."""
+    available = {repo.id: folder for repo in repos if (folder := cached_files(repo)) is not None}
+    missing = [repo for repo in repos if repo.id not in available]
+    if missing:
+        available.update(
+            zip((repo.id for repo in missing), weights.ensure(job, missing), strict=True)
+        )
+    return [available[repo.id] for repo in repos]
+
+
+def ensure_pixal_weights(job: Job) -> tuple[Folders, Path, Path]:
+    """The reused TRELLIS.2 files and Pixal's own flow and camera checkpoints."""
+    trellis, decoder, encoder, flow, moge = ensure_repos(job, PIXAL_REPOS)
+    return Folders(trellis, decoder, encoder), flow / PIXAL_FLOW_FILE, moge / MOGE_FILE

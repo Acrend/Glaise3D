@@ -80,6 +80,37 @@ RUN git init --quiet /ext/TRELLIS.2 && cd /ext/TRELLIS.2 \
  && mkdir /code && cp -r /ext/TRELLIS.2/trellis2 /code/trellis2 \
  && cp /ext/TRELLIS.2/LICENSE /code/trellis2/LICENSE
 
+# Pixal3D, the second 3D engine (ADR 0030), and what it adds to the three above. Layers placed
+# after the TRELLIS.2 ones so that moving a commit here compiles nothing before it. Same pinned
+# commits as the prototype's image (docker/trellis/Dockerfile). Pixal3D's code is copied as it is,
+# without its training dependencies; NAF (Apache-2.0) sharpens the image features and is loaded
+# from its folder; natten (MIT) is compiled for the three architectures; MoGe-2 (MIT) estimates
+# the camera and needs utils3d (MIT), which is built here from the commit the prototype pinned.
+# Not yet built on a GPU machine: see the ADR.
+ARG PIXAL3D_REF=f7cf38429b0bd264f1995f0f8743a88b1c728b94
+ARG NAF_REF=37f2dfc180f2de53d98bd601109c0da0dd6b0f43
+ARG MOGE_REF=74fbce054ebed49800de42d0ad0e83495065719a
+ARG UTILS3D_REF=9a4eb15e4021b67b12c460c7057d642626897ec8
+RUN git init --quiet /ext/Pixal3D && cd /ext/Pixal3D \
+ && git fetch --quiet --depth 1 https://github.com/TencentARC/Pixal3D.git "$PIXAL3D_REF" \
+ && git checkout --quiet FETCH_HEAD \
+ && mkdir -p /code/pixal3d && cp -r /ext/Pixal3D/pixal3d /ext/Pixal3D/LICENSE /code/pixal3d/ \
+ && git init --quiet /ext/NAF && cd /ext/NAF \
+ && git fetch --quiet --depth 1 https://github.com/valeoai/NAF.git "$NAF_REF" \
+ && git checkout --quiet FETCH_HEAD && rm -rf .git && cp -r /ext/NAF /code/naf
+RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF; do \
+      name="${repo%%:*}"; ref="${repo##*:}"; dir="/ext/$(basename "$name")"; \
+      git init --quiet "$dir" && cd "$dir" \
+      && git fetch --quiet --depth 1 "https://github.com/$name.git" "$ref" \
+      && git checkout --quiet FETCH_HEAD \
+      && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels . \
+      || exit 1; \
+    done
+# natten is on PyPI as source only: its CUDA kernels are compiled here, like the extensions above.
+RUN uv pip install --python /opt/build-venv/bin/python pip \
+ && NATTEN_CUDA_ARCH="8.6;8.9;12.0" NATTEN_N_WORKERS=4 \
+    /opt/build-venv/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir /wheels natten==0.21.0
+
 # ── Build: the virtual environment, exactly as locked, plus the wheels ──────
 FROM python:3.12.16-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
@@ -99,6 +130,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --project workers/shape --frozen --no-dev --extra gpu --no-editable \
  && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl \
  && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
+# The code of Pixal3D and NAF is imported from these folders (PYTHONPATH and NAF_DIR below).
+RUN --mount=type=bind,from=extensions,source=/code,target=/code \
+    cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf
 
 # ── What runs ───────────────────────────────────────────────────────────────
 FROM python:3.12.16-slim-trixie
@@ -113,6 +147,8 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
  && install --directory --owner glaise --group glaise /data /models
 COPY --from=build /opt/venv /opt/venv
+COPY --from=build /opt/pixal3d /opt/pixal3d
+COPY --from=build /opt/naf /opt/naf
 # TRELLIS.2 reads its attention backend from the environment when it is imported: `sdpa` is
 # PyTorch's own attention, so neither xformers nor flash-attn is installed (see attention.py in
 # the worker). FlexGEMM and Triton keep small caches of tuned and compiled kernels: they go to
@@ -123,6 +159,9 @@ ENV PATH=/opt/venv/bin:$PATH \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \
     ATTN_BACKEND=sdpa \
+    PYTHONPATH=/opt/pixal3d \
+    NAF_DIR=/opt/naf \
+    TORCH_HOME=/models/torch \
     SPARSE_CONV_BACKEND=flex_gemm \
     FLEX_GEMM_AUTOTUNE_CACHE_PATH=/tmp/flex_gemm/autotune_cache.json \
     TRITON_CACHE_DIR=/tmp/triton \

@@ -64,11 +64,12 @@ def generate(worker, tmp_path, cancel=None, **params):
 # ─── Manifest ───────────────────────────────────────────────────────────────────────────────────
 
 
-def test_both_tasks_are_declared_for_the_one_model(worker):
+def test_both_tasks_offer_the_two_engines(worker):
     specs = {spec.name: spec for spec in worker.tasks()}
     assert set(specs) == {"shape.generate", "shape.export"}
     assert {spec.model for spec in specs.values()} == {MODEL_ID}
-    assert [model.id for model in worker.models] == [MODEL_ID]
+    assert all(spec.model_ids == (MODEL_ID, "pixal3d") for spec in specs.values())
+    assert [model.id for model in worker.models] == [MODEL_ID, "pixal3d", "birefnet", "rmbg-2.0"]
 
 
 def test_the_generate_parameters_schema():

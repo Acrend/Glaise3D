@@ -1,6 +1,6 @@
-"""The shape worker: a picture becomes a textured 3D model, with TRELLIS.2 (MIT).
+"""The shape worker turns a picture into a textured 3D model.
 
-Two tasks share one model:
+Two tasks share the TRELLIS.2 and Pixal3D engines:
 
 - `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
 - `shape.export` exports a model that was generated before, with other settings, from its saved
@@ -38,15 +38,26 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
+from glaise_worker import (
+    InvalidParams,
+    Job,
+    Licence,
+    Model,
+    Result,
+    Worker,
+    task,
+    torch_memory,
+)
 
-from . import picture, weights
+from . import picture, pixal, weights
 from .backend import Latent, TrellisBackend
+from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb
 
 log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
+SHAPE_MODELS = (MODEL_ID, pixal.PIXAL_ID)
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
 SEED = {"minimum": 0, "maximum": 4294967295}
@@ -111,8 +122,14 @@ class GenerateParams:
             "description": "Path of an image artefact, relative to the data directory.",
         }
     )
+    cutout: CutoutId = field(
+        default="birefnet",
+        metadata={"description": "Background remover used for opaque images."},
+    )
     # The side of the grid the model is sampled on: detail, time and memory all grow with it.
-    resolution: Literal[512, 1024, 1536] = 1024
+    resolution: Literal[512, 1024, 1536] = field(
+        default=1024, metadata={"description": "Pixal3D uses 1024 when given 512."}
+    )
     seed: int | None = field(default=None, metadata=SEED)
     preset: Literal["all_round", "game"] = field(
         default="all_round",
@@ -214,6 +231,9 @@ class ShapeWorker(Worker):
         Model(
             id=MODEL_ID,
             title="TRELLIS.2 4B",
+            role="shape",
+            download_mb=15650,
+            summary="Generates textured 3D models from a single image.",
             # TRELLIS.2 itself is MIT. It reads the picture through DINOv3, which Meta gives
             # under its own licence: commercial use is allowed under that licence's conditions.
             # The model is reported with the stricter of the two.
@@ -228,22 +248,36 @@ class ShapeWorker(Worker):
             reduced_vram_mb=5800,
             reduced_ram_mb=37500,
             repos=weights.REPOS,
-        )
+        ),
+        pixal.PIXAL,
+        BIREFNET,
+        RMBG,
     ]
 
     def __init__(
         self, backend: Any | None = None, find_weights: weights.FindWeights | None = None
     ) -> None:
         self.backend = backend or TrellisBackend()
-        self._find_weights = find_weights or weights.ensure_weights
+        self._cutouts = Cutouts()
+        self._backends = {
+            MODEL_ID: (self.backend, find_weights or weights.ensure_weights),
+            pixal.PIXAL_ID: (pixal.PixalBackend(), weights.ensure_pixal_weights),
+        }
         self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
     def load(self, model: Model, job: Job) -> None:
+        if model.role == "cutout":
+            self._cutouts.load(model.id, job)
+            return
+        if model.id not in self._backends:
+            raise InvalidParams(f"Unknown shape model {model.id!r}.")
+        backend, find_weights = self._backends[model.id]
         if self._pipe is None:
+            self.backend = backend
             job.progress("loading", "Looking for the model on disk", fraction=0.0)
-            folders = self._find_weights(job)
+            folders = find_weights(job)
             job.check()
             job.progress("loading", "Reading the model into memory", fraction=0.5)
             self._pipe = self.backend.open_pipeline(folders)
@@ -260,6 +294,7 @@ class ShapeWorker(Worker):
             self.backend.to_ram(self._pipe)
 
     def unload(self) -> None:
+        self._cutouts.clear()
         pipe, self._pipe = self._pipe, None
         if pipe is not None:
             self.backend.to_ram(pipe)
@@ -279,7 +314,7 @@ class ShapeWorker(Worker):
 
     # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
 
-    @task("shape.generate", title="Generate a 3D model", model=MODEL_ID)
+    @task("shape.generate", title="Generate a 3D model", models=SHAPE_MODELS)
     def generate(self, params: GenerateParams, job: Job) -> Result:
         seed = params.seed if params.seed is not None else secrets.randbits(32)
         source = job.input_file(params.image, "image")
@@ -287,8 +322,9 @@ class ShapeWorker(Worker):
         job.progress("preparing", "Cutting out the subject", fraction=PREPARING[0])
         image = picture.open_picture(source)
         if not picture.is_cut_out(image):
-            image = self.backend.cut_out(self._pipe, image)
-        prepared = picture.frame_subject(image)
+            image = self._cutouts.cut(params.cutout, image, job)
+        uses_pixal = job.model is not None and job.model.id == pixal.PIXAL_ID
+        prepared = picture.frame_subject(image, pad=pixal.PAD if uses_pixal else 1.0)
         prepared_path = job.output_dir / "input.png"
         prepared.save(prepared_path, format="PNG")
         cut_out = picture.kept_cut_out(image)
@@ -296,7 +332,9 @@ class ShapeWorker(Worker):
         cut_out.save(cut_out_path, format="PNG")
         job.check()
 
-        sampling = SamplingProgress(params.resolution)
+        # Pixal3D starts at 512 internally and always refines it in a second pass.
+        resolution = max(1024, params.resolution) if uses_pixal else params.resolution
+        sampling = SamplingProgress(resolution)
 
         def on_step(desc: str, done: int, total: int) -> None:
             # Raises `Cancelled` when asked to: the sampling stops between two steps.
@@ -307,7 +345,7 @@ class ShapeWorker(Worker):
             mesh, latent = self.backend.generate(
                 self._pipe,
                 prepared,
-                params.resolution,
+                resolution,
                 seed,
                 on_step,
                 geometry_sampling(params.geometry_steps, params.geometry_guidance),
@@ -332,11 +370,12 @@ class ShapeWorker(Worker):
                 "resolution": latent.grid_size,
                 "preset": params.preset,
                 "source_image": params.image,
+                **({"engine": latent.engine, "camera": latent.camera} if uses_pixal else {}),
                 **facts,
             },
         )
 
-    @task("shape.export", title="Export a 3D model again", model=MODEL_ID)
+    @task("shape.export", title="Export a 3D model again", models=SHAPE_MODELS)
     def export(self, params: ExportParams, job: Job) -> Result:
         source = job.input_file(params.latent, "latent")
         cut_out = _cut_out_beside(source) if params.reproject else None
@@ -344,6 +383,9 @@ class ShapeWorker(Worker):
             job.progress("decoding", "Decoding the model", fraction=0.0)
             latent = Latent.load(source)
             mesh = self.backend.decode(self._pipe, latent)
+            # Either engine can decode the latent. Its origin determines the mesh coordinates.
+            if latent.engine == pixal.PIXAL_ID:
+                pixal.to_internal(mesh, latent.grid_size)
             files, facts = self._export(mesh, latent.grid_size, params, job, (0.3, 1.0), cut_out)
             del mesh
         finally:
