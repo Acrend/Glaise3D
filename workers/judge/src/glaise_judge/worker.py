@@ -169,7 +169,7 @@ class JudgeWorker(Worker):
 
 
 def _free_vram_mb() -> int | None:
-    report = gpu.report()
+    report = gpu.report(fresh=True)  # a cached figure would predate the model that just left
     return report.vram_free_mb if report else None
 
 

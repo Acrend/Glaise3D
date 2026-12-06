@@ -16,14 +16,15 @@ _observed_at = float("-inf")
 _observed: GpuReport | None = None
 
 
-def report() -> GpuReport | None:
-    return torch_memory.gpu_report() or _driver_report()
+def report(fresh: bool = False) -> GpuReport | None:
+    """The card as seen now. `fresh` skips the short cache: use it to measure across an action."""
+    return torch_memory.gpu_report() or _driver_report(fresh)
 
 
-def _driver_report() -> GpuReport | None:
+def _driver_report(fresh: bool = False) -> GpuReport | None:
     global _observed_at, _observed
     with _lock:
-        if time.monotonic() - _observed_at >= _CACHE_SECONDS:
+        if fresh or time.monotonic() - _observed_at >= _CACHE_SECONDS:
             _observed = _read_driver()
             _observed_at = time.monotonic()
         return _observed

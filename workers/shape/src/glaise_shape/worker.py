@@ -242,7 +242,10 @@ class ShapeWorker(Worker):
                 commercial_use="conditional",
                 url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
             ),
-            vram_mb=10500,
+            # The peak depends on the object: 7.5 to 13.0 GiB were measured on 2026-12-06 at the
+            # default settings, and one job ran out of memory near 14.7 GiB beside a judge that
+            # the lower figure used before had let stay on the card.
+            vram_mb=15500,
             ram_mb=37500,
             parked_ram_mb=20000,
             reduced_vram_mb=5800,

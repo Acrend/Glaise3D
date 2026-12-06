@@ -23,7 +23,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Editing a picture by an instruction | Done |
 | Starting again from a picture or from its settings | Done |
 | Fineness of the 3D model: 512, 1024 or 1536 | Done |
-| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: NVFP4, Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Not yet checked on a GPU |
+| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Each one drew pictures on an RTX 5090; the GGUF files of FLUX 3 Klein and Qwen-Image and the NVFP4 file of FLUX.2 were tried and are not offered |
 | Choice of the cut-out model, the rasteriser and the 3D engine | Drop proposed: one free model per step in 1.0 ([ADR 0017](../decisions/0017-shape-worker-of-free-software.md)); the alternatives of the prototype were not free or did not win their duels |
 | A character taken from a photograph (front, back and profile pictures) | Done |
 | One switch that chains picture, closed mesh, rig and animations | Done: picture, 3D model, rig and the five usual clips in one request. The closed mesh for rigging is the game export for now |

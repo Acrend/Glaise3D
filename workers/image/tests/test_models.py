@@ -127,7 +127,6 @@ def test_the_manifest_is_valid_and_the_engine_refuses_a_model_a_task_does_not_li
     ("model_id", "opener"),
     [
         ("flux-2-klein-4b-nf4", "nf4"),
-        ("flux-2-klein-4b-nvfp4", "flux2-file"),
         ("flux-2-klein-4b-q8_0", "flux2-file"),
         ("flux-3-klein", "flux3"),
         ("flux-3-klein-fp8r", "flux3"),

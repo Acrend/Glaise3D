@@ -59,14 +59,13 @@ NF4 = replace(
 
 
 def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
-    # No prototype memory measurements for these files. The unchanged BF16 encoder
-    # dominates model offload; use the measured BF16 offload peak with room for decoding.
-    # Estimate parked RAM from the selected weights and cold-load RAM from the BF16 path.
+    # Measured on 2026-12-06 at 1024 x 1024 (RTX 5090): 8.0 GiB of VRAM at the peak, 17.5 GiB of
+    # RAM. Parked RAM is estimated from the selected weights.
     return replace(
         BASE,
         id=f"{BASE.id}-{variant}",
         title=f"{BASE.title} {variant.upper()}",
-        vram_mb=9500,
+        vram_mb=8500,
         ram_mb=21000,
         parked_ram_mb=download_mb,
         reduced_vram_mb=None,
@@ -82,13 +81,8 @@ def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
 MODELS = (
     BASE,
     NF4,
-    _file_variant(
-        "nvfp4",
-        Repo(
-            "black-forest-labs/FLUX.2-klein-4b-nvfp4", files=("flux-2-klein-4b-nvfp4.safetensors",)
-        ),
-        10195,
-    ),
+    # The NVFP4 file (black-forest-labs/FLUX.2-klein-4b-nvfp4) was tried on 2026-12-06: it loads
+    # and runs, and every picture is noise. Not offered until its layers are read as intended.
     _file_variant(
         "q8_0", weights.gguf_repo("unsloth/FLUX.2-klein-4B-GGUF", BASE.id, "Q8_0"), 11950
     ),
