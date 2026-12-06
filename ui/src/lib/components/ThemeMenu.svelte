@@ -231,11 +231,15 @@
         </label>
         {#if importFailed}<p class="custom-error" role="alert">{t('customImportFailed')}</p>{/if}
         <div class="custom-actions">
-          <button type="button" class="btn" onclick={load}>{t('customImport')}</button>
-          <button type="button" class="btn" onclick={() => (shared = exportPalette(theme.custom))}>
+          <button type="button" class="btn tiny ghost" onclick={load}>{t('customImport')}</button>
+          <button
+            type="button"
+            class="btn tiny ghost"
+            onclick={() => (shared = exportPalette(theme.custom))}
+          >
             {t('customExport')}
           </button>
-          <button type="button" class="btn" onclick={reset}>{t('customReset')}</button>
+          <button type="button" class="btn tiny ghost" onclick={reset}>{t('customReset')}</button>
         </div>
       </div>
     {/if}
