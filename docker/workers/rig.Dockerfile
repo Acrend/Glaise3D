@@ -1,26 +1,27 @@
 # syntax=docker/dockerfile:1
-# The rig worker: SkinTokens behind the Python worker SDK. Build context: the repository root.
+# The rig worker: SkinTokens and UniRig behind the Python worker SDK. Build from the repo root.
 #
 #   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
 #
-# The image holds two Python environments (ADR 0021):
+# The image holds three Python environments:
 #
 #   /opt/venv   the worker: the SDK, numpy and scipy. It serves the protocol and measures rigs.
 #   /opt/tool   SkinTokens' own: PyTorch, Blender as a module, and the rest of what it imports.
-#               The worker starts it as a child process for the time of a job.
+#   /opt/unirig-tool   UniRig's environment, with its CUDA skinning dependencies.
+# The worker starts the selected tool as a child process for the time of a job.
 #
-# SkinTokens needs flash-attn, and no published wheel of it covers the RTX 30, 40 and 50 series
+# Both tools need flash-attn, and no published wheel of it covers the RTX 30, 40 and 50 series
 # at once: it is compiled here, once. Three stages:
 #
-#   flash    the CUDA toolkit and a compiler: builds the flash-attn wheel, fetches SkinTokens
-#   build    a slim Python: the two locked environments, plus the wheel
-#   (last)   what runs: the environments, SkinTokens' code and the libraries Blender asks for
+#   flash    the CUDA toolkit and a compiler: builds the flash-attn wheel, fetches both tools
+#   build    a slim Python: the locked environments, plus the wheel
+#   (last)   the environments, the tools' code and the libraries Blender and UniRig need
 #
 # Everything in the image is under a licence that allows commercial use and redistribution
-# (PyTorch and flash-attn: BSD; SkinTokens: MIT; Blender as a module: GPL, used as a separate
+# (PyTorch and flash-attn: BSD; SkinTokens and UniRig: MIT; Blender as a module: GPL, used as a separate
 # program, never linked into the worker).
 
-# ── flash-attn, compiled once for RTX 30, 40 and 50; SkinTokens' code ───────
+# ── flash-attn, compiled once for RTX 30, 40 and 50; both tools' code ─────────
 FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS flash
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 RUN apt-get update \
@@ -48,10 +49,11 @@ ENV FLASH_ATTENTION_FORCE_BUILD=TRUE \
     CUDA_HOME=/usr/local/cuda \
     PATH=/opt/build-venv/bin:$PATH
 
-# Pinned commits. flash-attn: the tag v2.8.3. SkinTokens: the commit the prototype ran.
+# Pinned commits. flash-attn: the tag v2.8.3. Both tools use the commits the prototype ran.
 # Moving one is a change to test on a GPU.
 ARG FLASH_ATTN_REF=060c9188beec3a8b62b33a3bfa6d5d2d44975fab
 ARG SKINTOKENS_REF=273b691d35989d71cd17ff2895fdc735097b92d1
+ARG UNIRIG_REF=6793c6640ff01c8fb389f3993434124bb43d2933
 
 # `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
 RUN git init --quiet /ext/flash-attention && cd /ext/flash-attention \
@@ -71,7 +73,18 @@ RUN git init --quiet /ext/SkinTokens && cd /ext/SkinTokens \
  && ! grep -rq "0\.0\.0\.0" src demo.py bpy_server.py \
  && mkdir /code && cp -r demo.py bpy_server.py src configs LICENSE /code/
 
-# ── Build: the two virtual environments, exactly as locked ──────────────────
+# UniRig's task configs already name the local checkpoints. The worker supplies them and
+# installs psutil in advance, so remove the upstream download and install from inference.
+RUN git init --quiet /ext/UniRig && cd /ext/UniRig \
+ && git fetch --quiet --depth 1 https://github.com/VAST-AI-Research/UniRig.git "$UNIRIG_REF" \
+ && git checkout --quiet FETCH_HEAD \
+ && grep -q '^    resume_from_checkpoint = download(resume_from_checkpoint)$' run.py \
+ && sed -i '/^from src.inference.download import download$/d; /^    resume_from_checkpoint = download(resume_from_checkpoint)$/d' run.py \
+ && grep -q '^pip install psutil --quiet$' launch/inference/extract.sh \
+ && sed -i '/^# ensure psutil is installed/,/^fi$/d' launch/inference/extract.sh \
+ && mkdir /unirig-code && cp -r run.py launch src configs LICENSE /unirig-code/
+
+# ── Build: the virtual environments, exactly as locked ─────────────────────
 FROM python:3.11.18-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
@@ -84,6 +97,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,from=flash,source=/wheels,target=/wheels \
     UV_PROJECT_ENVIRONMENT=/opt/tool uv sync --project workers/rig/tool --frozen --no-dev \
  && uv pip install --python /opt/tool/bin/python --no-deps /wheels/*.whl
+COPY workers/rig/unirig-tool/pyproject.toml workers/rig/unirig-tool/uv.lock workers/rig/unirig-tool/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,from=flash,source=/wheels,target=/wheels \
+    UV_PROJECT_ENVIRONMENT=/opt/unirig-tool uv sync --project workers/rig/unirig-tool --locked --no-dev \
+ && uv pip install --python /opt/unirig-tool/bin/python --no-deps /wheels/*.whl
 # `--no-editable` copies the packages into the environment: the sources are not needed to run.
 COPY workers/sdk/pyproject.toml workers/sdk/README.md workers/sdk/
 COPY workers/sdk/src workers/sdk/src
@@ -106,8 +124,12 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
  && install --directory --owner glaise --group glaise /data /models
 COPY --from=build /opt/tool /opt/tool
+COPY --from=build /opt/unirig-tool /opt/unirig-tool
 COPY --from=build /opt/venv /opt/venv
 COPY --from=flash /code /opt/skintokens
+COPY --from=flash /unirig-code /opt/unirig
+# spconv uses NVRTC for GPUs outside its prebuilt kernels, including Blackwell.
+COPY --from=flash /usr/local/cuda-12.8/targets/x86_64-linux/include /usr/local/cuda/include
 # Blender and a few libraries keep settings and caches under the home folder: it is /tmp, the
 # only writable place besides the two volumes.
 ENV PATH=/opt/venv/bin:$PATH \
@@ -120,7 +142,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     GRADIO_ANALYTICS_ENABLED=False \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
     NVIDIA_VISIBLE_DEVICES=all \
-    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 USER glaise
 VOLUME ["/data", "/models"]
 EXPOSE 8000

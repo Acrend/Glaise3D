@@ -54,8 +54,9 @@ building. The first build takes a few minutes. Then open <http://localhost:7900>
 
 `compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2
 klein 4B for pictures, TRELLIS.2 4B for 3D models, Qwen3.5 9B in llama.cpp for reviews,
-SkinTokens for rigs, UniMate for animations) and adds the assembly worker, which needs no model
-and no GPU. It reserves the GPU for the workers and gives them a volume for the models.
+SkinTokens and UniRig for rigs, UniMate for animations) and adds the assembly worker, which
+needs no model and no GPU. It reserves the GPU for the workers and gives them a volume for the
+models.
 
 Released images (once published):
 
@@ -135,11 +136,12 @@ job needs it, into the `models` volume; later starts reuse it.
 | A picture | about 16 GB | FLUX.2 klein 4B | Apache-2.0 | allowed |
 | A 3D model | about 16 GB | TRELLIS.2 4B | MIT, with DINOv3 under the DINOv3 License | conditions apply |
 | A review | about 10 GB | Qwen3.5 9B (8-bit) | Apache-2.0 | allowed |
-| A rig | about 2 GB | SkinTokens | MIT | allowed |
+| A rig (default) | 1.6 GB | SkinTokens | MIT | allowed |
+| A rig with UniRig | 5.8 GB | UniRig | MIT | allowed |
 | An animation | about 2 GB | UniMate | CC BY-NC 4.0 | forbidden |
 
-That makes about 44 GB for the whole chain. The picture, 3D model, review and rig sizes come
-from the header of `compose.gpu.yaml`, the animation size from the README.
+That makes about 44 GB for the whole chain with SkinTokens. The rig sizes are for the files
+the worker fetches. The other sizes come from the header of `compose.gpu.yaml` and the README.
 
 **UniMate forbids commercial use**, and so does what it makes. It is therefore never downloaded
 on its own: the interface asks for your agreement first, on a screen titled "The animation model

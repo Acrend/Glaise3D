@@ -1,0 +1,63 @@
+# UniRig runs here as a child process. The rig worker and SkinTokens have separate environments.
+[project]
+name = "glaise-unirig-tool"
+version = "0.0.0"
+description = "Locked environment of UniRig for the Glaise3D rig worker."
+license = "Apache-2.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  # Match the prototype and the PyTorch ABI of the shared flash-attn wheel.
+  "torch==2.7.1",
+  "torchvision==0.22.1",
+  # The prototype used NumPy 1 with Blender 4.2 for mesh and FBX I/O.
+  "numpy==1.26.4",
+  "bpy==4.2.0",
+  # Transformer architecture, checkpoint objects, configuration and inference runner.
+  "transformers==4.57.6",
+  "python-box",
+  "omegaconf",
+  "PyYAML",
+  "lightning",
+  "pytorch-lightning",
+  "addict",
+  "einops",
+  "tqdm",
+  # Encoder layers and the sparse CUDA and point operations used by skinning.
+  "timm==1.0.31",
+  "spconv-cu126==2.3.8",
+  "cumm-cu126==0.7.11",
+  "torch-scatter==2.1.2+pt27cu128",
+  "torch-cluster==1.6.3+pt27cu128",
+  # Mesh extraction, simplification, offscreen voxel skinning and weight transfer.
+  "fast-simplification",
+  "trimesh",
+  "open3d",
+  "pyrender==0.1.45",
+  "scipy",
+  "psutil",
+  # Imported by the inference entry point and transformers.
+  "wandb",
+  "huggingface_hub",
+]
+
+[tool.uv]
+package = false
+# The prototype's native CUDA wheels are for Linux x86-64.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "blender"
+url = "https://download.blender.org/pypi/"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+bpy = { index = "blender" }
+torch-scatter = { url = "https://data.pyg.org/whl/torch-2.7.0%2Bcu128/torch_scatter-2.1.2%2Bpt27cu128-cp311-cp311-linux_x86_64.whl" }
+torch-cluster = { url = "https://data.pyg.org/whl/torch-2.7.0%2Bcu128/torch_cluster-1.6.3%2Bpt27cu128-cp311-cp311-linux_x86_64.whl" }

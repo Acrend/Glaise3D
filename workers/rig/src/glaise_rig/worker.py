@@ -1,8 +1,7 @@
 """The rig worker: a skeleton and skin weights for a 3D model.
 
-One model (SkinTokens, MIT), one task. SkinTokens is a command line with its own Python
-environment: it runs as a child process for the time of a job (see `skintokens.py`), so nothing
-stays in memory between two jobs and there is no parked state.
+SkinTokens and UniRig run as child processes in their own Python environments. Nothing stays
+in memory between two jobs and there is no parked state.
 
     disk --job--> GPU (in the child process) --end of the job--> nothing
 
@@ -21,7 +20,7 @@ from typing import Any
 
 from glaise_worker import Job, Licence, Model, Result, Worker, task
 
-from . import finish, skintokens, weights
+from . import finish, skintokens, unirig, weights
 
 log = logging.getLogger(__name__)
 
@@ -34,9 +33,8 @@ GLB_TYPE = "model/gltf-binary"
 FBX_TYPE = "application/octet-stream"
 
 
-@dataclass
-class RigParams:
-    model: str = field(metadata={"description": "Path of the GLB model, in the data directory"})
+@dataclass(kw_only=True)
+class RigOptions:
     tries: int = field(
         default=1,
         metadata={
@@ -53,6 +51,19 @@ class RigParams:
             "maximum": MAX_SEED,
             "description": "Same seed, same model, same tries: the same rig",
         },
+    )
+
+
+@dataclass
+class RigParams(RigOptions):
+    model: str
+
+
+@dataclass
+class GenerateParams(RigOptions):
+    # The SDK reserves `model` for model selection. The control plane translates older GLB inputs.
+    source_model: str = field(
+        metadata={"description": "Path of the GLB model, in the data directory"}
     )
 
 
@@ -74,14 +85,19 @@ class RigWorker(Worker):
             vram_mb=4000,
             ram_mb=8000,
             parked_ram_mb=0,
+            download_mb=1560,
             repos=(weights.SKINTOKENS, weights.LANGUAGE_MODEL),
-        )
+            role="rig",
+            summary="Draws the skeleton and skin weights in one pass.",
+        ),
+        unirig.MODEL,
     ]
 
     def __init__(self, tool: Any = skintokens, find_weights: Any | None = None) -> None:
         self._tool = tool
         self._find_weights = find_weights or weights.ensure_weights
         self._weights: weights.Weights | None = None
+        self._unirig_weights: unirig.Weights | None = None
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
@@ -91,27 +107,46 @@ class RigWorker(Worker):
         What `load` makes sure of is that the files are on disk, downloading them the first time.
         """
         job.progress("loading", "Looking for the model on disk", fraction=0.0)
-        self._weights = self._find_weights(job)
+        if model.id == unirig.MODEL.id:
+            self._unirig_weights = unirig.ensure_weights(job)
+        else:
+            self._weights = self._find_weights(job)
         job.progress("loading", "Model files ready", fraction=1.0)
 
     def park(self) -> None:
         """There is nothing in memory between two jobs."""
 
     def unload(self) -> None:
-        """There is nothing in memory between two jobs."""
+        """Forget the last model's file paths when the SDK releases it."""
+        self._weights = None
+        self._unirig_weights = None
 
     # ─── The task ───────────────────────────────────────────────────────────────────────────────
 
-    @task("rig.generate", title="Give a 3D model a skeleton and skin weights", model=MODEL_ID)
+    @task(
+        "rig.generate",
+        title="Give a 3D model a skeleton and skin weights",
+        models=(MODEL_ID, unirig.MODEL.id),
+    )
+    def generate(self, params: GenerateParams, job: Job) -> Result:
+        return self._rig(params.source_model, params, job, input_name="source_model")
+
     def rig(self, params: RigParams, job: Job) -> Result:
-        source = job.input_file(params.model, "model")
-        files = self._weights or self._find_weights(job)
+        return self._rig(params.model, params, job, input_name="model")
+
+    def _rig(self, source_name: str, params: RigOptions, job: Job, *, input_name: str) -> Result:
+        source = job.input_file(source_name, input_name)
         seed = params.seed if params.seed is not None else _seed_of(job.id)
         job.output_dir.mkdir(parents=True, exist_ok=True)
 
         with tempfile.TemporaryDirectory(prefix="glaise-rig-") as folder:
             work = Path(folder)
-            drawn = self._draw(source, params.tries, seed, files, work, job)
+            if job.model and job.model.id == unirig.MODEL.id:
+                uni_files = self._unirig_weights or unirig.ensure_weights(job)
+                drawn = unirig.draw(source, params.tries, seed, uni_files, work, job)
+            else:
+                files = self._weights or self._find_weights(job)
+                drawn = self._draw(source, params.tries, seed, files, work, job)
             kept, passes, scores = self._choose(drawn, work, job)
 
             rig_file = job.output_dir / RIG_FILE
@@ -128,7 +163,7 @@ class RigWorker(Worker):
             "scores": scores,
             "smoothing_passes": passes,
             "seed": seed,
-            "source_model": params.model,
+            "source_model": source_name,
         }
         if kept.measures:
             metadata["measures"] = kept.measures
@@ -201,7 +236,8 @@ class RigWorker(Worker):
                 continue
             finished.append(finish.smoothed(finish.measured(path), work))
         if not finished:
-            raise RuntimeError("SkinTokens wrote a model without a skeleton")
+            title = job.model.title if job.model else "SkinTokens"
+            raise RuntimeError(f"{title} wrote a model without a skeleton")
         kept = finish.best_of([rig for rig, _ in finished])
         passes = next(passes for rig, passes in finished if rig is kept)
         return kept, passes, [rig.score for rig, _ in finished]
