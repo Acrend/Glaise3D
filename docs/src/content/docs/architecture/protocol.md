@@ -16,7 +16,7 @@ Everything else is generated from them.
 
 A running control plane also serves the second document at `/api/v1/openapi.json`.
 
-## Worker protocol 1.2
+## Worker protocol 1.3
 
 A worker serves one model family, runs one job at a time and keeps its model between jobs. The
 control plane decides when a worker runs, parks its model in RAM or unloads it; a worker never
@@ -48,6 +48,26 @@ The control plane also accepts version 1.1 workers without those fields or opera
 - **Memory figures travel with the manifest.** The control plane plans with the full need when it
   fits the budget and tries the reduced need when declared. It sends the effective budget through
   `/v1/config`. Working workers, including workers fetching files, keep their models in place.
+
+### Several models for one task
+
+The task's `model` is its default. A task may list its supported model IDs in `models`. An
+empty or omitted list means the task can only use its default, if it has one. Model descriptors
+may include `role` to group interchangeable models, `variant_of` and `variant` to describe a
+lighter version such as NF4, and `summary` to explain what the model does well.
+
+Clients select an ID with `params.model` on a job or chain step. The control plane keeps the
+choice with the job, validates it when queuing the job or preparing a step, and plans memory
+for that model. An invalid choice gives `invalid_params` with the available IDs. The control
+plane passes the selected ID as the optional top-level `model` string in `POST /v1/run`.
+When that field is omitted, the worker uses the task default. A worker switches away from a
+different resident model before loading the one requested. Version 1.2 workers continue to
+receive their original run request.
+
+For `rig.generate`, send the GLB path as `source_model` when choosing a rigger. Existing
+requests with the GLB path in `model` still use the default rigger. When a chain binds the
+GLB to the legacy `model` parameter and also specifies a rigger, the GLB is supplied as
+`source_model`.
 
 ## Public API
 

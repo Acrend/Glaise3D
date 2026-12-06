@@ -82,7 +82,7 @@ fn image_params() -> Value {
 #[tokio::test]
 async fn manifests_deserialise_and_speak_protocol_one() {
     for (profile, name, task, model) in [
-        (ProfileKind::Image, "image", "image.generate", "flux-3-klein"),
+        (ProfileKind::Image, "image", "image.generate", "flux-2-klein-4b"),
         (ProfileKind::Shape, "shape", "shape.generate", "trellis-2-4b"),
     ] {
         let worker = start(profile, FAST).await;
@@ -90,10 +90,12 @@ async fn manifests_deserialise_and_speak_protocol_one() {
             worker.http.get(format!("{}/v1/manifest", worker.base)).send().await.expect("request");
         let manifest: WorkerManifest = response.json().await.expect("manifest");
         assert_eq!(manifest.protocol.major, 1);
+        assert_eq!(manifest.protocol.minor, 3);
         assert_eq!(manifest.name, name);
         assert!(manifest.simulated);
         assert_eq!(manifest.tasks[0].name, task);
         assert_eq!(manifest.tasks[0].model.as_deref(), Some(model));
+        assert_eq!(manifest.tasks[0].models[0], model);
         assert_eq!(manifest.models[0].id, model);
     }
 }

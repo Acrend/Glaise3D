@@ -14,14 +14,22 @@ from jsonschema import Draft202012Validator
 def test_manifest_speaks_protocol_one(fast):
     status, manifest = fast.get("/v1/manifest")
     assert status == 200
-    assert manifest["protocol"] == {"major": 1, "minor": 2}
+    assert manifest["protocol"] == {"major": 1, "minor": 3}
     assert manifest["name"] == "demo" and manifest["simulated"] is True
     task = manifest["tasks"][0]
     assert (task["name"], task["lane"], task["model"]) == ("demo.generate", "gpu", "demo-model")
+    assert task["models"] == ["demo-model", "demo-model-small"]
     model = manifest["models"][0]
     assert model["memory"] == {"vram_mb": 1000, "ram_mb": 2000}
     assert model["parked_ram_mb"] == 500
     assert model["licence"]["commercial_use"] == "allowed"
+    variant = manifest["models"][1]
+    assert (variant["role"], variant["variant_of"], variant["variant"]) == (
+        "image",
+        "demo-model",
+        "small",
+    )
+    assert variant["summary"]
 
 
 def test_params_schema_is_json_schema_and_agrees_with_the_checks(fast):
@@ -29,6 +37,11 @@ def test_params_schema_is_json_schema_and_agrees_with_the_checks(fast):
     Draft202012Validator.check_schema(schema)
     check = Draft202012Validator(schema)
     assert schema["required"] == ["prompt"] and schema["additionalProperties"] is False
+    choice = schema["properties"]["model"]
+    assert choice["default"] == "demo-model"
+    assert choice["enum"] == ["demo-model", "demo-model-small"]
+    assert choice["description"]
+    assert check.is_valid({"prompt": "a", "model": "demo-model-small"})
     assert check.is_valid({"prompt": "a", "width": 256, "seed": None})
     for bad in [{}, {"prompt": ""}, {"prompt": "a", "width": 10}, {"prompt": "a", "x": 1}]:
         assert not check.is_valid(bad), bad

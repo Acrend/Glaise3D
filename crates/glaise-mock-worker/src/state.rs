@@ -9,12 +9,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use glaise_core::model::{model_param, select_model};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Measure, Progress, TaskResult, TimestampMs};
 use glaise_protocol::worker::{
     Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, FilesState, GpuReport,
     LoadRequest, MemoryReport, ModelDescriptor, ModelFiles, ModelStatus, Placement, RunRequest,
     WorkerJob, WorkerJobKind, WorkerJobState, WorkerManifest, WorkerStatus,
 };
+use serde_json::Value;
 
 use crate::Config;
 use crate::error::ApiError;
@@ -36,11 +38,25 @@ enum Stop {
 }
 
 struct Inner {
-    placement: Placement,
+    model: ModelStatus,
     parking: bool,
     job: Option<WorkerJob>,
     /// Stored for the control plane's benefit; a mock has nothing to enforce.
     budgets: ConfigRequest,
+}
+
+impl Inner {
+    fn placement_for(&self, model: &str) -> Placement {
+        if self.model.id.as_deref() == Some(model) {
+            self.model.placement
+        } else {
+            Placement::None
+        }
+    }
+
+    fn drop_model(&mut self) {
+        self.model = ModelStatus { id: None, placement: Placement::None };
+    }
 }
 
 pub struct Shared {
@@ -61,7 +77,7 @@ impl Shared {
             vram_total_mb: config.vram_total_mb,
             cancel: AtomicBool::new(false),
             inner: Mutex::new(Inner {
-                placement: Placement::None,
+                model: ModelStatus { id: None, placement: Placement::None },
                 parking: false,
                 job: None,
                 budgets: ConfigRequest::default(),
@@ -80,8 +96,8 @@ impl Shared {
 
     pub fn status(&self) -> WorkerStatus {
         let inner = self.lock();
-        let model = self.profile.model();
-        let (vram, ram) = match (inner.placement, model) {
+        let model = inner.model.id.as_deref().and_then(|id| self.profile.model(Some(id)));
+        let (vram, ram) = match (inner.model.placement, model) {
             (Placement::Gpu, Some(model)) => (model.memory.vram_mb, model.memory.ram_mb),
             (Placement::Ram, Some(model)) => (0, model.parked_ram_mb),
             _ => (0, BASE_RAM_MB),
@@ -89,10 +105,7 @@ impl Shared {
         WorkerStatus {
             name: self.profile.manifest.name.clone(),
             busy: is_busy(&inner),
-            model: ModelStatus {
-                id: model.filter(|_| inner.placement != Placement::None).map(|m| m.id.clone()),
-                placement: inner.placement,
-            },
+            model: inner.model.clone(),
             job: inner.job.clone(),
             memory: Some(MemoryReport {
                 vram_used_mb: vram,
@@ -103,7 +116,11 @@ impl Shared {
                     vram_free_mb: self.vram_total_mb.saturating_sub(vram),
                 }),
             }),
-            files: model
+            files: self
+                .profile
+                .manifest
+                .models
+                .iter()
                 .map(|model| {
                     if files::complete(&self.data_dir, &model.id) {
                         ModelFiles {
@@ -116,18 +133,31 @@ impl Shared {
                         ModelFiles { model: model.id.clone(), state, disk_mb: 0 }
                     }
                 })
-                .into_iter()
                 .collect(),
         }
     }
 
     pub fn start_run(self: &Arc<Self>, request: RunRequest) -> Result<Accepted, ApiError> {
-        if !self.profile.manifest.tasks.iter().any(|t| t.name == request.task) {
+        let Some(task) = self.profile.manifest.tasks.iter().find(|t| t.name == request.task) else {
             return Err(ApiError::invalid_params(format!("unknown task `{}`", request.task)));
+        };
+        let mut raw = request.params;
+        let choice = model_param(task, &raw);
+        let explicit = request.model.map(Value::String);
+        if let (Some(choice), Some(explicit)) = (choice, &explicit)
+            && choice != explicit
+        {
+            return Err(ApiError::invalid_params("`model` and `params.model` must agree"));
+        }
+        let model = select_model(task, explicit.as_ref().or(choice))
+            .map_err(|error| ApiError::invalid_params(error.to_string()))?
+            .map(str::to_owned);
+        if choice.is_some() {
+            raw.as_object_mut().expect("choice is a member of params").remove("model");
         }
         let output_dir = safe_relative(&request.output_dir)
             .map_err(|e| ApiError::invalid_params(format!("`output_dir`: {e}")))?;
-        let params = TaskParams::parse(&request.task, &request.params, &self.data_dir)
+        let params = TaskParams::parse(&request.task, &raw, &self.data_dir)
             .map_err(ApiError::invalid_params)?;
         let refusal = params.refusal(&self.data_dir);
 
@@ -137,12 +167,12 @@ impl Shared {
             // A refused job loads nothing: it is accepted, then fails at once.
             if refusal.is_none() {
                 // A worker without a model has nothing to load.
-                if self.profile.model().is_some() {
-                    stages.extend(loading_stage(inner.placement));
+                if let Some(model) = &model {
+                    stages.extend(loading_stage(inner.placement_for(model)));
                 }
                 stages.extend(params.stages());
             }
-            self.begin(&mut inner, &request.job_id, WorkerJobKind::Run, &stages)?;
+            self.begin(&mut inner, &request.job_id, WorkerJobKind::Run, model, &stages)?;
         }
         if let Some(error) = refusal {
             self.finish(Err(Stop::Failed(error)));
@@ -161,12 +191,12 @@ impl Shared {
     }
 
     pub fn start_load(self: &Arc<Self>, request: LoadRequest) -> Result<Accepted, ApiError> {
-        self.known_model(request.model.as_deref())?;
+        let model = self.known_model(request.model.as_deref())?.id.clone();
         let mut stages = Vec::new();
         {
             let mut inner = self.lock();
-            stages.extend(loading_stage(inner.placement));
-            self.begin(&mut inner, &request.job_id, WorkerJobKind::Load, &stages)?;
+            stages.extend(loading_stage(inner.placement_for(&model)));
+            self.begin(&mut inner, &request.job_id, WorkerJobKind::Load, Some(model), &stages)?;
         }
         let job = self.clone();
         tokio::spawn(async move {
@@ -184,7 +214,13 @@ impl Shared {
             steps: 10,
             millis: 2400,
         }];
-        self.begin(&mut self.lock(), &request.job_id, WorkerJobKind::Fetch, &stages)?;
+        self.begin(
+            &mut self.lock(),
+            &request.job_id,
+            WorkerJobKind::Fetch,
+            Some(model.clone()),
+            &stages,
+        )?;
         let job = self.clone();
         tokio::spawn(async move {
             let outcome = job.walk(&stages, None).await.and_then(|()| {
@@ -201,7 +237,7 @@ impl Shared {
         let model = self.known_model(request.model.as_deref())?;
         let inner = self.lock();
         refuse_if_busy(&inner)?;
-        if inner.placement != Placement::None {
+        if inner.model.id.as_deref() == Some(&model.id) {
             return Err(ApiError::conflict("unload the model before deleting its files"));
         }
         files::set_complete(&self.data_dir, &model.id, false)
@@ -209,18 +245,14 @@ impl Shared {
         Ok(Ack {})
     }
 
-    /// The model of this worker, when `id` names it or names none.
+    /// The model named by `id`, or the worker's default.
     fn known_model(&self, id: Option<&str>) -> Result<&ModelDescriptor, ApiError> {
-        let Some(model) = self.profile.model() else {
-            return Err(ApiError::invalid_params("this worker has no model"));
-        };
-        if id.is_some_and(|id| id != model.id) {
-            return Err(ApiError::invalid_params(format!(
-                "unknown model, this worker offers `{}`",
-                model.id
-            )));
-        }
-        Ok(model)
+        self.profile.model(id).ok_or_else(|| {
+            let ids =
+                self.profile.manifest.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>();
+            let offered = if ids.is_empty() { "none".into() } else { ids.join(", ") };
+            ApiError::invalid_params(format!("unknown model {id:?}; models on offer: {offered}"))
+        })
     }
 
     /// Ask the running job to stop at its next step. Cancelling when nothing runs is harmless,
@@ -236,14 +268,14 @@ impl Shared {
         {
             let mut inner = self.lock();
             refuse_if_busy(&inner)?;
-            if inner.placement != Placement::Gpu {
+            if inner.model.placement != Placement::Gpu {
                 return Ok(Ack {});
             }
             inner.parking = true;
         }
         let parking = Parking(self);
         tokio::time::sleep(Duration::from_secs_f64(PARK_SECONDS * f64::from(self.speed))).await;
-        self.lock().placement = Placement::Ram;
+        self.lock().model.placement = Placement::Ram;
         drop(parking);
         Ok(Ack {})
     }
@@ -251,7 +283,7 @@ impl Shared {
     pub fn unload(&self) -> Result<Ack, ApiError> {
         let mut inner = self.lock();
         refuse_if_busy(&inner)?;
-        inner.placement = Placement::None;
+        inner.drop_model();
         Ok(Ack {})
     }
 
@@ -269,19 +301,19 @@ impl Shared {
         inner: &mut Inner,
         id: &str,
         kind: WorkerJobKind,
+        model: Option<String>,
         stages: &[Stage],
     ) -> Result<(), ApiError> {
         refuse_if_busy(inner)?;
         self.cancel.store(false, Ordering::SeqCst);
         let first = stages.first();
+        if first.is_some_and(|stage| stage.name == LOADING) && inner.model.id != model {
+            inner.drop_model();
+        }
         inner.job = Some(WorkerJob {
             id: id.to_owned(),
             kind,
-            model: self
-                .profile
-                .model()
-                .filter(|_| kind == WorkerJobKind::Fetch)
-                .map(|model| model.id.clone()),
+            model,
             state: WorkerJobState::Running,
             progress: Progress {
                 stage: first.map_or(LOADING, |s| s.name).to_owned(),
@@ -330,17 +362,27 @@ impl Shared {
                 }
             }
             if stage.name == LOADING {
-                let model = self.profile.model().map(|model| model.id.as_str());
-                if let Some(model) = model.filter(|id| *id != crate::tasks::animation::MODEL) {
-                    files::set_complete(&self.data_dir, model, true)
-                        .map_err(|error| internal(format!("cannot record model files: {error}")))?;
-                }
-                self.lock().placement = Placement::Gpu;
+                self.finish_loading()?;
             }
         }
         if self.cancel.load(Ordering::SeqCst) {
             return Err(Stop::Cancelled);
         }
+        Ok(())
+    }
+
+    fn finish_loading(&self) -> Result<(), Stop> {
+        let model = self
+            .lock()
+            .job
+            .as_ref()
+            .and_then(|job| job.model.clone())
+            .ok_or_else(|| internal("loading job has no model".into()))?;
+        if model != crate::tasks::animation::MODEL {
+            files::set_complete(&self.data_dir, &model, true)
+                .map_err(|error| internal(format!("cannot record model files: {error}")))?;
+        }
+        self.lock().model = ModelStatus { id: Some(model), placement: Placement::Gpu };
         Ok(())
     }
 
@@ -365,7 +407,14 @@ impl Shared {
             Ok(Err(e)) => return Err(internal(format!("cannot write the result: {e}"))),
             Err(e) => return Err(internal(format!("writing the result failed: {e}"))),
         };
-        let need = self.profile.model().map(|model| model.memory).unwrap_or_default();
+        let need = self
+            .lock()
+            .job
+            .as_ref()
+            .and_then(|job| job.model.as_deref())
+            .and_then(|id| self.profile.model(Some(id)))
+            .map(|model| model.memory)
+            .unwrap_or_default();
         Ok(TaskResult {
             artefacts,
             metadata,
@@ -399,7 +448,7 @@ impl Shared {
             }
         }
         if lost_model {
-            inner.placement = Placement::None;
+            inner.drop_model();
         }
     }
 }
@@ -448,6 +497,54 @@ fn loading_stage(placement: Placement) -> Option<Stage> {
 mod tests {
     use super::*;
     use crate::{DEFAULT_VRAM_MB, ProfileKind};
+    use serde_json::json;
+
+    async fn wait_until_idle(shared: &Shared) -> WorkerStatus {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let status = shared.status();
+                if !status.busy {
+                    break status;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn changing_models_releases_the_old_one_and_loads_only_the_requested_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(&Config {
+            profile: ProfileKind::Image,
+            data_dir: dir.path().to_path_buf(),
+            speed: 0.01,
+            vram_total_mb: DEFAULT_VRAM_MB,
+        });
+        shared.start_load(LoadRequest { job_id: "load".into(), model: None }).unwrap();
+        let base = wait_until_idle(&shared).await.model.id.unwrap();
+        let other = "flux-2-klein-4b-nf4";
+        shared.delete_files(DeleteFilesRequest { model: Some(other.into()) }).unwrap();
+
+        shared
+            .start_run(RunRequest {
+                job_id: "variant".into(),
+                task: "image.generate".into(),
+                model: Some(other.into()),
+                params: json!({"prompt": "a blue teapot"}),
+                output_dir: "jobs/variant".into(),
+            })
+            .unwrap();
+        assert_eq!(shared.status().model.placement, Placement::None);
+        let after = wait_until_idle(&shared).await;
+        assert_eq!(after.model.id.as_deref(), Some(other));
+        assert_eq!(after.job.unwrap().state, WorkerJobState::Succeeded);
+        assert!(files::complete(dir.path(), other));
+        shared.delete_files(DeleteFilesRequest { model: Some(base.clone()) }).unwrap();
+        assert!(!files::complete(dir.path(), &base));
+        assert_eq!(shared.status().model.id.as_deref(), Some(other));
+    }
 
     #[tokio::test]
     async fn fetching_sets_the_animation_marker_without_loading() {
@@ -466,17 +563,7 @@ mod tests {
         assert!(shared.park().await.is_err());
         assert!(shared.delete_files(DeleteFilesRequest { model: None }).is_err());
 
-        let complete = tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                let status = shared.status();
-                if !status.busy {
-                    break status;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let complete = wait_until_idle(&shared).await;
         assert_eq!(complete.model.placement, Placement::None);
         assert_eq!(complete.job.unwrap().kind, WorkerJobKind::Fetch);
         assert_eq!(complete.files[0].state, FilesState::Complete);

@@ -7,10 +7,13 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .errors import Cancelled, InvalidParams
 from .protocol import Artefact, Progress
+
+if TYPE_CHECKING:
+    from .model import Model
 
 
 @dataclass
@@ -35,10 +38,12 @@ class Job:
         output_dir: Path,
         cancel: threading.Event,
         publish: Callable[[Progress], None],
+        model: Model | None = None,
     ) -> None:
         self.id = job_id
         self.data_dir = data_dir
         self.output_dir = output_dir
+        self.model = model
         self._cancel = cancel
         self._publish = publish
         # The share of the whole job that the current phase covers: a task that first had to load

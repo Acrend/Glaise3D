@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, TaskResult, TimestampMs};
 
 /// Version of the protocol these types describe.
-pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 2 };
+pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 3 };
 
 /// Paths of the operations, relative to the worker's base URL.
 pub mod paths {
@@ -70,8 +70,11 @@ pub struct TaskDescriptor {
     pub name: String,
     pub title: String,
     pub lane: Lane,
-    /// Identifier of the model the task needs in memory, if any.
+    /// Identifier of the default model the task needs in memory, if any.
     pub model: Option<String>,
+    /// Models the task can run with; empty means only the default model.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
     /// JSON Schema of the task's parameters.
     #[schema(value_type = Object)]
     pub params_schema: Value,
@@ -87,6 +90,18 @@ pub struct TaskDescriptor {
 pub struct ModelDescriptor {
     pub id: String,
     pub title: String,
+    /// A stable role grouping interchangeable models, such as `image` or `judge`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// Identifier of the base model for this variant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_of: Option<String>,
+    /// Short name of the variant, for example `nf4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+    /// One sentence describing what the model is good at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     pub licence: Licence,
     /// Measured peak while the model is on the GPU and working.
     pub memory: MemoryNeed,
@@ -199,7 +214,7 @@ pub struct WorkerJob {
     /// The identifier the control plane sent with the request.
     pub id: String,
     pub kind: WorkerJobKind,
-    /// The model being fetched, when this is a download.
+    /// The model chosen for this job, if reported by the worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub state: WorkerJobState,
@@ -242,6 +257,9 @@ pub struct RunRequest {
     pub job_id: String,
     /// A task name from the worker's manifest.
     pub task: String,
+    /// Model to run with; absent for the task's default model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// Parameters matching the task's `params_schema`.
     #[schema(value_type = Object)]
     pub params: Value,
@@ -319,5 +337,23 @@ mod tests {
         .unwrap();
         assert!(model.reduced_memory.is_none());
         assert!(model.download_mb.is_none());
+    }
+
+    #[test]
+    fn protocol_1_2_manifests_and_runs_can_omit_model_choice() {
+        let task = json!({
+            "name": "image.generate", "title": "Generate an image", "lane": "gpu",
+            "model": "base", "params_schema": {}, "starts_creation": false
+        });
+        let descriptor: TaskDescriptor = serde_json::from_value(task.clone()).unwrap();
+        assert!(descriptor.models.is_empty());
+        assert_eq!(serde_json::to_value(descriptor).unwrap(), task);
+
+        let run = json!({
+            "job_id": "job", "task": "image.generate", "params": {}, "output_dir": "jobs/job"
+        });
+        let request: RunRequest = serde_json::from_value(run.clone()).unwrap();
+        assert!(request.model.is_none());
+        assert_eq!(serde_json::to_value(request).unwrap(), run);
     }
 }

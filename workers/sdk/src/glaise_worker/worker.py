@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import inspect
 import typing
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, fields
 from typing import Any, ClassVar, Literal
 
 from .job import Job
@@ -24,19 +24,44 @@ class TaskSpec:
     params_class: type
     func: Callable[..., Any]
     starts_creation: bool = False
+    models: tuple[str, ...] = ()
+
+    @property
+    def model_ids(self) -> tuple[str, ...]:
+        return self.models or ((self.model,) if self.model is not None else ())
+
+    @property
+    def has_model_input(self) -> bool:
+        return any(field.name == "model" for field in fields(self.params_class))
 
     def schema(self) -> dict[str, Any]:
-        return json_schema(self.params_class)
+        schema = json_schema(self.params_class)
+        if len(self.model_ids) > 1:
+            if self.has_model_input:
+                raise ValueError(
+                    f"task {self.name} reserves the `model` parameter for model choice"
+                )
+            schema["properties"]["model"] = {
+                "type": "string",
+                "enum": list(self.model_ids),
+                "default": self.model,
+                "description": "Model to run this task with.",
+            }
+        return schema
 
 
 def task(
     name: str,
     title: str,
     model: str | None = None,
+    models: Sequence[str] = (),
     lane: Literal["gpu", "cpu"] = "gpu",
     starts_creation: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Declare a method as a task: `name` is `<family>.<verb>`, `model` the id it needs loaded.
+    """Declare a task named `<family>.<verb>` and the models it can run with.
+
+    `model` is the default model id. When alternatives are given in `models`, the default
+    must be one of them and defaults to the first.
 
     The method receives `(self, params, job)`, where `params` is an instance of the dataclass its
     second parameter is annotated with. `starts_creation` is for a task whose result is a new
@@ -44,8 +69,15 @@ def task(
     a picture, a piece of a character.
     """
 
+    choices = tuple(models)
+    if choices:
+        if model is None:
+            model = choices[0]
+        elif model not in choices:
+            raise ValueError(f"task {name}: default model {model!r} must be listed in models")
+
     def declare(func: Callable[..., Any]) -> Callable[..., Any]:
-        func._glaise_task = (name, title, model, lane, starts_creation)  # type: ignore[attr-defined]
+        func._glaise_task = (name, title, model, lane, starts_creation, choices)  # type: ignore[attr-defined]
         return func
 
     return declare
@@ -105,9 +137,11 @@ def _collect_tasks(worker: Worker) -> list[TaskSpec]:
             if declared is None or attribute in seen:
                 continue
             seen.add(attribute)
-            name, title, model, lane, starts_creation = declared
+            name, title, model, lane, starts_creation, models = declared
             params_class = _params_class(func, name)
-            specs.append(TaskSpec(name, title, model, lane, params_class, func, starts_creation))
+            specs.append(
+                TaskSpec(name, title, model, lane, params_class, func, starts_creation, models)
+            )
     return specs
 
 

@@ -1,0 +1,121 @@
+"""Model choice from a task declaration through the engine and handler."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pytest
+from demo_worker import DemoWorker, GenerateParams
+from jsonschema import Draft202012Validator
+
+from glaise_worker import Job, Model, Result, task
+from glaise_worker.engine import ApiError, Engine
+
+
+def run_request(job_id="job", **fields):
+    return {
+        "job_id": job_id,
+        "task": "demo.generate",
+        "output_dir": f"jobs/{job_id}",
+        "params": {"prompt": "a"},
+        **fields,
+    }
+
+
+def test_model_choice_is_in_the_schema_without_being_required(tmp_path):
+    engine = Engine(DemoWorker(), tmp_path)
+    schema = engine.manifest().tasks[0].params_schema
+    validator = Draft202012Validator(schema)
+    validator.check_schema(schema)
+    choice = schema["properties"]["model"]
+    assert choice["default"] == "demo-model"
+    assert choice["enum"] == ["demo-model", "demo-model-small"]
+    assert choice["description"]
+    assert validator.is_valid({"prompt": "a"})
+    assert validator.is_valid({"prompt": "a", "model": "demo-model-small"})
+    assert not validator.is_valid({"prompt": "a", "model": "unknown"})
+
+
+def test_model_choice_is_stripped_and_switching_unloads_the_previous_model(tmp_path):
+    class TrackedWorker(DemoWorker):
+        def __init__(self):
+            super().__init__(speed=0.02)
+            self.moves = []
+
+        def load(self, model: Model, job: Job) -> None:
+            assert job.model == model
+            self.moves.append(("load", model.id))
+            super().load(model, job)
+
+        def unload(self) -> None:
+            self.moves.append(("unload",))
+            super().unload()
+
+    worker = TrackedWorker()
+    engine = Engine(worker, tmp_path)
+    for request, chosen in [
+        (
+            run_request("first", params={"prompt": "a", "model": "demo-model-small"}),
+            "demo-model-small",
+        ),
+        (run_request("second", model="demo-model"), "demo-model"),
+    ]:
+        engine.run(request)
+        engine._thread.join(5)
+        status = engine.status()
+        assert status.job.state == "succeeded", status.job.error
+        assert status.job.model == status.job.result.metadata["model"] == chosen
+        assert (status.model.id, status.model.placement) == (chosen, "gpu")
+    assert worker.moves == [("load", "demo-model-small"), ("unload",), ("load", "demo-model")]
+
+
+def test_unknown_or_malformed_model_is_refused_before_running(tmp_path):
+    engine = Engine(DemoWorker(), tmp_path)
+    for request in [
+        run_request(model="nope"),
+        run_request(params={"prompt": "a", "model": "nope"}),
+        run_request(params={"prompt": "a", "model": None}),
+    ]:
+        with pytest.raises(ApiError) as rejected:
+            engine.run(request)
+        error = rejected.value
+        assert (error.status, error.info.code) == (400, "invalid_params")
+        assert "demo-model, demo-model-small" in error.info.message
+    assert engine.status().job is None
+
+
+def test_a_single_model_can_be_explicit_without_a_schema_property(tmp_path):
+    class SingleModelWorker(DemoWorker):
+        @task("demo.generate", title="Draw a demo picture", model="demo-model")
+        def generate(self, params: GenerateParams, job: Job) -> Result:
+            return super().generate(params, job)
+
+    engine = Engine(SingleModelWorker(speed=0.02), tmp_path)
+    assert "model" not in engine.manifest().tasks[0].params_schema["properties"]
+    engine.run(run_request(params={"prompt": "a", "model": "demo-model"}))
+    engine._thread.join(5)
+    assert engine.status().job.state == "succeeded"
+
+
+def test_the_default_model_must_be_one_of_the_alternatives():
+    with pytest.raises(ValueError, match="default model 'other' must be listed"):
+        task("demo.generate", title="Draw a demo picture", model="other", models=("demo-model",))
+
+
+@dataclass
+class LegacyParams:
+    model: str
+
+
+def test_a_legacy_task_can_still_take_model_as_a_file_parameter(tmp_path):
+    class LegacyWorker(DemoWorker):
+        @task("demo.generate", title="Read a mesh", model="demo-model")
+        def generate(self, params: LegacyParams, job: Job) -> Result:
+            return job.result(metadata={"source": params.model})
+
+    engine = Engine(LegacyWorker(speed=0.02), tmp_path)
+    engine.run(run_request(model="demo-model", params={"model": "previous.glb"}))
+    engine._thread.join(5)
+    job = engine.status().job
+    assert job.state == "succeeded", job.error
+    assert job.result.metadata["source"] == "previous.glb"

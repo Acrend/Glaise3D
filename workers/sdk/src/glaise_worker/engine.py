@@ -43,7 +43,7 @@ from .worker import TaskSpec, Worker
 
 log = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = ProtocolVersion(major=1, minor=2)
+PROTOCOL_VERSION = ProtocolVersion(major=1, minor=3)
 # When a run has to load its model first, loading takes this share of the progress bar.
 LOADING_SHARE = 0.2
 LOADING_LABEL = "Loading the model"
@@ -87,8 +87,9 @@ class Engine:
         if len(names) != len(self._tasks) or not names:
             raise ValueError("a worker needs at least one @task, with unique names")
         for spec in self._tasks.values():
-            if spec.model is not None and spec.model not in self._models:
-                raise ValueError(f"task {spec.name} needs the unknown model {spec.model!r}")
+            for model_id in spec.model_ids:
+                if model_id not in self._models:
+                    raise ValueError(f"task {spec.name} needs the unknown model {model_id!r}")
         return WorkerManifest(
             protocol=PROTOCOL_VERSION,
             name=self.worker.name,
@@ -99,6 +100,7 @@ class Engine:
                     title=s.title,
                     lane=s.lane,
                     model=s.model,
+                    models=list(s.models),
                     params_schema=s.schema(),
                     starts_creation=s.starts_creation,
                 )
@@ -121,6 +123,10 @@ class Engine:
                         else None
                     ),
                     download_mb=m.download_mb,
+                    role=m.role,
+                    variant_of=m.variant_of,
+                    variant=m.variant,
+                    summary=m.summary,
                 )
                 for m in self.worker.models
             ],
@@ -192,12 +198,27 @@ class Engine:
         output_path = (self.data_dir / output_dir).resolve()
         if self.data_dir not in output_path.parents:  # a symbolic link inside the data directory
             raise _invalid_params("`output_dir` leads outside the data directory")
+        raw_params = body.get("params", {})
+        model_id = body.get("model")
+        if isinstance(raw_params, dict) and "model" in raw_params and not spec.has_model_input:
+            raw_params = raw_params.copy()
+            choice = raw_params.pop("model")
+            if not isinstance(choice, str):
+                known = ", ".join(spec.model_ids) or "none"
+                raise _invalid_params(f"`model` must be text; models on offer: {known}")
+            if model_id is not None and model_id != choice:
+                raise _invalid_params("`model` and `params.model` must agree")
+            model_id = choice
+        if model_id is not None and model_id not in spec.model_ids:
+            known = ", ".join(spec.model_ids) or "none"
+            raise _invalid_params(f"unknown model {model_id!r}; models on offer: {known}")
+        model_id = spec.model if model_id is None else model_id
         try:
-            values = params.parse(spec.params_class, body.get("params", {}))
+            values = params.parse(spec.params_class, raw_params)
         except InvalidParams as error:
             raise _invalid_params(str(error)) from error
 
-        job = self._begin(job_id, "run", loading=self._must_load(spec.model))
+        job = self._begin(job_id, "run", loading=self._must_load(model_id), model=model_id)
         self._start_thread(self._run_task, job, spec, values, output_path)
         return Accepted(job_id=job_id)
 
@@ -205,7 +226,7 @@ class Engine:
         body = _object(request)
         job_id = _text(body, "job_id")
         model = self._requested_model(body)
-        job = self._begin(job_id, "load", loading=self._must_load(model.id))
+        job = self._begin(job_id, "load", loading=self._must_load(model.id), model=model.id)
         self._start_thread(self._run_load, job, model)
         return Accepted(job_id=job_id)
 
@@ -353,7 +374,10 @@ class Engine:
     # ─── The job thread ─────────────────────────────────────────────────────────────────────────
 
     def _new_job(self, record: WorkerJob, output_dir: Path) -> Job:
-        return Job(record.id, self.data_dir, output_dir, self._cancel, self._publisher(record))
+        model = self._models[record.model] if record.model is not None else None
+        return Job(
+            record.id, self.data_dir, output_dir, self._cancel, self._publisher(record), model
+        )
 
     def _publisher(self, record: WorkerJob) -> Any:
         def publish(progress: Progress) -> None:
@@ -369,7 +393,7 @@ class Engine:
         self._reset_vram_peak()
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
-            needs_loading = self._bring_to_gpu(spec.model, job, share=LOADING_SHARE)
+            needs_loading = self._bring_to_gpu(record.model, job, share=LOADING_SHARE)
             job._enter_phase(LOADING_SHARE if needs_loading else 0.0, 1.0)
             result = spec.func(self.worker, values, job)
             if not isinstance(result, Result):

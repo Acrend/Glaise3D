@@ -3,6 +3,7 @@
 It has one task, `demo.generate`, that walks through three stages (encoding, sampling with steps,
 decoding) and writes a small SVG file with the prompt in it. No model is involved: `load`, `park`
 and `unload` only sleep or print, which is enough to see the whole life cycle.
+Pass `model: "demo-model-small"` in the run request to try the other simulated model.
 
 Run it (from the repository root, with the SDK on the path):
 
@@ -40,12 +41,26 @@ class DemoWorker(Worker):
     models = [
         Model(
             id="demo-model",
-            title="Demo model",
+            title="Demo model (simulated)",
             licence=Licence(name="Apache-2.0", commercial_use="allowed"),
             vram_mb=1000,
             ram_mb=2000,
             parked_ram_mb=500,
-        )
+            role="image",
+            summary="Draws a simple SVG from a text prompt.",
+        ),
+        Model(
+            id="demo-model-small",
+            title="Demo model small (simulated)",
+            licence=Licence(name="Apache-2.0", commercial_use="allowed"),
+            vram_mb=500,
+            ram_mb=1000,
+            parked_ram_mb=250,
+            role="image",
+            variant_of="demo-model",
+            variant="small",
+            summary="Draws a simple SVG with a smaller simulated memory footprint.",
+        ),
     ]
 
     def __init__(self, speed: float = 1.0) -> None:
@@ -63,7 +78,7 @@ class DemoWorker(Worker):
     def unload(self) -> None:
         self._pause(0.05)  # drop it
 
-    @task("demo.generate", title="Draw a demo picture", model="demo-model")
+    @task("demo.generate", title="Draw a demo picture", models=("demo-model", "demo-model-small"))
     def generate(self, params: GenerateParams, job: Job) -> Result:
         job.progress("encoding", "Encoding the prompt", fraction=0.1)
         self._pause(0.2)
@@ -90,9 +105,10 @@ class DemoWorker(Worker):
             f'<text x="10" y="30" fill="white">{escape(params.prompt)}</text></svg>',
             encoding="utf-8",
         )
+        assert job.model is not None
         return job.result(
             artefacts=[job.artefact("image", path, "image/svg+xml")],
-            metadata={"seed": seed, "prompt": params.prompt},
+            metadata={"seed": seed, "prompt": params.prompt, "model": job.model.id},
         )
 
     def _pause(self, seconds: float) -> None:

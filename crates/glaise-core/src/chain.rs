@@ -1,13 +1,14 @@
 //! What follows a job that succeeded.
 //!
 //! A job may be created with steps: jobs to create when it succeeds, each given one of its
-//! files (see [`Step`]). The rule is small on purpose and knows no task: a step names the role
-//! of the file it wants and the parameter that receives it, so a new kind of worker can be
-//! chained without a line of code here.
+//! files (see [`Step`]). A step names the role of the file it wants and the parameter
+//! that receives it. An old rig step may bind its GLB under the name now used to choose a model.
 
 use glaise_protocol::api::Step;
 use glaise_protocol::common::TaskResult;
 use serde_json::Value;
+
+use crate::model::is_rig_source;
 
 /// How many steps a job may carry, counting the steps of its steps: far more than a picture,
 /// its model, its rig and a set of clips, and small enough that a request cannot fill the queue.
@@ -75,7 +76,16 @@ pub fn followers(result: Option<&TaskResult>, steps: &[Step]) -> Vec<Follower> {
                 .find(|artefact| artefact.role == step.role);
             let mut params = step.params.clone();
             if let (Some(file), Some(named)) = (file, params.as_object_mut()) {
-                named.insert(step.param.clone(), Value::String(file.path.clone()));
+                // The old rig binding used `model` for the file. Keep an explicit rigger choice.
+                let param = if step.task == "rig.generate"
+                    && step.param == "model"
+                    && named.get("model").is_some_and(|value| !is_rig_source(value))
+                {
+                    "source_model"
+                } else {
+                    &step.param
+                };
+                named.insert(param.into(), Value::String(file.path.clone()));
             }
             Follower {
                 task: step.task.clone(),

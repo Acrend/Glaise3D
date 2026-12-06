@@ -372,7 +372,10 @@ def test_status_fetch_and_deletion_work_without_loading(start, monkeypatch):
     from demo_worker import DemoWorker
 
     class ManagedWorker(DemoWorker):
-        models = [dataclasses.replace(DemoWorker.models[0], repos=(FIRST, SECOND))]
+        models = [
+            dataclasses.replace(DemoWorker.models[0], repos=(FIRST, SECOND)),
+            *DemoWorker.models[1:],
+        ]
 
     fetching = threading.Event()
     release = threading.Event()
@@ -429,7 +432,7 @@ def test_cancelled_fetch_can_resume_from_the_files_already_on_disk(tmp_path, mon
     from glaise_worker.engine import ApiError, Engine
 
     class ManagedWorker(DemoWorker):
-        models = [dataclasses.replace(DemoWorker.models[0], repos=(FIRST,))]
+        models = [dataclasses.replace(DemoWorker.models[0], repos=(FIRST,)), *DemoWorker.models[1:]]
 
     fetching = threading.Event()
     release = threading.Event()

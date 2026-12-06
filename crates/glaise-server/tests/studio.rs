@@ -472,6 +472,68 @@ async fn a_job_whose_model_exceeds_the_budget_fails_with_out_of_memory() {
 }
 
 #[tokio::test]
+async fn a_job_runs_with_the_chosen_model_and_its_memory_budget() {
+    let studio = Studio::start(FAST, Some((8_000, 64_000))).await;
+    let model = "flux-2-klein-4b-nf4";
+    let mut params = image_params();
+    params["model"] = json!(model);
+    let job = studio.create("image.generate", params).await;
+    let done = studio.wait_for_state(&job.id, JobState::Succeeded).await;
+    assert_eq!(done.params["model"], model);
+    let status = worker_status(&studio.http, &studio.image_url).await;
+    assert_eq!(status.model.id.as_deref(), Some(model));
+    assert_eq!(status.model.placement, Placement::Gpu);
+    let reported = status.job.unwrap();
+    assert_eq!(reported.id, job.id);
+    assert_eq!(reported.model.as_deref(), Some(model));
+}
+
+#[tokio::test]
+async fn an_unknown_model_choice_is_refused_when_the_job_is_created() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+    let mut params = image_params();
+    params["model"] = json!("unknown");
+    let (status, error) = studio.try_create("image.generate", params).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_params");
+    let message = error["error"]["message"].as_str().unwrap();
+    for model in ["flux-2-klein-4b", "flux-2-klein-4b-nf4", "flux-3-klein", "qwen-image-2.1-turbo"]
+    {
+        assert!(message.contains(model), "{message}");
+    }
+    assert!(studio.jobs().await.is_empty());
+}
+
+#[tokio::test]
+async fn choosing_a_second_model_replaces_the_first_on_the_same_worker() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+    for model in ["flux-2-klein-4b", "flux-2-klein-4b-nf4"] {
+        let mut params = image_params();
+        params["model"] = json!(model);
+        let job = studio.create("image.generate", params).await;
+        let done = studio.wait_for_state(&job.id, JobState::Succeeded).await;
+        let status = worker_status(&studio.http, &studio.image_url).await;
+        assert_eq!(status.model.id.as_deref(), Some(model));
+        assert_eq!(status.model.placement, Placement::Gpu);
+        assert_eq!(
+            status.memory.unwrap().vram_used_mb,
+            done.result.unwrap().measure.unwrap().vram_peak_mb
+        );
+    }
+
+    // The replaced model can be deleted without unloading or deleting the current model.
+    let (status, body) =
+        studio.manage(reqwest::Method::DELETE, "/api/v1/models/flux-2-klein-4b/files").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let worker: WorkerInfo = serde_json::from_value(body).unwrap();
+    let status = worker.status.unwrap();
+    assert_eq!(status.model.id.as_deref(), Some("flux-2-klein-4b-nf4"));
+    let state = |id| status.files.iter().find(|f| f.model == id).unwrap().state;
+    assert_eq!(state("flux-2-klein-4b"), FilesState::Missing);
+    assert_eq!(state("flux-2-klein-4b-nf4"), FilesState::Complete);
+}
+
+#[tokio::test]
 async fn gpu_jobs_run_one_at_a_time_in_arrival_order() {
     let studio = Studio::start(SLOW, TEST_BUDGET).await;
 
@@ -1387,7 +1449,7 @@ async fn chain_runs_from_a_picture_to_its_clips() {
         role: "image".into(),
         then: vec![Step {
             task: "rig.generate".into(),
-            params: json!({ "tries": 1 }),
+            params: json!({ "tries": 1, "model": "unirig" }),
             param: "model".into(),
             role: "model".into(),
             then: vec![
@@ -1450,6 +1512,45 @@ async fn chain_runs_from_a_picture_to_its_clips() {
     // The shape job's `image` parameter is the path of the picture's `image` artefact.
     let image_artefact = &jobs[0].result.as_ref().expect("a result").artefacts[0];
     assert_eq!(jobs[1].params["image"], json!(image_artefact.path));
+    let model_file = jobs[1]
+        .result
+        .as_ref()
+        .unwrap()
+        .artefacts
+        .iter()
+        .find(|artefact| artefact.role == "model")
+        .unwrap();
+    assert_eq!(jobs[2].params["source_model"], model_file.path);
+    assert_eq!(jobs[2].params["model"], "unirig");
+    let rig = worker_status(&studio.http, &studio.rig_url).await;
+    assert_eq!(rig.job.unwrap().model.as_deref(), Some("unirig"));
+}
+
+#[tokio::test]
+async fn an_unknown_model_choice_fails_a_chain_step_before_it_reaches_the_worker() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+    let plan = vec![Step {
+        task: "shape.generate".into(),
+        params: json!({ "model": "unknown" }),
+        param: "image".into(),
+        role: "image".into(),
+        then: vec![],
+    }];
+    let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
+    let started = Instant::now();
+    let child = loop {
+        let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", first.id)).await;
+        if let Some(child) = creation.jobs.into_iter().find(|job| job.task == "shape.generate") {
+            break child;
+        }
+        assert!(started.elapsed() < PATIENCE, "the failed step was never recorded");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert_eq!(child.state, JobState::Failed);
+    let (code, message) = error_of(&child);
+    assert_eq!(code, ErrorCode::InvalidParams);
+    assert!(message.contains("pixal3d"));
+    assert!(worker_status(&studio.http, &studio.shape_url).await.job.is_none());
 }
 
 #[tokio::test]
