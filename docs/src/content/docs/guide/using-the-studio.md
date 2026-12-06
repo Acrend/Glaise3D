@@ -249,8 +249,9 @@ each what Glaise holds, what other programs hold and what is left to the system.
 Glaise** is the budget: a slider and an exact value, in GB, with its origin beside it (**Detected**,
 **Configured**, **Chosen**). A value typed in the exact field is saved on Enter or when the field is
 left; moving through the field without typing changes nothing. **Automatic** goes back to the
-detected budget. The panel also lists what holds memory, with **Park in RAM** (the model of an idle
-worker waits in RAM) and **Unload** for each.
+detected budget and reads the machine again; while a job runs, the reading waits until it has ended
+and the previous budget stays in force meanwhile. The panel also lists what holds memory, with
+**Park in RAM** (the model of an idle worker waits in RAM) and **Unload** for each.
 
 The **Models** window lists every model with its licence, its size on disk, its files
 (Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in

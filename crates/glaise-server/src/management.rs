@@ -62,7 +62,7 @@ pub(crate) async fn choose_budget(
         let mut memory = app.memory();
         memory.chosen = request.budget.map(Into::into);
         if detect_again {
-            memory.detect(&app.registry.entries());
+            memory.detect_again(&app.registry.entries(), std::time::Instant::now());
         }
     }
     app.announce(Event::Workers { workers: app.registry.snapshot() });
