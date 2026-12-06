@@ -27,7 +27,7 @@ export const en = {
     privacy: 'No Glaise account, no cloud',
     gpu: '8 GB emulated for pictures and 3D on an RTX 5090',
     platform: 'Docker · Linux · NVIDIA RTX',
-    alt: 'The Glaise studio with a textured knight in the 3D viewer, its versions, its identity card and the library',
+    alt: 'The Glaise studio with a textured character in the 3D viewer, between the export settings, its identity card and the library',
     rig: { title: 'Rig ready', detail: 'about 45 s on an RTX 5090' },
     picture: { title: 'Picture: commercial use allowed', detail: 'FLUX.2 klein 4B, Apache-2.0' },
     vram: { title: '3D at 1024', detail: '5.1 GB VRAM peak with an emulated 8 GB card' },

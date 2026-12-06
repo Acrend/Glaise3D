@@ -29,7 +29,7 @@ export const fr = {
     privacy: 'Sans compte Glaise, sans cloud',
     gpu: '8 Go émulés sur RTX 5090 pour l’image et la 3D',
     platform: 'Docker · Linux · NVIDIA RTX',
-    alt: 'Le studio Glaise avec un chevalier texturé dans la vue 3D, ses versions, sa carte d’identité et la bibliothèque',
+    alt: 'Le studio Glaise avec un personnage texturé dans la vue 3D, entre les réglages d’export, sa carte d’identité et la bibliothèque',
     rig: { title: 'Squelette prêt', detail: 'environ 45 s sur une RTX 5090' },
     picture: { title: 'Image : usage commercial autorisé', detail: 'FLUX.2 klein 4B, Apache-2.0' },
     vram: { title: '3D en 1024', detail: 'pic de 5,1 Go de VRAM sur une carte émulée de 8 Go' },

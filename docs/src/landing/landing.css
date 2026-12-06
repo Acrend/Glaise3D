@@ -523,6 +523,8 @@ section.short-top {
 .window img {
   border-radius: 10px;
   width: 100%;
+  /* Without this the height attribute of the picture wins and stretches it. */
+  height: auto;
 }
 .chip {
   position: absolute;
@@ -1699,8 +1701,11 @@ footer {
   .chip-c {
     display: none;
   }
+  /* The studio is too wide to read on a phone: keep the viewer and the character. */
   .window img {
-    height: auto;
+    aspect-ratio: 5 / 4;
+    object-fit: cover;
+    object-position: 34% 0;
   }
   .nav .btn {
     display: none;

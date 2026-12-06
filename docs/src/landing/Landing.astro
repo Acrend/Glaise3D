@@ -28,7 +28,7 @@ const { lang, text } = Astro.props;
 const { title, description } = text.meta;
 const site = Astro.site ?? Astro.url;
 const canonical = new URL(siteLink(lang), site);
-const shareImage = await getImage({ src: hero, format: 'webp' });
+const shareImage = await getImage({ src: hero, format: 'webp', width: 1200 });
 ---
 
 <!doctype html>
