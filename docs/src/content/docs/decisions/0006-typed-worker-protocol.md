@@ -31,13 +31,6 @@ fraction, errors as a code and a message.
 - **The mock worker is the reference implementation.** Contract tests run the gateway and the SDK
   against it on every pull request.
 
-### Model choice in version 1.3
-
-A task keeps its default model and can advertise several supported IDs. The job parameters
-carry the choice so that reusing a job's settings also reuses its model. The control plane
-validates the choice against the worker's manifest and sends it in the optional run field.
-This keeps the job storage format and the version 1.2 worker contract compatible.
-
 ## Consequences
 
 - A breaking change to the contract shows up as a failing build and as a diff in `protocol/`
