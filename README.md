@@ -11,8 +11,9 @@ rigs and animates it, on your own NVIDIA GPU. Nothing leaves your machine.
 [Roadmap](docs/src/content/docs/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Release candidate.** The features planned for 1.0 are written. No image has been published
-> yet: until the first release, the application is built from the sources.
+> **Release candidate.** The features planned for 1.0 are written. Each release publishes its
+> images on the GitHub Container Registry; installing from them is new and little tested, and
+> building from the sources, as below, always works.
 
 ## What it does
 

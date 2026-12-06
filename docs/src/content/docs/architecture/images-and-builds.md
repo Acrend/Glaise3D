@@ -22,7 +22,8 @@ Sizes of the prototype's images, read with `docker images` on 4 December 2026:
 
 The gateway and the image worker are indeed simple images. The time goes into the other three.
 
-The rewrite's images, read the same way on 5 December 2026:
+Three of the rewrite's seven images, read the same way on 5 December 2026 (the judge, rig,
+animation and assembly images were not measured for this page):
 
 | Image | Size | Base | Compiled from source during the build |
 | --- | --- | --- | --- |
@@ -74,9 +75,11 @@ The decision is recorded in [ADR 0010](../decisions/0010-gpu-images-built-once.m
 
 Two constraints shape how this is done:
 
-- **CI runners.** Standard GitHub-hosted runners have no GPU and not enough disk for images of
-  this size. Worker images are therefore built on a maintainer-controlled runner, never for pull
-  requests coming from forks, and their provenance is attested.
+- **CI runners.** Standard GitHub-hosted runners have no GPU and little disk. The plan was a
+  maintainer-controlled runner with attested provenance; what exists today is simpler. The
+  `Images` workflow builds the worker images on hosted runners, after freeing disk space, only
+  for a release tag and never for a pull request, and it attests nothing. No worker image built
+  there has been run yet: the first release is the test.
 - **Licences.** Some extensions, nvdiffrast among them, are under licences that restrict
   redistribution or commercial use. An image is published only once the licences of everything
   inside it allow it; otherwise that worker stays a local build, with its wheels still prebuilt

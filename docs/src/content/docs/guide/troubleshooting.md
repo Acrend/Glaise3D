@@ -44,12 +44,13 @@ and the machine's RAM unless you set it.
 **What to do:**
 
 - Open the **Memory** panel (from the gauges). It shows the budget, with its origin (Detected,
-  Configured, Chosen), and what holds memory. **Park** or **Unload** the model of an idle worker.
+  Configured, Chosen), and what holds memory. **Park in RAM** or **Unload** the model of an idle
+  worker.
 - Close other programs that hold video memory, then look at the panel again: the budget is
   detected from what is free.
-- If the detected budget is too cautious, type a **VRAM budget (MiB)** and a **RAM budget
-  (MiB)** and **Save budget**; **Use automatic budget** undoes it. The same two values can be
-  set with `GLAISE_VRAM_BUDGET_MB` and `GLAISE_RAM_BUDGET_MB`, both or neither.
+- If the detected budget is too cautious, raise **Limit for Glaise** in the panel, with the
+  slider or the exact value; **Automatic** undoes it. The same two values can be set with
+  `GLAISE_VRAM_BUDGET_MB` and `GLAISE_RAM_BUDGET_MB`, both or neither.
 - A model that needs more than the card has cannot run. What each stage needs, and what is
   untried below 32 GB of VRAM, is on the [hardware page](hardware.md).
 
@@ -96,7 +97,7 @@ open that port. The application is published on `127.0.0.1` only.
 Building from the sources compiles the CUDA extensions of TRELLIS.2, llama.cpp and flash-attn:
 about twenty minutes the first time. The demo build takes a few minutes. Later builds reuse
 Docker's cache. The first jobs also download models, up to about 44 GB; see
-[Installing](installing.md). Released images, once published, avoid the build.
+[Installing](installing.md). The released images avoid the build.
 
 ## The library of the prototype is not offered for import
 

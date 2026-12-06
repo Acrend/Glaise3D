@@ -5,7 +5,7 @@ sidebar:
   label: "0012 CI design"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-04
+**Status:** Accepted · amended on 2026-12-06 (note below) · **Date:** 2026-12-04
 
 ## Context
 
@@ -41,3 +41,15 @@ triage, fixes) without redesigning the pipeline.
   each action is one more supply-chain dependency.
 - **Each job as a required status.** Any rename breaks branch protection, and path-filtered jobs
   leave pull requests waiting for statuses that never report.
+
+## Amendment (2026-12-06)
+
+- **Two statuses are required, not one:** `CI / ok` and `PR title / conventional`, the check of the
+  pull-request title, which lives in its own workflow. Adding a job to CI still changes `needs` of
+  the `ok` job and nothing in the repository settings.
+
+- **The built site is not uploaded as an artefact.** A run uploads the screenshots and the browser
+  report of the application and of the site.
+
+- **Three steps call a script of `scripts/` directly** instead of a task: the title check, the
+  release-tag check and the summary of the security report.

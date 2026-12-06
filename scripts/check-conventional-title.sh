@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks that a pull-request title follows the Conventional Commits convention
 # used by this repository. Pull requests are squash-merged, so the title becomes
-# the commit on `main` that release automation reads.
+# the commit on `main` and a line of the notes of the next release.
 #
 #   scripts/check-conventional-title.sh "feat(ui): add the model viewer"
 #   PR_TITLE="fix: keep the queue order after a restart" scripts/check-conventional-title.sh
@@ -23,7 +23,7 @@ Expected:  <type>(<optional scope>)<optional !>: <subject>
 Types:     $(printf '%s' "$TYPES" | tr '|' ' ')
 Scope:     lowercase letters, digits and dashes, for example (ui) or (worker-sdk)
 Breaking:  add ! before the colon, for example  feat(protocol)!: rename job states
-Examples:  feat(gateway): stream job progress over SSE
+Examples:  feat(server): keep the queue order after a restart
            fix(ui): keep the selected export after a refresh
            docs: explain the hardware tiers
 HELP

@@ -24,7 +24,7 @@ Put them in the `.env` file beside `compose.yaml` (see [Installing](installing.m
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `GLAISE_BIND` | `127.0.0.1` | The address the application is published on. Anything that is not a loopback address makes it reachable from the network |
-| `GLAISE_ACCESS_TOKEN` | none | The token that opens the application: sixteen characters at least. Without it, the gate is open, as before |
+| `GLAISE_ACCESS_TOKEN` | none | The token that opens the application: sixteen characters at least. Without it, the gate is open |
 
 Make a token with:
 

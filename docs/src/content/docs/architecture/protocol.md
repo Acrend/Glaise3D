@@ -40,6 +40,12 @@ the driver's card name, total and free VRAM, and each managed model's file state
 `partial` or `complete`) and disk size. Fetch jobs report their model and progress in status.
 The control plane also accepts version 1.1 workers without those fields or operations.
 
+Version 1.3 lets a task run with one of several models
+([ADR 0029](../decisions/0029-a-task-runs-with-one-of-several-models.md)): a task lists its
+`models`, a run request names its `model`, and a model carries `role`, `variant_of`, `variant`,
+`summary` and `access_url`. `config` can carry a `hugging_face_token`
+([ADR 0032](../decisions/0032-a-hugging-face-token-entered-in-the-interface.md)).
+
 - **Workers are polled.** The control plane asks for `status` twice a second. A job therefore
   survives a restart of the control plane: it is found again at the next poll. A job that its
   worker no longer knows is reported as `interrupted`, never silently lost.
@@ -83,6 +89,7 @@ All paths start with `/api/v1`.
 | `POST /workers/{name}/park`, `POST /workers/{name}/unload` | Move an idle worker's model and return its updated status |
 | `POST /models/{id}/download` | Start downloading model files and return the worker with HTTP 202 |
 | `DELETE /models/{id}/files` | Unload the model if needed, delete its files and return the worker |
+| `GET /settings/hugging-face`, `PUT /settings/hugging-face`, `DELETE /settings/hugging-face` | Whether a Hugging Face token is set and where it comes from (it is never given back), set one, forget it |
 | `GET /tasks` | Every task a job can be created for |
 | `POST /jobs` | Queue a job: a task name, its parameters and, optionally, the steps that follow its success |
 | `GET /jobs`, `GET /jobs/{id}` | The latest jobs, or one of them |

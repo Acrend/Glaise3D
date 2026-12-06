@@ -50,10 +50,9 @@ d'après la carte et la RAM de la machine, sauf si vous le fixez.
   modèle d'un worker au repos.
 - Fermez les autres programmes qui occupent de la mémoire vidéo, puis regardez à nouveau le
   panneau : le budget est détecté d'après ce qui est libre.
-- Si le budget détecté est trop prudent, saisissez un **Budget VRAM (Mio)** et un **Budget RAM
-  (Mio)** puis **Enregistrer le budget** ; **Utiliser le budget automatique** annule. Les deux
-  mêmes valeurs se règlent avec `GLAISE_VRAM_BUDGET_MB` et `GLAISE_RAM_BUDGET_MB`, les deux ou
-  aucune.
+- Si le budget détecté est trop prudent, augmentez la **Limite pour Glaise** dans le panneau, au
+  curseur ou par la valeur exacte ; **Automatique** annule. Les deux mêmes valeurs se règlent avec
+  `GLAISE_VRAM_BUDGET_MB` et `GLAISE_RAM_BUDGET_MB`, les deux ou aucune.
 - Un modèle qui demande plus que ce que la carte a ne peut pas tourner. Ce dont chaque étape a
   besoin, et ce qui reste à essayer sous 32 Go de VRAM, est sur la
   [page matériel](../../guide/hardware.md).
@@ -104,8 +103,8 @@ ouvrez ce port. L'application n'est publiée que sur `127.0.0.1`.
 Construire depuis les sources compile les extensions CUDA de TRELLIS.2, llama.cpp et flash-attn :
 environ vingt minutes la première fois. La construction de la démo prend quelques minutes. Les
 suivantes réutilisent le cache de Docker. Les premières tâches téléchargent aussi des modèles,
-jusqu'à environ 44 Go ; voyez l'[installation](installing.md). Les images publiées, quand elles le
-seront, évitent la construction.
+jusqu'à environ 44 Go ; voyez l'[installation](installing.md). Les images publiées évitent la
+construction.
 
 ## La bibliothèque du prototype n'est pas proposée à l'import
 

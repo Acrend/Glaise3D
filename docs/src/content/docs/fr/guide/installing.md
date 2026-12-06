@@ -11,9 +11,10 @@ demandent un GPU NVIDIA et téléchargent des modèles. Les deux servent l'appli
 <http://localhost:7900>.
 
 > [!IMPORTANT]
-> Aucune image n'est encore publiée. L'installation en une commande (`docker compose up` avec un
-> `compose.yaml` téléchargé) fonctionnera à partir de la première version candidate. D'ici là,
-> construisez depuis les sources, comme indiqué plus bas.
+> > Chaque version publie ses images sur le GitHub Container Registry, et l'installation en une
+> commande (`docker compose up` avec un `compose.yaml` téléchargé) les récupère. Cette voie est
+> récente et peu testée. La construction depuis les sources, décrite juste à côté plus bas,
+> fonctionne toujours.
 
 ## Ce qu'il vous faut
 
@@ -34,14 +35,14 @@ La démo est le vrai plan de contrôle et la vraie interface, avec des workers s
 et les modèles 3D sont des exemples. C'est le moyen le plus rapide de voir comment l'atelier
 fonctionne.
 
-Quand les images seront publiées, un seul fichier suffira :
+Depuis les images publiées, un seul fichier suffit :
 
 ```sh
 curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
 docker compose up
 ```
 
-Depuis les sources (fonctionne aujourd'hui) :
+Depuis les sources :
 
 ```sh
 git clone https://github.com/Acrend/Glaise3D.git
@@ -55,13 +56,15 @@ lieu de construire. La première construction prend quelques minutes. Ouvrez ens
 
 ## Les vrais workers, avec un GPU NVIDIA
 
-`compose.gpu.yaml` est une surcouche : elle remplace les workers simulés par les vrais (FLUX.2
-klein 4B pour les images, TRELLIS.2 4B pour les modèles 3D, Qwen3.5 9B dans llama.cpp pour les
-relectures, SkinTokens pour les rigs, UniMate pour les animations) et ajoute le worker
-d'assemblage, qui n'a besoin ni de modèle ni de GPU. Elle réserve le GPU aux workers et leur
-donne un volume pour les modèles.
+`compose.gpu.yaml` est une surcouche : elle remplace les workers simulés par les vrais (FLUX.2 klein
+4B pour les images, TRELLIS.2 4B pour les modèles 3D, Qwen3.5 9B dans llama.cpp pour les relectures,
+SkinTokens et UniRig pour les rigs, UniMate pour les animations, et le worker d'assemblage, qui n'a
+besoin ni de modèle ni de GPU). Le worker d'image propose aussi, depuis la fenêtre Modèles, FLUX 3
+Klein (FLUX Kommunity License, usage commercial sous conditions), Qwen-Image 2.1 Turbo (Qwen
+Research License, usage commercial interdit : l'interface demande donc votre accord) et des versions
+allégées de ces modèles. Elle réserve le GPU aux workers et leur donne un volume pour les modèles.
 
-Images publiées (quand elles le seront) :
+Depuis les images publiées :
 
 ```sh
 docker compose -f compose.yaml -f compose.gpu.yaml up
@@ -101,7 +104,7 @@ Tous sont facultatifs.
 
 | Réglage | Défaut | Ce qu'il fait |
 | --- | --- | --- |
-| `GLAISE_VERSION` | `latest` | La version des images à lancer, pour l'application et les workers |
+| `GLAISE_VERSION` | `latest` | La version des images à lancer, pour l'application et les workers. `latest` ne suit que les versions ordinaires : une préversion doit être nommée, par exemple `1.0.0-rc.1` |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | D'où viennent les images (pour un miroir, par exemple) |
 | `GLAISE_PORT` | `7900` | Le port de cette machine sur lequel l'application est publiée |
 | `GLAISE_BIND` | `127.0.0.1` | L'adresse sur laquelle elle est publiée : cette machine seulement par défaut. Voir [Accès à distance](remote-access.md) |
@@ -134,7 +137,13 @@ L'autre voie est l'environnement, utilisé quand rien n'est saisi dans la fenêt
 HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
-Le jeton sert à ce téléchargement et à rien d'autre.
+Le même jeton télécharge les deux autres modèles qui demandent un compte, une fois leurs conditions
+acceptées par ce compte : FLUX 3 Klein, sur la [page du modèle de Black Forest
+Labs](https://huggingface.co/black-forest-labs/flux-3-image-klein), et BRIA RMBG-2.0, sur la [page
+du modèle de BRIA](https://huggingface.co/briaai/RMBG-2.0). BiRefNet est le détourage par défaut.
+Pour utiliser les poids non commerciaux de RMBG-2.0, téléchargez-les depuis la fenêtre Modèles et
+choisissez RMBG-2.0 comme modèle de détourage d'un modèle 3D (`cutout: rmbg-2.0` pour
+`shape.generate`).
 
 ## Ce que le premier démarrage télécharge
 
@@ -143,14 +152,19 @@ qu'une tâche en a besoin, dans le volume `models` ; les démarrages suivants le
 
 | Première utilisation de | Téléchargement | Modèle | Licence | Usage commercial |
 | --- | --- | --- | --- | --- |
-| Une image | environ 16 Go | FLUX.2 klein 4B | Apache-2.0 | autorisé |
+| Une image | environ 16 Go | FLUX.2 klein 4B (par défaut) | Apache-2.0 | autorisé |
 | Un modèle 3D | environ 16 Go | TRELLIS.2 4B | MIT, avec DINOv3 sous la licence DINOv3 | sous conditions |
 | Une relecture | environ 10 Go | Qwen3.5 9B (8 bits) | Apache-2.0 | autorisé |
-| Un rig | environ 2 Go | SkinTokens | MIT | autorisé |
+| Un rig (par défaut) | 1,6 Go | SkinTokens | MIT | autorisé |
+| Un rig avec UniRig | 5,8 Go | UniRig | MIT | autorisé |
 | Une animation | environ 2 Go | UniMate | CC BY-NC 4.0 | interdit |
 
-Cela fait environ 44 Go pour toute la chaîne. Les tailles de l'image, du modèle 3D, de la
-relecture et du rig viennent de l'en-tête de `compose.gpu.yaml`, celle de l'animation du README.
+Cela fait environ 44 Go pour toute la chaîne avec SkinTokens. Les tailles des rigs sont celles des
+fichiers que le worker récupère. Le juge propose aussi Gemma 4 12B (environ 13 Go à télécharger) et
+Qwen3.8 27B (environ 21 Go). Leurs poids sont sous Apache-2.0. Choisissez-les là où une relecture
+est demandée, ou gérez leurs fichiers dans la fenêtre Modèles. La première utilisation d'un cache
+copié depuis le prototype demande un accès à Hugging Face pour vérifier les fichiers et noter que le
+cache est complet. Les fichiers identiques sont réutilisés.
 
 **UniMate interdit l'usage commercial**, et ce qu'il produit aussi. Il n'est donc jamais
 téléchargé de lui-même : l'interface demande d'abord votre accord, sur un écran intitulé « Le

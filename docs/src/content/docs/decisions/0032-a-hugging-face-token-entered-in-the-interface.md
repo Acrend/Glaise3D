@@ -5,7 +5,7 @@ sidebar:
   label: "0032 Hugging Face token"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-06
+**Status:** Accepted · **Date:** 2026-12-06
 
 ## Context
 

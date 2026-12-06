@@ -5,7 +5,7 @@ sidebar:
   label: "0021 Rig and animation"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-05
+**Status:** Accepted · amended by [0031](0031-unirig-in-the-rig-worker.md) · **Date:** 2026-12-05
 
 ## Context
 
