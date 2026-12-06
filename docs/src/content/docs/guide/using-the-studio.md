@@ -116,11 +116,12 @@ alone, full-length and from the front, then from the back and in profile.
   **Geometry guidance** goes back to the model's own value. **Reset** puts them all back, and the
   identity card of a model shows the ones it was made with.
 
-Each new 3D model of a creation is a variant (**New 3D variant**, V1, V2…). **Export again**
-builds the file again from the same generation with another export setting. The viewer turns
-with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and
-shows the model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show
-the floor grid and the skeleton.
+Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** opens **Edit** at the
+form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**
+builds the file again from the same generation with another export setting. The viewer turns with
+the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
+model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor
+grid and the skeleton.
 
 The identity card of the result lists the model that made it, its licence, the measured cost
 (duration, GPU memory peak, RAM peak) and whether commercial use is allowed.
