@@ -178,11 +178,13 @@ for example "the red hooded cape"), **Remove this part**, or **Redo** one. **Als
 models** makes a light 3D model of the whole character too, against which the parts are placed.
 **Split** starts the work.
 
-**Assemble** opens the editor. Select a part, then drag the handles or enter its **Position**,
-**Rotation** and **Size** (the tools are **Move**, **Rotate** and **Size**, with a **Mirror**,
-**Place on the ground**, **Reset**, **See all**, and the views **Profile** and **Top**). At
-least two parts in 3D are needed. **Merge into one model** merges them into one model with one
-texture. The result is marked **Assembled**.
+**Assemble** places the parts, then opens the editor. You can look elsewhere while the parts are
+placed: the editor opens when you come back to the character, and **Resume assembly** opens it again
+later. Select a part, then drag the handles or enter its **Position**, **Rotation** and **Size**
+(the tools are **Move**, **Rotate** and **Size**, with a **Mirror**, **Place on the ground**,
+**Reset**, **See all**, and the views **Profile** and **Top**). At least two parts in 3D are needed.
+**Merge into one model** merges them into one model with one texture. The result is marked
+**Assembled**.
 
 ## The library
 
