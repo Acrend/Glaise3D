@@ -5,7 +5,7 @@ sidebar:
   label: "0009 Run modes"
 ---
 
-**Status:** Accepted (requirement) · Proposed (mechanics) · **Date:** 2026-12-04
+**Status:** Accepted · amended on 2026-12-06 (note below) · **Date:** 2026-12-04
 
 ## Context
 
@@ -37,3 +37,18 @@ Details are on the [run modes](../architecture/run-modes.md) page.
 - **A Makefile or shell scripts.** Task is already in use, is one static binary, and reads well.
 - **One Compose file with profiles for everything.** It would expose developer services to users
   and make the user's file harder to read.
+
+## Amendment (2026-12-06)
+
+The mechanics were built differently from the first two points of the decision above. The [run
+modes](../architecture/run-modes.md) page describes what exists.
+
+- **`compose.yaml` pulls `latest` by default**, the newest plain release, and `GLAISE_VERSION` names
+  another one. It does not carry a release number itself.
+
+- **Builds from the sources are two overlays**, `compose.build.yaml` and `compose.gpu.build.yaml`,
+  on top of `compose.yaml` and `compose.gpu.yaml`. The Taskfile uses them.
+
+- **`compose.dev.yaml` is a Compose project of its own** (`glaise3d-dev`), which holds the tool
+  containers only: toolchains, linters, the documentation site, the browser tests. It is not layered
+  on `compose.yaml` and mounts no source into the application.

@@ -45,7 +45,7 @@ que d'autres peuvent lancer, lire et faire évoluer.
 | Code | Passerelle Python dans un fichier de 2 365 lignes, script d'interface de 2 351 lignes | De petits modules reliés par des contrats typés |
 | Langue | Français uniquement, jusqu'aux noms des tâches | Code en anglais, interface en français et en anglais |
 | Lancement | Le flux Task et Docker de l'auteur | Ce flux pour les développeurs, plus `docker compose up` pour tous les autres |
-| Changements | Une personne, git en local | Pull requests, CI, releases automatisées |
+| Changements | Une personne, git en local | Pull requests, CI, releases déclenchées par un tag |
 
 Le plan et ses jalons sont dans la [feuille de route](roadmap.md). Le raisonnement est dans la
 [vue d'ensemble de l'architecture](../../architecture/overview.md) et dans les

@@ -2,12 +2,11 @@
 
 ## Supported versions
 
-Glaise3D is at the release-candidate stage. Only the latest release receives fixes. This table
-will grow once `v1.0.0` is out.
+Glaise3D is at the release-candidate stage. Only the latest release receives fixes.
 
 | Version | Supported |
 | --- | --- |
-| latest `0.x` | yes |
+| the latest release | yes |
 | older | no |
 
 ## Reporting a vulnerability
@@ -21,8 +20,10 @@ there is no bounty, but reporters are credited in the release notes unless they 
 
 ## What to keep in mind
 
-- Glaise3D is designed to run on your own machine and to listen on `localhost`. Exposing it to a
-  network you do not control is outside the default setup and needs an authenticating proxy in front.
+- Glaise3D is designed to run on your own machine and to listen on `localhost`. Opening it to
+  another machine needs an access token (`GLAISE_ACCESS_TOKEN`), and plain HTTP is not
+  encrypted: beyond a home network you trust, put a VPN or a reverse proxy with TLS in front.
+  See the [remote access guide](docs/src/content/docs/guide/remote-access.md).
 - The application downloads model weights published by third parties. Glaise3D prefers the
   `safetensors` format, which cannot carry executable code, but some upstream projects still ship
   pickled checkpoints. Only install models from publishers you trust.

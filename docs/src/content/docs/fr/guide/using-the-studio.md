@@ -89,15 +89,23 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 
 **Créer le modèle 3D** transforme une image en modèle texturé. Les options :
 
-- **Résolution** : 512, 1024 ou 1536.
-- **Export** : le préréglage. *Polyvalent* donne 500k triangles et des textures 4K ; *Jeu* donne
-  60k triangles et des textures 2K.
-- **Faces (cible)** : « Utiliser le préréglage » avec son nombre de faces, ou **Au choix** avec
-  un nombre de faces, de 2 000 à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
+- **Maillage et textures livrés** : trois gros boutons qui règlent d'un coup tout ce qui suit.
+  *Polyvalent* donne 500k faces et des textures 4K ; *Jeu / rendu temps réel* donne 60k faces et des
+  textures 2K ; *Rig / animation* est l'export jeu à 50k faces. **Enregistrer comme préréglage**
+  garde vos propres réglages sous un nom, à côté d'eux.
+- **Finesse de la géométrie** : Rapide (512), Standard (1024) ou Maximale (1536).
+- **Export** : le réglage d'export du fichier, Polyvalent ou Jeu.
+- **Modèle** et **Détourage** : quel modèle fait la forme (TRELLIS.2 ou Pixal3D) et lequel détoure
+  le sujet de l'image (BiRefNet ou RMBG-2.0). Un modèle dont les fichiers manquent est marqué
+  « À télécharger ».
+- **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
+  **Nombre exact de faces**, jusqu'à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
   maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
-  rapprochées), le fichier grossit (environ 115 Mo pour 2 millions de faces, 190 Mo pour
-  4 millions) et l'export est plus long : environ 40 secondes pour 1 million, 2 minutes pour
-  2 millions et 6 à 8 minutes pour 4 millions sur une RTX 5090.
+  rapprochées), le fichier grossit (environ 115 Mo pour 2 millions de faces, 190 Mo pour 4 millions)
+  et l'export est plus long : environ 40 secondes pour 1 million, 2 minutes pour 2 millions et 6 à 8
+  minutes pour 4 millions sur une RTX 5090.
+- **Soin de la géométrie** : Standard (12 étapes) ou Soigné (25 étapes), qui affine les formes et
+  allonge le calcul.
 - **Normal map** : garde le relief fin sur un maillage allégé.
 - **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
   pieds.
@@ -188,7 +196,7 @@ La **Bibliothèque** garde chaque création : une image avec les modèles, rigs 
 sont tirés.
 
 - **Rechercher** : un mot du prompt ou du nom du fichier.
-- **Filtres** : **Images** (Toutes, Générées, Apportées par vous) et **Modèles 3D** (Avec ou
+- Deux filtres : **Images** (Toutes, Générées, Apportées par vous) et **Modèles 3D** (Avec ou
   sans, Avec un modèle 3D, Sans modèle 3D).
 - **Ordre** : Dernière activité d'abord, Plus récentes d'abord, Plus anciennes d'abord, Meilleure
   note d'abord.
@@ -213,17 +221,31 @@ terminés, marqués « Importé du prototype ». Les fichiers du prototype ne so
 
 ## La mémoire
 
-En haut, les jauges montrent la **VRAM** et la **RAM**. Le panneau **Mémoire** (depuis les
-jauges) montre le **Budget mémoire** avec son origine (**Détecté**, **Configuré**, **Choisi**),
-vous laisse saisir un **Budget VRAM (Mio)** et un **Budget RAM (Mio)** puis **Enregistrer le
-budget**, ou **Utiliser le budget automatique**. Il montre aussi ce qui occupe la mémoire, avec
-**Garer en RAM** (le modèle d'un worker au repos attend en RAM) et **Décharger** pour chacun.
+En haut, les jauges montrent la **VRAM** et la **RAM**. Le panneau **Mémoire** (depuis les jauges)
+montre pour chacune ce que Glaise occupe, ce que les autres programmes occupent et ce qui est laissé
+au système. **Limite pour Glaise** est le budget : un curseur et une valeur exacte, en Go, avec son
+origine à côté (**Détecté**, **Configuré**, **Choisi**). **Automatique** revient au budget détecté.
+Le panneau liste aussi ce qui occupe la mémoire, avec **Garer en RAM** (le modèle d'un worker au
+repos attend en RAM) et **Décharger** pour chacun.
 
 La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers
 (Absent, Partiel, Complet, Téléchargement en cours) et s'il tient (« Tient en mémoire
 complète », « Tient en mode réduit »). Un modèle qui dépasse le budget est marqué « Modèle trop
 grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer les fichiers**. Ce
 qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.md).
+
+En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la
+chaîne par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui
+autorisent l'usage commercial, une pour une carte de 8 Go, et d'autres. Chaque carte dit ce qui
+est installé et ce qui reste à télécharger, et **Utiliser ce workflow** règle d'un coup le modèle
+de chaque étape. Une étape peut encore recevoir un autre modèle là où elle est demandée : la
+liste **Modèle** se trouve à côté du bouton d'une image, d'un modèle 3D, d'une relecture, d'un
+rig ou d'une animation. La section **Compte Hugging Face** reçoit le jeton que certains modèles
+demandent ([installation](installing.md#le-jeton-hugging-face)).
+
+Le bouton **Palette de couleurs** ouvre les apparences : trois habillages (Atelier, Planche,
+Galet) pour les formes et les titres, vingt palettes pour les couleurs, et **Personnalisée**, une
+palette à vous faite de cinq couleurs, qui se partage sous forme de texte.
 
 ## Une seule demande pour tout
 

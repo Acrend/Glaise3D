@@ -25,7 +25,7 @@ Mettez-les dans le fichier `.env` à côté de `compose.yaml` (voyez [Installati
 | Réglage | Défaut | Ce qu'il fait |
 | --- | --- | --- |
 | `GLAISE_BIND` | `127.0.0.1` | L'adresse sur laquelle l'application est publiée. Toute adresse qui n'est pas une adresse de bouclage la rend joignable depuis le réseau |
-| `GLAISE_ACCESS_TOKEN` | aucun | Le jeton qui ouvre l'application : seize caractères au moins. Sans lui, la porte est ouverte, comme avant |
+| `GLAISE_ACCESS_TOKEN` | aucun | Le jeton qui ouvre l'application : seize caractères au moins. Sans lui, la porte est ouverte |
 
 Fabriquez un jeton avec :
 

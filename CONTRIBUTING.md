@@ -1,14 +1,15 @@
 # Contributing to Glaise3D
 
-Thank you for looking into Glaise3D. The project is at its walking skeleton: the control plane,
-the interface and a simulated worker run end to end, and the real model workers are still to be
-ported. The most useful contributions right now are reviews of the
+Thank you for looking into Glaise3D. The project is at the release-candidate stage: the control
+plane, the interface and six model workers exist. The most useful contributions right now are
+bug reports from machines other than the reference one (see the
+[hardware page](docs/src/content/docs/guide/hardware.md)) and reviews of the
 [decision records](docs/src/content/docs/decisions/index.md), of the
-[target architecture](docs/src/content/docs/architecture/overview.md) and of the
+[architecture](docs/src/content/docs/architecture/overview.md) and of the
 [worker protocol](docs/src/content/docs/architecture/protocol.md).
 
-Une version française de la présentation du projet se trouve dans [README.fr.md](README.fr.md).
-Les contributions (code, commits, tickets) se font en anglais.
+A French presentation of the project is in [README.fr.md](README.fr.md). Contributions are in
+English. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Ground rules
 
@@ -39,14 +40,17 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0
 <type>(<optional scope>): <subject>
 ```
 
-| Type | Use it for | Appears in release notes | Version effect before 1.0 |
+| Type | Use it for | Counts as | Next version before 1.0 |
 | --- | --- | --- | --- |
-| `feat` | A new capability | yes | minor (`0.2.0` → `0.3.0`) |
-| `fix` | A bug fix | yes | patch (`0.2.0` → `0.2.1`) |
-| `perf` | A measurable speed or memory gain | yes | patch |
-| `docs` | Documentation only | no | none |
-| `refactor`, `test`, `build`, `ci`, `chore` | Everything that does not change behaviour | no | none |
-| `revert` | Reverting an earlier change | yes | patch |
+| `feat` | A new capability | a change for users | minor (`0.2.0` → `0.3.0`) |
+| `fix` | A bug fix | a change for users | patch (`0.2.0` → `0.2.1`) |
+| `perf` | A measurable speed or memory gain | a change for users | patch |
+| `revert` | Reverting an earlier change | a change for users | patch |
+| `docs` | Documentation only | upkeep | none |
+| `refactor`, `test`, `build`, `ci`, `chore` | Everything that does not change behaviour | upkeep | none |
+
+The owner of the repository chooses the next version from these titles and cuts a release by
+pushing a tag: nobody else creates one.
 
 A breaking change adds `!` before the colon (`feat(protocol)!: rename job states`) and explains the
 migration in the description. Check a title before you open the pull request:

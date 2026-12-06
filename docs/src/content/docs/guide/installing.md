@@ -10,9 +10,9 @@ shows the whole interface with simulated results, and the **real workers**, whic
 GPU and download models. Both serve the application on <http://localhost:7900>.
 
 > [!IMPORTANT]
-> No image is published yet. The one-command install (`docker compose up` with a downloaded
-> `compose.yaml`) works from the first release candidate on. Until then, build from the sources,
-> as described below.
+> > Each release publishes its images on the GitHub Container Registry, and the one-command install
+> (`docker compose up` with a downloaded `compose.yaml`) pulls them. That path is new and little
+> tested. Building from the sources, described beside it below, always works.
 
 ## What you need
 
@@ -32,14 +32,14 @@ GPU and download models. Both serve the application on <http://localhost:7900>.
 The demo is the real control plane and the real interface with simulated workers. The pictures
 and 3D models are placeholders. It is the quickest way to see how the studio works.
 
-Once images are published, one file is enough:
+From the released images, one file is enough:
 
 ```sh
 curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
 docker compose up
 ```
 
-From the sources (works today):
+From the sources:
 
 ```sh
 git clone https://github.com/Acrend/Glaise3D.git
@@ -52,15 +52,15 @@ building. The first build takes a few minutes. Then open <http://localhost:7900>
 
 ## The real workers, with an NVIDIA GPU
 
-`compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2
-klein 4B for pictures, TRELLIS.2 4B for 3D models, Qwen3.5 9B in llama.cpp for reviews,
-SkinTokens and UniRig for rigs, UniMate for animations) and adds the assembly worker, which
-needs no model and no GPU. The image worker also offers, from the Models window, FLUX 3 Klein
-(FLUX Kommunity License, conditions apply), Qwen-Image 2.1 Turbo (Qwen Research License,
-forbidden for commercial use, so the interface asks for consent) and lighter versions of them.
-It reserves the GPU for the workers and gives them a volume for the models.
+`compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2 klein
+4B for pictures, TRELLIS.2 4B for 3D models, Qwen3.5 9B in llama.cpp for reviews, SkinTokens and
+UniRig for rigs, UniMate for animations, and the assembly worker, which needs no model and no GPU).
+The image worker also offers, from the Models window, FLUX 3 Klein (FLUX Kommunity License,
+conditions apply), Qwen-Image 2.1 Turbo (Qwen Research License, forbidden for commercial use, so the
+interface asks for consent) and lighter versions of them. It reserves the GPU for the workers and
+gives them a volume for the models.
 
-Released images (once published):
+From the released images:
 
 ```sh
 docker compose -f compose.yaml -f compose.gpu.yaml up
@@ -99,7 +99,7 @@ one is optional.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `GLAISE_VERSION` | `latest` | The release of the images to run, for the application and the workers |
+| `GLAISE_VERSION` | `latest` | The release of the images to run, for the application and the workers. `latest` follows the plain releases only: a pre-release must be named, for example `1.0.0-rc.1` |
 | `GLAISE_REGISTRY` | `ghcr.io/acrend` | Where the images come from (for a mirror, for example) |
 | `GLAISE_PORT` | `7900` | The port of this machine the application is published on |
 | `GLAISE_BIND` | `127.0.0.1` | The address it is published on: this machine only by default. See [Remote access](remote-access.md) |
@@ -131,10 +131,12 @@ The other way is the environment, which is used when nothing is entered in the w
 HF_TOKEN=hf_... docker compose -f compose.yaml -f compose.gpu.yaml up
 ```
 
-The same token can download BRIA RMBG-2.0 if its account has accepted access on the
-[BRIA model page](https://huggingface.co/briaai/RMBG-2.0). BiRefNet is the default background
-remover. To use the non-commercial RMBG-2.0 weights, download them through the Models window
-and select `cutout: rmbg-2.0` for `shape.generate`.
+The same token downloads the two other models that ask for an account, once the account has accepted
+their terms: FLUX 3 Klein, on the [Black Forest Labs model
+page](https://huggingface.co/black-forest-labs/flux-3-image-klein), and BRIA RMBG-2.0, on the [BRIA
+model page](https://huggingface.co/briaai/RMBG-2.0). BiRefNet is the default background remover. To
+use the non-commercial RMBG-2.0 weights, download them through the Models window and choose RMBG-2.0
+as the cut-out model of a 3D model (`cutout: rmbg-2.0` for `shape.generate`).
 
 ## What the first start downloads
 
@@ -150,14 +152,13 @@ job needs it, into the `models` volume; later starts reuse it.
 | A rig with UniRig | 5.8 GB | UniRig | MIT | allowed |
 | An animation | about 2 GB | UniMate | CC BY-NC 4.0 | forbidden |
 
-That makes about 44 GB for the whole chain with SkinTokens. The rig sizes are for the files
-the worker fetches. The other sizes come from the header of `compose.gpu.yaml` and the README.
+That makes about 44 GB for the whole chain with SkinTokens. The rig sizes are for the files the
+worker fetches.
 
-The judge also offers Gemma 4 12B (about 13 GB to download) and Qwen3.8 27B (about 21 GB).
-Both weights use Apache-2.0. Select them for either review task through the
-[API](../architecture/protocol.md#public-api), or manage their files in the Models window.
-The first use of a cache copied from the prototype needs access to Hugging Face to verify the
-files and record that the cache is complete. Matching files are reused.
+The judge also offers Gemma 4 12B (about 13 GB to download) and Qwen3.8 27B (about 21 GB). Both
+weights use Apache-2.0. Select them where a review is asked, or manage their files in the Models
+window. The first use of a cache copied from the prototype needs access to Hugging Face to verify
+the files and record that the cache is complete. Matching files are reused.
 
 **UniMate forbids commercial use**, and so does what it makes. It is therefore never downloaded
 on its own: the interface asks for your agreement first, on a screen titled "The animation model

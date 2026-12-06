@@ -13,8 +13,8 @@ Glaise3D has two audiences with different needs. Both run the same images.
 | Needs | Docker with Compose v2, [Task](https://taskfile.dev) | Docker with Compose v2, an NVIDIA GPU with the NVIDIA Container Toolkit |
 | Start | `task up` | `docker compose up` |
 | Images | Built locally from the sources, layers cached | Pulled prebuilt from the registry |
-| Source code | Mounted into the containers: an edit shows after a reload | Baked into the images |
-| Extras | Mock workers, Playwright, screenshots, benchmarks, linters | None |
+| Source code | Built into local images; only the interface reloads on an edit (`task ui:dev`) | Baked into the images |
+| Extras | Mock workers, Playwright, screenshots, linters | None |
 | Files | `Taskfile.yml`, `compose.yaml`, the build overlays and `compose.dev.yaml` | `compose.yaml` (and `compose.gpu.yaml`) and an optional `.env` |
 
 > [!NOTE]
@@ -27,8 +27,8 @@ Glaise3D has two audiences with different needs. Both run the same images.
 > sources and serves it on <http://localhost:7900>; `task ui:dev` adds the interface with hot
 > reload on port 7920. Rust sources are not mounted yet: run `task up` again after changing them
 > (dependencies stay compiled in a build cache). The released images are published by the
-> release workflow (see [Where the images come from](#where-the-images-come-from)); none has been
-> published yet, so the one-command install is untested.
+> release workflow (see [Where the images come from](#where-the-images-come-from)); installing
+> from them is new and little tested.
 
 ## Developer mode
 
@@ -42,8 +42,10 @@ The prototype's workflow is kept as it is, because it works:
 - **Screenshots are evidence.** Browser tests save named screenshots under `data/shots/`; CI
   uploads them with every run.
 
-`compose.dev.yaml` holds what only developers need: tool containers, source mounts, test profiles.
-It is layered on top of `compose.yaml`, never a fork of it.
+`compose.dev.yaml` holds what only developers need: the tool containers behind the Taskfile and
+their test profiles. It is a Compose project of its own, not a variant of `compose.yaml`: the
+builds from the sources are two overlays on the users' files, `compose.build.yaml` and
+`compose.gpu.build.yaml`.
 
 ## User mode
 
@@ -54,8 +56,10 @@ curl -O https://raw.githubusercontent.com/Acrend/Glaise3D/main/compose.yaml
 docker compose up
 ```
 
-- Images come from the GitHub Container Registry, tagged with the release version.
-- Model weights download on first use into a folder you choose, with progress in the interface.
+- Images come from the GitHub Container Registry: the newest release by default, or the one
+  `GLAISE_VERSION` names.
+- Model weights download on first use into the `models` volume, or into the folder
+  `GLAISE_MODELS_DIR` names, with progress in the interface.
 - A demo variant starts the interface with mock workers on a machine without a GPU.
 - The application listens on `localhost` only. Remote access is an explicit, documented opt-in
   (see below).
@@ -85,8 +89,8 @@ docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
 
 A local build never takes the name of a released image, so the two do not shadow each other in the
 local cache. The Taskfile builds from the sources (`task up`, `task up:gpu`, `task test:app`);
-`task up:release` and `task up:release:gpu` start the released images instead, to try a release
-candidate. `task down` stops either variant.
+`task up:release` and `task up:release:gpu` start the released images instead. `task down` stops
+either variant.
 
 Two settings choose the release: `GLAISE_VERSION` (`latest` by default, or a release such as
 `1.2.3`) and `GLAISE_REGISTRY` (`ghcr.io/acrend` by default, for a mirror). To upgrade, pull the
@@ -94,13 +98,18 @@ newer images (`docker compose pull`) or set a newer `GLAISE_VERSION`, and
 run `docker compose up` again: the data and models volumes are kept, and the library is copied
 before it is brought forward ([Upgrading](../guide/upgrading.md)).
 
+`latest` follows the plain releases only (`v1.2.3`). A pre-release such as `v1.0.0-rc.1` is
+published under its own version and nothing else, so it must be named:
+`GLAISE_VERSION=1.0.0-rc.1 docker compose up`.
+
 ### Where the images come from
 
 When the owner pushes a release tag, the `Release` workflow calls the reusable `Images`
 workflow, which builds seven images from the tagged commit and pushes them to the GitHub
 Container Registry: `ghcr.io/acrend/glaise3d` (control plane, interface and simulated workers)
 and `ghcr.io/acrend/glaise3d-worker-<name>` for the image, shape, judge, rig, animation and
-assembly workers. Each is tagged `X.Y.Z`, `X.Y` and `latest`. The `Images` workflow can also be
+assembly workers. A plain release is tagged `X.Y.Z`, `X.Y` and `latest`; a pre-release only
+with its own version. The `Images` workflow can also be
 run by hand from the Actions tab with a tag, to publish the images of an existing release again.
 
 ### Opening it to another machine
@@ -154,8 +163,8 @@ possible, and the architecture keeps all of them reachable
 | Shape | What the package contains | What it relies on |
 | --- | --- | --- |
 | Launcher | A small desktop application that checks the machine, starts the containers and opens the interface | Docker on the user's machine |
-| Native | The gateway binary plus managed Python environments for the workers | Working GPU drivers; much more packaging work per platform |
-| Client | Only the interface and the gateway, connected to a machine that has the GPU | A reachable Glaise3D server |
+| Native | The control plane binary plus managed Python environments for the workers | Working GPU drivers; much more packaging work per platform |
+| Client | Only the interface and the control plane, connected to a machine that has the GPU | A reachable Glaise3D server |
 
 What makes this possible is the split described in the [overview](overview.md): the control plane
 is one static binary with no Python in it, and it reaches workers only through a network protocol.

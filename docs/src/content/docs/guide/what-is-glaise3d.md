@@ -44,7 +44,7 @@ project other people can run, read and contribute to.
 | Code | Python gateway in one 2,365-line file, 2,351-line UI script | Small modules with typed contracts between them |
 | Language | French only, down to task names | English code, English and French interface |
 | Running it | The author's Task and Docker workflow | That workflow for developers, plus `docker compose up` for everyone else |
-| Changes | One person, local git | Pull requests, CI, automated releases |
+| Changes | One person, local git | Pull requests, CI, releases cut by a tag |
 
 The plan and its milestones are on the [roadmap](roadmap.md). The reasoning is in the
 [architecture overview](../architecture/overview.md) and the

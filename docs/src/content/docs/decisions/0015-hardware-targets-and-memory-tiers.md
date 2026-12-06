@@ -5,7 +5,7 @@ sidebar:
   label: "0015 Hardware targets"
 ---
 
-**Status:** Accepted (targets) · Proposed (mechanics) · **Date:** 2026-12-04
+**Status:** Accepted · partly done (note below) · **Date:** 2026-12-04
 
 ## Context
 
@@ -37,3 +37,12 @@ common gaming cards.
 
 - **Target 24 GB cards and above.** Much less work, and it excludes most potential users.
 - **Guarantee the 8 GB tier.** Not honest today: several stages of the chain are known not to fit.
+
+## Not done yet (2026-12-06)
+
+The budget is read from the machine, may be chosen by the user, and the planner picks the full or
+the reduced need of a model from it ([ADR
+0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)). **The
+selection of a profile is not done:** the application does not choose model variants or resolutions
+from the hardware. The Models window offers workflows that the user picks, one of them for an 8 GB
+card. The table of profiles on the [hardware](../guide/hardware.md) page is still an intent.

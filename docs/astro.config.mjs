@@ -56,6 +56,7 @@ export default defineConfig({
             { slug: 'guide/troubleshooting' },
             { slug: 'guide/hardware' },
             { slug: 'guide/roadmap' },
+            { slug: 'guide/parity' },
           ],
         },
         {
