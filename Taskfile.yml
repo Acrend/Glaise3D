@@ -175,10 +175,12 @@ tasks:
     cmds: ["{{.RUN}} markdownlint"]
 
   lint:workflows:
-    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security)
+    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security) and test the release script
     cmds:
       - "{{.RUN}} actionlint -color"
       - "{{.RUN}} zizmor --offline --pedantic .github/"
+      # The release step only runs on a tag: its script is tried here against a stub of `gh`.
+      - "{{.RUN}} node sh scripts/test-publish-release.sh"
 
   lint:links:
     desc: Check that relative links in the repository's Markdown point to existing files
