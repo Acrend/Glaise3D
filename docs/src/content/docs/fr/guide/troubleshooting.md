@@ -69,10 +69,13 @@ interdit l'usage commercial : il n'est téléchargé que si vous êtes d'accord.
 
 **Que faire :** dans l'écran d'animation, appuyez sur « Télécharger et animer », ou ouvrez la
 fenêtre Modèles et appuyez sur **Télécharger** pour le modèle. Un téléchargement peut échouer
-(« Le téléchargement a échoué. ») ou être annulé : relancez-le. TRELLIS.2 a aussi besoin d'un
-jeton Hugging Face une fois la licence de DINOv3 acceptée : saisissez-le dans la fenêtre Modèles
-(« Ajouter votre jeton Hugging Face » sous un téléchargement refusé) ou définissez `HF_TOKEN`,
-voyez l'[installation](installing.md).
+(« Le téléchargement a échoué. ») ou être annulé : relancez-le. Quand le message dit qu'un
+dépôt « does not hold » un fichier parce qu'il « changed since this version of the application
+was written », relancer n'y fera rien : les fichiers ont changé de place chez leur auteur, et
+seule une version plus récente de Glaise3D les lit, voyez la [mise à jour](upgrading.md).
+TRELLIS.2 a aussi besoin d'un jeton Hugging Face une fois la licence de DINOv3 acceptée :
+saisissez-le dans la fenêtre Modèles (« Ajouter votre jeton Hugging Face » sous un téléchargement
+refusé) ou définissez `HF_TOKEN`, voyez l'[installation](installing.md).
 
 ## Un worker apparaît injoignable
 
