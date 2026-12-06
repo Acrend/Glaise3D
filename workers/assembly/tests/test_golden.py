@@ -40,7 +40,8 @@ def test_yaw_to_front(files):
 
 def test_key_colour(files):
     pal = keycolour.palette(files["hair_cutout"], KEY)
-    assert pal.hue == pytest.approx(GOLDEN["palette"]["hue"], abs=1e-9)
+    # The hue is a mean of 32-bit floats: its last digits depend on the processor.
+    assert pal.hue == pytest.approx(GOLDEN["palette"]["hue"], abs=1e-4)
     assert int(pal.table.sum()) == GOLDEN["palette"]["cells"]
 
     mesh = trimesh.load(files["hair"], force="mesh", process=False)
