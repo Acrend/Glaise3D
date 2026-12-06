@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, Secret, TaskResult, TimestampMs};
 
 /// Version of the protocol these types describe.
-pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 3 };
+pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 4 };
 
 /// Paths of the operations, relative to the worker's base URL.
 pub mod paths {
@@ -110,6 +110,10 @@ pub struct ModelDescriptor {
     /// Least memory needed when parts of the model take turns on the GPU.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduced_memory: Option<MemoryNeed>,
+    /// Figures that replace `memory` and `reduced_memory` for the jobs whose parameters ask for
+    /// more, such as a larger grid. Empty when one pair of figures holds for every job.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<ParamNeed>,
     /// Size of the files to download, in mebibytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_mb: Option<u32>,
@@ -117,6 +121,24 @@ pub struct ModelDescriptor {
     /// an account (and a token, in the interface). Absent for a model anyone may download.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_url: Option<String>,
+}
+
+/// What a job of a model needs when one of its parameters reaches a threshold.
+///
+/// It applies to a job whose parameter `param` is a number of at least `at_least`. When several
+/// apply, the control plane plans with the largest of their figures.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ParamNeed {
+    /// Name of a parameter of the task, for example `resolution`.
+    pub param: String,
+    /// Least value of the parameter from which these figures hold.
+    pub at_least: f64,
+    /// Measured peak of such a job with the model on the GPU and working.
+    pub memory: MemoryNeed,
+    /// Least memory such a job needs when parts of the model take turns on the GPU. Absent
+    /// when such a job has no reduced mode: then it runs only with `memory`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduced_memory: Option<MemoryNeed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -351,6 +373,7 @@ mod tests {
         }))
         .unwrap();
         assert!(model.reduced_memory.is_none());
+        assert!(model.needs.is_empty());
         assert!(model.download_mb.is_none());
     }
 

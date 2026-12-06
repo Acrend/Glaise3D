@@ -90,9 +90,15 @@ What these runs do not show:
   has run any of it.
 
 The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
-placement; the shape model 15.5 GB since the runs below, or 5.8 GB for grids up to 1024. The
-planner takes the full need when the budget allows and the reduced one otherwise
-([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
+placement; the shape model (TRELLIS.2) 15.5 GB since the runs below, or in reduced mode
+5800 MiB for grids up to 1024 and 9400 MiB for a 1536 grid. The planner takes the figures of
+the job's own parameters
+([ADR 0040](../decisions/0040-a-model-declares-its-memory-per-job-parameter.md)), then the full
+need when the budget allows and the reduced one otherwise
+([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)):
+under a budget of less than 9400 MiB, generating on a 1536 grid with TRELLIS.2 is refused at
+once instead of failing after a minute. Exporting again a model made on a 1536 grid is still
+planned with 5800 MiB: the grid is in its file, not in the request.
 Method and earlier figures are on the [performance page](../architecture/performance.md).
 
 The [rewrite's timing runs](../architecture/performance.md#first-measurements-of-the-rewrite)

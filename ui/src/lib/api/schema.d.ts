@@ -634,6 +634,11 @@ export interface components {
             /** @description Measured peak while the model is on the GPU and working. */
             memory: components["schemas"]["MemoryNeed"];
             /**
+             * @description Figures that replace `memory` and `reduced_memory` for the jobs whose parameters ask for
+             *     more, such as a larger grid. Empty when one pair of figures holds for every job.
+             */
+            needs?: components["schemas"]["ParamNeed"][];
+            /**
              * Format: int32
              * @description RAM the model occupies once parked.
              */
@@ -671,6 +676,24 @@ export interface components {
             /** @description Identifier of the model in memory; absent when `placement` is `none`. */
             id?: string | null;
             placement: components["schemas"]["Placement"];
+        };
+        /**
+         * @description What a job of a model needs when one of its parameters reaches a threshold.
+         *
+         *     It applies to a job whose parameter `param` is a number of at least `at_least`. When several
+         *     apply, the control plane plans with the largest of their figures.
+         */
+        ParamNeed: {
+            /**
+             * Format: double
+             * @description Least value of the parameter from which these figures hold.
+             */
+            at_least: number;
+            /** @description Measured peak of such a job with the model on the GPU and working. */
+            memory: components["schemas"]["MemoryNeed"];
+            /** @description Name of a parameter of the task, for example `resolution`. */
+            param: string;
+            reduced_memory?: components["schemas"]["MemoryNeed"] | null;
         };
         /**
          * @description How the picture of a creation came to be, to narrow the library.

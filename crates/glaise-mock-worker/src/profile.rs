@@ -3,7 +3,7 @@
 use clap::ValueEnum;
 use glaise_protocol::common::{Lane, MemoryNeed};
 use glaise_protocol::worker::{
-    CommercialUse, Licence, ModelDescriptor, PROTOCOL, TaskDescriptor, WorkerManifest,
+    CommercialUse, Licence, ModelDescriptor, PROTOCOL, ParamNeed, TaskDescriptor, WorkerManifest,
 };
 use serde_json::json;
 
@@ -223,6 +223,7 @@ fn image_models() -> Vec<ModelDescriptor> {
         memory: MemoryNeed { vram_mb: 11_800, ram_mb: 40_000 },
         parked_ram_mb: 20_000,
         reduced_memory: None,
+        needs: Vec::new(),
         // The size the real worker declares (workers/image/src/glaise_image/flux2.py).
         download_mb: Some(15_240),
         access_url: None,
@@ -314,6 +315,13 @@ fn shape_models() -> Vec<ModelDescriptor> {
         memory: MemoryNeed { vram_mb: 11_400, ram_mb: 23_800 },
         parked_ram_mb: 21_000,
         reduced_memory: None,
+        // Like the real model, a 1536 grid needs more than the others.
+        needs: vec![ParamNeed {
+            param: "resolution".into(),
+            at_least: 1536.0,
+            memory: MemoryNeed { vram_mb: 15_500, ram_mb: 23_800 },
+            reduced_memory: None,
+        }],
         download_mb: Some(15_667),
         access_url: None,
     };
@@ -398,6 +406,7 @@ fn judge_models() -> Vec<ModelDescriptor> {
         memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
         parked_ram_mb: 0,
         reduced_memory: None,
+        needs: Vec::new(),
         download_mb: Some(9_962),
         access_url: None,
     };
@@ -449,6 +458,7 @@ fn rig_models() -> Vec<ModelDescriptor> {
         memory: MemoryNeed { vram_mb: 9_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
         reduced_memory: None,
+        needs: Vec::new(),
         download_mb: Some(1_536),
         access_url: None,
     };
@@ -486,6 +496,7 @@ fn animation_model() -> ModelDescriptor {
         memory: MemoryNeed { vram_mb: 8_000, ram_mb: 12_000 },
         parked_ram_mb: 0,
         reduced_memory: None,
+        needs: Vec::new(),
         download_mb: Some(3_000),
         access_url: None,
     }

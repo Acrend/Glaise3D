@@ -125,26 +125,18 @@ class MemoryReport:
 
 
 @dataclass
-class ModelDescriptor:
-    id: str
-    licence: Licence
-    memory: MemoryNeed
-    parked_ram_mb: int
-    title: str
-    access_url: str | None = None
-    download_mb: int | None = None
-    reduced_memory: MemoryNeed | None = None
-    role: str | None = None
-    summary: str | None = None
-    variant: str | None = None
-    variant_of: str | None = None
-
-
-@dataclass
 class ModelFiles:
     disk_mb: int
     model: str
     state: FilesState
+
+
+@dataclass
+class ParamNeed:
+    at_least: float
+    memory: MemoryNeed
+    param: str
+    reduced_memory: MemoryNeed | None = None
 
 
 Placement: TypeAlias = Literal['gpu', 'ram', 'none']
@@ -205,18 +197,26 @@ WorkerJobState: TypeAlias = Literal['running', 'succeeded', 'failed', 'cancelled
 
 
 @dataclass
-class WorkerManifest:
-    models: list[ModelDescriptor]
-    name: str
-    protocol: ProtocolVersion
-    simulated: bool
-    tasks: list[TaskDescriptor]
-
-
-@dataclass
 class Defect:
     description: str
     severity: Severity
+
+
+@dataclass
+class ModelDescriptor:
+    id: str
+    licence: Licence
+    memory: MemoryNeed
+    parked_ram_mb: int
+    title: str
+    access_url: str | None = None
+    download_mb: int | None = None
+    needs: list[ParamNeed] | None = None
+    reduced_memory: MemoryNeed | None = None
+    role: str | None = None
+    summary: str | None = None
+    variant: str | None = None
+    variant_of: str | None = None
 
 
 @dataclass
@@ -246,6 +246,15 @@ class WorkerJob:
     error: ErrorInfo | None = None
     model: str | None = None
     result: TaskResult | None = None
+
+
+@dataclass
+class WorkerManifest:
+    models: list[ModelDescriptor]
+    name: str
+    protocol: ProtocolVersion
+    simulated: bool
+    tasks: list[TaskDescriptor]
 
 
 @dataclass

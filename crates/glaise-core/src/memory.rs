@@ -12,7 +12,8 @@
 
 use glaise_protocol::api::BudgetOrigin;
 use glaise_protocol::common::{MemoryNeed, TimestampMs};
-use glaise_protocol::worker::Placement;
+use glaise_protocol::worker::{ModelDescriptor, ParamNeed, Placement};
+use serde_json::Value;
 
 /// Memory the application may use, in mebibytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +116,69 @@ pub enum Action {
 pub struct DoesNotFit {
     pub need: MemoryNeed,
     pub budget: Budget,
+}
+
+/// The full and reduced needs of a job of `model` with these parameters.
+///
+/// A model may declare figures that hold from some value of a parameter up, such as a larger
+/// grid. Every entry whose parameter reaches its threshold applies, and the job is planned with
+/// the largest of their figures: planning a job with a figure measured on lighter jobs starts it
+/// under a budget it cannot run in. A reduced mode remains only when every applying entry has
+/// one. With no entry applying, the model's own figures hold.
+pub fn job_need(model: &ModelDescriptor, params: &Value) -> (MemoryNeed, Option<MemoryNeed>) {
+    let applies = |entry: &&ParamNeed| {
+        params
+            .get(&entry.param)
+            .and_then(Value::as_f64)
+            .is_some_and(|value| value >= entry.at_least)
+    };
+    let mut applying = model.needs.iter().filter(applies).peekable();
+    if applying.peek().is_none() {
+        return (model.memory, model.reduced_memory);
+    }
+    let larger = |a: MemoryNeed, b: MemoryNeed| MemoryNeed {
+        vram_mb: a.vram_mb.max(b.vram_mb),
+        ram_mb: a.ram_mb.max(b.ram_mb),
+    };
+    let none = MemoryNeed { vram_mb: 0, ram_mb: 0 };
+    let mut full = none;
+    let mut reduced = Some(none);
+    for entry in applying {
+        full = larger(full, entry.memory);
+        reduced = reduced.zip(entry.reduced_memory).map(|(a, b)| larger(a, b));
+    }
+    (full, reduced)
+}
+
+/// The parameters a job's memory is planned from: its own, with the defaults of the task's
+/// schema for those it leaves out, since the worker runs with them.
+///
+/// A value outside the `enum` its schema lists is left out instead: the worker refuses it, and
+/// that refusal must not be reported as a lack of memory.
+pub fn planned_params(params: &Value, schema: &Value) -> Value {
+    let mut planned = params.clone();
+    let (Some(fields), Some(properties)) =
+        (planned.as_object_mut(), schema["properties"].as_object())
+    else {
+        return planned;
+    };
+    for (name, property) in properties {
+        match fields.get(name) {
+            Some(value) => {
+                let allowed =
+                    property["enum"].as_array().is_none_or(|values| values.contains(value));
+                if !allowed {
+                    fields.remove(name);
+                }
+            }
+            None => {
+                if let Some(default) = property.get("default") {
+                    fields.insert(name.clone(), default.clone());
+                }
+            }
+        }
+    }
+    planned
 }
 
 /// Select the peak to plan for, preferring the full model when it fits alone.
@@ -272,6 +336,101 @@ mod tests {
             Err(DoesNotFit { need: reduced, budget: too_small })
         );
         assert_eq!(working_need(full, None, limit), Err(DoesNotFit { need: full, budget: limit }));
+    }
+
+    /// TRELLIS.2 4B as its worker declares it: the reduced figure holds up to a 1024 grid.
+    fn trellis() -> ModelDescriptor {
+        serde_json::from_value(serde_json::json!({
+            "id": "trellis-2-4b",
+            "title": "TRELLIS.2 4B",
+            "licence": { "name": "MIT", "commercial_use": "allowed" },
+            "memory": { "vram_mb": 15_500, "ram_mb": 37_500 },
+            "parked_ram_mb": 20_000,
+            "reduced_memory": { "vram_mb": 5_800, "ram_mb": 37_500 },
+            "needs": [{
+                "param": "resolution",
+                "at_least": 1536,
+                "memory": { "vram_mb": 15_500, "ram_mb": 37_500 },
+                "reduced_memory": { "vram_mb": 9_400, "ram_mb": 37_500 }
+            }]
+        }))
+        .unwrap()
+    }
+
+    fn mb(vram_mb: u32, ram_mb: u32) -> MemoryNeed {
+        MemoryNeed { vram_mb, ram_mb }
+    }
+
+    #[test]
+    fn a_job_is_planned_with_the_figures_of_its_parameters() {
+        let model = trellis();
+        let own = (mb(15_500, 37_500), Some(mb(5_800, 37_500)));
+        assert_eq!(job_need(&model, &serde_json::json!({})), own);
+        assert_eq!(job_need(&model, &serde_json::json!({ "resolution": 1024 })), own);
+        assert_eq!(job_need(&model, &serde_json::json!({ "resolution": "1536" })), own);
+        assert_eq!(
+            job_need(&model, &serde_json::json!({ "resolution": 1536 })),
+            (mb(15_500, 37_500), Some(mb(9_400, 37_500)))
+        );
+    }
+
+    #[test]
+    fn a_default_of_the_schema_is_planned_and_a_value_it_refuses_is_not() {
+        let schema = serde_json::json!({ "properties": {
+            "resolution": { "type": "integer", "enum": [512, 1024, 1536], "default": 1536 },
+            "seed": { "type": "integer" }
+        }});
+        let model = trellis();
+        let at_1536 = job_need(&model, &serde_json::json!({ "resolution": 1536 }));
+        let omitted = planned_params(&serde_json::json!({ "seed": 3 }), &schema);
+        assert_eq!(omitted, serde_json::json!({ "seed": 3, "resolution": 1536 }));
+        assert_eq!(job_need(&model, &omitted), at_1536);
+        let explicit = planned_params(&serde_json::json!({ "resolution": 1024 }), &schema);
+        assert_eq!(explicit, serde_json::json!({ "resolution": 1024 }));
+        let invalid = planned_params(&serde_json::json!({ "resolution": 2048 }), &schema);
+        assert_eq!(invalid, serde_json::json!({}));
+        assert_eq!(job_need(&model, &invalid), (model.memory, model.reduced_memory));
+    }
+
+    #[test]
+    fn the_largest_figures_of_the_applying_entries_win_and_a_reduced_mode_needs_them_all() {
+        let mut model = trellis();
+        model.needs.push(ParamNeed {
+            param: "faces".into(),
+            at_least: 1_000_000.0,
+            memory: mb(16_000, 30_000),
+            reduced_memory: None,
+        });
+        let params = serde_json::json!({ "resolution": 1536, "faces": 2_000_000 });
+        assert_eq!(job_need(&model, &params), (mb(16_000, 37_500), None));
+    }
+
+    #[test]
+    fn a_1536_grid_is_refused_under_a_budget_it_cannot_run_in() {
+        // `task test:gpu:tiers`, tier 6700 MiB: the job was started on the 5800 MiB figure,
+        // then died out of memory, as the worker's own measurement (9364 MiB) said it would.
+        let budget = Budget { vram_mb: 6_700, ram_mb: 104_484 };
+        let (full, reduced) = job_need(&trellis(), &serde_json::json!({ "resolution": 1536 }));
+        let refused = working_need(full, reduced, budget);
+        assert_eq!(refused, Err(DoesNotFit { need: mb(9_400, 37_500), budget }));
+        let (full, reduced) = job_need(&trellis(), &serde_json::json!({ "resolution": 1024 }));
+        assert_eq!(working_need(full, reduced, budget), Ok(mb(5_800, 37_500)));
+    }
+
+    #[test]
+    fn a_resident_judge_is_parked_before_a_1536_grid() {
+        // Planned at 5800 MiB, the job left a 5000 MiB judge on the card: 14364 MiB > 12000.
+        let budget = Budget { vram_mb: 12_000, ram_mb: 104_484 };
+        let judge = Holder {
+            worker: "judge".into(),
+            placement: Placement::Gpu,
+            memory: mb(5_000, 2_000),
+            parked_ram_mb: 0,
+            last_used: TimestampMs(1),
+        };
+        let (full, reduced) = job_need(&trellis(), &serde_json::json!({ "resolution": 1536 }));
+        let need = working_need(full, reduced, budget).unwrap();
+        assert_eq!(make_room(need, &[judge], budget), Ok(vec![Action::Park("judge".into())]));
     }
 
     #[test]

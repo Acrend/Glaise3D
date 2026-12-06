@@ -29,6 +29,7 @@ from .protocol import (
     MemoryReport,
     ModelDescriptor,
     ModelStatus,
+    ParamNeed,
     Placement,
     Progress,
     ProtocolVersion,
@@ -43,7 +44,7 @@ from .worker import TaskSpec, Worker
 
 log = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = ProtocolVersion(major=1, minor=3)
+PROTOCOL_VERSION = ProtocolVersion(major=1, minor=4)
 # When a run has to load its model first, loading takes this share of the progress bar.
 LOADING_SHARE = 0.2
 LOADING_LABEL = "Loading the model"
@@ -56,6 +57,13 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.info = ErrorInfo(code=code, message=message)
+
+
+def _reduced(vram_mb: int | None, ram_mb: int | None) -> MemoryNeed | None:
+    """A reduced need, declared only when both of its figures are."""
+    if vram_mb is None or ram_mb is None:
+        return None
+    return MemoryNeed(vram_mb=vram_mb, ram_mb=ram_mb)
 
 
 def _now_ms() -> int:
@@ -117,11 +125,16 @@ class Engine:
                     ),
                     memory=MemoryNeed(vram_mb=m.vram_mb, ram_mb=m.ram_mb),
                     parked_ram_mb=m.parked_ram_mb,
-                    reduced_memory=(
-                        MemoryNeed(vram_mb=m.reduced_vram_mb, ram_mb=m.reduced_ram_mb)
-                        if m.reduced_vram_mb is not None and m.reduced_ram_mb is not None
-                        else None
-                    ),
+                    reduced_memory=_reduced(m.reduced_vram_mb, m.reduced_ram_mb),
+                    needs=[
+                        ParamNeed(
+                            param=n.param,
+                            at_least=n.at_least,
+                            memory=MemoryNeed(vram_mb=n.vram_mb, ram_mb=n.ram_mb),
+                            reduced_memory=_reduced(n.reduced_vram_mb, n.reduced_ram_mb),
+                        )
+                        for n in m.needs
+                    ],
                     download_mb=m.download_mb,
                     role=m.role,
                     variant_of=m.variant_of,

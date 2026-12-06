@@ -51,6 +51,9 @@ and the machine's RAM unless you set it.
 - If the detected budget is too cautious, raise **Limit for Glaise** in the panel, with the
   slider or the exact value; **Automatic** undoes it. The same two values can be set with
   `GLAISE_VRAM_BUDGET_MB` and `GLAISE_RAM_BUDGET_MB`, both or neither.
+- Some jobs need more than others of the same model: in reduced mode, TRELLIS.2 needs 9400 MiB
+  of VRAM to generate on a 1536 grid, where 512 and 1024 need 5800 MiB. Choose a smaller grid,
+  and the job may fit.
 - A model that needs more than the card has cannot run. What each stage needs, and what is
   untried below 32 GB of VRAM, is on the [hardware page](hardware.md).
 

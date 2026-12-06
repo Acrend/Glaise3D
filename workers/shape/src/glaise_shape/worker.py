@@ -50,6 +50,7 @@ from glaise_worker import (
     Job,
     Licence,
     Model,
+    Need,
     Result,
     Worker,
     task,
@@ -352,6 +353,20 @@ class ShapeWorker(Worker):
             parked_ram_mb=20000,
             reduced_vram_mb=5800,
             reduced_ram_mb=37500,
+            # The reduced figure holds for grids of 512 and 1024 only. A 1536 grid is planned
+            # with 9400 MiB, its measured 9364 rounded up (ADR 0040), so that it is refused at
+            # once where it cannot run, and what else sits on the card is moved off first. The
+            # INT8 version needs no such entry: it always works at 1024.
+            needs=(
+                Need(
+                    "resolution",
+                    1536,
+                    vram_mb=15500,
+                    ram_mb=37500,
+                    reduced_vram_mb=9400,
+                    reduced_ram_mb=37500,
+                ),
+            ),
             repos=weights.REPOS,
         ),
         INT8,

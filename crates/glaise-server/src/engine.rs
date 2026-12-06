@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::future::join_all;
 use glaise_core::job::{JobEvent, transition};
-use glaise_core::memory::{Action, Holder, make_room, working_need};
+use glaise_core::memory::{Action, Holder, job_need, make_room, planned_params, working_need};
 use glaise_core::model::{model_param, select_model};
 use glaise_core::schedule::{Slot, next_to_start};
 use glaise_protocol::api::{Event, Job, JobState, WorkerInfo};
@@ -425,7 +425,8 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
         }
     };
     // The worker loads its model by itself when the job starts; our part is to make room first.
-    match make_room_for(app, &entry, model.and_then(|id| entry.model(id))) {
+    let params = planned_params(&job.params, &task.params_schema);
+    match make_room_for(app, &entry, model.and_then(|id| entry.model(id)), &params) {
         Ok(()) => {}
         Err(Blocked::Wait) => return Ok(()),
         Err(Blocked::Refuse(error)) => return finish(app, &mut job, JobEvent::Fail, Some(error)),
@@ -486,7 +487,8 @@ enum Blocked {
     Refuse(ErrorInfo),
 }
 
-/// Asks other workers to park or unload their model until the chosen model fits the budget.
+/// Asks other workers to park or unload their model until the chosen model fits the budget,
+/// with what a job of these parameters needs.
 ///
 /// Moving a model out of the GPU takes a worker seconds, sometimes tens of seconds. The orders
 /// are therefore sent from tasks of their own and the job waits in the queue meanwhile: the
@@ -497,21 +499,23 @@ fn make_room_for(
     app: &Arc<App>,
     entry: &Entry,
     model: Option<&ModelDescriptor>,
+    params: &serde_json::Value,
 ) -> Result<(), Blocked> {
     let (Some((budget, _)), Some(model)) = (app.memory().budget(), model) else {
         return Ok(());
     };
+    let (full, reduced) = job_need(model, params);
     let refused = |too_big: glaise_core::memory::DoesNotFit| {
         let mut message = too_big.to_string();
-        if model.reduced_memory.is_some() {
+        if reduced.is_some() {
             message.push_str(&format!(
                 " in reduced mode; full mode needs {} MB of VRAM and {} MB of RAM",
-                model.memory.vram_mb, model.memory.ram_mb
+                full.vram_mb, full.ram_mb
             ));
         }
         Blocked::Refuse(ErrorInfo::new(ErrorCode::OutOfMemory, message))
     };
-    let need = working_need(model.memory, model.reduced_memory, budget).map_err(refused)?;
+    let need = working_need(full, reduced, budget).map_err(refused)?;
     let orders = make_room(need, &holders(app, &entry.name), budget).map_err(refused)?;
     if orders.is_empty() {
         return Ok(());

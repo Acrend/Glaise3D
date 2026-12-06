@@ -90,7 +90,7 @@ async fn manifests_deserialise_and_speak_protocol_one() {
             worker.http.get(format!("{}/v1/manifest", worker.base)).send().await.expect("request");
         let manifest: WorkerManifest = response.json().await.expect("manifest");
         assert_eq!(manifest.protocol.major, 1);
-        assert_eq!(manifest.protocol.minor, 3);
+        assert_eq!(manifest.protocol.minor, 4);
         assert_eq!(manifest.name, name);
         assert!(manifest.simulated);
         assert_eq!(manifest.tasks[0].name, task);

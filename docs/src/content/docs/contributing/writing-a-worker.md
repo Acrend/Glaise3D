@@ -46,6 +46,17 @@ class ImageWorker(Worker):
     def unload(self): ...            # drop it
 ```
 
+When a parameter changes the peak, declare the heavier jobs as `needs`: figures that hold from
+a value of the parameter up, measured like the others
+([ADR 0040](../decisions/0040-a-model-declares-its-memory-per-job-parameter.md)). The control
+plane plans each job with the largest figures among the entries its parameters reach.
+
+```python
+Model(..., vram_mb=15500, ram_mb=37500, reduced_vram_mb=5800, reduced_ram_mb=37500,
+      needs=(Need("resolution", 1536, vram_mb=15500, ram_mb=37500,
+                  reduced_vram_mb=9400, reduced_ram_mb=37500),))
+```
+
 **A task**: a method with the parameters and the job. It reports progress, writes files into
 `job.output_dir` and returns a result.
 

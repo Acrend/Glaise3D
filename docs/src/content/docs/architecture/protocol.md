@@ -16,7 +16,7 @@ Everything else is generated from them.
 
 A running control plane also serves the second document at `/api/v1/openapi.json`.
 
-## Worker protocol 1.3
+## Worker protocol 1.4
 
 A worker serves one model family, runs one job at a time and keeps its model between jobs. The
 control plane decides when a worker runs, parks its model in RAM or unloads it; a worker never
@@ -50,6 +50,12 @@ Version 1.3 lets a task run with one of several models
 `summary` and `access_url`. `config` can carry a `hugging_face_token`
 ([ADR 0032](../decisions/0032-a-hugging-face-token-entered-in-the-interface.md)).
 
+Version 1.4 lets a model declare `needs`, the figures of its heavier jobs
+([ADR 0040](../decisions/0040-a-model-declares-its-memory-per-job-parameter.md)): each entry
+names a parameter, a threshold (`at_least`), a full need and an optional reduced need, and
+applies to a job whose parameter is a number of at least the threshold. TRELLIS.2 declares
+9400 MiB in reduced mode from `resolution` 1536 up.
+
 - **Workers are polled.** The control plane asks for `status` twice a second. A job therefore
   survives a restart of the control plane: it is found again at the next poll. A job that its
   worker no longer knows is reported as `interrupted`, never silently lost.
@@ -58,9 +64,11 @@ Version 1.3 lets a task run with one of several models
   in a result's metadata, as `null`.
 - **Files are not sent over HTTP.** The control plane and the workers share a data directory.
   A run request names an output directory inside it; the result lists the files written there.
-- **Memory figures travel with the manifest.** The control plane plans with the full need when it
-  fits the budget and tries the reduced need when declared. It sends the effective budget through
-  `/v1/config`. Working workers, including workers fetching files, keep their models in place.
+- **Memory figures travel with the manifest.** The control plane takes the figures that hold for
+  the parameters of the job (the largest of the `needs` entries it reaches, or the model's own),
+  plans with the full need when it fits the budget and tries the reduced need when declared. It
+  sends the effective budget through `/v1/config`. Working workers, including workers fetching
+  files, keep their models in place.
 - **Only the control plane calls a worker.** A worker has no access control, so it refuses what a
   web page could send: any request with an `Origin` header (403, `forbidden`), which browsers add
   and the control plane never sends, and a POST with a body or a `Content-Type` that is not
