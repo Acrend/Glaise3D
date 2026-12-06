@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Glaise3D is in pre-alpha. Only the latest release receives fixes. This table will grow once
-`v1.0.0` is out.
+Glaise3D is at the release-candidate stage. Only the latest release receives fixes. This table
+will grow once `v1.0.0` is out.
 
 | Version | Supported |
 | --- | --- |
@@ -27,3 +27,22 @@ there is no bounty, but reporters are credited in the release notes unless they 
   `safetensors` format, which cannot carry executable code, but some upstream projects still ship
   pickled checkpoints. Only install models from publishers you trust.
 - Reports about the third-party models and tools themselves belong to their own projects.
+
+## Automated checks
+
+`task security` runs on every pull request, on `main` and once a week (workflow `Security`):
+
+| Check | Tool | Report in `data/security/` |
+| --- | --- | --- |
+| Secrets in the whole git history | gitleaks | `gitleaks.json` |
+| Known vulnerabilities of the locked dependencies (Cargo, npm, uv) | trivy | `audit.txt`, `audit.sarif` |
+| Risky settings in the Dockerfiles and Compose files | trivy | the same files |
+| Software bill of materials (CycloneDX) | trivy | `sbom.cdx.json` |
+
+Workflows are also audited by zizmor in `task lint`, and Dependabot proposes updates.
+
+These checks report and do not fail a build yet: the first run (6 December 2026) listed about
+a hundred known vulnerabilities, nearly all in the Python libraries of the model workers
+(PyTorch, Transformers, Pillow), whose versions are pinned by the models they run. Which
+findings must block a merge will be decided once they have been read one by one. A finding of
+gitleaks that is not a secret is recorded in `.gitleaksignore` with a word on why.

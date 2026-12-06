@@ -1,0 +1,5 @@
+# Findings of gitleaks that were read and are not secrets: names of browser storage keys and a
+# git revision. One fingerprint per line (commit:file:rule:line).
+9c338166751b368a4414fb58020738f64860fa6a073d004969a5447b3fad0d6b:ui/src/lib/components/CharacterDialog.svelte:generic-api-key:25
+ec165229b7bfd7be48ef26aa229fccc006647e94a653b030e6e0c5424d4fa824:ui/src/lib/state/chain-settings.ts:generic-api-key:10
+ecbb136275aa6ce0ac12655c4d1e33b0ad0510855385d796ee6712693a52ee60:docker/workers/rig.Dockerfile:generic-api-key:54

@@ -91,6 +91,22 @@ services:
     image: ghcr.io/zizmorcore/zizmor:1.33.1
     profiles: [tools]
 
+  # Looks for secrets (keys, tokens) in the files and in the whole git history.
+  gitleaks:
+    <<: *tool
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1
+    profiles: [tools]
+
+  # Known vulnerabilities of the locked dependencies (Cargo, npm, uv), risky settings of the
+  # Dockerfiles and Compose files, and the software bill of materials (CycloneDX).
+  trivy:
+    <<: *tool
+    image: ghcr.io/aquasecurity/trivy:0.77.0
+    environment:
+      <<: *tool-env
+      TRIVY_CACHE_DIR: /repo/data/cache/trivy
+    profiles: [tools]
+
   # Link checker.
   lychee:
     <<: *tool

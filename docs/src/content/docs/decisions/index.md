@@ -47,6 +47,7 @@ recommendations waiting for their review.
 | [0030](0030-shape-cutout-choice.md) | Choose background removal independently of the shape engine, and offer Pixal3D beside TRELLIS.2 | Proposed |
 | [0031](0031-unirig-in-the-rig-worker.md) | The rig worker offers UniRig and SkinTokens through one task | Proposed |
 | [0032](0032-a-hugging-face-token-entered-in-the-interface.md) | A Hugging Face token can be entered in the interface and is kept in a private file | Proposed |
+| [0033](0033-repository-rules-that-carry-to-several-repositories.md) | The rules of `main`, the checks and the security reports are files that a second repository can adopt | Proposed |
 
 ## The three choices that shape everything else
 

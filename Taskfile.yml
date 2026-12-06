@@ -247,6 +247,32 @@ tasks:
       - "{{.RUN}} e2e npm test --workspace e2e -- {{.CLI_ARGS}}"
 
   # ─── Everything ──────────────────────────────────────────────────────────
+  security:
+    desc: Run every security check. They report and do not fail the build (see SECURITY.md)
+    cmds:
+      - task: security:secrets
+      - task: security:audit
+      - task: security:sbom
+
+  security:secrets:
+    desc: Look for secrets in the whole git history (gitleaks), report in data/security/
+    cmds:
+      - mkdir -p data/security
+      - "{{.RUN}} gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path data/security/gitleaks.json ."
+
+  security:audit:
+    desc: Known vulnerabilities of the locked dependencies and risky container settings (trivy), report in data/security/
+    cmds:
+      - mkdir -p data/security data/cache/trivy
+      - "{{.RUN}} trivy fs --scanners vuln,misconfig --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --exit-code 0 --format table --output data/security/audit.txt ."
+      - "{{.RUN}} trivy fs --scanners vuln,misconfig --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --exit-code 0 --format sarif --output data/security/audit.sarif ."
+
+  security:sbom:
+    desc: Write the software bill of materials of the locked dependencies (CycloneDX) in data/security/
+    cmds:
+      - mkdir -p data/security data/cache/trivy
+      - "{{.RUN}} trivy fs --skip-dirs data --skip-dirs node_modules --skip-dirs graphify-out --skip-dirs .claude --format cyclonedx --output data/security/sbom.cdx.json ."
+
   ci:
     desc: Run everything CI runs, in the same order
     cmds:
