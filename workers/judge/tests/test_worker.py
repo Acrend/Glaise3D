@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import threading
+import time
 
 import pytest
 from conftest import GOOD_ANSWER, GOOD_MODEL_ANSWER, FakeServer, make_job
 
 from glaise_judge.worker import MODEL_ID, JudgeWorker, ModelReviewParams, ReviewParams
 from glaise_worker import Cancelled, InvalidParams
+from glaise_worker.engine import Engine
 from glaise_worker.params import json_schema, parse
 
 
@@ -133,6 +135,92 @@ def test_a_cancellation_while_the_model_writes_stops_the_job(worker, server, tmp
     cancel.set()
     with pytest.raises(Cancelled):
         worker.review(parse(ReviewParams, {"image": teapot}), job)
+
+
+class StoppingServer(FakeServer):
+    """Like `LlamaServer.chat`: a cancellation while the model writes stops the process.
+
+    Each answer waits for `answer_now`, so that a test can look at the job while the model writes.
+    """
+
+    def __init__(self, answer=None) -> None:
+        super().__init__(answer)
+        self.writing = threading.Event()
+        self.answer_now = threading.Event()
+
+    def chat(self, body, check):
+        if not self.alive:
+            raise ConnectionRefusedError("llama-server is not running")
+        self.writing.set()
+        while not self.answer_now.is_set():
+            try:
+                check()
+            except Cancelled:
+                self.stop()
+                raise
+            time.sleep(0.01)
+        return super().chat(body, check)
+
+
+def engine_with_stopping_server(tmp_path, answer=None):
+    server = StoppingServer(answer)
+
+    # One pair of files per model, so that a test can tell which judge was started.
+    def find_weights(job):
+        return (tmp_path / f"{job.model.id}.gguf", tmp_path / f"{job.model.id}-mmproj.gguf")
+
+    return Engine(JudgeWorker(server=server, find_weights=find_weights), tmp_path), server
+
+
+def cancel_while_writing(engine, server, request):
+    engine.run({**request, "job_id": "first", "output_dir": "jobs/first"})
+    assert server.writing.wait(5)
+    engine.cancel()
+    engine._thread.join(5)
+    assert engine.status().job.state == "cancelled"
+    assert not server.alive
+    server.writing.clear()
+
+
+@pytest.mark.parametrize("model", ["gemma-4-12b", MODEL_ID])
+@pytest.mark.parametrize("task", ["image.review", "model.review"])
+def test_a_review_after_a_cancelled_one_starts_the_same_judge_again(
+    tmp_path, teapot, board, task, model
+):
+    # The cancellation stopped llama-server while the SDK still counted the model as loaded:
+    # the next review must load that model again, in the loading stage of the job.
+    params = {"image": teapot} if task == "image.review" else {"board": board}
+    answer = GOOD_ANSWER if task == "image.review" else GOOD_MODEL_ANSWER
+    engine, server = engine_with_stopping_server(tmp_path, answer)
+    request = {"task": task, "model": model, "params": params}
+    cancel_while_writing(engine, server, request)
+    assert engine.status().model.placement == "none"
+
+    engine.run({**request, "job_id": "second", "output_dir": "jobs/second"})
+    assert server.writing.wait(5)
+    status = engine.status()
+    assert status.job.progress.fraction < 1.0  # the model writes: the job is not done
+    assert status.model.placement == "gpu"
+    server.answer_now.set()
+    engine._thread.join(5)
+    status = engine.status()
+    assert status.job.state == "succeeded", status.job.error
+    weights = tmp_path / f"{model}.gguf"
+    assert [started for started, _ in server.started] == [weights, weights]
+    assert server.alive
+
+
+def test_a_load_after_a_cancelled_review_starts_the_server_again(tmp_path, teapot):
+    engine, server = engine_with_stopping_server(tmp_path)
+    cancel_while_writing(engine, server, {"task": "image.review", "params": {"image": teapot}})
+
+    engine.load({"job_id": "load", "model": MODEL_ID})
+    engine._thread.join(5)
+    status = engine.status()
+    assert status.job.state == "succeeded", status.job.error
+    assert (status.model.placement, status.model.id) == ("gpu", MODEL_ID)
+    assert len(server.started) == 2
+    assert server.alive
 
 
 # ─── The review of a 3D model ────────────────────────────────────────────────────────────────────

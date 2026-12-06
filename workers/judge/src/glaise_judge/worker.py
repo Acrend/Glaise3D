@@ -123,6 +123,11 @@ class JudgeWorker(Worker):
     def vram_used_mb(self) -> int:
         return self._held_vram_mb if self.server.alive else 0
 
+    def model_gone(self) -> bool:
+        """The model lives in llama-server: a review cancelled while the model writes stops it
+        (see `LlamaServer.chat`), and the system can end it. The SDK then loads it again."""
+        return not self.server.alive
+
     # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
 
     @task("image.review", title="Review a picture, criterion by criterion", models=tuple(MODELS))

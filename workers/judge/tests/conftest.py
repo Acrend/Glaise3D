@@ -66,6 +66,8 @@ class FakeServer:
         self.stopped += 1
 
     def chat(self, body: dict[str, Any], check: Any) -> dict[str, Any]:
+        if not self.alive:  # as the real one: nothing listens when the process is gone
+            raise ConnectionRefusedError("llama-server is not running")
         self.bodies.append(body)
         check()
         return {"choices": [{"message": {"content": self.text}}]}

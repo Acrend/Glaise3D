@@ -92,7 +92,9 @@ for both declarations.
   change a busy worker. Cancellation is always acknowledged.
 - Tracks where the model is (`gpu`, `ram`, `none`). Before a task whose model is not on the GPU it
   calls your `load` inside the job, as the stage `loading`; after a failed load or an
-  out-of-memory it calls `unload` and reports `none`.
+  out-of-memory it calls `unload` and reports `none`. If your model lives in something that can
+  stop on its own (a child process), override `model_gone()`: while it returns true the SDK
+  reports `none` and loads the model again before the next job that needs it.
 - Maps exceptions: `Cancelled` gives a `cancelled` job, `MemoryError` or any exception named
   `OutOfMemoryError` (PyTorch's) gives `out_of_memory`, `InvalidParams` gives `invalid_params`,
   `ModelMissing` gives `model_missing`, anything else gives `internal`.
