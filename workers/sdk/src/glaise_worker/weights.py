@@ -436,9 +436,16 @@ def ensure(
             job.progress("downloading", label, fraction=done / expected)
 
         for p in pending:
-            for file in missing_files(p.repo, p.revision, p.wanted):
-                job.check()
-                _download_with_progress(hub, p.repo, file.name, p.revision, report)
+            try:
+                for file in missing_files(p.repo, p.revision, p.wanted):
+                    job.check()
+                    _download_with_progress(hub, p.repo, file.name, p.revision, report)
+            except Cancelled:
+                # Cancelled as the last file ended: the repository is complete, so record it
+                # and an offline retry finds it instead of asking for a download.
+                if not missing_files(p.repo, p.revision, p.wanted):
+                    _write_record(p.repo, p.revision, p.wanted)
+                raise
             _write_record(p.repo, p.revision, p.wanted)
             found[p.repo.id] = snapshot_dir(p.repo, p.revision)
         report()
@@ -487,14 +494,19 @@ def _download_with_progress(
     thread = threading.Thread(target=fetch, name="glaise-download", daemon=True)
     thread.start()
     cancelled = False
-    while thread.is_alive():
+    # Report at least once after the file is done, even when it was done before the first look:
+    # a small file can finish before this thread runs again, and its bytes must still be counted.
+    finished = False
+    while not finished:
         thread.join(POLL_SECONDS)
+        finished = not thread.is_alive()
         try:
             report()
         except Cancelled:
             # The file in progress cannot be stopped half-way: wait for it, then stop.
             cancelled = True
             thread.join()
+            finished = True
     if errors:
         raise errors[0]
     if cancelled:
