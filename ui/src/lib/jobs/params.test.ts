@@ -139,7 +139,10 @@ describe('otherPreset', () => {
 
 describe('rigParams', () => {
   it('names the model file and the number of tries', () => {
-    expect(rigParams('jobs/1/model.glb', 2)).toEqual({ model: 'jobs/1/model.glb', tries: 2 });
+    expect(rigParams('jobs/1/model.glb', 2)).toEqual({
+      source_model: 'jobs/1/model.glb',
+      tries: 2
+    });
   });
 });
 

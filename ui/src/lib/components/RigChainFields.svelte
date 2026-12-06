@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { RIG_TRIES } from '../jobs/params';
+  import TaskModelSelect from './TaskModelSelect.svelte';
+  import { RIG_TASK, RIG_TRIES } from '../jobs/params';
   import { t } from '../state/language.svelte';
   import ClipChainFields from './ClipChainFields.svelte';
 
@@ -17,6 +18,7 @@
     {t('taskRigGenerate')}
   </label>
   {#if rig}
+    <TaskModelSelect task={RIG_TASK} />
     <label class="field">
       <span class="label">{t('rigTriesLabel')}</span>
       <select bind:value={rigTries}>

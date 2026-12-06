@@ -14,3 +14,17 @@ export function diskSize(mib: number): string {
     ? t('memoryMib', { value: digits.format(mib) })
     : t('memoryGib', { value: digits.format(mib / 1024) });
 }
+
+const roleLabels = {
+  image: 'modelsStageImage',
+  shape: 'modelsStageShape',
+  judge: 'modelsStageJudge',
+  rig: 'modelsStageRig',
+  animation: 'modelsStageAnimation',
+  cutout: 'modelsStageCutout',
+  assembly: 'taskAssemblyMerge'
+} as const;
+
+export function roleTitle(role: string) {
+  return Object.hasOwn(roleLabels, role) ? t(roleLabels[role as keyof typeof roleLabels]) : role;
+}

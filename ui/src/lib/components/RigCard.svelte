@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a 3D model: asks a worker to give it a skeleton. The rig becomes the selected job.
   import type { Job } from '../api/types';
   import { clipSteps } from '../jobs/chain';
@@ -38,6 +39,7 @@
       {#if numbered}<span class="step" aria-hidden="true">1</span>{/if}{t('rigTitle')}
     </h3>
     <p class="hint">{t('rigExplain')}</p>
+    <TaskModelSelect task={RIG_TASK} disabled={sending} />
     {#if heavy}
       <p class="hint">{t('rigHeavyHint')}</p>
     {/if}

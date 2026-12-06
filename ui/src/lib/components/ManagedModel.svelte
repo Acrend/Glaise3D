@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import type { ModelDescriptor, WorkerInfo } from '../api/types';
   import { diskSize, fileLabels } from '../models/presentation';
   import { modelEntry } from '../models/workflows';
@@ -9,8 +9,25 @@
   import Icon from './Icon.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
   import ModelTransfer from './ModelTransfer.svelte';
+  import ModelUse from './ModelUse.svelte';
 
-  let { model, worker }: { model: ModelDescriptor; worker: WorkerInfo } = $props();
+  let {
+    model,
+    worker,
+    compact = false,
+    chooseRole,
+    active = false,
+    consentOnDownload = false,
+    children
+  }: {
+    model: ModelDescriptor;
+    worker: WorkerInfo;
+    compact?: boolean;
+    chooseRole?: string;
+    active?: boolean;
+    consentOnDownload?: boolean;
+    children?: Snippet;
+  } = $props();
 
   const fitLabel = {
     full: 'modelFitsFull',
@@ -21,7 +38,7 @@
   const id = $props.id();
 
   let pending = $state(false);
-  let confirming = $state(false);
+  let confirming = $state<'delete' | 'download'>();
   let failure = $state('');
   let cancelButton = $state<HTMLButtonElement>();
   let deleteButton = $state<HTMLButtonElement>();
@@ -41,17 +58,30 @@
 
   async function askDelete() {
     if (!canDelete) return;
-    confirming = true;
+    confirming = 'delete';
     failure = '';
     await tick();
     cancelButton?.focus();
   }
 
-  async function cancelDelete() {
-    if (pending) return;
-    confirming = false;
+  async function askDownload() {
+    if (!canDownload) return;
+    if (!consentOnDownload || model.licence.commercial_use !== 'forbidden') {
+      await manage('downloadModel');
+      return;
+    }
+    confirming = 'download';
+    failure = '';
     await tick();
-    deleteButton?.focus();
+    cancelButton?.focus();
+  }
+
+  async function cancel() {
+    if (pending) return;
+    const action = confirming;
+    confirming = undefined;
+    await tick();
+    (action === 'delete' ? deleteButton : downloadButton)?.focus();
   }
 
   async function manage(action: 'downloadModel' | 'deleteModel') {
@@ -60,7 +90,7 @@
     failure = '';
     try {
       await system.manageFiles(action, worker.name, model.id, t('modelActionFailed'));
-      confirming = false;
+      confirming = undefined;
       if (action === 'deleteModel') {
         await tick();
         if (document.activeElement === document.body)
@@ -74,12 +104,22 @@
   }
 </script>
 
-<article class="managed-model" data-state={entry.state} aria-labelledby={id}>
+<article
+  class="managed-model"
+  class:compact
+  class:active
+  data-model-id={model.id}
+  data-state={entry.state}
+  aria-labelledby={id}
+>
   <div class="model-main">
     <div class="name">
-      <h5 {id}>{model.title}</h5>
+      <h5 {id} tabindex="-1">
+        {compact ? (model.variant?.toUpperCase() ?? model.title) : model.title}
+      </h5>
       <LicenceBadge use={model.licence.commercial_use} subtle />
     </div>
+    {#if model.summary}<p class="summary">{model.summary}</p>{/if}
     <div class="model-facts">
       {#if model.licence.url}
         <a href={model.licence.url} target="_blank" rel="noopener noreferrer">
@@ -116,6 +156,9 @@
       {t(fileLabels[entry.state])}
     </span>
 
+    {#if chooseRole}
+      <ModelUse role={chooseRole} id={model.id} title={model.title} {active} />
+    {/if}
     {#if !confirming}
       <div class="actions">
         <button
@@ -123,7 +166,7 @@
           type="button"
           bind:this={downloadButton}
           aria-disabled={!canDownload}
-          onclick={() => void manage('downloadModel')}
+          onclick={askDownload}
         >
           <Icon name="download" />{t(entry.state === 'partial' ? 'modelResume' : 'modelDownload')}
         </button>
@@ -144,7 +187,25 @@
     <div class="detail"><ModelTransfer fetch={entry.fetch} title={model.title} /></div>
   {/if}
 
-  {#if confirming}
+  {#if confirming === 'download'}
+    <div class="confirm detail" role="group" aria-labelledby={id + '-consent'}>
+      <p id={id + '-consent'}>{t('modelsConsentTitle')}</p>
+      <p>{t('animateNonCommercial', { model: model.title, licence: model.licence.name })}</p>
+      <div class="actions">
+        <button class="btn tiny ghost" type="button" bind:this={cancelButton} onclick={cancel}>
+          {t('cancel')}
+        </button>
+        <button
+          class="btn tiny primary"
+          type="button"
+          aria-disabled={!canDownload}
+          onclick={() => void manage('downloadModel')}
+        >
+          {t('modelsConsentDownload')}
+        </button>
+      </div>
+    </div>
+  {:else if confirming === 'delete'}
     <div
       class="confirm detail"
       role="group"
@@ -157,7 +218,7 @@
           type="button"
           bind:this={cancelButton}
           aria-disabled={pending}
-          onclick={cancelDelete}
+          onclick={cancel}
         >
           {t('cancel')}
         </button>
@@ -173,13 +234,14 @@
     </div>
   {/if}
   {#if failure}<p class="error-text detail" role="alert">{failure}</p>{/if}
+  {@render children?.()}
 </article>
 
 <style>
   .managed-model {
     --status-color: var(--muted);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(100px, max-content) max-content;
+    grid-template-columns: minmax(0, 1fr) fit-content(11rem) minmax(14rem, 26%);
     align-items: center;
     gap: 8px 14px;
     padding: 12px 14px;
@@ -188,8 +250,27 @@
     background: var(--surface-2);
     transition: border-color 0.15s;
   }
+  .managed-model:hover,
   .managed-model:focus-within {
     border-color: var(--line-strong);
+  }
+  .managed-model.active {
+    border-color: var(--accent);
+  }
+  .managed-model.compact {
+    gap: 4px 10px;
+    padding: 5px 9px;
+    border-radius: calc(8px * var(--r));
+    background: var(--surface);
+  }
+  .compact h5 {
+    font-family: var(--font-num);
+    font-size: 0.75rem;
+  }
+  .summary {
+    color: var(--muted);
+    font-size: 0.78125rem;
+    line-height: 1.4;
   }
   .managed-model[data-state='complete'] {
     --status-color: var(--ok);
@@ -310,7 +391,10 @@
       justify-content: flex-start;
     }
     .model-size {
-      max-width: 23vw;
+      max-width: 25vw;
+    }
+    .managed-model.compact {
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
     }
   }
 </style>

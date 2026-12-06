@@ -4,8 +4,7 @@
     ANIMATION_TASK,
     EMPTY_ANIMATION_DRAFT,
     IMAGE_TASK,
-    animationDraftOf,
-    draftOf
+    animationDraftOf
   } from '../jobs/params';
   import { jobSummary } from '../labels';
   import { stageLine, tabOf } from '../stage/line';
@@ -36,7 +35,7 @@
   function reuse() {
     const picture = line?.picture;
     if (!picture) return;
-    imageDraft.fill(draftOf(picture.params, picture.result?.metadata), picture.params);
+    imageDraft.fill(picture);
     generate();
   }
 </script>

@@ -1,40 +1,49 @@
 <script lang="ts">
-  import { diskSize } from '../models/presentation';
+  import { tick } from 'svelte';
+  import { roleOptions, workerTasks } from '../models/choices';
+  import { diskSize, roleTitle } from '../models/presentation';
   import { catalogue, resolveWorkflows } from '../models/workflows';
+  import { choices } from '../state/choices.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import ManagementDialog from './ManagementDialog.svelte';
   import ManagedModel from './ManagedModel.svelte';
+  import ModelUse from './ModelUse.svelte';
   import WorkflowCard from './WorkflowCard.svelte';
 
-  const stages = [
-    ['image', 'modelsStageImage'],
-    ['shape', 'modelsStageShape'],
-    ['judge', 'modelsStageJudge'],
-    ['rig', 'modelsStageRig'],
-    ['animation', 'modelsStageAnimation'],
-    ['other', 'modelsStageOther']
-  ] as const;
-
+  const stages = ['image', 'shape', 'cutout', 'judge', 'rig', 'animation'];
   const models = $derived(catalogue(system.workers));
+  const options = $derived(roleOptions(workerTasks(system.workers)));
+  const current = $derived(choices.resolved(system.workers));
+  const roles = $derived(
+    [...new Set([...stages, ...models.map(({ role }) => role), ...options.keys()])].filter(
+      (role) => models.some((entry) => entry.role === role) || options.has(role)
+    )
+  );
   const workflows = $derived(resolveWorkflows(system.workers));
   const installed = $derived(models.filter(({ files }) => files?.state === 'complete').length);
   const diskTotal = $derived(models.reduce((sum, { files }) => sum + (files?.disk_mb ?? 0), 0));
   const hasDiskReport = $derived(models.some(({ files }) => files !== undefined));
   const hasFullDiskReport = $derived(models.every(({ files }) => files !== undefined));
   const digits = $derived(new Intl.NumberFormat(language.current));
+  let content = $state<HTMLDivElement>();
 
-  function groupOf(stage: (typeof stages)[number][0]) {
-    return models.filter(({ kind }) =>
-      stage === 'other'
-        ? !stages.some(([name]) => name === kind && name !== 'other')
-        : kind === stage
-    );
-  }
+  $effect(() => {
+    const target = system.modelTarget;
+    if (system.panel !== 'models' || !target) return;
+    void tick().then(() => {
+      if (system.modelTarget !== target) return;
+      const row = content?.querySelector<HTMLElement>(`[data-model-id="${CSS.escape(target)}"]`);
+      const variants = row?.closest('details');
+      if (variants) variants.open = true;
+      row?.querySelector('h5')?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'center' });
+    });
+  });
 </script>
 
 <ManagementDialog panel="models" title={t('modelsTitle')} subtitle={t('modelsManageHint')}>
-  <div class="model-catalogue">
+  <div class="model-catalogue" bind:this={content}>
     {#if system.mode === 'demo'}
       <p class="demo-notice"><strong>{t('modelsDemoTitle')}</strong> {t('modelsDemoText')}</p>
     {/if}
@@ -47,30 +56,89 @@
         </div>
         <div class="workflows">
           {#each workflows as workflow (workflow.id)}
-            <WorkflowCard {workflow} />
+            <WorkflowCard
+              {workflow}
+              active={Object.entries(workflow.selected).every(([role, id]) => current[role] === id)}
+            />
           {/each}
         </div>
       </section>
     {/if}
 
-    {#if models.length}
+    {#if roles.length}
       <section aria-labelledby="individual-models-title">
         <div class="section-head">
           <h3 id="individual-models-title">{t('modelsIndividual')}</h3>
           <small>{t('modelsIndividualHint')}</small>
         </div>
-        {#each stages as [stage, label] (stage)}
-          {@const group = groupOf(stage)}
-          {#if group.length}
-            <section class="model-group" aria-labelledby={`models-stage-${stage}`}>
-              <h4 id={`models-stage-${stage}`}>{t(label)}</h4>
-              <div class="model-rows">
-                {#each group as { model, worker } (worker.name + '/' + model.id)}
-                  <ManagedModel {worker} {model} />
-                {/each}
-              </div>
-            </section>
-          {/if}
+        {#each roles as role, index (role)}
+          {@const group = models.filter((entry) => entry.role === role)}
+          {@const base = group.filter(
+            ({ model }) =>
+              !model.variant_of ||
+              !group.some(
+                ({ model: parent }) => parent.id === model.variant_of && !parent.variant_of
+              )
+          )}
+          {@const ids = options.get(role)}
+          <section class="model-group" aria-labelledby={`models-stage-${index}`}>
+            <h4 id={`models-stage-${index}`}>{roleTitle(role)}</h4>
+            <div
+              class="model-rows"
+              role={ids?.size ? 'radiogroup' : undefined}
+              aria-labelledby={ids?.size ? `models-stage-${index}` : undefined}
+            >
+              {#each base as entry (entry.worker.name + '/' + entry.model.id)}
+                {@const variants = entry.model.variant_of
+                  ? []
+                  : group.filter(({ model }) => model.variant_of === entry.model.id)}
+                <ManagedModel
+                  model={entry.model}
+                  worker={entry.worker}
+                  chooseRole={ids?.has(entry.model.id) ? role : undefined}
+                  active={current[role] === entry.model.id}
+                  consentOnDownload={!!ids?.has(entry.model.id) && ids.size > 1}
+                >
+                  {#if variants.length}
+                    <details
+                      class="variants"
+                      open={variants.some(({ model }) => model.id === current[role])}
+                    >
+                      <summary>
+                        {t('modelVariants')}
+                        <small class="num">
+                          {variants
+                            .map(({ model }) => model.variant?.toUpperCase())
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
+                      </summary>
+                      <ul>
+                        {#each variants as { model, worker } (worker.name + '/' + model.id)}
+                          <li>
+                            <ManagedModel
+                              {worker}
+                              {model}
+                              compact
+                              chooseRole={ids?.has(model.id) ? role : undefined}
+                              active={current[role] === model.id}
+                              consentOnDownload={!!ids?.has(model.id) && ids.size > 1}
+                            />
+                          </li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {/if}
+                </ManagedModel>
+              {/each}
+              {#each [...(ids ?? [])].filter((id) => !group.some(({ model }) => model.id === id)) as id (id)}
+                <div class="enum-row" class:active={current[role] === id}>
+                  <strong>{id}</strong>
+                  <ModelUse {role} {id} title={id} active={current[role] === id} />
+                </div>
+              {/each}
+            </div>
+          </section>
         {/each}
       </section>
     {:else}
@@ -144,6 +212,65 @@
   .model-rows {
     display: grid;
     gap: 8px;
+  }
+  .enum-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: calc(12px * var(--r));
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
+  }
+  .enum-row.active {
+    border-color: var(--accent);
+  }
+  .variants {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    border-top: 1px dashed var(--line);
+    padding-top: 7px;
+    font-size: 0.78125rem;
+  }
+  .variants summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    color: var(--muted);
+    cursor: pointer;
+    list-style: none;
+  }
+  .variants summary::-webkit-details-marker {
+    display: none;
+  }
+  .variants summary::before {
+    content: '';
+    flex: none;
+    align-self: center;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+  .variants[open] summary::before {
+    transform: rotate(45deg);
+  }
+  .variants small {
+    color: var(--faint);
+    font-size: 0.6875rem;
+  }
+  .variants ul {
+    display: grid;
+    gap: 4px;
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
   }
   .disk-summary {
     display: flex;

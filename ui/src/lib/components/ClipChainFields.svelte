@@ -1,6 +1,7 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { USUAL_CLIPS } from '../jobs/chain';
-  import { ANIMATION_TRIES } from '../jobs/params';
+  import { ANIMATION_TASK, ANIMATION_TRIES } from '../jobs/params';
   import { language, t } from '../state/language.svelte';
 
   let {
@@ -22,6 +23,7 @@
     {t(immediate ? 'chainClipsAfterRig' : 'usualClips')}
   </label>
   {#if enabled}
+    <TaskModelSelect task={ANIMATION_TASK} />
     <p class="hint">{labels}</p>
     <label class="field">
       <span class="label">{t('clipTriesLabel')}</span>

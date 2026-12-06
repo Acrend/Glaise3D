@@ -191,9 +191,9 @@ export const MAX_MOVEMENT_LENGTH = 500;
 /** A model with more faces than this is heavier than a rig likes: the game preset has 60,000. */
 export const RIG_FACE_LIMIT = 60000;
 
-/** `model` is the `path` of the GLB artefact (role `model`) of a 3D model job. */
-export function rigParams(model: string, tries: number): Record<string, unknown> {
-  return { model, tries };
+/** `sourceModel` is the path of the source GLB artefact. */
+export function rigParams(sourceModel: string, tries: number) {
+  return { source_model: sourceModel, tries };
 }
 
 /**

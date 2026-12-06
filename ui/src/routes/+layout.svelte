@@ -13,6 +13,7 @@
   import '../lib/styles/phone.css';
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
+  import { choices } from '../lib/state/choices.svelte';
   import { api } from '../lib/api/client';
   import AccessGate from '../lib/components/AccessGate.svelte';
   import { access } from '../lib/state/access.svelte';
@@ -33,6 +34,7 @@
 
   // Before anything else, ask whether this browser may use the API (ADR 0027).
   onMount(() => {
+    choices.restore();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     const check = async () => {

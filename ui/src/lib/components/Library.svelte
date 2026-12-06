@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import { fileUrl } from '../api/client';
   import type { Creation } from '../api/types';
   import { formatRelativeTime } from '../format';
@@ -323,6 +324,7 @@
       </p>
       <PrototypeImport />
       {#if waiting.length}
+        <TaskModelSelect task={REVIEW_TASK} disabled={asking} />
         <button
           class="btn tiny ghost lib-review"
           type="button"

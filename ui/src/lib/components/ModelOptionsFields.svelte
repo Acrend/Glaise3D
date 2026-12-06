@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import {
     DEFAULT_ADVANCED_MODEL_OPTIONS,
     advancedModelOptionsParams,
@@ -43,6 +44,9 @@
     Object.assign(options, DEFAULT_ADVANCED_MODEL_OPTIONS);
   }
 </script>
+
+<TaskModelSelect {task} />
+<TaskModelSelect {task} field="cutout" />
 
 {#if fields.faces || fields.normalMap || fields.straighten || fields.reproject || hasAdvanced}
   <div class="model-options">

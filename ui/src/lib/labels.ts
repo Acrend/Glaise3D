@@ -198,7 +198,7 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
   }
   if (job.task === RIG_TASK) {
     // Named like the model it was made from, when that model is among the loaded jobs.
-    const model = modelJobAt((job.params as { model?: unknown }).model, jobs);
+    const model = modelJobAt(job.params.source_model ?? job.params.model, jobs);
     return model ? jobSummary(model, jobs) : t('historyOfModel');
   }
   const own = jobPrompt(job);

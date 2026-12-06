@@ -1,8 +1,8 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a rig and under a clip: describes a movement and asks for a clip for that rig.
   // After a clip it starts filled with that clip's settings, to try another movement.
   import { USUAL_CLIPS } from '../jobs/chain';
-  import { modelOfTask } from '../jobs/inspect';
   import {
     ANIMATION_TASK,
     ANIMATION_TRIES,
@@ -26,7 +26,7 @@
   let sending = $state(false);
 
   // The licence is read from the manifest, so that a model that changes licence is told as it is.
-  const model = $derived(modelOfTask(ANIMATION_TASK, system.workers));
+  const model = $derived(system.taskModel(ANIMATION_TASK));
   const overBudget = $derived(system.overBudget(ANIMATION_TASK));
   const nonCommercial = $derived(model?.licence.commercial_use === 'forbidden');
 
@@ -57,6 +57,7 @@
       <span class="step" aria-hidden="true">2</span>{t('animateTitle')}
     </h3>
     <p class="hint">{t('animateExplain')}</p>
+    <TaskModelSelect task={ANIMATION_TASK} disabled={sending} />
     <div class="field">
       <label class="label" for="animate-prompt">{t('animatePromptLabel')}</label>
       <textarea

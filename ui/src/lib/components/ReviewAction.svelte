@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TaskModelSelect from './TaskModelSelect.svelte';
   import type { Job } from '../api/types';
   import { imageOf, jobPrompt, referenceOf, viewsOf } from '../jobs/inspect';
   import {
@@ -38,6 +39,7 @@
 </script>
 
 {#if target && system.offers(task)}
+  <TaskModelSelect {task} disabled={asking} />
   <button class="btn ghost" type="button" disabled={overBudget || asking} onclick={ask}>
     {t(
       overBudget
