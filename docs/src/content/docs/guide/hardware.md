@@ -86,7 +86,8 @@ What these runs do not show:
   child process, which the cap does not reach. Read from the driver while a job ran, their
   workers held 10.7 GB, 3.1 GB and 1.1 GB of VRAM; they declare 12 GB, 4 GB and 2.5 GB. Under
   12 GB the reviews are shown as not fitting, and the rest of the chain is expected to fit.
-- **No real card of 8, 12 or 16 GB has run any of it.**
+- **One real card of 8 GB has run the 8 GB card workflow** (below). No real card of 12 or 16 GB
+  has run any of it.
 
 The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
 placement; the shape model 15.5 GB since the runs below, or 5.8 GB for grids up to 1024. The
@@ -185,9 +186,13 @@ of profiles is still an intent, not something the application selects.
   ([ADR 0035](../decisions/0035-int8-convrot-weights-without-comfyui.md)): about 5.4 GiB of
   transformer and 4.5 GiB of encoder for the image, 5 GiB of flows for the 3D model, read from
   the files their makers publish for ComfyUI. It is planned for 8 GB of VRAM and 32 GB of RAM;
-  the prompt is not rewritten and 3D models start at 1024. Its figures are estimates until a run
-  on such a machine measures them. On Windows, give WSL 2 more than its default half of the RAM
-  (`memory=28GB` under `[wsl2]` in `%UserProfile%\.wslconfig`), or the budget stays near 12 GB.
+  the prompt is not rewritten and 3D models are made at 1024. An RTX 5060 Laptop with 8 GB ran
+  it on 6 December 2026: about 5.1 GB of VRAM at the peak, 16 to 17 GB of RAM for a picture
+  (two runs out of four reached 22 and 25 GB, not explained yet) and 21 GB for a 3D model; a
+  1536 grid ran out of VRAM. With the Windows desktop open the detected budget was 5.1 to
+  5.3 GB of VRAM and 21 to 22 GB of RAM. On Windows, give WSL 2 more than its default half of
+  the RAM (`memory=28GB` under `[wsl2]` in `%UserProfile%\.wslconfig`), or the budget stays near
+  12 GB.
 
 If you own an RTX card with 8 to 16 GB and want to help validate a tier: start the real
 workers, run `task test:gpu:tiers` with the budget the memory panel shows as detected, and

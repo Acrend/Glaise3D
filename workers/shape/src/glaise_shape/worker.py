@@ -219,11 +219,11 @@ class SamplingProgress:
 
 
 # TRELLIS.2 with its flows in INT8 ConvRot, for a machine with 8 GB of VRAM and 32 GB of RAM
-# (ADR 0035). NOT MEASURED YET (issue #30). VRAM: the same networks visit the GPU in turn, with
-# flows half as large, and the decoders that set the BF16 version's peaks are unchanged: its
-# figures are kept. RAM: the 13 GB of BF16 flows become 5.3 GB of INT8, and each flow is built
-# and converted alone, so the BF16 version's cold peak and rest are lowered by that difference
-# (estimates, to be measured with scripts/gpu-memory-tiers.sh).
+# (ADR 0035). Measured on an RTX 5060 Laptop with 8 GB (6 December 2026) with
+# scripts/gpu-memory-tiers.sh, under a VRAM budget of 5800 MiB and WSL 2 given 28 GB: 1024 grids
+# peak at 5106 MiB of VRAM and 20916 MiB of RAM with either preset. A 1536 grid ran out of VRAM
+# there, so this version always works at 1024. The full need keeps the BF16 version's figure:
+# on a large card PyTorch caches more, and nothing measured it.
 INT8 = Model(
     id=INT8_ID,
     title="TRELLIS.2 4B INT8",
@@ -231,17 +231,17 @@ INT8 = Model(
     variant_of=MODEL_ID,
     variant="int8",
     download_mb=8260,
-    summary="INT8 flows from 1024 up, for machines with 8 GB of VRAM and 32 GB of RAM.",
+    summary="INT8 flows at 1024, for machines with 8 GB of VRAM and 32 GB of RAM.",
     licence=Licence(
         name="MIT, with DINOv3 under the DINOv3 License",
         commercial_use="conditional",
         url="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m",
     ),
     vram_mb=15500,
-    ram_mb=24000,
+    ram_mb=21000,
     parked_ram_mb=12500,
-    reduced_vram_mb=5800,
-    reduced_ram_mb=24000,
+    reduced_vram_mb=5120,
+    reduced_ram_mb=21000,
     repos=weights.INT8_REPOS,
 )
 
@@ -367,9 +367,13 @@ class ShapeWorker(Worker):
         job.check()
 
         # Pixal3D starts at 512 internally and always refines it in a second pass. The INT8
-        # version of TRELLIS.2 has no texture flow for the 512 grid.
-        from_1024 = uses_pixal or (job.model is not None and job.model.id == INT8_ID)
-        resolution = max(1024, params.resolution) if from_1024 else params.resolution
+        # version of TRELLIS.2 has no texture flow for the 512 grid, and its 8 GB cards run out
+        # of VRAM on a 1536 grid: it always works at 1024.
+        resolution = params.resolution
+        if job.model is not None and job.model.id == INT8_ID:
+            resolution = 1024
+        elif uses_pixal:
+            resolution = max(1024, resolution)
         sampling = SamplingProgress(resolution)
 
         def on_step(desc: str, done: int, total: int) -> None:

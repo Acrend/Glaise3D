@@ -74,14 +74,23 @@ def test_both_tasks_offer_the_engines(worker):
     assert [model.id for model in worker.models] == [*engines, "birefnet", "rmbg-2.0"]
 
 
-def test_the_int8_version_starts_at_1024(worker, backend, tmp_path, fake_export):
+@pytest.mark.parametrize("asked", [512, 1024, 1536])
+def test_the_int8_version_always_works_at_1024(worker, backend, tmp_path, fake_export, asked):
     job, _ = make_job(tmp_path)
     job.model = INT8
     worker._backends[INT8.id] = (backend, lambda job: None)
     worker.load(INT8, job)
-    values = parse(GenerateParams, {"image": write_picture(tmp_path), "resolution": 512})
+    values = parse(GenerateParams, {"image": write_picture(tmp_path), "resolution": asked})
     worker.generate(values, job)
     assert backend.generated[0]["resolution"] == 1024
+
+
+def test_the_int8_version_fits_the_budget_measured_on_an_8_gb_laptop():
+    # What the control plane detected on the RTX 5060 Laptop that measured it, desktop open and
+    # WSL 2 given 28 GB: 5135 MiB of VRAM and 21290 MiB of RAM at the lowest.
+    assert INT8.reduced_vram_mb is not None and INT8.reduced_ram_mb is not None
+    assert INT8.reduced_vram_mb <= 5135
+    assert INT8.reduced_ram_mb <= 21290
 
 
 def test_the_generate_parameters_schema():

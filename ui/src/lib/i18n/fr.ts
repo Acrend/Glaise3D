@@ -346,7 +346,7 @@ const fr: Messages = {
     'Utilise les modèles à usage commercial libre lorsqu’ils sont disponibles.',
   workflowLight: 'Carte de 8 Go',
   workflowLightDescription:
-    'FLUX 3 Klein et TRELLIS.2 en INT8, pour 8 Go de VRAM et 32 Go de RAM. Les prompts ne sont pas réécrits et les modèles 3D partent de 1024.',
+    'FLUX 3 Klein et TRELLIS.2 en INT8, pour 8 Go de VRAM et 32 Go de RAM. Les prompts ne sont pas réécrits et les modèles 3D sont faits en 1024.',
   workflowUse: 'Utiliser ce workflow',
   workflowPieces: 'Personnage en pièces',
   workflowPiecesDescription:

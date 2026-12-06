@@ -5,7 +5,7 @@ sidebar:
   label: "0035 INT8 ConvRot weights"
 ---
 
-**Status:** Accepted · not measured on a GPU yet
+**Status:** Accepted · measured on an 8 GB laptop card
 ([issue #30](https://github.com/Acrend/Glaise3D/issues/30)) · **Date:** 2026-12-06
 
 ## Context
@@ -44,7 +44,7 @@ reference implementation is the Apache-2.0 `comfy-kitchen` package.
   mixes columns only; the other names go through diffusers' own conversion of the original keys.
 - **TRELLIS.2 INT8** (`trellis-2-4b-int8`) builds each flow from TRELLIS.2's configuration and fills
   it from Comfy-Org's file, whose names are TRELLIS.2's. That file has no texture flow for the 512
-  grid, so this version **starts at 1024**.
+  grid, and an 8 GB card runs out of VRAM on a 1536 grid, so this version **works at 1024**.
 - **The 8 GB card workflow picks these two versions.** It used FLUX.2 klein 4B in NF4 for the image
   and the BF16 TRELLIS.2.
 
@@ -52,8 +52,11 @@ reference implementation is the Apache-2.0 `comfy-kitchen` package.
 
 - No new Python dependency: torch, safetensors, diffusers and transformers are already there.
   The images download about 10.5 GB and 8.3 GB for the two versions, instead of 37 GB and 15.7 GB.
-- The memory figures of the two versions are estimates until `task test:gpu:tiers` and a run on a
-  real 8 GB card measure them, as [ADR 0015](0015-hardware-targets-and-memory-tiers.md) requires.
+- `task test:gpu:tiers` measured both on an RTX 5060 Laptop with 8 GB, WSL 2 given 28 GB, as
+  [ADR 0015](0015-hardware-targets-and-memory-tiers.md) requires: pictures peak at about 5 GB of
+  VRAM and 16 to 17 GB of RAM, 3D models at 5.1 GB and 21 GB. Two pictures out of four peaked
+  at 22 and 25 GB of RAM, unexplained yet. A picture takes about 2.5 minutes once loaded, a
+  1024 model about 4.5 minutes.
 - Pictures from the INT8 version differ from the BF16 ones: the weights are rounded, and the prompt
   is not rewritten. Layout boxes, which only the upsampler reads, have no effect there.
 - The weights are rebuilt at each use: each step costs a little more compute than in BF16.
