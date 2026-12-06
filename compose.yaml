@@ -19,6 +19,8 @@
 #                          16 characters at least (`openssl rand -hex 24` makes one). Plain
 #                          HTTP is not encrypted: beyond a home network one trusts, put a VPN
 #                          or a reverse proxy with TLS in front.
+#   GLAISE_ALLOWED_HOSTS   other names of this machine to open the application under without a
+#                          token, comma-separated (localhost and 127.0.0.1 always work)
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 #   GLAISE_MOCK_SPEED      multiplies the simulated durations (demo only)
@@ -59,6 +61,9 @@ services:
       # The control plane refuses to start published beyond this machine without a token.
       GLAISE_PUBLISHED_ADDRESS: ${GLAISE_BIND:-127.0.0.1}
       GLAISE_ACCESS_TOKEN: ${GLAISE_ACCESS_TOKEN:-}
+      # Without a token, the API answers only names of this machine (DNS rebinding). `glaise` is
+      # this service on the network of the stack: the browser and smoke tests reach it so.
+      GLAISE_ALLOWED_HOSTS: glaise,${GLAISE_ALLOWED_HOSTS:-}
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
       # With both variables unset, detect from the simulated GPU and its simulated 64 GiB of RAM.
       GLAISE_VRAM_BUDGET_MB:

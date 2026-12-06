@@ -54,6 +54,7 @@ recommendations waiting for their review.
 | [0038](0038-an-export-drops-the-walls-nobody-sees.md) | An export drops the walls nobody sees, and closes its openings on request | Accepted |
 | [0039](0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) | nvdiffrast may be added by whoever builds the shape worker, and a request chooses it | Accepted |
 | [0040](0040-a-model-declares-its-memory-per-job-parameter.md) | A model declares the memory of its heavier jobs per parameter value; each job is planned with the figures of its own parameters | Accepted |
+| [0041](0041-without-a-token-only-the-names-of-this-machine-are-served.md) | Without a token, the API answers only requests sent to a name of this machine (DNS rebinding) | Accepted · amends 0027 |
 | [0042](0042-the-budget-is-detected-while-no-worker-is-busy.md) | The memory budget is read from the machine only once no worker has been busy for a few seconds | Accepted |
 | [0043](0043-a-worker-answers-only-the-control-plane.md) | A worker refuses requests with an `Origin` header or a body that is not JSON, and listens on this machine only unless told otherwise | Accepted |
 | [0044](0044-the-interface-is-served-with-a-content-security-policy.md) | Every answer forbids framing and sniffing; the interface loads only what the control plane serves, its one inline script allowed by hash | Accepted |

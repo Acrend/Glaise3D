@@ -128,6 +128,50 @@ impl Attempts {
     }
 }
 
+/// Whether a request sent to `host` (its `Host` header, port included) may be served.
+///
+/// With the gate open, the application trusts whatever reaches it, and only this machine can.
+/// A page of another site can still reach it through DNS rebinding: its own name first leads
+/// the browser to the attacker's server, then to 127.0.0.1. The browser then takes the API for
+/// part of that site, and lets the page read and write it. Such a request carries the attacker's
+/// name in `Host`, so with the gate open a request must name this machine: `localhost`, a
+/// loopback address, or one of the names in `allowed` (any port).
+///
+/// With the gate on, nothing more is checked: the browser sends the session cookie to the name
+/// it was given for, never to the attacker's. A request without `Host` comes from a program, not
+/// from a page: browsers always send it.
+pub fn host_allowed(gate: &Gate, host: Option<&str>, allowed: &[String]) -> bool {
+    let (Gate::Open, Some(host)) = (gate, host) else { return true };
+    let Some(name) = host_name(host) else { return false };
+    is_loopback(name)
+        || allowed.iter().map(|allowed| allowed.trim()).any(|allowed| {
+            // An empty entry (`a,,b`) names nothing, not a `Host` with no name.
+            !allowed.is_empty() && allowed.eq_ignore_ascii_case(name)
+        })
+}
+
+/// The name in a `Host` header, without its port and without the final dot of a fully
+/// qualified name: `[::1]:7900` gives `::1`, `localhost.:7900` gives `localhost`. `None` when the
+/// header is not a name followed by an optional port.
+fn host_name(host: &str) -> Option<&str> {
+    let (name, port) = match host.strip_prefix('[') {
+        Some(rest) => {
+            let (name, after) = rest.split_once(']')?;
+            let port = if after.is_empty() { None } else { Some(after.strip_prefix(':')?) };
+            (name, port)
+        }
+        None => match host.split_once(':') {
+            Some((name, port)) => (name, Some(port)),
+            None => (host, None),
+        },
+    };
+    let port_is_a_number = |port: &str| {
+        (1..=5).contains(&port.len()) && port.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    let name = name.strip_suffix('.').unwrap_or(name);
+    (!name.is_empty() && port.is_none_or(port_is_a_number)).then_some(name)
+}
+
 /// Whether a request must be refused because another site sent it.
 ///
 /// A browser adds `Origin` to every request that changes something. A page of another site can
@@ -233,6 +277,54 @@ mod tests {
         }
         assert_eq!(attempts.wait("someone new", 5), Some(595));
         assert_eq!(attempts.wait("someone new", WINDOW_SECONDS), None);
+    }
+
+    #[test]
+    fn with_the_gate_open_only_names_of_this_machine_are_served() {
+        let allowed = vec!["glaise".to_owned(), " studio.lan ".to_owned(), String::new()];
+        for host in [
+            "localhost:7900",
+            "LOCALHOST",
+            "127.0.0.1:7900",
+            "127.0.0.2",
+            "[::1]:7900",
+            "[::1]",
+            "glaise:8080",
+            "Studio.lan:7900",
+            "localhost.:7900",
+            "localhost.",
+        ] {
+            assert!(host_allowed(&Gate::Open, Some(host), &allowed), "{host}");
+        }
+        for host in [
+            "attacker.example:7900",
+            "attacker.example",
+            "192.168.1.20:7900",
+            "localhost.attacker.example",
+            "glaise.attacker.example:8080",
+            "[2001:db8::1]:7900",
+            "",
+            ":7900",
+            ".",
+            "localhost:not-a-port",
+            "localhost:",
+            "localhost:123456",
+            "localhost:7900:1",
+            "[::1]suffix",
+            "[::1]:",
+            "[::1",
+            "::1",
+        ] {
+            assert!(!host_allowed(&Gate::Open, Some(host), &allowed), "{host}");
+        }
+        assert!(host_allowed(&Gate::Open, None, &[]), "a program may send no Host");
+    }
+
+    #[test]
+    fn with_the_gate_on_any_host_name_is_served() {
+        let gate = Gate::Token(TOKEN.to_owned());
+        assert!(host_allowed(&gate, Some("my-machine.lan:7900"), &[]));
+        assert!(host_allowed(&gate, Some("attacker.example"), &[]));
     }
 
     #[test]

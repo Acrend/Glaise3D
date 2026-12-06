@@ -26,7 +26,15 @@ const ACCESS_URL = '/api/v1/access';
 const ATTEMPT_WINDOW_SECONDS = 600;
 
 /** A request the control plane refused, or that never reached it. */
-export class ApiRequestError extends Error {}
+export class ApiRequestError extends Error {
+  /** The HTTP status of the refusal; absent when the request never reached the control plane. */
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 /** Turns an openapi-fetch result into its data, or throws an error that people can read. */
 async function unwrap<T>(
@@ -101,7 +109,7 @@ async function accessState(fallbackMessage: string): Promise<AccessState> {
   const response = await send(ACCESS_URL, {}, fallbackMessage);
   const body = await bodyOf(response);
   if (!response.ok || typeof body !== 'object' || body === null || !('required' in body))
-    throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
+    throw new ApiRequestError(errorMessage(body) ?? fallbackMessage, response.status);
   return body as AccessState;
 }
 

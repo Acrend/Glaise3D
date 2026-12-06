@@ -88,6 +88,23 @@ test('a locked studio asks for the token, loads nothing before it, and can be lo
   expect(errors).toEqual([]);
 });
 
+test('a studio opened under a name the control plane does not serve says what to do', async ({
+  page,
+}, testInfo) => {
+  // Played by the test: the demo stack allows the name the tests use (ADR 0041).
+  await page.route('**/api/v1/access', (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: 'forbidden', message: 'this request names another host' } },
+    }),
+  );
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('GLAISE_ALLOWED_HOSTS');
+  await expect(page.getByText('Connection to the server lost')).toHaveCount(0);
+  await expect(page.getByLabel('Access token')).toHaveCount(0);
+  await screenshot(page, testInfo, '39-access-foreign-name');
+});
+
 test('an open studio shows no gate and no lock', async ({ page }) => {
   await page.goto('/');
   await expect(

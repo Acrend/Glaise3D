@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Glaise3D API",
-    "description": "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden).",
+    "description": "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden).\n\nWithout an access token, every path under /api answers 403 (forbidden), reads included, unless Host names localhost, a loopback address or a name listed in GLAISE_ALLOWED_HOSTS, on any port (DNS rebinding, ADR 0041). A client that reaches this machine under another name must add that name to GLAISE_ALLOWED_HOSTS.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"

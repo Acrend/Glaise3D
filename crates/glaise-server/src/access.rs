@@ -4,6 +4,8 @@
 //! `glaise_core::access`. This module holds what they need at run time, serves the three routes
 //! of `/api/v1/access`, and puts two checks in front of the rest of the API:
 //!
+//! - [`refuse_foreign_hosts`], on every route under `/api/v1`: with the gate open, a request
+//!   must name this machine in `Host` (DNS rebinding);
 //! - [`refuse_other_sites`], on every route under `/api/v1`, gate on or off;
 //! - [`require_session`], on every route under `/api/v1` except the three of this module.
 //!
@@ -25,7 +27,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use glaise_core::access::{Attempts, Gate, same_token, sent_by_another_site};
+use glaise_core::access::{Attempts, Gate, host_allowed, same_token, sent_by_another_site};
 use glaise_protocol::api::{AccessRequest, AccessState, ApiError};
 use glaise_protocol::common::{ErrorCode, ErrorInfo};
 use tokio::sync::watch;
@@ -48,6 +50,8 @@ const SESSION_BYTES: usize = 32;
 /// it has given.
 pub struct Access {
     gate: Gate,
+    /// Host names served with the gate open, beside `localhost` and the loopback addresses.
+    allowed_hosts: Vec<String>,
     attempts: Mutex<Attempts>,
     sessions: Mutex<Sessions>,
     /// Told whenever a session is given or ended, so that open event streams look again.
@@ -58,9 +62,10 @@ pub struct Access {
 }
 
 impl Access {
-    pub fn new(gate: Gate) -> Self {
+    pub fn new(gate: Gate, allowed_hosts: Vec<String>) -> Self {
         Self {
             gate,
+            allowed_hosts,
             attempts: Mutex::default(),
             sessions: Mutex::default(),
             sessions_changed: watch::Sender::new(()),
@@ -361,17 +366,44 @@ pub(crate) async fn require_session(
     .into_response()
 }
 
+/// Refuses, when the gate is open, a request sent under a host name that is not this machine's:
+/// a page of another site whose name was rebound to 127.0.0.1 would otherwise use the API.
+pub(crate) async fn refuse_foreign_hosts(
+    State(app): State<Arc<App>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let access = &app.access;
+    // A `Host` that is not plain text names no machine: it is compared as an empty name.
+    let host = host_of(&request).map(|host| host.unwrap_or(""));
+    if host_allowed(&access.gate, host, &access.allowed_hosts) {
+        return next.run(request).await;
+    }
+    Failure::new(
+        StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden,
+        "this request names another host than this machine: without an access token, use \
+         localhost or 127.0.0.1, or add the name to GLAISE_ALLOWED_HOSTS",
+    )
+    .into_response()
+}
+
+/// The `Host` of a request: `None` when it has none, `Some(None)` when it is not plain text.
+/// HTTP/2 carries the host in the address of the request instead of a header.
+fn host_of(request: &Request) -> Option<Option<&str>> {
+    match request.headers().get(HOST) {
+        Some(value) => Some(value.to_str().ok()),
+        None => request.uri().authority().map(|authority| Some(authority.as_str())),
+    }
+}
+
 /// Refuses a request that changes something and was sent by a page of another site.
 pub(crate) async fn refuse_other_sites(request: Request, next: Next) -> Response {
     let headers = request.headers();
     let read_only = matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     // An `Origin` that is not plain text cannot name this host: it is compared as `null`.
     let origin = headers.get(ORIGIN).map(|value| value.to_str().unwrap_or("null"));
-    // HTTP/2 carries the host in the address of the request instead of a header.
-    let host = headers
-        .get(HOST)
-        .and_then(|value| value.to_str().ok())
-        .or_else(|| request.uri().authority().map(|authority| authority.as_str()));
+    let host = host_of(&request).flatten();
     if sent_by_another_site(read_only, origin, host) {
         return Failure::new(
             StatusCode::FORBIDDEN,

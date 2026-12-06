@@ -16,7 +16,7 @@
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
   import { choices } from '../lib/state/choices.svelte';
-  import { api } from '../lib/api/client';
+  import { ApiRequestError, api } from '../lib/api/client';
   import AccessGate from '../lib/components/AccessGate.svelte';
   import { access } from '../lib/state/access.svelte';
   import { language, t } from '../lib/state/language.svelte';
@@ -28,6 +28,8 @@
 
   let { children }: { children: Snippet } = $props();
   let unreachable = $state(false);
+  /** Opened under a name the control plane does not serve without a token (ADR 0041). */
+  let foreignName = $state(false);
 
   // Screen readers and the browser's hyphenation and spell checking need the real language.
   $effect(() => {
@@ -43,7 +45,13 @@
       try {
         access.settle(await api.access(t('errorLoad')));
         unreachable = false;
-      } catch {
+      } catch (error) {
+        // A refusal of this name stays until the control plane is configured again: asking
+        // again every few seconds would not help.
+        if (error instanceof ApiRequestError && error.status === 403) {
+          foreignName = true;
+          return;
+        }
         unreachable = true;
         if (!stopped) timer = setTimeout(check, ACCESS_RETRY_MS);
       }
@@ -71,6 +79,8 @@
   {@render children()}
 {:else if access.status === 'locked'}
   <AccessGate />
+{:else if foreignName}
+  <p class="notice" role="alert">{t('foreignHostName', { name: location.hostname })}</p>
 {:else if unreachable}
   <p class="notice" role="status">{t('connectionLost')}</p>
 {/if}

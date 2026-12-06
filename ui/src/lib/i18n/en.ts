@@ -517,6 +517,8 @@ export const en = {
   languageLabel: 'Language',
   versionLabel: 'Version {version}',
   connectionLost: 'Connection to the server lost. Trying again…',
+  foreignHostName:
+    'Without an access token, Glaise3D only answers under the names of this computer, and {name} is not one of them. Open it at localhost or 127.0.0.1, or add {name} to GLAISE_ALLOWED_HOSTS and start it again.',
 
   // Access gate, when the studio is opened to another machine
   accessPrompt: 'This studio asks for the token its owner chose.',
