@@ -213,9 +213,10 @@ prototype are only read. An imported 3D model cannot be exported again.
 At the top, the gauges show **VRAM** and **RAM**. The **Memory** panel (from the gauges) shows for
 each what Glaise holds, what other programs hold and what is left to the system. **Limit for
 Glaise** is the budget: a slider and an exact value, in GB, with its origin beside it (**Detected**,
-**Configured**, **Chosen**). **Automatic** goes back to the detected budget. The panel also lists
-what holds memory, with **Park in RAM** (the model of an idle worker waits in RAM) and **Unload**
-for each.
+**Configured**, **Chosen**). A value typed in the exact field is saved on Enter or when the field is
+left; moving through the field without typing changes nothing. **Automatic** goes back to the
+detected budget. The panel also lists what holds memory, with **Park in RAM** (the model of an idle
+worker waits in RAM) and **Unload** for each.
 
 The **Models** window lists every model with its licence, its size on disk, its files
 (Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in

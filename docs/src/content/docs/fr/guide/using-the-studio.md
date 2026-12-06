@@ -224,9 +224,10 @@ terminés, marqués « Importé du prototype ». Les fichiers du prototype ne so
 En haut, les jauges montrent la **VRAM** et la **RAM**. Le panneau **Mémoire** (depuis les jauges)
 montre pour chacune ce que Glaise occupe, ce que les autres programmes occupent et ce qui est laissé
 au système. **Limite pour Glaise** est le budget : un curseur et une valeur exacte, en Go, avec son
-origine à côté (**Détecté**, **Configuré**, **Choisi**). **Automatique** revient au budget détecté.
-Le panneau liste aussi ce qui occupe la mémoire, avec **Garer en RAM** (le modèle d'un worker au
-repos attend en RAM) et **Décharger** pour chacun.
+origine à côté (**Détecté**, **Configuré**, **Choisi**). Une valeur tapée dans le champ exact est
+enregistrée avec Entrée ou en quittant le champ ; traverser le champ sans rien taper ne change rien.
+**Automatique** revient au budget détecté. Le panneau liste aussi ce qui occupe la mémoire, avec
+**Garer en RAM** (le modèle d'un worker au repos attend en RAM) et **Décharger** pour chacun.
 
 La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers
 (Absent, Partiel, Complet, Téléchargement en cours) et s'il tient (« Tient en mémoire

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { clampToGrid, shownValue, typedValue } from '../slider-field';
   import Icon from './Icon.svelte';
 
   // A slider for the rough gesture and a number field for the exact value, bound to one value.
-  // The parent owns the value: `oninput` follows the drag, `oncommit` fires on release, on Enter
-  // and on blur, so a form can save once per decision. `scale` is how many raw units make one
-  // displayed unit (1024 shows megabytes as gigabytes).
+  // The parent owns the value: `oninput` follows the drag, `oncommit` fires on release, on the
+  // arrows, and on Enter or blur after the user typed a figure, so a form can save once per
+  // decision. `scale` is how many raw units make one displayed unit (1024 shows megabytes as
+  // gigabytes).
   let {
     id,
     value,
@@ -48,10 +50,13 @@
   // Everything the user sees or types sits on the grid of the arrows (`fieldStep` displayed units),
   // and the slider steps on the same grid, so a figure from the server never shows as 23.17.
   const grid = $derived(fieldStep * scale);
-  const snap = (raw: number) => Math.round(raw / grid) * grid;
-  const shown = (raw: number) => String(Math.round((snap(raw) / scale) * 100) / 100);
-  let text = $state('');
+  const field = $derived({ min, max, scale, grid });
+  const shown = (raw: number) => shownValue(raw, field);
+  // `bind:value` on a number field writes a number, or null once emptied.
+  let text = $state<string | number | null>('');
   let editing = false;
+  // Whether the user typed since the field took focus: only a typed figure is saved.
+  let typed = false;
 
   // Follow the value while nobody types in the field, so a drag or a refused save shows at once.
   $effect(() => {
@@ -59,17 +64,16 @@
     if (!editing) text = next;
   });
 
-  const clamp = (raw: number) => Math.min(max, Math.max(min, Math.round(snap(raw))));
-
   function commitText() {
     editing = false;
-    const parsed = Number.parseFloat(text);
-    if (Number.isNaN(parsed)) text = shown(value);
-    else oncommit(clamp(parsed * scale));
+    const raw = typedValue(text, typed, field);
+    typed = false;
+    if (raw === undefined) text = shown(value);
+    else oncommit(raw);
   }
 
   function nudge(direction: 1 | -1) {
-    if (!busy) oncommit(clamp(value + direction * fieldStep * scale));
+    if (!busy) oncommit(clampToGrid(value + direction * grid, field));
   }
 </script>
 
@@ -109,7 +113,11 @@
       bind:value={text}
       readonly={busy}
       aria-label={fieldLabel}
-      onfocus={() => (editing = true)}
+      onfocus={() => {
+        editing = true;
+        typed = false;
+      }}
+      oninput={() => (typed = true)}
       onblur={commitText}
       onkeydown={(event) => {
         if (event.key !== 'Enter') return;

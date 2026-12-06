@@ -91,3 +91,60 @@ test('memory shows detection, saves a budget, and moves an idle model', async ({
     expect(restored.ok()).toBe(true);
   }
 });
+
+test('the exact field saves a typed figure, and nothing when the user only moves through it', async ({
+  page,
+  request,
+}, testInfo) => {
+  const errors = watchForErrors(page);
+  const original = (await (await request.get('/api/v1/system')).json()) as SystemInfo;
+  const budgetUrl = '/api/v1/system/budget';
+  const detected = (await (await request.put(budgetUrl, { data: { budget: null } })).json()) as SystemInfo;
+  const budget = async () =>
+    ((await (await request.get('/api/v1/system')).json()) as SystemInfo).budget;
+  // A RAM budget off the 1 GiB grid of the field: the field shows it rounded, and saving that
+  // rounded copy on blur was the bug.
+  const gib = Math.floor(detected.budget!.ram_mb / 1024);
+  const offGrid = { vram_mb: detected.budget!.vram_mb, ram_mb: gib * 1024 - 300 };
+  const chosen = await request.put(budgetUrl, { data: { budget: offGrid } });
+  expect(chosen.ok()).toBe(true);
+  const saves: string[] = [];
+  page.on('request', (sent) => {
+    if (sent.method() === 'PUT' && sent.url().endsWith(budgetUrl)) saves.push(sent.postData() ?? '');
+  });
+  try {
+    await page.goto('/');
+    const openMemory =
+      testInfo.project.name === 'mobile'
+        ? page.getByRole('button', { name: 'Memory', exact: true })
+        : page.getByRole('button', { name: /^VRAM / });
+    await openMemory.click();
+    const memory = page.getByRole('dialog', { name: 'Memory' });
+    await expect(memory.getByRole('status')).toHaveText('Chosen');
+    const exact = memory.getByLabel('Exact limit for Glaise (RAM)');
+
+    await exact.focus();
+    await page.keyboard.press('Tab');
+    await exact.focus();
+    await exact.press('Enter');
+    expect(saves).toEqual([]);
+    expect(await budget()).toEqual(offGrid);
+
+    await exact.fill(String(gib - 2));
+    await exact.press('Enter');
+    await expect.poll(async () => (await budget())?.ram_mb).toBe((gib - 2) * 1024);
+
+    await exact.fill(String(gib - 3));
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await budget())?.ram_mb).toBe((gib - 3) * 1024);
+    expect(saves).toHaveLength(2);
+    expect(errors).toEqual([]);
+  } finally {
+    const restored = await request.put(budgetUrl, {
+      data: {
+        budget: original.budget_origin === 'chosen' ? original.budget : null,
+      },
+    });
+    expect(restored.ok()).toBe(true);
+  }
+});
