@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../api/types';
-import { applyJob, hasEnded } from './reducer';
+import { applyJob, hasEnded, missingJobs } from './reducer';
 
 function job(id: string, created_at: number, overrides: Partial<Job> = {}): Job {
   return {
@@ -58,5 +58,32 @@ describe('hasEnded', () => {
     expect(hasEnded('queued')).toBe(false);
     expect(hasEnded('running')).toBe(false);
     expect(hasEnded('interrupted')).toBe(true);
+  });
+});
+
+describe('missingJobs', () => {
+  const none = new Set<string>();
+
+  it('finds the jobs the server no longer lists', () => {
+    const shown = [job('c', 300), job('b', 200), job('a', 100)];
+    expect(missingJobs(shown, [job('c', 300), job('a', 100)], none)).toEqual({
+      gone: ['b'],
+      unsure: []
+    });
+  });
+
+  it('finds every job when the server lists none', () => {
+    expect(missingJobs([job('a', 100)], [], none)).toEqual({ gone: ['a'], unsure: [] });
+  });
+
+  it('is unsure of a job older than a full list: it may only be beyond the limit', () => {
+    const shown = [job('d', 400), job('c', 300), job('b', 200), job('a', 100)];
+    const fetched = [job('d', 400), job('b', 200)];
+    expect(missingJobs(shown, fetched, none, 2)).toEqual({ gone: ['c'], unsure: ['a'] });
+  });
+
+  it('keeps a job delivered while the list was fetched', () => {
+    const shown = [job('n', 500), job('a', 100)];
+    expect(missingJobs(shown, [job('a', 100)], new Set(['n']))).toEqual({ gone: [], unsure: [] });
   });
 });
