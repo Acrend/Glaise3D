@@ -1,0 +1,54 @@
+---
+import Icon from '../Icon.astro';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  text: LandingText['licences'];
+}
+
+const { text: t } = Astro.props;
+const rows = [
+  { role: t.image, name: 'FLUX.2 klein 4B', tag: 'Apache-2.0', tone: 'ok' },
+  { role: t.model, name: 'TRELLIS.2 4B', licence: t.dino, tag: t.conditions, tone: 'warn' },
+  { role: t.rig, name: 'SkinTokens', tag: 'MIT', tone: 'ok' },
+  { role: t.animation, name: 'UniMate', licence: 'CC BY-NC 4.0', tag: t.nonCommercial, tone: 'no' },
+];
+---
+
+<section id="licences" aria-labelledby="licences-heading">
+  <div class="wrap">
+    <div class="licences">
+      <div class="idcard reveal">
+        <div class="idcard-inner">
+          <div class="idcard-head"><b>{t.card}</b><span>{t.creation}</span></div>
+          {
+            rows.map(({ role, name, licence, tag, tone }) => (
+              <div class="lrow">
+                <span class="role">{role}</span>
+                <span class="name">{name}{licence && <small>{licence}</small>}</span>
+                <span class:list={['tag', `tag-${tone}`]}>{tag}</span>
+              </div>
+            ))
+          }
+          <div class="verdict">
+            <Icon name="shield" weight={2.4} />
+            <div>{t.verdict}<small>{t.clip}</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="reveal" style="--d:.1s">
+        <span class="eyebrow">{t.eyebrow}</span>
+        <h2 class="split-title" id="licences-heading">{t.title}<br /><em class="clay">{t.accent}</em>.</h2>
+        <p class="lead">{t.lead}</p>
+        <ul class="checks">
+          {
+            [t.identity, t.consent, t.project].map(({ title, detail }) => (
+              <li><Icon name="check" /><span><b>{title}</b>{detail && ` ${detail}`}</span></li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>

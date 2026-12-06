@@ -25,7 +25,7 @@ const notRelative = /^([a-z][a-z0-9+.-]*:|\/|#)/i;
 export function relativeMarkdownLinks({ contentDir, base, locales = [] }) {
   const sitePrefix = `${base.replace(/\/$/, '')}/`;
 
-  /** 'fr/guide/roadmap.md' → 'fr/guide/roadmap'; 'index.mdx' → '' */
+  /** 'fr/guide/roadmap.md' → 'fr/guide/roadmap'; 'decisions/index.md' → 'decisions' */
   const pageOf = (file) =>
     relative(contentDir, file)
       .split(sep)

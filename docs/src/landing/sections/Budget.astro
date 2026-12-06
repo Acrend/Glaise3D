@@ -1,0 +1,108 @@
+---
+import Icon from '../Icon.astro';
+import { cardName, defaultVram, jobs, referenceVram, vramTiers } from '../budget';
+import type { Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['budget'];
+}
+
+const { lang, text: t } = Astro.props;
+const number = new Intl.NumberFormat(lang);
+const points = [
+  { icon: 'pulse', ...t.detection },
+  { icon: 'layers', ...t.lighter },
+  { icon: 'history', ...t.turns },
+] as const;
+---
+
+<section id="budget" aria-labelledby="budget-heading">
+  <div class="wrap">
+    <div class="budget">
+      <div class="reveal">
+        <span class="eyebrow">{t.eyebrow}</span>
+        <h2 class="split-title" id="budget-heading">{t.title} <em class="clay">{t.accent}</em>.</h2>
+        <p class="lead">{t.lead}</p>
+        <p class="budget-evidence">{t.evidence}</p>
+        <div class="budget-points">
+          {
+            points.map(({ icon, title, detail }) => (
+              <div class="bp">
+                <span class="ico"><Icon name={icon} /></span>
+                <div><b>{title}</b><span>{detail}</span></div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="meter reveal" id="meter" data-card={t.card} style="--d:.1s">
+        <div class="meter-top">
+          <div>
+            <h3 class="label">{t.heading}</h3>
+            <div class="value"><span id="vram">{defaultVram}</span><small>{t.unit}</small></div>
+          </div>
+          <div class="device">
+            <b id="device">{cardName(t.card, defaultVram)}</b>
+            <span id="device-reference" hidden>{t.reference}</span>
+          </div>
+        </div>
+        <div id="budget-controls" hidden>
+          <div class="presets">
+            {
+              vramTiers.map((vram) => (
+                <button
+                  type="button"
+                  class:list={{ on: vram === defaultVram }}
+                  aria-label={`${vram} ${t.unit}`}
+                  aria-pressed={vram === defaultVram ? 'true' : 'false'}
+                  data-vram={vram}
+                >{vram}<small>{t.unit}</small></button>
+              ))
+            }
+          </div>
+          <div class="slider">
+            <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
+            <input
+              id="vram-range"
+              type="range"
+              min={defaultVram}
+              max={referenceVram}
+              step="1"
+              value={defaultVram}
+              aria-label={t.label}
+              aria-valuetext={cardName(t.card, defaultVram)}
+              aria-controls="fits"
+            />
+          </div>
+        </div>
+        <ul class="fits" id="fits">
+          {
+            jobs.map(({ name, notes }) => {
+              const min = notes[0].min;
+              const fits = defaultVram >= min;
+              return (
+                <li class:list={['fit', fits ? 'yes' : 'no']} data-min={min}>
+                  <span class="state" aria-hidden="true">
+                    <Icon name="check" weight={3} /><Icon name="cross" weight={3} />
+                  </span>
+                  <span>{t.jobs[name]}</span>
+                  <em>
+                    <span data-unavailable hidden={fits}>{t.needs} {min} {t.unit}</span>
+                    {notes.map((note) => (
+                      <span data-from={note.min} hidden={defaultVram < note.min}>
+                        {t.notes[note.text].replace('{value}', number.format(note.value))}
+                      </span>
+                    ))}
+                  </em>
+                </li>
+              );
+            })
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>

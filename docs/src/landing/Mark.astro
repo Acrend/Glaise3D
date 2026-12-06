@@ -1,0 +1,11 @@
+---
+import { MARK_FILLS, MARK_LAYERS, MARK_VIEW_BOX } from './mark';
+
+interface Props {
+  class?: string;
+}
+---
+
+<svg class={Astro.props.class} viewBox={MARK_VIEW_BOX} aria-hidden="true">
+  {MARK_LAYERS.map((layer, index) => <path d={layer} fill={MARK_FILLS[index]} />)}
+</svg>

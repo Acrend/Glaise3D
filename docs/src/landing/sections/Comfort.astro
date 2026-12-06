@@ -1,0 +1,38 @@
+---
+import Icon from '../Icon.astro';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  text: LandingText['comfort'];
+}
+
+const { text: t } = Astro.props;
+const cards = [
+  { icon: 'fetch', ...t.downloads },
+  { icon: 'sliders', ...t.chain },
+  { icon: 'gauges', ...t.gauges },
+  { icon: 'globe', ...t.remote },
+  { icon: 'history', ...t.versions },
+  { icon: 'sun', ...t.colours },
+  { icon: 'language', ...t.language },
+  { icon: 'refresh', ...t.upgrades },
+] as const;
+---
+
+<section id="comfort" class="short-top" aria-labelledby="comfort-heading">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.eyebrow}</span>
+      <h2 id="comfort-heading">{t.title}<br /><em class="clay">{t.accent}</em>.</h2>
+    </div>
+    <div class="comfort reveal">
+      {
+        cards.map(({ icon, title, detail }) => (
+          <article class="qol">
+            <Icon name={icon} /><h3>{title}</h3><p>{detail}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>

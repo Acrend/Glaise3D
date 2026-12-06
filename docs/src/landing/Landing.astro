@@ -1,0 +1,75 @@
+---
+import { getImage } from 'astro:assets';
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/manrope';
+import './landing.css';
+import hero from '../assets/landing/hero.webp';
+import { siteLink, type Language } from './links';
+import type { LandingText } from './text/en';
+import Nav from './sections/Nav.astro';
+import Hero from './sections/Hero.astro';
+import Facts from './sections/Facts.astro';
+import Pipeline from './sections/Pipeline.astro';
+import Features from './sections/Features.astro';
+import Budget from './sections/Budget.astro';
+import Comfort from './sections/Comfort.astro';
+import Licences from './sections/Licences.astro';
+import Install from './sections/Install.astro';
+import FinalCall from './sections/FinalCall.astro';
+import Footer from './sections/Footer.astro';
+
+interface Props {
+  lang: Language;
+  text: LandingText;
+}
+
+const { lang, text } = Astro.props;
+const { title, description } = text.meta;
+const site = Astro.site ?? Astro.url;
+const canonical = new URL(siteLink(lang), site);
+const shareImage = await getImage({ src: hero, format: 'webp' });
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0d0a09" />
+    <link rel="icon" href={siteLink('en', 'favicon.svg')} type="image/svg+xml" />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href={new URL(siteLink('en'), site)} />
+    <link rel="alternate" hreflang="fr" href={new URL(siteLink('fr'), site)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(shareImage.src, site)} />
+    <meta property="og:image:alt" content={text.hero.alt} />
+  </head>
+  <body>
+    <Nav {lang} text={text.nav} getGlaise={text.getGlaise} />
+    <main id="top">
+      <Hero {lang} text={text.hero} getGlaise={text.getGlaise} />
+      <Facts text={text.facts} />
+      <Pipeline text={text.pipeline} />
+      <Features text={text.features} />
+      <Budget {lang} text={text.budget} />
+      <Comfort text={text.comfort} />
+      <Licences text={text.licences} />
+      <Install {lang} text={text.install} />
+      <FinalCall {lang} text={text.final} getGlaise={text.getGlaise} />
+    </main>
+    <Footer {lang} text={text.footer} language={text.nav.language} />
+    <script>
+      import './scripts/motion';
+      import './scripts/pipeline';
+      import './scripts/viewer';
+      import './scripts/budget';
+      import './scripts/install';
+    </script>
+  </body>
+</html>

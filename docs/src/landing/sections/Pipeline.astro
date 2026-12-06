@@ -1,0 +1,81 @@
+---
+import { Image } from 'astro:assets';
+import describe from '../../assets/landing/stage-describe.webp';
+import sculpt from '../../assets/landing/stage-sculpt.webp';
+import refine from '../../assets/landing/stage-refine.webp';
+import review from '../../assets/landing/stage-review.webp';
+import assemble from '../../assets/landing/stage-assemble.webp';
+import rig from '../../assets/landing/stage-rig.webp';
+import animate from '../../assets/landing/stage-animate.webp';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  text: LandingText['pipeline'];
+}
+
+const { text: t } = Astro.props;
+const stages = [
+  { image: describe, model: 'FLUX.2 klein 4B', ...t.stages.describe },
+  { image: sculpt, model: 'TRELLIS.2 4B', ...t.stages.sculpt },
+  { image: refine, model: t.stages.refine.tag, ...t.stages.refine },
+  { image: review, model: 'Qwen3.5 9B', ...t.stages.review },
+  { image: assemble, model: t.stages.assemble.tag, ...t.stages.assemble },
+  { image: rig, model: 'SkinTokens', ...t.stages.rig },
+  { image: animate, model: 'UniMate', ...t.stages.animate },
+];
+---
+
+<section id="pipeline" aria-labelledby="pipeline-heading">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">{t.eyebrow}</span>
+      <h2 id="pipeline-heading">{t.title}<br />{t.transition} <em class="clay">{t.accent}</em>.</h2>
+      <p class="lead">{t.lead}</p>
+    </div>
+
+    <div class="pipeline">
+      <div class="steps" id="steps">
+        {
+          stages.map((stage, index) => (
+            <button
+              class:list={['step', { active: index === 0 }]}
+              type="button"
+              disabled
+              aria-controls="stage"
+              aria-pressed={index === 0 ? 'true' : 'false'}
+              aria-labelledby={`stage-name-${index}`}
+              aria-describedby={`stage-detail-${index}`}
+              data-caption={stage.caption}
+            >
+              <span class="num" aria-hidden="true"><i>{String(index + 1).padStart(2, '0')}</i></span>
+              <span>
+                <strong id={`stage-name-${index}`}>{stage.title}</strong>
+                <span class="model">{stage.model}</span>
+                <span class="step-detail" id={`stage-detail-${index}`}>{stage.detail}</span>
+              </span>
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="stage reveal" id="stage">
+        <div class="progress" id="progress"></div>
+        {
+          stages.map(({ image, alt }, index) => (
+            <Image
+              class:list={{ on: index === 0 }}
+              aria-hidden={index === 0 ? undefined : 'true'}
+              src={image}
+              alt={alt}
+              width={image.width}
+              height={image.height}
+              format="webp"
+              loading="lazy"
+            />
+          ))
+        }
+        <div class="caption"><b aria-hidden="true">●</b><span id="caption">{stages[0].caption}</span></div>
+      </div>
+    </div>
+  </div>
+</section>

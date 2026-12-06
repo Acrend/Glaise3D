@@ -94,6 +94,11 @@ planner takes the full need when the budget allows and the reduced one otherwise
 ([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)).
 Method and earlier figures are on the [performance page](../architecture/performance.md).
 
+The [rewrite's timing runs](../architecture/performance.md#first-measurements-of-the-rewrite)
+on the same RTX 5090 took 46 seconds for one rig of a 56,000-triangle model and 29 seconds for
+one animation clip. Downloading the default chain takes about 44 GB, as detailed in
+[Installing](installing.md#what-the-first-start-downloads).
+
 ### Every model of a role, 6 December 2026
 
 On the reference machine, without a budget, through the public API: three prompts per image

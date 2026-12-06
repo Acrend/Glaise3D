@@ -1,0 +1,27 @@
+---
+import Mark from '../Mark.astro';
+import { github, guide, siteLink, type Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['final'];
+  getGlaise: string;
+}
+
+const { lang, text: t, getGlaise } = Astro.props;
+---
+
+<section class="final" aria-labelledby="final-heading">
+  <div class="final-glow"></div>
+  <div class="wrap reveal">
+    <Mark class="mark-big mark-float" />
+    <h2 id="final-heading">{t.title}<br /><em class="clay">{t.accent}</em>.</h2>
+    <p class="lead">{t.lead}</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href={siteLink(lang, '#install')}>{getGlaise}</a>
+      <a class="btn btn-ghost" href={github}>{t.github}</a>
+      <a class="btn btn-ghost" href={siteLink(lang, guide)}>{t.docs}</a>
+    </div>
+  </div>
+</section>

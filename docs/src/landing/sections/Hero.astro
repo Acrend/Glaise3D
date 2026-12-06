@@ -1,0 +1,78 @@
+---
+import { Image } from 'astro:assets';
+import hero from '../../assets/landing/hero.webp';
+import Icon from '../Icon.astro';
+import Mark from '../Mark.astro';
+import { siteLink, type Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['hero'];
+  getGlaise: string;
+}
+
+const { lang, text: t, getGlaise } = Astro.props;
+const meta = [
+  { icon: 'lock', label: t.privacy },
+  { icon: 'laptop', label: t.gpu },
+  { icon: 'cube', label: t.platform },
+] as const;
+const chips = [
+  { class: 'chip-a', icon: 'rig', ...t.rig },
+  { class: 'chip-b', icon: 'check', ...t.picture },
+  { class: 'chip-c', icon: 'chip', ...t.vram },
+] as const;
+---
+
+<section class="hero" aria-labelledby="landing-title">
+  <div class="hero-glow"></div>
+  <div class="hero-grid"></div>
+  <div class="wrap">
+    <div class="hero-inner">
+      <Mark class="mark-float reveal" />
+      <span class="pill reveal" style="--d:.05s">
+        <span class="dot"></span><b>{t.openSource}</b> · {t.local}
+      </span>
+      <h1 class="reveal" id="landing-title" style="--d:.1s">
+        <span class="line">{t.title}</span>{' '}
+        <span class="line"><em class="clay">{t.accent}</em></span>
+      </h1>
+      <p class="lead reveal" style="--d:.18s">{t.lead}</p>
+      <div class="hero-cta reveal" style="--d:.26s">
+        <a class="btn btn-primary" href={siteLink(lang, '#install')}>
+          <Icon name="download" />{getGlaise}
+        </a>
+        <a class="btn btn-ghost" href={siteLink(lang, '#pipeline')}>
+          {t.seePipeline}<Icon name="arrow" />
+        </a>
+      </div>
+      <div class="hero-meta reveal" style="--d:.34s">
+        {meta.map(({ icon, label }) => <span><Icon name={icon} />{label}</span>)}
+      </div>
+    </div>
+
+    <div class="showcase reveal" style="--d:.4s">
+      <div class="window" id="window">
+        <div class="window-bar"><i></i><i></i><i></i><span>localhost:7900</span></div>
+        <Image
+          src={hero}
+          alt={t.alt}
+          width={hero.width}
+          height={hero.height}
+          format="webp"
+          loading="eager"
+          fetchpriority="high"
+        />
+      </div>
+      {
+        chips.map((chip) => (
+          <div class:list={['chip', chip.class]}>
+            <span class="ico"><Icon name={chip.icon} /></span>
+            <div>{chip.title}<small>{chip.detail}</small></div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

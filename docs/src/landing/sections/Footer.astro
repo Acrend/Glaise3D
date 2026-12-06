@@ -1,0 +1,28 @@
+---
+import Mark from '../Mark.astro';
+import { github, guide, siteLink, type Language } from '../links';
+import type { LandingText } from '../text/en';
+
+interface Props {
+  lang: Language;
+  text: LandingText['footer'];
+  language: string;
+}
+
+const { lang, text: t, language } = Astro.props;
+const otherLang = lang === 'en' ? 'fr' : 'en';
+---
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href={siteLink(lang, '#top')}><Mark />Glaise<small>3D</small></a>
+    <nav aria-label={t.label}>
+      <a href={siteLink(lang, guide)}>{t.docs}</a>
+      <a href={siteLink(lang, 'guide/roadmap/')}>{t.roadmap}</a>
+      <a href={siteLink(lang, 'guide/hardware/')}>{t.hardware}</a>
+      <a href={github}>GitHub</a>
+      <a href={siteLink(otherLang)} lang={otherLang} hreflang={otherLang}>{language}</a>
+    </nav>
+    <span>{t.licence}</span>
+  </div>
+</footer>

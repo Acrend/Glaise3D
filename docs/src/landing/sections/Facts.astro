@@ -1,0 +1,24 @@
+---
+import type { LandingText } from '../text/en';
+
+interface Props {
+  text: LandingText['facts'];
+}
+
+const { text: t } = Astro.props;
+---
+
+<div class="strip">
+  <div class="wrap">
+    <div class="strip-inner reveal">
+      {
+        Object.values(t).map(({ value, unit, detail }) => (
+          <div class="fact">
+            <b>{value}{unit && <sup>{unit}</sup>}</b>
+            <span>{detail}</span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</div>

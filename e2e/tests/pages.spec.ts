@@ -5,7 +5,8 @@ import { existsSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { anchorsOf, basePath, fileForPath, listPages } from './site';
 
-for (const path of listPages()) {
+// Include both home routes even if a build stops generating one of them.
+for (const path of new Set(['', 'fr/', ...listPages()])) {
   test(`/${path} loads cleanly and its internal links resolve`, async ({ page }) => {
     const browserErrors: string[] = [];
     page.on('pageerror', (error) => browserErrors.push(`exception: ${error.message}`));
@@ -13,18 +14,20 @@ for (const path of listPages()) {
       if (message.type() === 'error') browserErrors.push(`console: ${message.text()}`);
     });
     page.on('response', (response) => {
-      if (response.status() >= 400) browserErrors.push(`HTTP ${response.status()}: ${response.url()}`);
+      if (response.status() >= 400)
+        browserErrors.push(`HTTP ${response.status()}: ${response.url()}`);
     });
 
-    await page.goto(path, { waitUntil: 'networkidle' });
+    const response = await page.goto(path, { waitUntil: 'networkidle' });
+    expect(response?.ok()).toBe(true);
 
     await expect(page).toHaveTitle(/Glaise3D/);
     await expect(page.locator('h1')).toBeVisible();
 
     // Internal links: same origin, inside the base path, existing target, existing fragment.
-    const hrefs = await page.locator('a[href]').evaluateAll((links) =>
-      links.map((link) => (link as HTMLAnchorElement).href),
-    );
+    const hrefs = await page
+      .locator('a[href]')
+      .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href));
     const origin = new URL(page.url()).origin;
     const broken: string[] = [];
     for (const href of new Set(hrefs)) {
