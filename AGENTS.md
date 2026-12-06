@@ -11,21 +11,24 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: release candidates (the features of the prototype kept for 1.0 are written;
-the publication of images, the upgrade of a library and the access gate are too, and no image
-has been published yet).** The control plane and
-the interface exist and run without a GPU against simulated workers, from the prompt to an
-animated clip. Six real workers exist. Five need an NVIDIA GPU: the image worker (FLUX.2 klein
-4B), which also edits a picture and draws a character and its pieces, the shape worker (TRELLIS.2
-4B), the judge worker (Qwen3.5 9B in llama.cpp), which reviews pictures and 3D models, the rig
-worker (SkinTokens), which gives a 3D model a skeleton, and the animation worker (UniMate), which
-makes a clip for a rig from a sentence. The assembly worker has no model and runs on the CPU: it
-places the pieces of a character and merges them into one model. UniMate forbids commercial use:
-it is downloaded only when the user agrees. One request can chain a picture, its 3D model, its rig
-and its clips. The memory budget is detected from the machine, and models are parked, unloaded,
-downloaded and deleted from the interface. The interface follows the layout of the prototype
-(one viewer in the centre, a tab per stage, a library of thumbnails). Check the
-[roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component exists.
+**Current phase: release candidates (the features of the prototype kept for 1.0 are written; the
+publication of images, the upgrade of a library and the access gate are too, and no image has been
+published yet).** The control plane and the interface exist and run without a GPU against
+simulated workers, from the prompt to an animated clip. Six real workers exist. Five need an
+NVIDIA GPU: the image worker (FLUX.2 klein 4B by default, also FLUX 3 Klein and Qwen-Image 2.1
+Turbo), which also edits a picture and draws a character and its pieces, the shape worker
+(TRELLIS.2 4B, or Pixal3D), the judge worker (three models in llama.cpp, Qwen3.5 9B by default),
+which reviews pictures and 3D models, the rig worker (SkinTokens or UniRig), which gives a 3D
+model a skeleton, and the animation worker (UniMate), which makes a clip for a rig from a
+sentence. The model of each role is chosen per request ([ADR
+0029](docs/src/content/docs/decisions/0029-a-task-runs-with-one-of-several-models.md)). The
+assembly worker has no model and runs on the CPU: it places the pieces of a character and merges
+them into one model. UniMate forbids commercial use: it is downloaded only when the user agrees.
+One request can chain a picture, its 3D model, its rig and its clips. The memory budget is
+detected from the machine, and models are parked, unloaded, downloaded and deleted from the
+interface. The interface follows the layout of the prototype (one viewer in the centre, a tab per
+stage, a library of thumbnails). Check the [roadmap](docs/src/content/docs/guide/roadmap.md)
+before assuming a component exists.
 
 ## Map
 
@@ -49,10 +52,10 @@ downloaded and deleted from the interface. The interface follows the layout of t
 | `docs/src/content/docs/architecture/` | Target architecture and the plans derived from the decisions |
 | `docs/src/content/docs/history/` | What the prototype did, measured and learned |
 | `workers/sdk/` | The Python worker SDK (`glaise_worker`): standard library only, implements worker protocol v1 |
-| `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B; its unit tests need no GPU |
-| `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2; its unit tests need no GPU |
-| `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by a vision model in llama.cpp; its unit tests need no GPU |
-| `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens, run as a child process in its own locked environment (`tool/`); its unit tests need no GPU |
+| `workers/image/` | The image worker (`glaise_image`): text to image with FLUX.2 klein 4B, FLUX 3 Klein or Qwen-Image 2.1 Turbo; its unit tests need no GPU |
+| `workers/shape/` | The shape worker (`glaise_shape`): image to textured 3D model with TRELLIS.2 or Pixal3D; its unit tests need no GPU |
+| `workers/judge/` | The judge worker (`glaise_judge`): quality review of a picture or of a 3D model by one of three vision models in llama.cpp; its unit tests need no GPU |
+| `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens or UniRig, run as a child process in its own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
@@ -90,6 +93,7 @@ Everything runs in containers. The only host requirements are Docker with Compos
 | `task lint:python` | Ruff on the worker SDK and the workers, and a check that the generated `protocol.py` is current |
 | `task test:python` | pytest on the worker SDK (Python 3.10 and the newest supported one) and on the workers |
 | `task test:site` | Playwright checks of the built site, screenshots in `data/shots/site/` |
+| `task security` | Secrets in the history, known vulnerabilities, bill of materials: reports in `data/security/`, never fails |
 | `task lint:pr-title -- "feat(ui): add the viewer"` | Check a pull-request title |
 
 CI calls the same tasks. If a check fails in CI, reproduce it locally with the task of the same name.
