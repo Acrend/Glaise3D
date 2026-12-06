@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from rigs import write_rig
 
 from glaise_rig.finish import (
@@ -14,6 +15,8 @@ from glaise_rig.finish import (
     smoothed,
     smoothing_passes,
 )
+from glaise_rig.measures import Glb
+from glaise_rig.smoothing import smooth_weights
 
 
 def test_smoothing_passes_gives_three_strengths_scaled_by_the_mesh_size():
@@ -137,6 +140,29 @@ def test_smoothed_with_the_real_functions_does_not_make_the_score_worse(tmp_path
     assert kept.path.exists()
     assert kept.score is not None
     assert kept.score <= raw.score
+
+
+def test_smoothing_a_skeleton_of_fewer_than_four_bones_keeps_each_vertex_its_own_weights(tmp_path):
+    # Three bones give three influences per vertex, written into an accessor of four columns.
+    raw = write_rig(tmp_path / "raw.glb", bones=3, leak=0.2)
+    smooth_weights(raw, tmp_path / "smooth.glb", iterations=4)
+    skin = Glb(tmp_path / "smooth.glb").skinned()
+    joints, weights = skin["j"], skin["w"]
+    assert np.allclose(weights.sum(axis=1), 1.0, atol=1e-3)
+    for vertex_joints, vertex_weights in zip(joints, weights, strict=True):
+        used = vertex_joints[vertex_weights > 0]
+        assert len(set(used.tolist())) == len(used)
+    # The fourth slot is padding: no joint, no weight.
+    assert not joints[:, 3].any() and not weights[:, 3].any()
+    # One vertex of the bottom ring, and the first rings of the second and third bones: each
+    # vertex reads its own smoothed influences. The bottom one gains a small third influence.
+    assert joints[0].tolist() == [0, 1, 2, 0]
+    assert np.allclose(weights[0], [0.7991, 0.2007, 0.0002, 0.0], atol=1e-3)
+    assert 0 < weights[0, 2] < 1e-3
+    assert joints[16].tolist() == [1, 0, 2, 0]
+    assert np.allclose(weights[16], [0.6045, 0.26, 0.1355, 0.0], atol=1e-3)
+    assert joints[32].tolist() == [2, 1, 0, 0]
+    assert np.allclose(weights[32], [0.6051, 0.2599, 0.135, 0.0], atol=1e-3)
 
 
 def test_bone_count_reads_the_skeleton_and_gives_zero_for_a_file_without_one(tmp_path):
