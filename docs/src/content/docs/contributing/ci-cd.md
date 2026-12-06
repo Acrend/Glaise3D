@@ -115,3 +115,4 @@ These are set once by the repository owner. They cannot be expressed in files.
 | Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled, its security updates off (the locks of the model workers cannot be resolved by it) |
 | Private vulnerability reporting | Settings → Advanced Security | Enabled |
 | Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a `v*` tag, see [releases](releases.md) |
+| Package visibility | Profile → Packages → each `glaise3d*` package → Package settings → Change visibility, after the first release | Public, for the seven images; see [releases](releases.md#once-after-the-first-release-make-the-images-public) |

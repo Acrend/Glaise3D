@@ -26,7 +26,39 @@ of the repository pushes it. The decision is recorded in
    with the archives attached. Its notes are generated from
    the pull requests merged since the previous tag.
 
-Nothing else creates a version: no bot, no release pull request, no button.
+Nothing else creates a version: no bot, no release pull request, no button. The tag is pushed
+with git, as above, never made in GitHub's interface: there, "Draft a new release" with a new tag
+starts nothing while it is a draft, and publishing it creates the tag and shows the release before
+its images and archives exist.
+
+The release step (`scripts/publish-release.sh`) can be run again. It creates the release as a
+draft, attaches the archives, then publishes it, so a run that stops halfway leaves a draft that
+the next attempt completes and publishes. If a release of the tag already exists, for example one
+published by hand by mistake, the workflow keeps its text and its draft state and attaches the
+archives it lacks; its notes are then not generated. An archive already attached with the same
+content is skipped, and one with other content stops the run: a published download is never
+replaced. `task lint:workflows` tries the script against a stub of `gh`.
+
+### Once, after the first release: make the images public
+
+GitHub publishes a new container package as private, and nothing in the workflows can change
+that. Until a package is public, pulling it fails with `denied` for anyone who is not logged in to
+`ghcr.io`. The demo (`compose.yaml` alone) pulls only `glaise3d`; the real workers
+(`-f compose.gpu.yaml`) also pull the six `glaise3d-worker-image`, `-shape`, `-judge`, `-rig`,
+`-animation` and `-assembly`. After the first release that pushes them, the owner opens each of
+the seven from the Packages tab of their profile, then Package settings → Danger Zone → Change
+visibility → Public.
+
+To check, from a machine logged out of `ghcr.io`, pull the exact version that was published (a
+first pre-release has no `latest`), for example `1.0.0-rc.1`:
+
+```sh
+docker logout ghcr.io
+docker pull ghcr.io/acrend/glaise3d:1.0.0-rc.1
+docker pull ghcr.io/acrend/glaise3d-worker-image:1.0.0-rc.1
+```
+
+and the same for the five other workers. The visibility stays: later releases need nothing.
 
 ## Who may tag
 

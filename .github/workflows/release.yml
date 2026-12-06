@@ -1,7 +1,7 @@
 # A release is a tag: vX.Y.Z, pushed by the owner of the repository on a commit of main.
 # This workflow checks the tag, builds and publishes the seven images, builds the Linux archives,
 # then creates the GitHub release with notes generated from the pull requests merged since the
-# previous tag, and the archives attached.
+# previous tag, and the archives attached (or attaches them to a release made by hand).
 # Nothing here creates a tag: only a person does (.github/rulesets/tags.json).
 # Process: docs/src/content/docs/contributing/releases.md
 name: Release
@@ -95,17 +95,18 @@ jobs:
     permissions:
       contents: write # create the GitHub release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: archive-*
           path: dist
           merge-multiple: true
-      - name: Create the release with generated notes
+      # The release may already exist: made by hand by the owner, or left as a draft by an earlier
+      # attempt of this run. The script attaches what it lacks and never replaces a file.
+      - name: Create or complete the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          set -- "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes dist/*
-          # A tag such as v1.0.0-rc.1 is a pre-release: it does not become "latest".
-          case "$TAG" in *-*) set -- "$@" --prerelease ;; esac
-          gh release create "$@"
+        run: scripts/publish-release.sh "$TAG" dist
