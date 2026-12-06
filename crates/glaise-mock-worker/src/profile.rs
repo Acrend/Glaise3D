@@ -218,7 +218,8 @@ fn image_models() -> Vec<ModelDescriptor> {
         memory: MemoryNeed { vram_mb: 11_800, ram_mb: 40_000 },
         parked_ram_mb: 20_000,
         reduced_memory: None,
-        download_mb: Some(22_630),
+        // The size the real worker declares (workers/image/src/glaise_image/flux2.py).
+        download_mb: Some(15_240),
         access_url: None,
     };
     vec![
@@ -348,15 +349,13 @@ fn judge_models() -> Vec<ModelDescriptor> {
         variant_of: None,
         variant: None,
         summary: Some("Gives a quick review of an image or a 3D model.".into()),
-        licence: Licence {
-            name: "Unreviewed (Unsloth GGUF)".into(),
-            url: Some("https://huggingface.co/unsloth".into()),
-            commercial_use: CommercialUse::Allowed,
-        },
+        // The licences and sizes the real worker declares (workers/judge/src/glaise_judge/): the
+        // GGUF files are quantized copies of the original weights and keep their licence.
+        licence: judge_licence("https://huggingface.co/Qwen/Qwen3.5-9B"),
         memory: MemoryNeed { vram_mb: 10_300, ram_mb: 2_300 },
         parked_ram_mb: 0,
         reduced_memory: None,
-        download_mb: Some(9_933),
+        download_mb: Some(9_962),
         access_url: None,
     };
     vec![
@@ -365,19 +364,30 @@ fn judge_models() -> Vec<ModelDescriptor> {
             id: "gemma-4-12b".into(),
             title: "Gemma 4 12B (simulated)".into(),
             summary: Some("Offers a second opinion from a different model family.".into()),
+            licence: judge_licence("https://huggingface.co/google/gemma-4-12B-it"),
             memory: MemoryNeed { vram_mb: 13_000, ram_mb: 3_000 },
-            download_mb: Some(12_288),
+            download_mb: Some(12_250),
             ..base.clone()
         },
         ModelDescriptor {
             id: "qwen3.8-27b".into(),
             title: "Qwen3.8 27B (simulated)".into(),
             summary: Some("Pays closer attention to small defects in a review.".into()),
+            licence: judge_licence("https://huggingface.co/Qwen/Qwen3.8-27B"),
             memory: MemoryNeed { vram_mb: 20_480, ram_mb: 4_000 },
-            download_mb: Some(19_866),
+            download_mb: Some(19_835),
             ..base
         },
     ]
+}
+
+/// The three judges are published under Apache-2.0, each on its own page.
+fn judge_licence(url: &str) -> Licence {
+    Licence {
+        name: "Apache-2.0".into(),
+        url: Some(url.into()),
+        commercial_use: CommercialUse::Allowed,
+    }
 }
 
 fn rig_models() -> Vec<ModelDescriptor> {
@@ -435,5 +445,52 @@ fn animation_model() -> ModelDescriptor {
         reduced_memory: None,
         download_mb: Some(3_000),
         access_url: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(kind: ProfileKind, id: &str) -> ModelDescriptor {
+        Profile::new(kind).model(Some(id)).cloned().expect("the demo declares this model")
+    }
+
+    #[test]
+    fn judges_show_the_licence_and_size_of_their_own_weights() {
+        let pages = [
+            ("qwen3.5-9b", "https://huggingface.co/Qwen/Qwen3.5-9B", 9_962),
+            ("gemma-4-12b", "https://huggingface.co/google/gemma-4-12B-it", 12_250),
+            ("qwen3.8-27b", "https://huggingface.co/Qwen/Qwen3.8-27B", 19_835),
+        ];
+        for (id, page, download_mb) in pages {
+            let judge = model(ProfileKind::Judge, id);
+            assert_eq!(judge.download_mb, Some(download_mb), "{id}");
+            let licence = judge.licence;
+            assert_eq!(licence.name, "Apache-2.0", "{id}");
+            assert_eq!(licence.url.as_deref(), Some(page), "{id}");
+            assert_eq!(licence.commercial_use, CommercialUse::Allowed, "{id}");
+        }
+    }
+
+    #[test]
+    fn flux2_klein_downloads_what_the_real_worker_declares() {
+        assert_eq!(model(ProfileKind::Image, "flux-2-klein-4b").download_mb, Some(15_240));
+    }
+
+    #[test]
+    fn every_demo_licence_points_to_a_page() {
+        for kind in [
+            ProfileKind::Image,
+            ProfileKind::Shape,
+            ProfileKind::Judge,
+            ProfileKind::Rig,
+            ProfileKind::Animation,
+        ] {
+            for model in Profile::new(kind).manifest.models {
+                assert!(model.licence.url.is_some(), "{} has no licence page", model.id);
+                assert!(!model.licence.name.contains("Unreviewed"), "{}", model.id);
+            }
+        }
     }
 }
