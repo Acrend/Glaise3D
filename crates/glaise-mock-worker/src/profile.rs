@@ -219,6 +219,7 @@ fn image_models() -> Vec<ModelDescriptor> {
         parked_ram_mb: 20_000,
         reduced_memory: None,
         download_mb: Some(22_630),
+        access_url: None,
     };
     vec![
         base.clone(),
@@ -244,6 +245,7 @@ fn image_models() -> Vec<ModelDescriptor> {
             },
             memory: MemoryNeed { vram_mb: 18_400, ram_mb: 40_000 },
             download_mb: Some(37_683),
+            access_url: Some("https://huggingface.co/black-forest-labs/flux-3-image-klein".into()),
             ..base.clone()
         },
         ModelDescriptor {
@@ -280,6 +282,7 @@ fn shape_models() -> Vec<ModelDescriptor> {
         parked_ram_mb: 21_000,
         reduced_memory: None,
         download_mb: Some(15_667),
+        access_url: None,
     };
     vec![
         base.clone(),
@@ -315,6 +318,7 @@ fn judge_models() -> Vec<ModelDescriptor> {
         parked_ram_mb: 0,
         reduced_memory: None,
         download_mb: Some(9_933),
+        access_url: None,
     };
     vec![
         base.clone(),
@@ -354,6 +358,7 @@ fn rig_models() -> Vec<ModelDescriptor> {
         parked_ram_mb: 0,
         reduced_memory: None,
         download_mb: Some(1_536),
+        access_url: None,
     };
     vec![
         base.clone(),
@@ -390,5 +395,6 @@ fn animation_model() -> ModelDescriptor {
         parked_ram_mb: 0,
         reduced_memory: None,
         download_mb: Some(3_000),
+        access_url: None,
     }
 }

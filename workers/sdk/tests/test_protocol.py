@@ -153,6 +153,20 @@ def test_load_is_a_job_that_puts_the_model_on_the_gpu_and_config_is_stored(fast)
     assert fast.post("/v1/config", {"vram_budget_mb": "lots"})[0] == 400
 
 
+def test_config_remembers_the_hugging_face_token_until_a_config_without_it(fast):
+    from glaise_worker import weights
+
+    try:
+        assert fast.post("/v1/config", {"hugging_face_token": "hf_secret"})[0] == 200
+        assert weights.current_token() == "hf_secret"
+        assert fast.post("/v1/config", {"hugging_face_token": 7})[0] == 400
+        assert weights.current_token() == "hf_secret"
+        assert fast.post("/v1/config", {"vram_budget_mb": 1000})[0] == 200
+        assert weights.current_token() is None  # absent: back to the environment
+    finally:
+        weights.set_token(None)
+
+
 def test_load_of_an_unknown_model_is_refused(fast):
     status, error = fast.post("/v1/load", {"job_id": "l1", "model": "nope"})
     assert (status, error["code"]) == (400, "invalid_params")

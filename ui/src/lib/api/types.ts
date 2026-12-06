@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 
 export type AccessState = Schemas['AccessState'];
 export type BudgetOrigin = Schemas['BudgetOrigin'];
+export type HuggingFaceState = Schemas['HuggingFaceState'];
 export type FilesState = Schemas['FilesState'];
 export type MemoryNeed = Schemas['MemoryNeed'];
 export type Artefact = Schemas['Artefact'];

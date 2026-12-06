@@ -226,6 +226,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/hugging-face": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a Hugging Face token is set, and where it comes from. Never the token. */
+        get: operations["state"];
+        /** Store the token the workers use for the Hub, and send it to them at once. */
+        put: operations["set"];
+        post?: never;
+        /** Forget the stored token: the workers go back to their own environment. */
+        delete: operations["forget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system": {
         parameters: {
             query?: never;
@@ -468,6 +487,16 @@ export interface components {
              */
             vram_total_mb?: number | null;
         };
+        /**
+         * @description Where the Hugging Face token the workers use comes from.
+         * @enum {string}
+         */
+        HuggingFaceSource: "interface" | "environment";
+        /** @description Whether a Hugging Face token is set. The token itself is never given back. */
+        HuggingFaceState: {
+            configured: boolean;
+            source?: components["schemas"]["HuggingFaceSource"] | null;
+        };
         /** @description Body of `POST /api/v1/imports/prototype`. */
         ImportPrototype: {
             /**
@@ -569,6 +598,11 @@ export interface components {
         Mode: "starting" | "demo" | "live";
         /** @description A model a worker can load, with what it costs and what its licence allows. */
         ModelDescriptor: {
+            /**
+             * @description Page of the model where the user accepts its terms, when the Hub gates its files behind
+             *     an account (and a token, in the interface). Absent for a model anyone may download.
+             */
+            access_url?: string | null;
             /**
              * Format: int32
              * @description Size of the files to download, in mebibytes.
@@ -701,6 +735,11 @@ export interface components {
             score: number;
             /** @description One sentence of verdict. */
             summary: string;
+        };
+        /** @description Body of `PUT /api/v1/settings/hugging-face`. */
+        SetHuggingFaceToken: {
+            /** @description A token of the Hub, such as `hf_...`: not empty, no whitespace. */
+            token: string;
         };
         /** @enum {string} */
         Severity: "blocking" | "major" | "minor";
@@ -1356,6 +1395,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceState"];
+                };
+            };
+        };
+    };
+    set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHuggingFaceToken"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceState"];
+                };
+            };
+            /** @description An empty token, or one with spaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    forget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HuggingFaceState"];
                 };
             };
         };

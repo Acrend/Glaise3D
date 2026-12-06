@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, Notify, broadcast, watch};
 
 use crate::access::Access;
 use crate::config::ServeConfig;
+use crate::hugging_face::TokenStore;
 use crate::memory::Memory;
 use crate::store::{self, Store};
 use crate::workers::{Registry, WorkerClient};
@@ -41,6 +42,8 @@ pub struct App {
     pub moving_models: InFlight,
     /// The access gate: whether a token is required, the sessions it gave.
     pub access: Access,
+    /// The Hugging Face token entered in the interface.
+    pub hugging_face: TokenStore,
     stopping: watch::Sender<bool>,
 }
 
@@ -93,6 +96,7 @@ impl App {
             turn: Mutex::new(()),
             moving_models: InFlight::default(),
             access: Access::new(gate),
+            hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
             stopping: watch::channel(false).0,
             store,
             config,

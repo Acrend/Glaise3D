@@ -5,6 +5,7 @@ import type { paths } from './schema';
 import type {
   AccessState,
   Creation,
+  HuggingFaceState,
   Job,
   MemoryNeed,
   Step,
@@ -194,6 +195,18 @@ export const api = {
       client.DELETE('/api/v1/models/{id}/files', { params: { path: { id } } }),
       failure
     ),
+
+  huggingFace: (failure: string) =>
+    unwrap<HuggingFaceState>(client.GET('/api/v1/settings/hugging-face'), failure),
+
+  setHuggingFaceToken: (token: string, failure: string) =>
+    unwrap<HuggingFaceState>(
+      client.PUT('/api/v1/settings/hugging-face', { body: { token } }),
+      failure
+    ),
+
+  removeHuggingFaceToken: (failure: string) =>
+    unwrap<HuggingFaceState>(client.DELETE('/api/v1/settings/hugging-face'), failure),
 
   tasks: async (failure: string): Promise<TaskInfo[]> =>
     (await unwrap(client.GET('/api/v1/tasks'), failure)).tasks,

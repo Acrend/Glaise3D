@@ -319,7 +319,7 @@ def test_a_gated_repository_is_explained_with_its_name_and_where_to_ask(fake_hub
         raise refusal
     message = str(raised.value)
     assert "meta/dino" in message and "https://example.org/meta/dino" in message
-    assert "HF_TOKEN" in message
+    assert "HF_TOKEN" in message and "Models window" in message
     assert raised.value.__cause__ is refusal
 
 
@@ -468,3 +468,51 @@ def test_cancelled_fetch_can_resume_from_the_files_already_on_disk(tmp_path, mon
     assert hub.downloaded == [(FIRST.id, "a.json"), (FIRST.id, "b.bin")]
     engine.delete_files({})
     assert engine.status().files[0].state == "missing"
+
+
+# ─── The token entered in the interface ─────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def recording_hub_library(monkeypatch):
+    """A `huggingface_hub` that records the token of each call, and returns one tiny repository."""
+    calls: list[tuple[str, str | None]] = []
+    library = types.ModuleType("huggingface_hub")
+
+    class HfApi:
+        def __init__(self, token=None):
+            self.token = token
+
+        def model_info(self, repo_id, revision=None, files_metadata=False):
+            calls.append(("list", self.token))
+            sibling = types.SimpleNamespace(rfilename="a.json", size=3)
+            return types.SimpleNamespace(sha="rev", siblings=[sibling])
+
+    def hf_hub_download(repo_id, name, revision=None, cache_dir=None, token=None):
+        calls.append(("download", token))
+
+    library.HfApi = HfApi
+    library.hf_hub_download = hf_hub_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", library)
+    monkeypatch.setattr(weights, "_token", None)
+    return calls
+
+
+def test_the_token_of_the_interface_is_used_for_every_call_to_the_hub(recording_hub_library):
+    hub = weights.HubClient()
+    weights.set_token("hf_from_the_interface")
+    hub.list_files(Repo("o/m"))
+    hub.download(Repo("o/m"), "a.json", "rev")
+    assert recording_hub_library == [
+        ("list", "hf_from_the_interface"),
+        ("download", "hf_from_the_interface"),
+    ]
+
+
+def test_without_a_token_the_hub_library_finds_the_environment_by_itself(recording_hub_library):
+    hub = weights.HubClient()
+    weights.set_token("hf_x")
+    weights.set_token(None)  # what the control plane's `config` without a token amounts to
+    hub.list_files(Repo("o/m"))
+    hub.download(Repo("o/m"), "a.json", "rev")
+    assert recording_hub_library == [("list", None), ("download", None)]

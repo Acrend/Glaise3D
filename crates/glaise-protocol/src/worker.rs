@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, TaskResult, TimestampMs};
+use crate::common::{ErrorInfo, Lane, MemoryNeed, Progress, Secret, TaskResult, TimestampMs};
 
 /// Version of the protocol these types describe.
 pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 3 };
@@ -113,6 +113,10 @@ pub struct ModelDescriptor {
     /// Size of the files to download, in mebibytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_mb: Option<u32>,
+    /// Page of the model where the user accepts its terms, when the Hub gates its files behind
+    /// an account (and a token, in the interface). Absent for a model anyone may download.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -293,10 +297,16 @@ pub struct DeleteFilesRequest {
 }
 
 /// Limits the worker must stay within. Absent fields keep their current value.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ConfigRequest {
     pub vram_budget_mb: Option<u32>,
     pub ram_budget_mb: Option<u32>,
+    /// The Hugging Face token the user entered in the interface. Unlike the limits, an absent
+    /// token is meaningful: the worker forgets the one it was given and goes back to its
+    /// environment. Never logged, never echoed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub hugging_face_token: Option<Secret>,
 }
 
 /// The job was started; follow it through `status`.

@@ -4,6 +4,7 @@
   import { diskSize, fileLabels } from '../models/presentation';
   import { modelEntry } from '../models/workflows';
   import { fits } from '../stage/memory';
+  import { huggingFace } from '../state/hugging-face.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
@@ -185,6 +186,13 @@
 
   {#if entry.fetch && entry.state !== 'complete'}
     <div class="detail"><ModelTransfer fetch={entry.fetch} title={model.title} /></div>
+    {#if entry.fetch.state === 'failed' && model.access_url}
+      <div class="detail">
+        <button class="link" type="button" onclick={() => huggingFace.reveal()}>
+          {t('hfAdd')}
+        </button>
+      </div>
+    {/if}
   {/if}
 
   {#if confirming === 'download'}
@@ -380,6 +388,15 @@
   }
   .danger {
     color: var(--danger);
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.78125rem;
+    text-decoration: underline;
+    cursor: pointer;
   }
   @media (max-width: 980px) {
     .managed-model {

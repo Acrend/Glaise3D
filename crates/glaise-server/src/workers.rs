@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use glaise_core::memory::Budget;
 use glaise_protocol::api::{Mode, TaskInfo, WorkerInfo};
-use glaise_protocol::common::{ErrorCode, ErrorInfo, TimestampMs};
+use glaise_protocol::common::{ErrorCode, ErrorInfo, Secret, TimestampMs};
 use glaise_protocol::worker::{
     Accepted, Ack, ConfigRequest, DeleteFilesRequest, FetchRequest, ModelDescriptor, RunRequest,
     TaskDescriptor, WorkerManifest, WorkerStatus, paths,
@@ -30,6 +30,8 @@ pub struct Entry {
     pub last_used: TimestampMs,
     /// Effective budget last sent to this worker.
     pub sent_budget: Option<Budget>,
+    /// Number of the last change of the Hugging Face token that this worker was told of.
+    pub sent_hugging_face: Option<u64>,
 }
 
 impl Entry {
@@ -68,6 +70,7 @@ impl Registry {
                 unreachable_since: None,
                 last_used: TimestampMs::default(),
                 sent_budget: None,
+                sent_hugging_face: None,
             })
             .collect();
         Self { entries: RwLock::new(entries) }
@@ -181,13 +184,21 @@ impl WorkerClient {
         self.post(url, paths::RUN, Some(request)).await
     }
 
-    pub async fn configure(&self, url: &str, budget: Option<Budget>) -> Result<Ack, WorkerError> {
+    /// Sends the limits and the Hugging Face token. A missing token is a message too: the worker
+    /// goes back to its environment.
+    pub async fn configure(
+        &self,
+        url: &str,
+        budget: Option<Budget>,
+        hugging_face_token: Option<Secret>,
+    ) -> Result<Ack, WorkerError> {
         // Protocol 1.1 uses absent fields to keep prior limits. Use the highest representable
         // limits when detection was reset and no card has answered yet.
         let budget = budget.unwrap_or(Budget { vram_mb: u32::MAX, ram_mb: u32::MAX });
         let request = ConfigRequest {
             vram_budget_mb: Some(budget.vram_mb),
             ram_budget_mb: Some(budget.ram_mb),
+            hugging_face_token,
         };
         self.post(url, paths::CONFIG, Some(&request)).await
     }

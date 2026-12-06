@@ -51,6 +51,9 @@ services:
       GLAISE_WORKERS: image=http://image:8000,shape=http://shape:8000,judge=http://judge:8000,rig=http://rig:8000,animation=http://animation:8000,assembly=http://assembly:8000
       GLAISE_VRAM_BUDGET_MB:
       GLAISE_RAM_BUDGET_MB:
+      # Passed through when set on the host: it tells the interface that a token comes from the
+      # environment. The workers get it from the control plane or from their own variable.
+      HF_TOKEN:
 
   image:
     <<: *real-worker
@@ -62,6 +65,8 @@ services:
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data
+      # Passed through when set on the host (FLUX 3 Klein asks for an account); nothing otherwise.
+      HF_TOKEN:
 
   shape:
     <<: *real-worker

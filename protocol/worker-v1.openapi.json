@@ -400,6 +400,13 @@
         "type": "object",
         "description": "Limits the worker must stay within. Absent fields keep their current value.",
         "properties": {
+          "hugging_face_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Hugging Face token the user entered in the interface. Unlike the limits, an absent\ntoken is meaningful: the worker forgets the one it was given and goes back to its\nenvironment. Never logged, never echoed."
+          },
           "ram_budget_mb": {
             "type": [
               "integer",
@@ -706,6 +713,13 @@
           "parked_ram_mb"
         ],
         "properties": {
+          "access_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Page of the model where the user accepts its terms, when the Hub gates its files behind\nan account (and a token, in the interface). Absent for a model anyone may download."
+          },
           "download_mb": {
             "type": [
               "integer",
