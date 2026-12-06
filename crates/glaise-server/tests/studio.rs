@@ -1222,6 +1222,153 @@ async fn a_worker_that_comes_back_changed_is_read_again() {
     }
 }
 
+/// A shape worker served from `listener` until `stop` is used.
+fn serve_shape(
+    listener: TcpListener,
+    data_dir: &TempDir,
+) -> (JoinHandle<std::io::Result<()>>, oneshot::Sender<()>) {
+    let config = WorkerConfig {
+        profile: ProfileKind::Shape,
+        data_dir: data_dir.path().to_path_buf(),
+        speed: FAST,
+        vram_total_mb: glaise_mock_worker::DEFAULT_VRAM_MB,
+    };
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(glaise_mock_worker::serve(listener, config, async {
+        let _ = stopped.await;
+    }));
+    (task, stop)
+}
+
+/// A worker in front of `target` that passes every request on, except its settings, which it
+/// refuses with an answer that quotes a token, as a careless worker could.
+async fn refusing_settings(target: String) -> String {
+    use axum::body::Bytes;
+    use axum::http::{Method, Uri};
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let url = format!("http://{}", listener.local_addr().expect("worker address"));
+    let http = reqwest::Client::new();
+    let refuse = || async {
+        let quote = json!({ "error": { "code": "internal", "message": "bad token hf_secret_x" } });
+        (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(quote))
+    };
+    let pass_on = move |method: Method, uri: Uri, body: Bytes| {
+        let (http, target) = (http.clone(), target.clone());
+        async move {
+            let request = http.request(method, format!("{target}{uri}")).body(body);
+            let response = request.header("content-type", "application/json").send().await;
+            let response = response.expect("the worker behind answers");
+            (response.status(), response.bytes().await.expect("a body"))
+        }
+    };
+    let router =
+        axum::Router::new().route("/v1/config", axum::routing::post(refuse)).fallback(pass_on);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    url
+}
+
+/// Workers and control plane, the shape worker at `shape_url`.
+async fn studio_with_shape(data_dir: TempDir, shape_url: String) -> Studio {
+    let mut studio = Studio {
+        image_url: start_worker(ProfileKind::Image, &data_dir, FAST).await,
+        shape_url,
+        judge_url: start_worker(ProfileKind::Judge, &data_dir, FAST).await,
+        rig_url: start_worker(ProfileKind::Rig, &data_dir, FAST).await,
+        animation_url: start_worker(ProfileKind::Animation, &data_dir, FAST).await,
+        assembly_url: start_worker(ProfileKind::Assembly, &data_dir, FAST).await,
+        data_dir,
+        http: reqwest::Client::new(),
+        plane: None,
+    };
+    studio.start_plane(TEST_BUDGET).await;
+    studio
+}
+
+impl Studio {
+    async fn wait_until_shape_is_unreachable(&self) {
+        let started = Instant::now();
+        while self.system().await.workers.iter().any(|w| w.name == "shape" && w.reachable) {
+            assert!(started.elapsed() < PATIENCE, "the absence was never seen");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_queued_job_of_a_silent_worker_fails_and_lets_the_jobs_behind_it_start() {
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let shape_url = format!("http://{}", listener.local_addr().expect("worker address"));
+    let (shape, stop) = serve_shape(listener, &data_dir);
+    let studio = studio_with_shape(data_dir, shape_url).await;
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_state(&picture.id, JobState::Succeeded).await;
+
+    stop.send(()).expect("stop the worker");
+    shape.await.expect("worker task").expect("worker stopped cleanly");
+    studio.wait_until_shape_is_unreachable().await;
+
+    // First in the GPU line, its jobs would hold every GPU job behind them for ever. Both go
+    // at once when the grace is over.
+    let path = artefact_path(&picture);
+    let models = [
+        studio.create("shape.generate", json!({ "image": path })).await,
+        studio.create("shape.generate", json!({ "image": path })).await,
+    ];
+    let behind = studio.create("image.generate", image_params()).await;
+    for model in models {
+        let model = studio.wait_for_end(&model.id).await;
+        assert_eq!(model.state, JobState::Failed, "{model:#?}");
+        assert_eq!(
+            error_of(&model),
+            (ErrorCode::WorkerUnavailable, "its worker stopped answering".into())
+        );
+    }
+    let behind = studio.wait_for_end(&behind.id).await;
+    assert_eq!(behind.state, JobState::Succeeded, "{behind:#?}");
+}
+
+#[tokio::test]
+async fn a_queued_job_runs_when_its_worker_is_back_within_the_grace() {
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let address = listener.local_addr().expect("worker address");
+    let (shape, stop) = serve_shape(listener, &data_dir);
+    let studio = studio_with_shape(data_dir, format!("http://{address}")).await;
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_state(&picture.id, JobState::Succeeded).await;
+
+    stop.send(()).expect("stop the worker");
+    shape.await.expect("worker task").expect("worker stopped cleanly");
+    studio.wait_until_shape_is_unreachable().await;
+    let model = studio.create("shape.generate", json!({ "image": artefact_path(&picture) })).await;
+
+    // Back on the same address well within the grace of one second.
+    let listener = TcpListener::bind(address).await.expect("bind the same address again");
+    let (_shape, _stop) = serve_shape(listener, &studio.data_dir);
+    let model = studio.wait_for_end(&model.id).await;
+    assert_eq!(model.state, JobState::Succeeded, "{model:#?}");
+}
+
+#[tokio::test]
+async fn a_queued_job_of_a_worker_that_refuses_its_settings_fails_without_quoting_it() {
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let shape = start_worker(ProfileKind::Shape, &data_dir, FAST).await;
+    let studio = studio_with_shape(data_dir, refusing_settings(shape).await).await;
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_state(&picture.id, JobState::Succeeded).await;
+
+    let model = studio.create("shape.generate", json!({ "image": artefact_path(&picture) })).await;
+    let behind = studio.create("image.generate", image_params()).await;
+    let model = studio.wait_for_end(&model.id).await;
+    assert_eq!(model.state, JobState::Failed, "{model:#?}");
+    let (code, message) = error_of(&model);
+    assert_eq!(code, ErrorCode::WorkerUnavailable);
+    assert!(message.contains("refuses its settings") && !message.contains("hf_"), "{message}");
+    let behind = studio.wait_for_end(&behind.id).await;
+    assert_eq!(behind.state, JobState::Succeeded, "{behind:#?}");
+}
+
 #[tokio::test]
 async fn a_running_job_survives_a_restart_of_the_control_plane() {
     let mut studio = Studio::start(SLOW, TEST_BUDGET).await;

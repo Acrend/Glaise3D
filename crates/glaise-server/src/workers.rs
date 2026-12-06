@@ -32,6 +32,12 @@ pub struct Entry {
     pub sent_budget: Option<Budget>,
     /// Number of the last change of the Hugging Face token that this worker was told of.
     pub sent_hugging_face: Option<u64>,
+    /// The settings (budget, number of the token change) it refused last; absent once it
+    /// takes some. A refusal counts only while those are still the settings to send.
+    pub settings_refused: Option<(Option<Budget>, u64)>,
+    /// Since when it has been unable to take its waiting jobs without a break: silent, or idle
+    /// and refusing the current settings. Absent while it can, or is busy with a job.
+    pub unavailable_since: Option<Instant>,
 }
 
 impl Entry {
@@ -71,6 +77,8 @@ impl Registry {
                 last_used: TimestampMs::default(),
                 sent_budget: None,
                 sent_hugging_face: None,
+                settings_refused: None,
+                unavailable_since: None,
             })
             .collect();
         Self { entries: RwLock::new(entries) }
@@ -148,6 +156,17 @@ impl WorkerError {
                 ErrorInfo::new(ErrorCode::WorkerUnavailable, reason.clone())
             }
             Self::Refused { error, .. } => error.clone(),
+        }
+    }
+
+    /// The error for the log, without what the worker wrote: an answer to a request that
+    /// carried a token may quote it.
+    pub fn without_details(&self) -> String {
+        match self {
+            Self::Unreachable(reason) => format!("the worker cannot be reached: {reason}"),
+            Self::Refused { status, error } => {
+                format!("the worker refused ({status}, {:?})", error.code)
+            }
         }
     }
 

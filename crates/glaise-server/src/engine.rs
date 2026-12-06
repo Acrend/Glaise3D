@@ -49,6 +49,7 @@ async fn turn(app: &Arc<App>) -> store::Result<()> {
     let _turn = app.turn.lock().await;
     refresh_workers(app).await;
     sync_budget(app).await;
+    track_availability(app);
     follow_running_jobs(app)?;
     start_waiting_jobs(app).await
 }
@@ -78,6 +79,7 @@ pub(crate) async fn refresh_workers(app: &App) {
                 entry.status = None;
                 entry.sent_budget = None;
                 entry.sent_hugging_face = None;
+                entry.settings_refused = None;
             }
         });
     }
@@ -106,14 +108,44 @@ async fn sync_budget(app: &App) {
                 Ok(_) => app.registry.update(&entry.name, |entry| {
                     entry.sent_budget = budget;
                     entry.sent_hugging_face = Some(change);
+                    entry.settings_refused = None;
                 }),
                 Err(error) => {
+                    let error = error.without_details();
                     tracing::warn!(worker = %entry.name, %error, "could not configure the worker");
+                    app.registry.update(&entry.name, |entry| {
+                        entry.settings_refused = Some((budget, change));
+                    });
                 }
             }
         }
     }))
     .await;
+}
+
+/// Starts or ends, for each worker, the period during which it cannot take its waiting jobs.
+///
+/// One period covers both ways a worker fails them, so that a worker that alternates between
+/// them is not given a new grace each time: it does not answer, or it answers, is idle, and
+/// refused the settings it must have (the budget and the token) at its last attempt. The period
+/// ends when it is busy with a job or holds the current settings, and also while other
+/// settings are on their way to it.
+fn track_availability(app: &App) {
+    let settings =
+        (app.memory().budget().map(|(budget, _)| budget), app.hugging_face.for_workers().0);
+    for entry in app.registry.entries() {
+        app.registry.update(&entry.name, |entry| {
+            let unavailable = match &entry.status {
+                None => true,
+                Some(status) => !status.busy && entry.settings_refused == Some(settings),
+            };
+            if !unavailable {
+                entry.unavailable_since = None;
+            } else if entry.unavailable_since.is_none() {
+                entry.unavailable_since = Some(Instant::now());
+            }
+        });
+    }
 }
 
 /// Tells every reachable worker about the Hugging Face token right now, busy or not: a download
@@ -131,9 +163,14 @@ pub(crate) async fn send_hugging_face_token(app: &App) {
                 Ok(_) => app.registry.update(&entry.name, |entry| {
                     entry.sent_budget = budget;
                     entry.sent_hugging_face = Some(change);
+                    entry.settings_refused = None;
                 }),
                 Err(error) => {
+                    let error = error.without_details();
                     tracing::warn!(worker = %entry.name, %error, "could not send the token");
+                    app.registry.update(&entry.name, |entry| {
+                        entry.settings_refused = Some((budget, change));
+                    });
                 }
             }
         }
@@ -263,6 +300,7 @@ pub(crate) fn finish(
 // ─── 3. Waiting jobs ─────────────────────────────────────────────────────────
 
 async fn start_waiting_jobs(app: &Arc<App>) -> store::Result<()> {
+    give_up_on_unavailable_workers(app)?;
     let queue = app.store.active()?;
     let slots = |state: JobState| -> Vec<Slot<'_>> {
         let in_state = queue.iter().filter(move |(job, _)| job.state == state);
@@ -278,6 +316,30 @@ async fn start_waiting_jobs(app: &Arc<App>) -> store::Result<()> {
 
     for (job, _lane) in queue.iter().filter(|(job, _)| starting.contains(&job.id.as_str())) {
         start(app, job.clone()).await?;
+    }
+    Ok(())
+}
+
+/// Fails every waiting job whose worker has been unable to take it for longer than the grace of
+/// a running job. The oldest waiting GPU job holds the GPU line until it starts, so such a job
+/// would hold every GPU job behind it for ever. All of them go at once, before the jobs to start
+/// are chosen: a backlog of a dead worker must not drain one job per turn.
+fn give_up_on_unavailable_workers(app: &App) -> store::Result<()> {
+    let grace = app.config.worker_grace();
+    let queued = app.store.active()?.into_iter().filter(|(job, _)| job.state == JobState::Queued);
+    for (mut job, _lane) in queued {
+        let Some(entry) = app.registry.entry(&job.worker) else { continue };
+        if !entry.unavailable_since.is_some_and(|since| since.elapsed() > grace) {
+            continue;
+        }
+        // A fixed text: what a worker answers to its settings may quote the token.
+        let message = if entry.status.is_none() {
+            "its worker stopped answering"
+        } else {
+            "its worker refuses its settings: see the log of the control plane"
+        };
+        let unavailable = ErrorInfo::new(ErrorCode::WorkerUnavailable, message);
+        finish(app, &mut job, JobEvent::Fail, Some(unavailable))?;
     }
     Ok(())
 }

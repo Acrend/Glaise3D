@@ -655,6 +655,8 @@ export const en = {
   cancelledText: 'This job was cancelled.',
   interruptedText: 'The server stopped while this job was running.',
   noErrorDetails: 'The server gave no details.',
+  workerUnavailableText:
+    'Its worker did not answer, or did not take its settings, for too long. Check that it runs, then start the job again.',
 
   // 3D viewer
   viewerTitle: 'Model viewer',
