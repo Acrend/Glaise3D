@@ -124,7 +124,8 @@ export interface paths {
         /**
          * Imports the next items of the library of the prototype: their pictures, 3D models, rigs
          *     and clips become creations of this library, with their files copied. Call it again until
-         *     `remaining` is 0. An item that is already here is never imported twice.
+         *     `remaining` is 0. An item that is already here is never imported twice: batches are imported
+         *     one at a time, and a request sent during another waits until the items of the other are stored.
          */
         post: operations["import"];
         delete?: never;

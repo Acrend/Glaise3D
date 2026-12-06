@@ -73,6 +73,19 @@
     } finally {
       running = false;
       void library.refresh(t('errorLoad'));
+      void recount();
+    }
+  }
+
+  // Another tab may have imported items meanwhile, which this one never counted: the server
+  // knows how many are here.
+  async function recount() {
+    try {
+      const answer = await api.prototypeLibrary(t('prototypeError'));
+      status = answer;
+      if (progress) progress.imported = answer.imported;
+    } catch {
+      // The count of this tab stays: it is only short of what another tab did.
     }
   }
 </script>

@@ -166,6 +166,9 @@ struct Batch {
 
 /// Imports up to `limit` items that are not here yet. Items drawn from another item (pieces,
 /// edits) wait until the others are in, so that they find the item they come from.
+///
+/// The caller holds [`App::importing`]: a second batch waits for it, then finds the items of the
+/// first already in.
 fn import_batch(app: &App, folder: &Path, limit: u32) -> Result<Batch, String> {
     let mut known = app.store.prototype_items().map_err(|error| error.to_string())?;
     let names = items_of(folder).map_err(|error| error.to_string())?;
@@ -239,7 +242,8 @@ pub(crate) async fn status(State(app): State<Arc<App>>) -> Result<Json<Prototype
 
 /// Imports the next items of the library of the prototype: their pictures, 3D models, rigs
 /// and clips become creations of this library, with their files copied. Call it again until
-/// `remaining` is 0. An item that is already here is never imported twice.
+/// `remaining` is 0. An item that is already here is never imported twice: batches are imported
+/// one at a time, and a request sent during another waits until the items of the other are stored.
 #[utoipa::path(
     post, path = "/api/v1/imports/prototype", tag = "library", request_body = ImportPrototype,
     responses(
@@ -259,9 +263,16 @@ pub(crate) async fn import(
         ));
     };
     let limit = request.limit.unwrap_or(DEFAULT_ITEMS).clamp(1, MAX_ITEMS);
+    // Waiting for the batch before this one holds no thread. The guard moves into the copy, so
+    // that the batch keeps it until it is stored even if this client goes away.
+    let one_at_a_time = Arc::clone(&app.importing).lock_owned().await;
     // Copying files takes seconds: it must not hold a thread of the server.
     let worker = Arc::clone(&app);
-    let batch = tokio::task::spawn_blocking(move || import_batch(&worker, &folder, limit)).await;
+    let batch = tokio::task::spawn_blocking(move || {
+        let _one_at_a_time = one_at_a_time;
+        import_batch(&worker, &folder, limit)
+    })
+    .await;
     let batch = batch.map_err(|error| error.to_string()).and_then(|batch| batch);
     let batch = batch.map_err(|error| {
         tracing::error!(%error, "an import of the prototype library failed");
