@@ -198,3 +198,18 @@ def test_a_board_that_is_not_a_picture_is_refused_by_its_name(tmp_path, board):
     (tmp_path / board).write_text("not a picture")
     with pytest.raises(InvalidParams, match="`board`"):
         review_model(tmp_path, board)
+
+
+def test_the_vram_of_the_model_process_is_reported_while_it_runs(tmp_path, teapot):
+    server = FakeServer()
+    free = iter([20000, 8000])
+    worker = JudgeWorker(
+        server=server,
+        find_weights=lambda _job: (tmp_path, tmp_path),
+        free_vram_mb=lambda: next(free),
+    )
+    assert worker.vram_used_mb() == 0
+    review(worker, tmp_path, teapot)
+    assert worker.vram_used_mb() == 12000
+    worker.unload()
+    assert worker.vram_used_mb() == 0

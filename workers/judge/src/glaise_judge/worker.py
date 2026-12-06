@@ -21,7 +21,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from glaise_worker import Job, Model, Result, Worker, task
+from glaise_worker import Job, Model, Result, Worker, gpu, task
 
 from . import criteria, picture, scoring
 from .gemma import GEMMA_12B
@@ -76,10 +76,17 @@ class JudgeWorker(Worker):
     name = "judge"
     models = [spec.model for spec in MODELS.values()]
 
-    def __init__(self, server: Any | None = None, find_weights: Any | None = None) -> None:
+    def __init__(
+        self,
+        server: Any | None = None,
+        find_weights: Any | None = None,
+        free_vram_mb: Any | None = None,
+    ) -> None:
         self.server = server or LlamaServer()
         self._find_weights = find_weights
+        self._free_vram_mb = free_vram_mb or _free_vram_mb
         self._loaded_model: str | None = None
+        self._held_vram_mb = 0
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
@@ -93,8 +100,15 @@ class JudgeWorker(Worker):
         find_weights = self._find_weights or spec.ensure_weights
         model_file, projector_file = find_weights(job)
         job.progress("loading", "Starting the model", fraction=0.3)
+        free_before = self._free_vram_mb()
         self.server.start(model_file, projector_file, job.check, context_tokens=spec.context_tokens)
         self._loaded_model = model.id
+        # The model lives in the llama.cpp process, which this one cannot measure: what the card
+        # lost while it started is the best figure there is. Without it the control plane would
+        # count this model as another program's memory.
+        free_after = self._free_vram_mb()
+        measured = (free_before or 0) - (free_after or 0)
+        self._held_vram_mb = measured if measured > 0 else model.vram_mb
         job.progress("loading", "Model ready", fraction=1.0)
 
     def park(self) -> None:
@@ -104,6 +118,10 @@ class JudgeWorker(Worker):
     def unload(self) -> None:
         self.server.stop()
         self._loaded_model = None
+        self._held_vram_mb = 0
+
+    def vram_used_mb(self) -> int:
+        return self._held_vram_mb if self.server.alive else 0
 
     # ─── The tasks ──────────────────────────────────────────────────────────────────────────────
 
@@ -148,6 +166,11 @@ class JudgeWorker(Worker):
         if params.reference:
             metadata["source_image"] = params.reference
         return job.result(metadata=metadata)
+
+
+def _free_vram_mb() -> int | None:
+    report = gpu.report()
+    return report.vram_free_mb if report else None
 
 
 def _chat_body(
