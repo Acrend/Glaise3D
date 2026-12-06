@@ -146,3 +146,59 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);
 });
+
+test('Export again submits advanced texture and smoothing settings', async ({ page }, testInfo) => {
+  const stage = page.getByRole('region', { name: 'Result' });
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(
+    `An advanced export teapot, ${testInfo.project.name} ${Date.now()}`,
+  );
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  const summary = form.locator('summary').filter({ hasText: 'Advanced' });
+  const textureSize = form.getByLabel('Texture size', { exact: true });
+  const smoothing = form.getByLabel('Smoothing', { exact: true });
+  await expect(summary).toBeVisible();
+  await expect(textureSize).toBeHidden();
+  await form.getByLabel('Export').selectOption('game');
+  await summary.click();
+  await expect(textureSize.locator('option:checked')).toHaveText('Use preset (2,048)');
+  await expect(form.getByLabel('Geometry steps')).toHaveCount(0);
+  await expect(form.getByLabel('Geometry guidance')).toHaveCount(0);
+  await textureSize.selectOption({ label: '1,024' });
+  await smoothing.fill('8');
+  await expect(summary).toContainText('modified');
+
+  await form.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(textureSize.locator('option:checked')).toHaveText('Use preset (2,048)');
+  await expect(smoothing).toHaveValue('0');
+  await expect(summary).not.toContainText('modified');
+  await textureSize.selectOption({ label: '1,024' });
+  await smoothing.fill('8');
+  await summary.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, '40-advanced');
+
+  const submission = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' &&
+      request.url().endsWith('/api/v1/jobs') &&
+      request.postDataJSON().task === 'shape.export',
+  );
+  await form.getByRole('button', { name: 'Export again' }).click();
+  const { params } = (await submission).postDataJSON();
+  expect(params).toMatchObject({ texture_size: 1024, smoothing: 8 });
+
+  await showSceneOnPhone(page);
+  await expect(stage.locator('.stage-state').getByText('3D model export')).toBeVisible();
+  await expect(stage.getByText('3D model ready')).toBeVisible();
+  const card = stage.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText('Texture size', { exact: true })).toBeVisible();
+  await expect(card.getByText('1,024', { exact: true })).toBeVisible();
+  await expect(card.getByText('Smoothing', { exact: true })).toBeVisible();
+  await expect(card.getByText('8', { exact: true })).toBeVisible();
+});

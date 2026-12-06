@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factText, shownFacts } from './facts';
+import { factText, shapeSettingFacts, shownFacts } from './facts';
 
 describe('shownFacts', () => {
   it('leaves out the paths a job started from and keeps the order', () => {
@@ -23,6 +23,8 @@ describe('factText', () => {
   it('separates the thousands of a count, in the language of the interface', () => {
     expect(factText('face_count', 499998, 'en')).toBe('499,998');
     expect(factText('raw_face_count', 1234567, 'fr')).toMatch(/^1\s234\s567$/);
+    expect(factText('texture_size', 1024, 'en')).toBe('1,024');
+    expect(factText('sharpness', 0.35, 'fr')).toBe('0,35');
   });
 
   it('never separates a seed', () => {
@@ -42,5 +44,54 @@ describe('factText', () => {
     expect(factText('preset', 'game', 'en')).toBe('game');
     expect(factText('face_count', 'many', 'en')).toBe('many');
     expect(factText('custom', { a: 1 }, 'en')).toBe('{"a":1}');
+  });
+});
+
+describe('shapeSettingFacts', () => {
+  const neutral = {
+    preset: 'game',
+    texture_size: 2048,
+    smoothing: 0,
+    sharpness: 0,
+    crisp_metal: false
+  };
+
+  it('omits neutral settings and tolerates older results', () => {
+    expect(shapeSettingFacts('shape.export', neutral, {})).toEqual([]);
+    expect(shapeSettingFacts('shape.generate', { preset: 'all_round' }, {})).toEqual([]);
+    expect(shapeSettingFacts('shape.export', undefined, {})).toEqual([]);
+  });
+
+  it('shows the texture size when it was explicitly set or differs from the preset', () => {
+    expect(shapeSettingFacts('shape.export', neutral, { texture_size: 2048 })).toEqual([
+      ['texture_size', 2048]
+    ]);
+    expect(shapeSettingFacts('shape.generate', { ...neutral, texture_size: 1024 }, {})).toEqual([
+      ['texture_size', 1024]
+    ]);
+    expect(shapeSettingFacts('shape.export', { texture_size: 2048 }, { preset: 'game' })).toEqual(
+      []
+    );
+  });
+
+  it('lists modified settings on the identity card and keeps other facts', () => {
+    const metadata = {
+      ...neutral,
+      face_count: 60000,
+      smoothing: 8,
+      sharpness: 0.25,
+      crisp_metal: true
+    };
+    expect(shapeSettingFacts('shape.export', metadata, {})).toEqual([
+      ['smoothing', 8],
+      ['sharpness', 0.25],
+      ['crisp_metal', true]
+    ]);
+    expect(shownFacts(metadata, 'shape.export')).toEqual([
+      ['preset', 'game'],
+      ['face_count', 60000]
+    ]);
+    expect(shapeSettingFacts('assembly.merge', metadata, {})).toEqual([]);
+    expect(shownFacts({ texture_size: 2048 }, 'assembly.merge')).toEqual([['texture_size', 2048]]);
   });
 });

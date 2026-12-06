@@ -42,7 +42,7 @@
 
   let { job }: { job: Job } = $props();
 
-  const facts = $derived(shownFacts(job.result?.metadata));
+  const facts = $derived(shownFacts(job.result?.metadata, job.task));
 
   function factLabel(key: string): string {
     const label = FACT_LABELS[key];

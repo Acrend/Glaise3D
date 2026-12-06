@@ -1,5 +1,7 @@
 <script lang="ts">
   import { formatDuration, formatMebibytes } from '../format';
+  import type { MessageKey } from '../i18n';
+  import { factText, shapeSettingFacts } from '../jobs/facts';
   import { modelUsedBy } from '../jobs/inspect';
   import { lineLicence } from '../jobs/licence';
   import { IMPORT_TASK } from '../jobs/params';
@@ -10,11 +12,21 @@
   import { system } from '../state/system.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
 
+  const SETTING_LABELS = {
+    texture_size: 'metaTextureSize',
+    smoothing: 'modelSmoothing',
+    sharpness: 'modelSharpness',
+    crisp_metal: 'modelCrispMetal'
+  } satisfies Record<string, MessageKey>;
+
   let { job }: { job: Job } = $props();
   const model = $derived(job ? modelUsedBy(job, system.workers) : undefined);
   // The result is as restricted as the strictest model of its line, not only its own.
   const licence = $derived(job ? lineLicence(job, jobs.list, system.workers) : null);
   const measure = $derived(job?.result?.measure);
+  const shapeSettings = $derived(
+    job ? shapeSettingFacts(job.task, job.result?.metadata, job.params) : []
+  );
 
   const units = $derived({ mebibyte: t('unitMebibyte'), gibibyte: t('unitGibibyte') });
 </script>
@@ -62,6 +74,15 @@
               <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
             {/if}
           </dd>
+        </dl>
+      {/if}
+
+      {#if shapeSettings.length}
+        <dl class="facts">
+          {#each shapeSettings as [key, value] (key)}
+            <dt>{t(SETTING_LABELS[key])}</dt>
+            <dd>{value === true ? t('yes') : factText(key, value, language.current)}</dd>
+          {/each}
         </dl>
       {/if}
 
