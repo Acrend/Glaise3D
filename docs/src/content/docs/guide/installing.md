@@ -55,7 +55,9 @@ building. The first build takes a few minutes. Then open <http://localhost:7900>
 `compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2
 klein 4B for pictures, TRELLIS.2 4B for 3D models, Qwen3.5 9B in llama.cpp for reviews,
 SkinTokens for rigs, UniMate for animations) and adds the assembly worker, which needs no model
-and no GPU. It reserves the GPU for the workers and gives them a volume for the models.
+and no GPU. The image worker also offers, from the Models window, FLUX 3 Klein (FLUX Kommunity
+License, conditions apply), Qwen-Image 2.1 Turbo (Qwen Research License, forbidden for commercial
+use, so the interface asks for consent) and lighter versions of them. It reserves the GPU for the workers and gives them a volume for the models.
 
 Released images (once published):
 
@@ -132,7 +134,7 @@ job needs it, into the `models` volume; later starts reuse it.
 
 | First use of | Download | Model | Licence | Commercial use |
 | --- | --- | --- | --- | --- |
-| A picture | about 16 GB | FLUX.2 klein 4B | Apache-2.0 | allowed |
+| A picture | about 16 GB | FLUX.2 klein 4B (the default) | Apache-2.0 | allowed |
 | A 3D model | about 16 GB | TRELLIS.2 4B | MIT, with DINOv3 under the DINOv3 License | conditions apply |
 | A review | about 10 GB | Qwen3.5 9B (8-bit) | Apache-2.0 | allowed |
 | A rig | about 2 GB | SkinTokens | MIT | allowed |
