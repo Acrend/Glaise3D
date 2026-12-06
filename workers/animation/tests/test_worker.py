@@ -10,7 +10,7 @@ from rigs import write_rig
 
 from glaise_animation.measures import clip_score
 from glaise_animation.weights import Weights
-from glaise_animation.worker import AnimationParams, AnimationWorker
+from glaise_animation.worker import MAX_SEED, AnimationParams, AnimationWorker
 from glaise_worker import Cancelled, InvalidParams, ModelMissing
 from glaise_worker.engine import Engine
 from glaise_worker.params import parse
@@ -122,6 +122,13 @@ def test_a_stuck_movement_is_drawn_again_with_a_stronger_guidance(tmp_path, rig)
     meta = result.metadata
     assert meta["tries"] == 2
     assert meta["measures"]["amplitude"] > 0.08
+
+
+def test_the_second_batch_keeps_its_seed_in_the_range_unimate_takes(tmp_path, rig):
+    tool = FakeTool(clips=[[{"sway": 0.02}], [{"sway": 0.6}]])
+    animate(make_worker(tool), tmp_path, rig, prompt="dances", seed=MAX_SEED)
+    seeds = [int(c[5]) for c in tool.commands if c[0] == "sample"]
+    assert seeds == [MAX_SEED, 0]
 
 
 def test_no_second_batch_when_the_sentence_asks_for_stillness(tmp_path, rig):
