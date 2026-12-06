@@ -43,7 +43,9 @@ pub struct ServeConfig {
     #[arg(long, env = "GLAISE_POLL_MS", default_value_t = 500)]
     pub poll_ms: u64,
 
-    /// How long a silent worker is waited for before its running job is declared failed, in seconds.
+    /// How long a worker is waited for, in seconds, before its jobs fail: a running job when the
+    /// worker is silent, a waiting job when it is silent or keeps refusing its settings (budget
+    /// and token) while idle.
     #[arg(long, env = "GLAISE_WORKER_GRACE_S", default_value_t = 30)]
     pub worker_grace_s: u64,
 

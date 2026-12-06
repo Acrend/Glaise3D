@@ -73,11 +73,16 @@ a refused download) or set `HF_TOKEN`, see [Installing](installing.md).
 ## A worker shows as unreachable
 
 **What you see:** the pill of a worker at the top says "unreachable", the interface says
-"Connection to the server lost. Trying again…" when it is the server itself, or a job fails with
-"its worker stopped answering" or "the worker was probably restarted".
+"Connection to the server lost. Trying again…" when it is the server itself, or a job fails
+because its worker did not answer or did not take its settings ("its worker stopped answering",
+"its worker refuses its settings" or "the worker was probably restarted" in the API).
 
-**Why:** the control plane polls its workers. After thirty seconds of silence, the job of that
-worker fails.
+**Why:** the control plane polls its workers, thirty seconds of grace by default
+(`GLAISE_WORKER_GRACE_S`). A running job fails when its worker has been silent for longer. A
+waiting job fails when its worker has been silent, or idle and refusing the memory budget and
+the Hugging Face token it is sent, for longer: otherwise it would hold the jobs behind it, which
+then go on. The log of the control plane (`docker compose logs glaise`) says why a worker refused
+its settings.
 
 **What to do:** wait a moment, then `docker compose logs <worker>` to see whether it crashed (for
 example for lack of memory) and `docker compose ps` to see whether it runs. Start again the job

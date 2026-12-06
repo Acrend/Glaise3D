@@ -78,11 +78,16 @@ voyez l'[installation](installing.md).
 
 **Ce que vous voyez :** la pastille d'un worker en haut dit « injoignable », l'interface dit
 « Connexion au serveur perdue. Nouvelle tentative… » quand c'est le serveur lui-même, ou une
-tâche échoue avec « its worker stopped answering » ou « the worker was probably restarted » (en
-anglais).
+tâche échoue parce que son worker n'a pas répondu ou n'a pas pris ses réglages (« its worker
+stopped answering », « its worker refuses its settings » ou « the worker was probably restarted »
+dans l'API, en anglais).
 
-**Pourquoi :** le plan de contrôle interroge ses workers. Après trente secondes de silence, la
-tâche de ce worker échoue.
+**Pourquoi :** le plan de contrôle interroge ses workers, avec un délai de grâce de trente
+secondes par défaut (`GLAISE_WORKER_GRACE_S`). Une tâche en cours échoue quand son worker s'est tu
+plus longtemps. Une tâche en attente échoue quand son worker s'est tu, ou est resté inactif en
+refusant le budget de mémoire et le jeton Hugging Face qu'il lui envoie, plus longtemps : sinon
+elle retiendrait les tâches derrière elle, qui avancent alors. Le journal du plan de contrôle
+(`docker compose logs glaise`) dit pourquoi un worker a refusé ses réglages.
 
 **Que faire :** attendez un instant, puis `docker compose logs <worker>` pour voir s'il a planté
 (par exemple faute de mémoire) et `docker compose ps` pour voir s'il tourne. Relancez la tâche

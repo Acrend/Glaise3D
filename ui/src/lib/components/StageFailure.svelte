@@ -22,7 +22,10 @@
   <div class="failure">
     <p>{summary}</p>
     {#if job.error}
-      <p class="message">{job.error.message}</p>
+      <!-- The server's text is English; this failure has a message in every language. -->
+      <p class="message">
+        {job.error.code === 'worker_unavailable' ? t('workerUnavailableText') : job.error.message}
+      </p>
     {:else if job.state !== 'cancelled'}
       <p class="hint">{t('noErrorDetails')}</p>
     {/if}

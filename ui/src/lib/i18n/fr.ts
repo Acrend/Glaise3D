@@ -678,6 +678,8 @@ const fr: Messages = {
   cancelledText: 'Ce travail a été annulé.',
   interruptedText: 'Le serveur s’est arrêté pendant l’exécution de ce travail.',
   noErrorDetails: 'Le serveur n’a donné aucun détail.',
+  workerUnavailableText:
+    'Son worker n’a pas répondu, ou n’a pas pris ses réglages, trop longtemps. Vérifiez qu’il tourne, puis relancez le travail.',
 
   // Facts recorded with a result (`result.metadata`); other keys are shown as received
   metaSeed: 'Graine',

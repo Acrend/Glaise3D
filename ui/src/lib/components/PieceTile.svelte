@@ -70,7 +70,9 @@
   <button
     type="button"
     class="piece-open"
-    title={active.error?.message ?? [label, piece.designation, status].filter(Boolean).join(' · ')}
+    title={active.error?.code === 'worker_unavailable'
+      ? t('workerUnavailableText')
+      : (active.error?.message ?? [label, piece.designation, status].filter(Boolean).join(' · '))}
     onclick={() => jobs.select(piece.shape?.id ?? piece.picture.id)}
   >
     <span class="piece-thumb">
