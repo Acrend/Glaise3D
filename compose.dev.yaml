@@ -44,6 +44,17 @@ services:
       CARGO_HOME: /repo/data/cache/cargo
       CARGO_TERM_COLOR: always
 
+  # A bare Alpine system for `task test:archive`: no glibc and nothing installed, so the Linux
+  # archive is tried as on a machine that has never seen Glaise3D. Runs as root, like a fresh
+  # container, and reads the archive from data/dist.
+  archive-test:
+    image: alpine:3.25
+    profiles: [tools]
+    working_dir: /repo
+    volumes:
+      - ./data/dist:/dist:ro,z
+      - ./scripts:/scripts:ro,z
+
   # Python for the worker SDK: `task lint:python`, `task test:python`. The uv cache, the Python
   # interpreters it downloads and the virtual environments (one per task, set by the Taskfile) live
   # under data/cache, never in the sources.

@@ -194,6 +194,17 @@ tasks:
     cmds: ["scripts/check-conventional-title.sh {{.CLI_ARGS}}"]
     silent: true
 
+  # ─── Packages ─────────────────────────────────────────────────────────────
+  package:linux:
+    desc: Build the Linux archive (control plane, interface, demo) for this machine's architecture into data/dist/
+    cmds:
+      - mkdir -p data/dist
+      - docker build --file docker/archive.Dockerfile --target archive --output type=local,dest=data/dist .
+
+  test:archive:
+    desc: Unpack the Linux archive in a bare Alpine container, start the demo and check it (run task package:linux first)
+    cmds: ["{{.RUN}} archive-test sh /scripts/archive-smoke.sh /dist"]
+
   # ─── Tests ───────────────────────────────────────────────────────────────
   test:rust:
     desc: Unit and integration tests of the Rust workspace (the control plane against simulated workers)
@@ -283,6 +294,8 @@ tasks:
       - task: docs:build
       - task: test:site
       - task: test:app
+      - task: package:linux
+      - task: test:archive
 
   clean:
     desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
