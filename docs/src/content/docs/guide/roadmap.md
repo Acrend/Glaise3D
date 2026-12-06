@@ -125,6 +125,22 @@ After 1.0.0: installable packages for Linux, Windows and macOS. Their form is de
 [left open](../decisions/0014-desktop-packaging-stays-open.md) until the application runs well in
 containers.
 
+Candidates looked at and not started, none of them decided:
+
+- **Denser meshes without a UV layout.** Above four million triangles the UV layout is what
+  takes the time (seven minutes of an eight-minute export). A mesh that dense can carry its
+  colours on its vertices, with no layout at all: a way to export the raw surface (10 to 24
+  million triangles) for printing or sculpting.
+- **A refinement of the geometry** with [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3)
+  (MIT code), which takes a coarse mesh such as ours and answers a mesh of two to five million
+  triangles, without textures. It would take the place of the relief refinement the prototype
+  tried. Its needs on a consumer card are not measured here.
+- **Textures painted again from every side** with [UltraTex](https://github.com/yiboz2001/UltraTex)
+  (MIT code), which paints six views at 2048 from the source picture: an answer to textures that
+  are soft on the sides and the back. It builds on FLUX models whose licences forbid commercial
+  use, so it would be offered as the animation model is: downloaded only when the user agrees.
+- **WebP textures**, the last advanced option of the prototype that is not back.
+
 ## How versions move
 
 Version numbers are computed from the pull requests merged since the last release, following

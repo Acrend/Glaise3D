@@ -134,6 +134,24 @@ Après la 1.0.0 : des paquets installables pour Linux, Windows et macOS. Leur fo
 volontairement [laissée ouverte](../../decisions/0014-desktop-packaging-stays-open.md) tant que
 l'application ne tourne pas bien en conteneurs.
 
+Pistes regardées et pas commencées, aucune n'est décidée :
+
+- **Des maillages plus denses sans dépliage UV.** Au-dessus de quatre millions de triangles,
+  c'est le dépliage UV qui prend le temps (sept minutes d'un export de huit). Un maillage aussi
+  dense peut porter ses couleurs sur ses sommets, sans aucun dépliage : une façon d'exporter la
+  surface brute (10 à 24 millions de triangles) pour l'impression ou la sculpture.
+- **Un affinage de la géométrie** avec
+  [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3) (code MIT), qui prend un maillage
+  grossier comme le nôtre et rend un maillage de deux à cinq millions de triangles, sans
+  textures. Il prendrait la place de l'affinage du relief essayé par le prototype. Ses besoins
+  sur une carte grand public ne sont pas mesurés ici.
+- **Des textures repeintes de tous les côtés** avec
+  [UltraTex](https://github.com/yiboz2001/UltraTex) (code MIT), qui peint six vues en 2048 à
+  partir de l'image source : une réponse aux textures molles sur les côtés et le dos. Il
+  s'appuie sur des modèles FLUX dont les licences interdisent l'usage commercial : il serait
+  donc proposé comme le modèle d'animation, téléchargé seulement si l'utilisateur l'accepte.
+- **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
+
 ## Comment les versions avancent
 
 Les numéros de version sont calculés à partir des pull requests fusionnées depuis la dernière
