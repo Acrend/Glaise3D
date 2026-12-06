@@ -21,8 +21,8 @@ use glaise_core::schedule::{Slot, next_to_start};
 use glaise_protocol::api::{Event, Job, JobState, WorkerInfo};
 use glaise_protocol::common::{ErrorCode, ErrorInfo, Lane, Progress, TimestampMs};
 use glaise_protocol::worker::{
-    ModelDescriptor, PROTOCOL, RunRequest, TaskDescriptor, WorkerJobKind, WorkerJobState,
-    WorkerManifest, WorkerStatus,
+    ModelDescriptor, PROTOCOL, RunRequest, TaskDescriptor, WorkerJob, WorkerJobKind,
+    WorkerJobState, WorkerManifest, WorkerStatus,
 };
 
 use crate::app::App;
@@ -70,6 +70,9 @@ pub(crate) async fn refresh_workers(app: &App) {
                 entry.manifest = Some(manifest);
                 entry.status = Some(status);
                 entry.unreachable_since = None;
+                // This status says whether the worker took the run: the job is adopted or sent
+                // again in this turn.
+                entry.unanswered_run = None;
             }
             Err(error) => {
                 if entry.unreachable_since.is_none() {
@@ -220,8 +223,10 @@ fn without_jobs(mut workers: Vec<WorkerInfo>) -> Vec<WorkerInfo> {
 // ─── 2. Running jobs ─────────────────────────────────────────────────────────
 
 fn follow_running_jobs(app: &App) -> store::Result<()> {
-    let running = app.store.active()?.into_iter().filter(|(job, _)| job.state == JobState::Running);
-    for (mut job, _lane) in running {
+    for (mut job, _lane) in app.store.active()? {
+        if job.state == JobState::Queued && !adopt(app, &mut job)? {
+            continue;
+        }
         let Some(entry) = app.registry.entry(&job.worker) else {
             let gone =
                 ErrorInfo::new(ErrorCode::WorkerUnavailable, "its worker is no longer configured");
@@ -272,6 +277,52 @@ fn follow_running_jobs(app: &App) -> store::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Takes as started a queued job that its worker reports.
+///
+/// The worker accepted it, but its answer to `POST /v1/run` came after the timeout, so the job
+/// stayed queued. Sending it again would run it twice over the same folder, and cancelling it
+/// as a queued job would leave the worker running it outside the memory plan. From now on it
+/// is followed like any running job, in the same turn.
+fn adopt(app: &App, job: &mut Job) -> store::Result<bool> {
+    let Some(entry) = app.registry.entry(&job.worker) else { return Ok(false) };
+    let Some(reported) = reported_run(&entry, &job.id) else { return Ok(false) };
+    let Ok(state) = transition(job.state, JobEvent::Start) else { return Ok(false) };
+    tracing::info!(job = %job.id, worker = %entry.name, "the worker runs a job it was sent before its answer came: adopted");
+    job.state = state;
+    job.started_at = Some(reported.started_at);
+    job.progress = Some(reported.progress.clone());
+    app.registry.update(&entry.name, |entry| entry.last_used = reported.started_at);
+    app.record(job)?;
+    Ok(true)
+}
+
+/// Settles a queued job whose run got no answer, before it is cancelled: asks the workers
+/// again and adopts the job if its worker took it. `false` when the worker still cannot say, so
+/// that the job may be running there.
+pub(crate) async fn settle_unanswered_run(app: &App, job: &mut Job) -> store::Result<bool> {
+    if job.state != JobState::Queued || !run_unanswered(app, job) {
+        return Ok(true);
+    }
+    refresh_workers(app).await;
+    if run_unanswered(app, job) {
+        return Ok(false);
+    }
+    adopt(app, job)?;
+    Ok(true)
+}
+
+fn run_unanswered(app: &App, job: &Job) -> bool {
+    app.registry
+        .entry(&job.worker)
+        .is_some_and(|entry| entry.unanswered_run.as_deref() == Some(job.id.as_str()))
+}
+
+/// The run of job `id`, when the last status of the worker reports it.
+fn reported_run<'a>(entry: &'a Entry, id: &str) -> Option<&'a WorkerJob> {
+    let reported = entry.status.as_ref()?.job.as_ref()?;
+    (reported.id == id && reported.kind == WorkerJobKind::Run).then_some(reported)
 }
 
 /// Moves a job to a final state and records it.
@@ -391,7 +442,12 @@ async fn start(app: &Arc<App>, mut job: Job) -> store::Result<()> {
             app.registry.update(&entry.name, |entry| entry.last_used = now);
             app.record(&job)
         }
-        Err(error) if error.is_busy() || matches!(error, WorkerError::Unreachable(_)) => Ok(()),
+        Err(error) if error.is_busy() => Ok(()),
+        // No answer: the worker may have taken the job all the same. The next status says.
+        Err(WorkerError::Unreachable(_)) => {
+            app.registry.update(&entry.name, |entry| entry.unanswered_run = Some(job.id.clone()));
+            Ok(())
+        }
         Err(refusal) => finish(app, &mut job, JobEvent::Fail, Some(refusal.info())),
     }
 }

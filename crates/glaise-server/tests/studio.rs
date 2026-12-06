@@ -4,6 +4,8 @@
 //! database in a temporary data directory and workers reached over HTTP. Only the models are
 //! simulated, by the mock worker. Tests wait by polling, never by sleeping a fixed time.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
@@ -1368,6 +1370,121 @@ async fn a_queued_job_of_a_worker_that_refuses_its_settings_fails_without_quotin
     assert!(message.contains("refuses its settings") && !message.contains("hf_"), "{message}");
     let behind = studio.wait_for_end(&behind.id).await;
     assert_eq!(behind.state, JobState::Succeeded, "{behind:#?}");
+}
+
+/// What a worker behind [`late_to_answer_runs`] was asked.
+#[derive(Default)]
+struct Asked {
+    runs: AtomicUsize,
+    cancels: AtomicUsize,
+}
+
+/// A worker in front of `target` that passes every request on, but answers a run only six
+/// seconds after the worker took it: later than the control plane waits. Counts the runs and
+/// the cancellations.
+async fn late_to_answer_runs(target: String) -> (String, Arc<Asked>) {
+    use axum::body::Bytes;
+    use axum::http::{Method, Uri};
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a worker");
+    let url = format!("http://{}", listener.local_addr().expect("worker address"));
+    let asked = Arc::new(Asked::default());
+    let (http, counted) = (reqwest::Client::new(), Arc::clone(&asked));
+    let pass_on = move |method: Method, uri: Uri, body: Bytes| {
+        let (http, target, asked) = (http.clone(), target.clone(), Arc::clone(&counted));
+        async move {
+            let run = method == Method::POST && uri.path() == "/v1/run";
+            if method == Method::POST && uri.path() == "/v1/cancel" {
+                asked.cancels.fetch_add(1, Ordering::SeqCst);
+            }
+            let request = http.request(method, format!("{target}{uri}")).body(body);
+            let response = request.header("content-type", "application/json").send().await;
+            let response = response.expect("the worker behind answers");
+            let (status, body) = (response.status(), response.bytes().await.expect("a body"));
+            if run {
+                asked.runs.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_secs(6)).await;
+            }
+            (status, body)
+        }
+    };
+    let router = axum::Router::new().fallback(pass_on);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (url, asked)
+}
+
+/// A studio whose image worker, of `speed`, answers its runs too late.
+async fn studio_with_a_late_image_worker(speed: f32) -> (Studio, Arc<Asked>) {
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let image = start_worker(ProfileKind::Image, &data_dir, speed).await;
+    let (image_url, asked) = late_to_answer_runs(image).await;
+    let mut studio = Studio {
+        image_url,
+        shape_url: start_worker(ProfileKind::Shape, &data_dir, FAST).await,
+        judge_url: start_worker(ProfileKind::Judge, &data_dir, FAST).await,
+        rig_url: start_worker(ProfileKind::Rig, &data_dir, FAST).await,
+        animation_url: start_worker(ProfileKind::Animation, &data_dir, FAST).await,
+        assembly_url: start_worker(ProfileKind::Assembly, &data_dir, FAST).await,
+        data_dir,
+        http: reqwest::Client::new(),
+        plane: None,
+    };
+    studio.start_plane(TEST_BUDGET).await;
+    (studio, asked)
+}
+
+/// Waits until the worker behind has been asked to run a job: its answer is now held.
+async fn wait_for_a_run(asked: &Asked) {
+    let started = Instant::now();
+    while asked.runs.load(Ordering::SeqCst) == 0 {
+        assert!(started.elapsed() < PATIENCE, "the worker was never asked to run the job");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_job_whose_run_was_answered_too_late_is_adopted_not_sent_again() {
+    let (studio, asked) = studio_with_a_late_image_worker(FAST).await;
+
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_end(&picture.id).await;
+    assert_eq!(picture.state, JobState::Succeeded, "{picture:#?}");
+    assert!(picture.result.is_some());
+    assert_eq!(asked.runs.load(Ordering::SeqCst), 1, "the worker was asked to run the job once");
+}
+
+#[tokio::test]
+async fn a_job_cancelled_while_its_run_is_unanswered_is_cancelled_at_the_worker() {
+    // Slow enough that the job still runs when the answer to its run is given up on.
+    let (studio, asked) = studio_with_a_late_image_worker(1.0).await;
+
+    let picture = studio.create("image.generate", image_params()).await;
+    wait_for_a_run(&asked).await;
+    // Waits for the turn that sent the run, then must find the job at the worker.
+    let (status, body) = studio.cancel(&picture.id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer: Job = serde_json::from_value(body).unwrap();
+    assert_eq!(answer.state, JobState::Running, "the worker took it: {answer:#?}");
+
+    let picture = studio.wait_for_end(&picture.id).await;
+    assert_eq!(picture.state, JobState::Cancelled, "{picture:#?}");
+    assert_eq!(asked.cancels.load(Ordering::SeqCst), 1, "the worker was told to cancel");
+    assert_eq!(asked.runs.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn no_download_replaces_a_run_whose_answer_is_unanswered() {
+    let (studio, asked) = studio_with_a_late_image_worker(FAST).await;
+
+    let picture = studio.create("image.generate", image_params()).await;
+    wait_for_a_run(&asked).await;
+    // The worker ended the run, but its last status read predates it and looks idle.
+    let download = "/api/v1/models/flux-2-klein-4b-nf4/download";
+    let (status, body) = studio.manage(reqwest::Method::POST, download).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    let picture = studio.wait_for_end(&picture.id).await;
+    assert_eq!(picture.state, JobState::Succeeded, "{picture:#?}");
+    assert_eq!(asked.runs.load(Ordering::SeqCst), 1, "the worker was asked to run the job once");
 }
 
 #[tokio::test]

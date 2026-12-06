@@ -185,7 +185,8 @@ export interface paths {
         put?: never;
         /**
          * Cancels a job. A queued job is cancelled at once; a running one at its worker's next
-         *     checkpoint, so the answer may still say `running`.
+         *     checkpoint, so the answer may still say `running`. A job last seen `queued` may turn out to
+         *     have been taken by its worker already: it is then cancelled as a running one.
          */
         post: operations["cancel_job"];
         delete?: never;
@@ -1299,7 +1300,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The worker running the job could not be told */
+            /** @description The worker running the job could not be told, or the worker of a queued job may already run it and does not answer */
             502: {
                 headers: {
                     [name: string]: unknown;

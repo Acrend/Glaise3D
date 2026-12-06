@@ -38,6 +38,10 @@ pub struct Entry {
     /// Since when it has been unable to take its waiting jobs without a break: silent, or idle
     /// and refusing the current settings. Absent while it can, or is busy with a job.
     pub unavailable_since: Option<Instant>,
+    /// The job whose `POST /v1/run` got no answer, until a status read since says whether the
+    /// worker took it. Meanwhile the job may be running there: it is not cancelled as a queued
+    /// job, and no download or memory move is sent that could replace its result.
+    pub unanswered_run: Option<String>,
 }
 
 impl Entry {
@@ -79,6 +83,7 @@ impl Registry {
                 sent_hugging_face: None,
                 settings_refused: None,
                 unavailable_since: None,
+                unanswered_run: None,
             })
             .collect();
         Self { entries: RwLock::new(entries) }
