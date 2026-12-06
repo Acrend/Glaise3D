@@ -95,6 +95,21 @@ describe('a request refused for want of a session', () => {
   });
 });
 
+describe('api.deleteJob', () => {
+  it('says in the language of the interface why a job at work keeps it', async () => {
+    const AT_WORK = 'A job reads this result.';
+    answer(apiError(409, 'conflict', 'this job, one made from it, or one that reads its files'));
+    await expect(api.deleteJob('picture', FAILURE, AT_WORK)).rejects.toEqual(
+      new ApiRequestError(AT_WORK)
+    );
+    answer(apiError(404, 'not_found', 'no such job'));
+    await expect(api.deleteJob('picture', FAILURE, AT_WORK)).rejects.toThrow('no such job');
+    const fetch = answer(Response.json({ jobs: ['picture'] }));
+    expect(await api.deleteJob('picture', FAILURE, AT_WORK)).toEqual(['picture']);
+    expect(fetch).toHaveBeenCalledWith('/api/v1/jobs/picture', { method: 'DELETE' });
+  });
+});
+
 describe('retryAfterSeconds', () => {
   it('reads whole seconds and falls back to the window of ten minutes', () => {
     expect(retryAfterSeconds('75')).toBe(75);

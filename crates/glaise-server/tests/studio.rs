@@ -38,6 +38,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// One control plane, running until [`Plane::stop`].
 struct Plane {
     base: String,
+    app: std::sync::Arc<App>,
     stop: oneshot::Sender<()>,
     task: JoinHandle<anyhow::Result<()>>,
 }
@@ -124,10 +125,10 @@ impl Studio {
         };
         let app = App::new(config).expect("start the control plane");
         let (stop, stopped) = oneshot::channel();
-        let task = tokio::spawn(serve(app, listener, async move {
+        let task = tokio::spawn(serve(app.clone(), listener, async move {
             let _ = stopped.await;
         }));
-        self.plane = Some(Plane { base: format!("http://{address}"), stop, task });
+        self.plane = Some(Plane { base: format!("http://{address}"), app, stop, task });
 
         let started = Instant::now();
         loop {
@@ -1367,6 +1368,40 @@ async fn a_queued_job_of_a_worker_that_refuses_its_settings_fails_without_quotin
     assert!(message.contains("refuses its settings") && !message.contains("hf_"), "{message}");
     let behind = studio.wait_for_end(&behind.id).await;
     assert_eq!(behind.state, JobState::Succeeded, "{behind:#?}");
+}
+
+#[tokio::test]
+async fn a_picture_is_not_deleted_while_an_edit_of_it_waits() {
+    let studio = Studio::start(SLOW, TEST_BUDGET).await;
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_state(&picture.id, JobState::Succeeded).await;
+
+    // A slow job in front keeps the edit waiting. The edit is a creation of its own.
+    let _front = studio.create("image.generate", image_params()).await;
+    let edit = json!({ "image": artefact_path(&picture), "instruction": "no hat" });
+    let edit = studio.create("image.edit", edit).await;
+    assert_eq!(edit.source.as_deref(), Some(picture.id.as_str()));
+
+    let (status, body) = studio.delete(&picture.id).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let edit = studio.wait_for_end(&edit.id).await;
+    assert_eq!(edit.state, JobState::Succeeded, "{edit:#?}");
+    let (status, body) = studio.delete(&picture.id).await;
+    assert_eq!(status, StatusCode::OK, "once the edit has ended: {body}");
+}
+
+#[tokio::test]
+async fn a_deletion_does_not_wait_for_the_turn_of_the_engine() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+    let picture = studio.create("image.generate", image_params()).await;
+    let picture = studio.wait_for_state(&picture.id, JobState::Succeeded).await;
+
+    // The engine's turn waits for the workers, which may take seconds to answer.
+    let plane = studio.plane.as_ref().expect("a control plane");
+    let _turn = plane.app.turn.lock().await;
+    let deleted = tokio::time::timeout(Duration::from_secs(5), studio.delete(&picture.id)).await;
+    let (status, body) = deleted.expect("the deletion answered while the turn was held");
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[tokio::test]

@@ -164,7 +164,8 @@ export interface paths {
         /**
          * Deletes a job, every job made from it, and their files. Deleting the first job of a
          *     creation deletes the creation.
-         * @description Refused while one of those jobs is queued or running: cancel it first.
+         * @description Refused while one of those jobs is queued or running, or while a job that reads one of their
+         *     files is (an edit of a picture, for example): cancel it first, or let it end.
          */
         delete: operations["delete_job"];
         options?: never;
@@ -1249,7 +1250,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A job of the line is queued or running */
+            /** @description A job of the line, or a job that reads one of its files, is queued or running */
             409: {
                 headers: {
                     [name: string]: unknown;

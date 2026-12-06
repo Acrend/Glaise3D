@@ -206,7 +206,10 @@ sont tirés.
 - **Faire relire les images sans note** relit les images affichées qui n'en ont pas encore
   (douze au plus).
 - **Supprimer la création** supprime un résultat et ses fichiers ; la question liste les
-  résultats qui en sont tirés et qui partent avec.
+  résultats qui en sont tirés et qui partent avec. Elle est refusée tant qu'un travail qui en
+  est tiré, ou qui lit ses fichiers (une retouche de l'image, une pièce en cours d'assemblage,
+  une relecture prévue dans une chaîne), attend ou tourne : annulez ce travail ou laissez-le
+  finir d'abord.
 
 **Comparer** montre deux modèles d'une création côte à côte, caméras liées (**Modèle de gauche**
 et **Modèle de droite**) ; **Quitter** revient en arrière.

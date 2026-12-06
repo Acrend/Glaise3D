@@ -38,6 +38,10 @@ pub struct App {
     /// Held by whoever changes jobs, so that the engine and a request handler never decide the
     /// fate of the same job at the same time.
     pub turn: Mutex<()>,
+    /// Held while a job that ended is recorded and the jobs that follow it are created, and while
+    /// a line is deleted: a deletion between the two would take the files the followers read.
+    /// Only the store is used under it, never a worker, so a deletion never waits for one.
+    handoff: std::sync::Mutex<()>,
     /// The workers that were asked to park or unload their model and have not answered yet.
     pub moving_models: InFlight,
     /// The access gate: whether a token is required, the sessions it gave.
@@ -94,6 +98,7 @@ impl App {
             events: broadcast::channel(EVENT_BACKLOG).0,
             wake: Notify::new(),
             turn: Mutex::new(()),
+            handoff: std::sync::Mutex::default(),
             moving_models: InFlight::default(),
             access: Access::new(gate),
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
@@ -101,6 +106,10 @@ impl App {
             store,
             config,
         }))
+    }
+
+    pub(crate) fn handoff(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.handoff.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(crate) fn memory(&self) -> std::sync::MutexGuard<'_, Memory> {

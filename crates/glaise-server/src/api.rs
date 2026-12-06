@@ -238,13 +238,14 @@ async fn get_job(
 /// Deletes a job, every job made from it, and their files. Deleting the first job of a
 /// creation deletes the creation.
 ///
-/// Refused while one of those jobs is queued or running: cancel it first.
+/// Refused while one of those jobs is queued or running, or while a job that reads one of their
+/// files is (an edit of a picture, for example): cancel it first, or let it end.
 #[utoipa::path(
     delete, path = "/api/v1/jobs/{id}", tag = "jobs", params(("id" = String, Path, description = "Job identifier")),
     responses(
         (status = 200, body = Deleted),
         (status = 404, body = ApiError),
-        (status = 409, body = ApiError, description = "A job of the line is queued or running")
+        (status = 409, body = ApiError, description = "A job of the line, or a job that reads one of its files, is queued or running")
     )
 )]
 async fn delete_job(
@@ -253,7 +254,13 @@ async fn delete_job(
 ) -> Result<Json<Deleted>, Failure> {
     // The records go first, in one step of the store: a folder that could not be removed is only
     // lost space, while a record without its files would be a result that cannot be opened.
-    let jobs = match app.store.delete_line(&id)? {
+    // It never falls between the end of a job and the creation of the steps that follow it,
+    // which read its files (see `App::handoff`).
+    let deletion = {
+        let _handoff = app.handoff();
+        app.store.delete_line(&id)?
+    };
+    let jobs = match deletion {
         LineDeletion::Deleted(jobs) => jobs,
         LineDeletion::Missing => {
             return Err(Failure::new(StatusCode::NOT_FOUND, ErrorCode::NotFound, "no such job"));
@@ -262,7 +269,8 @@ async fn delete_job(
             return Err(Failure::new(
                 StatusCode::CONFLICT,
                 ErrorCode::Conflict,
-                "this job or one made from it is queued or running: cancel it first",
+                "this job, one made from it, or one that reads its files is queued or running: \
+                 cancel it first, or let it end",
             ));
         }
     };

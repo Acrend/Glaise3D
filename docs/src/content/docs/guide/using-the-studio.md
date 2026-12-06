@@ -196,7 +196,9 @@ The **Library** keeps every creation: a picture with the models, rigs and clips 
 - **Review the pictures without a mark** reviews the pictures shown that have none yet (twelve
   at most).
 - **Delete creation** deletes a result and its files; the question lists the results made from
-  it that go with it.
+  it that go with it. It is refused while a job made from it, or a job that reads its files (an
+  edit of the picture, a piece being merged, a review planned in a chain), waits or runs:
+  cancel that job or let it end first.
 
 **Compare** shows two models of a creation side by side with linked cameras (**Left model** and
 **Right model**); **Exit comparison** goes back.
