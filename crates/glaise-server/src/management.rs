@@ -42,7 +42,10 @@ pub(crate) fn system_info(app: &App) -> SystemInfo {
 /// Save the user's budget, or forget it and observe the machine again.
 #[utoipa::path(
     put, path = "/api/v1/system/budget", tag = "system", request_body = ChooseBudget,
-    responses((status = 200, body = SystemInfo))
+    responses(
+        (status = 200, body = SystemInfo),
+        (status = 500, description = "The choice could not be stored", body = ApiError),
+    )
 )]
 pub(crate) async fn choose_budget(
     State(app): State<Arc<App>>,
@@ -68,6 +71,9 @@ pub(crate) async fn choose_budget(
 }
 
 /// Move an idle worker's model from VRAM to RAM.
+///
+/// An error answer of the worker is passed on with its status and its message; a `409` of the
+/// worker is answered with the code `busy`.
 #[utoipa::path(
     post, path = "/api/v1/workers/{name}/park", tag = "system",
     params(("name" = String, Path, description = "Worker name")),
@@ -75,6 +81,10 @@ pub(crate) async fn choose_budget(
         (status = 200, body = WorkerInfo),
         (status = 404, description = "Unknown worker", body = ApiError),
         (status = 409, description = "The worker is busy", body = ApiError),
+        (status = 500, description = "The worker could not move the model, or the control plane failed", body = ApiError),
+        (status = 503, description = "The worker does not answer, or not in the protocol", body = ApiError),
+        (status = "4XX", description = "Another refusal of the worker, passed on", body = ApiError),
+        (status = "5XX", description = "Another failure of the worker, passed on", body = ApiError),
     )
 )]
 pub(crate) async fn park(
@@ -85,6 +95,9 @@ pub(crate) async fn park(
 }
 
 /// Release an idle worker's model from memory.
+///
+/// An error answer of the worker is passed on with its status and its message; a `409` of the
+/// worker is answered with the code `busy`.
 #[utoipa::path(
     post, path = "/api/v1/workers/{name}/unload", tag = "system",
     params(("name" = String, Path, description = "Worker name")),
@@ -92,6 +105,10 @@ pub(crate) async fn park(
         (status = 200, body = WorkerInfo),
         (status = 404, description = "Unknown worker", body = ApiError),
         (status = 409, description = "The worker is busy", body = ApiError),
+        (status = 500, description = "The worker could not release the model, or the control plane failed", body = ApiError),
+        (status = 503, description = "The worker does not answer, or not in the protocol", body = ApiError),
+        (status = "4XX", description = "Another refusal of the worker, passed on", body = ApiError),
+        (status = "5XX", description = "Another failure of the worker, passed on", body = ApiError),
     )
 )]
 pub(crate) async fn unload(
@@ -102,6 +119,9 @@ pub(crate) async fn unload(
 }
 
 /// Download model files. Follow the fetch job in the worker's status.
+///
+/// An error answer of the worker is passed on with its status and its message; a `409` of the
+/// worker is answered with the code `busy`.
 #[utoipa::path(
     post, path = "/api/v1/models/{id}/download", tag = "system",
     params(("id" = String, Path, description = "Model identifier")),
@@ -110,6 +130,10 @@ pub(crate) async fn unload(
         (status = 400, description = "Files are not managed", body = ApiError),
         (status = 404, description = "Unknown model", body = ApiError),
         (status = 409, description = "The worker is busy", body = ApiError),
+        (status = 500, description = "The worker could not start the download, or the control plane failed", body = ApiError),
+        (status = 503, description = "The worker does not answer, or not in the protocol", body = ApiError),
+        (status = "4XX", description = "Another refusal of the worker, passed on", body = ApiError),
+        (status = "5XX", description = "Another failure of the worker, passed on", body = ApiError),
     )
 )]
 pub(crate) async fn download(
@@ -125,6 +149,9 @@ pub(crate) async fn download(
 }
 
 /// Delete model files, unloading the model first when it is idle and resident.
+///
+/// An error answer of the worker is passed on with its status and its message; a `409` of the
+/// worker is answered with the code `busy`.
 #[utoipa::path(
     delete, path = "/api/v1/models/{id}/files", tag = "system",
     params(("id" = String, Path, description = "Model identifier")),
@@ -132,7 +159,11 @@ pub(crate) async fn download(
         (status = 200, body = WorkerInfo),
         (status = 400, description = "Files are not managed", body = ApiError),
         (status = 404, description = "Unknown model", body = ApiError),
-        (status = 409, description = "The worker is busy", body = ApiError),
+        (status = 409, description = "The worker is busy, or the model has no files of its own: they are shared with another model", body = ApiError),
+        (status = 500, description = "The worker could not unload the model or delete its files, or the control plane failed", body = ApiError),
+        (status = 503, description = "The worker does not answer, or not in the protocol", body = ApiError),
+        (status = "4XX", description = "Another refusal of the worker, passed on", body = ApiError),
+        (status = "5XX", description = "Another failure of the worker, passed on", body = ApiError),
     )
 )]
 pub(crate) async fn delete_files(

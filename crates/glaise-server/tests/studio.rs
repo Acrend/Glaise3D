@@ -2002,6 +2002,60 @@ async fn the_detected_budget_can_be_replaced_and_the_choice_survives_restart() {
 }
 
 #[tokio::test]
+async fn managing_a_worker_that_does_not_answer_is_a_documented_503() {
+    // A control plane whose only worker was never reached: nothing listens on its address.
+    let data_dir = TempDir::new().expect("temporary data directory");
+    let silent = TcpListener::bind("127.0.0.1:0").await.expect("reserve an address");
+    let silent_url = format!("http://{}", silent.local_addr().expect("an address"));
+    drop(silent);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind the control plane");
+    let address = listener.local_addr().expect("control plane address");
+    let config = ServeConfig {
+        listen: address,
+        data_dir: data_dir.path().to_path_buf(),
+        workers: vec![WorkerAddress { name: "image".into(), url: silent_url }],
+        ui_dir: None,
+        prototype_library: None,
+        vram_budget_mb: Some(16_000),
+        ram_budget_mb: Some(64_000),
+        poll_ms: 20,
+        worker_grace_s: 1,
+        access_token: None,
+        published_address: None,
+        hugging_face_token: None,
+    };
+    let app = App::new(config).expect("start the control plane");
+    let (_stop, stopped) = oneshot::channel::<()>();
+    tokio::spawn(serve(app, listener, async move {
+        let _ = stopped.await;
+    }));
+
+    let url = format!("http://{address}/api/v1/workers/image/unload");
+    let response = reqwest::Client::new().post(url).send().await.expect("request");
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let error: ApiError = response.json().await.expect("an API error");
+    assert_eq!(error.error.code, ErrorCode::WorkerUnavailable);
+
+    // The status is in the published description of the route, with its body.
+    let document: Value = serde_json::from_str(&glaise_server::api::openapi_json()).unwrap();
+    for (path, method) in [
+        ("/api/v1/workers/{name}/park", "post"),
+        ("/api/v1/workers/{name}/unload", "post"),
+        ("/api/v1/models/{id}/download", "post"),
+        ("/api/v1/models/{id}/files", "delete"),
+    ] {
+        let responses = &document["paths"][path][method]["responses"];
+        for status in ["500", "503", "4XX", "5XX"] {
+            let body = &responses[status]["content"]["application/json"]["schema"]["$ref"];
+            assert_eq!(body, "#/components/schemas/ApiError", "{method} {path} {status}");
+        }
+    }
+    let budget = &document["paths"]["/api/v1/system/budget"]["put"]["responses"]["500"];
+    let body = &budget["content"]["application/json"]["schema"]["$ref"];
+    assert_eq!(body, "#/components/schemas/ApiError", "put /api/v1/system/budget 500");
+}
+
+#[tokio::test]
 async fn a_user_can_park_and_unload_an_idle_worker() {
     let studio = Studio::start(SLOW, TEST_BUDGET).await;
     let job = studio.create("image.generate", image_params()).await;

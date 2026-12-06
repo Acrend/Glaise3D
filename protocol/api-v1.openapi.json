@@ -613,6 +613,7 @@
           "system"
         ],
         "summary": "Download model files. Follow the fetch job in the worker's status.",
+        "description": "An error answer of the worker is passed on with its status and its message; a `409` of the\nworker is answered with the code `busy`.",
         "operationId": "download",
         "parameters": [
           {
@@ -664,6 +665,46 @@
                 }
               }
             }
+          },
+          "4XX": {
+            "description": "Another refusal of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The worker could not start the download, or the control plane failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The worker does not answer, or not in the protocol",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Another failure of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -674,6 +715,7 @@
           "system"
         ],
         "summary": "Delete model files, unloading the model first when it is idle and resident.",
+        "description": "An error answer of the worker is passed on with its status and its message; a `409` of the\nworker is answered with the code `busy`.",
         "operationId": "delete_files",
         "parameters": [
           {
@@ -717,7 +759,47 @@
             }
           },
           "409": {
-            "description": "The worker is busy",
+            "description": "The worker is busy, or the model has no files of its own: they are shared with another model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Another refusal of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The worker could not unload the model or delete its files, or the control plane failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The worker does not answer, or not in the protocol",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Another failure of the worker, passed on",
             "content": {
               "application/json": {
                 "schema": {
@@ -851,6 +933,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "The choice could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -881,6 +973,7 @@
           "system"
         ],
         "summary": "Move an idle worker's model from VRAM to RAM.",
+        "description": "An error answer of the worker is passed on with its status and its message; a `409` of the\nworker is answered with the code `busy`.",
         "operationId": "park",
         "parameters": [
           {
@@ -922,6 +1015,46 @@
                 }
               }
             }
+          },
+          "4XX": {
+            "description": "Another refusal of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The worker could not move the model, or the control plane failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The worker does not answer, or not in the protocol",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Another failure of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -932,6 +1065,7 @@
           "system"
         ],
         "summary": "Release an idle worker's model from memory.",
+        "description": "An error answer of the worker is passed on with its status and its message; a `409` of the\nworker is answered with the code `busy`.",
         "operationId": "unload",
         "parameters": [
           {
@@ -966,6 +1100,46 @@
           },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Another refusal of the worker, passed on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The worker could not release the model, or the control plane failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The worker does not answer, or not in the protocol",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Another failure of the worker, passed on",
             "content": {
               "application/json": {
                 "schema": {
