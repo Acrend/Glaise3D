@@ -54,10 +54,10 @@ def test_params_schema_is_json_schema_and_agrees_with_the_checks(fast):
         assert fast.run("j", params=bad)[0] == 400, bad
 
 
-def test_run_succeeds_and_keeps_the_model_on_the_gpu(fast):
-    assert fast.status()["model"]["placement"] == "none"
-    assert fast.run("j1")[0] == 200
-    job, seen = fast.wait()
+def test_run_succeeds_and_keeps_the_model_on_the_gpu(stepped):
+    assert stepped.status()["model"]["placement"] == "none"
+    assert stepped.run("j1")[0] == 200
+    job, seen = stepped.wait()
 
     assert job["state"] == "succeeded"
     fractions = [fraction for _, fraction in seen]
@@ -67,14 +67,14 @@ def test_run_succeeds_and_keeps_the_model_on_the_gpu(fast):
 
     artefact = job["result"]["artefacts"][0]
     assert artefact["path"] == "jobs/j1/demo.svg" and artefact["media_type"] == "image/svg+xml"
-    file = fast.data_dir / artefact["path"]
+    file = stepped.data_dir / artefact["path"]
     assert file.stat().st_size == artefact["bytes"]
     assert "a red &lt;fox&gt;" in file.read_text()
     assert job["result"]["metadata"]["prompt"] == "a red <fox>"
     measure = job["result"]["measure"]
     assert measure["duration_ms"] > 0 and measure["ram_peak_mb"] >= 0
 
-    status = fast.status()
+    status = stepped.status()
     assert status["busy"] is False
     assert status["model"] == {"id": "demo-model", "placement": "gpu"}
 
@@ -120,32 +120,36 @@ def test_simulated_internal_failure_is_internal(fast):
     assert fast.status()["model"]["placement"] == "gpu"  # only an out-of-memory loses the model
 
 
-def test_park_and_unload_move_the_model_and_the_next_run_loads_it_again(fast):
-    fast.run("j1")
-    fast.wait()
+def test_park_and_unload_move_the_model_and_the_next_run_loads_it_again(stepped):
+    stepped.run("j1")
+    stepped.wait()
 
-    assert fast.post("/v1/park")[0] == 200
-    status = fast.status()
+    assert stepped.post("/v1/park")[0] == 200
+    status = stepped.status()
     assert status["model"] == {"id": "demo-model", "placement": "ram"}
     assert status["memory"]["vram_used_mb"] == 0
 
-    assert fast.post("/v1/unload")[0] == 200
-    assert fast.status()["model"] == {"id": None, "placement": "none"}
+    assert stepped.post("/v1/unload")[0] == 200
+    assert stepped.status()["model"] == {"id": None, "placement": "none"}
 
-    fast.run("j2")
-    job, seen = fast.wait()
+    stepped.run("j2")
+    job, seen = stepped.wait()
     assert job["state"] == "succeeded"
     assert seen[0][0] == "loading" and any(stage == "sampling" for stage, _ in seen)
-    assert fast.status()["model"]["placement"] == "gpu"
+    assert stepped.status()["model"]["placement"] == "gpu"
 
 
-def test_a_run_from_ram_goes_through_loading_too(fast):
-    fast.run("j1")
-    fast.wait()
-    fast.post("/v1/park")
-    fast.run("j2")
-    _, seen = fast.wait()
+def test_a_run_from_ram_goes_through_loading_too(stepped):
+    stepped.run("j1")
+    assert stepped.wait()[0]["state"] == "succeeded"
+    assert stepped.post("/v1/park")[0] == 200
+    # Still in memory, only off the GPU: the next run reloads from RAM, not from nothing.
+    assert stepped.status()["model"] == {"id": "demo-model", "placement": "ram"}
+    stepped.run("j2")
+    job, seen = stepped.wait()
+    assert job["state"] == "succeeded"
     assert seen[0][0] == "loading"
+    assert stepped.status()["model"] == {"id": "demo-model", "placement": "gpu"}
 
 
 def test_load_is_a_job_that_puts_the_model_on_the_gpu_and_config_is_stored(fast):
