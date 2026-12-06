@@ -55,6 +55,10 @@ services:
   image:
     <<: *real-worker
     image: ${GLAISE_REGISTRY:-ghcr.io/acrend}/glaise3d-worker-image:${GLAISE_VERSION:-0.0.0} # x-release-please-version
+    # Triton compiles a small helper module under /tmp and loads it from there, which the
+    # default options of a tmpfs (noexec) forbid.
+    tmpfs: !override
+      - /tmp:exec
     environment: !override
       GLAISE_WORKER_LISTEN: 0.0.0.0:8000
       GLAISE_DATA_DIR: /data

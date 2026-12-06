@@ -25,6 +25,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ── What runs ───────────────────────────────────────────────────────────────
 FROM python:3.12.16-slim-trixie
+# A C compiler stays in the image on purpose: the text encoders run Triton kernels, and Triton
+# compiles a small helper module with it the first time a kernel runs in a process.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
 # Same unprivileged user as the application image; the directories it owns are what a fresh
 # volume mounted there inherits.
 RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
@@ -35,6 +40,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     GLAISE_DATA_DIR=/data \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \
+    TRITON_CACHE_DIR=/tmp/triton \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
