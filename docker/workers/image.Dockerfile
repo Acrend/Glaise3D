@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The image worker: FLUX.2 klein 4B on the Python worker SDK. Build context: the repository root.
+# The image worker: FLUX and Qwen on the Python worker SDK. Build context: the repository root.
 #
 #   docker compose -f compose.yaml -f compose.gpu.yaml up     builds it on first use
 #

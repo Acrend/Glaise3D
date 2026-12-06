@@ -1,10 +1,8 @@
-"""The image worker: FLUX.2 klein 4B (Apache-2.0), full precision.
+"""The image worker: FLUX.2 klein 4B, FLUX 3 Klein and Qwen-Image 2.1 Turbo.
 
-One model, five tasks: a picture from a prompt (`image.generate`), and four that start from a
-picture: an edit by an instruction, the front of a character sheet drawn from any photograph, a
-back or profile view drawn from that front, and one piece of a character drawn alone. Their texts
-are in `prompts.py`. The model is distilled for 4 steps without guidance, so both are fixed for
-every task.
+Five tasks: a picture from a prompt (`image.generate`), and four that start from a picture:
+an edit, a character sheet front, a view drawn from that front, and a character piece.
+Their texts and sizes are in `prompts.py`. The prototype used Qwen only for generation.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -21,17 +19,24 @@ import logging
 import secrets
 from typing import Any, Literal
 
-from glaise_worker import Job, Licence, Model, Result, Worker, task, torch_memory
+from glaise_worker import Job, Model, Result, Worker, task, torch_memory
 
-from . import picture, prompts, weights
+from . import flux2, flux3, picture, prompts, qwen, weights
+from .flux2 import STEPS
 from .params import CharacterParams, EditParams, GenerateParams, PieceParams, ViewParams
 from .torch_backend import TorchBackend
 
 log = logging.getLogger(__name__)
 
-MODEL_ID = "flux-2-klein-4b"
-STEPS = 4  # the distilled model's own number of steps
-GUIDANCE = 1.0  # a distilled model has no classifier-free guidance
+MODEL_ID = flux2.BASE.id
+REFERENCE_MODELS = tuple(model.id for model in (*flux2.MODELS, *flux3.MODELS))
+GENERATE_MODELS = (*REFERENCE_MODELS, *(model.id for model in qwen.MODELS))
+SAMPLING = {
+    flux2.BASE.id: (STEPS, {"guidance_scale": flux2.GUIDANCE}),
+    flux3.BASE.id: (flux3.STEPS, {}),
+    qwen.BASE.id: (qwen.STEPS, {"true_cfg_scale": qwen.GUIDANCE}),
+}
+
 # What the activations (latents, the decoder of the image) need on top of the weights.
 VRAM_MARGIN_MB = 5 * 1024
 
@@ -62,33 +67,7 @@ def choose_placement(
 
 class ImageWorker(Worker):
     name = "image"
-    # Measured on 2026-12-05 on an RTX 5090, 1024x1024, 4 steps, weights on disk, rounded up by
-    # about 10 %. vram_mb: peak of PyTorch's reserved memory over a cold load and a run (18082 MiB
-    # measured). ram_mb: peak resident memory of the process during the cold load (9500 MiB).
-    # parked_ram_mb: what the parked pipeline adds to the process (17280 MiB parked, minus about
-    # 2000 MiB that PyTorch and the CUDA context hold anyway).
-    # The reduced need is the slowest placement, the layers taking turns (`sequential`): 2508 MiB
-    # of VRAM and 17.3 GB of RAM measured under a budget of 6700 MiB (scripts/gpu-memory-tiers.sh),
-    # about 5 s a picture instead of 3. Between the two, components take turns (`offload`): 8232
-    # MiB of VRAM, 20.0 GB of RAM, about 7 s. The worker takes the fastest placement that the
-    # budget and the free memory allow; the plan counts the smallest.
-    models = [
-        Model(
-            id=MODEL_ID,
-            title="FLUX.2 klein 4B",
-            licence=Licence(
-                name="Apache-2.0",
-                commercial_use="allowed",
-                url="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
-            ),
-            vram_mb=20000,
-            ram_mb=10500,
-            parked_ram_mb=17000,
-            reduced_vram_mb=3200,
-            reduced_ram_mb=21000,
-            repos=(weights.REPO,),
-        )
-    ]
+    models = [*flux2.MODELS, *flux3.MODELS, *qwen.MODELS]
 
     def __init__(self, backend: Any | None = None, find_weights: Any | None = None) -> None:
         self.backend = backend or TorchBackend()
@@ -102,17 +81,55 @@ class ImageWorker(Worker):
     def load(self, model: Model, job: Job) -> None:
         if self._pipe is None:
             job.progress("loading", "Looking for the model on disk", fraction=0.0)
-            path = self._find_weights(job)
-            job.check()
-            job.progress("loading", "Reading the model into memory", fraction=0.6)
-            self._pipe = self.backend.open_pipeline(path)
+            self._pipe = self._open_model(model, job)
             job.check()
         job.progress("loading", "Moving the model to the GPU", fraction=0.85)
         torch_memory.cap_vram(self.vram_budget_mb)
+        if isinstance(self._pipe, flux3.ModularImagePipeline):
+            self._pipe.place()
+        else:
+            self._place_pipeline(model)
+        self._on_gpu = True
+        job.progress("loading", "Model ready", fraction=1.0)
+
+    def _open_model(self, model: Model, job: Job) -> Any:
+        paths = (
+            [self._find_weights(job)]
+            if model.id == MODEL_ID
+            else weights.ensure_model_weights(job, model)
+        )
+        job.check()
+        label = (
+            "Quantizing the model in NF4" if model == flux2.NF4 else "Reading the model into memory"
+        )
+        job.progress("loading", label, fraction=0.6)
+        path = paths[0]
+        family = model.variant_of or model.id
+        if family == flux3.BASE.id:
+            return self.backend.open_flux3(path, paths[1], flux3.checkpoint_path(model, paths))
+        checkpoint = paths[1] / model.repos[1].files[0] if len(paths) > 1 else None
+        if family == qwen.BASE.id:
+            return self.backend.open_qwen(path, checkpoint)
+        if model == flux2.NF4:
+            return self.backend.open_nf4(path, self.vram_budget_mb)
+        if checkpoint is not None:
+            return self.backend.open_flux2_variant(path, checkpoint)
+        return self.backend.open_pipeline(path)
+
+    def _place_pipeline(self, model: Model) -> None:
         self._remove_offload_hooks()  # a parked model may have been placed another way
         sizes = _weights_mb(self._pipe)
         usable = self._usable_vram_mb()
-        placement = choose_placement(sum(sizes), max(sizes, default=0), usable)
+        family = model.variant_of or model.id
+        if family == qwen.BASE.id:
+            # The prototype puts the full Qwen pipeline on the GPU if it fits with the
+            # activation margin. Otherwise the components take turns.
+            placement = "gpu" if sum(sizes) + VRAM_MARGIN_MB <= usable else "offload"
+        elif model.variant is not None:
+            # NF4 exceeded the prototype's 6 GiB cap at VAE decode in full-GPU placement.
+            placement = "offload"
+        else:
+            placement = choose_placement(sum(sizes), max(sizes, default=0), usable)
         log.info(
             "weights: %d MiB in all, %d MiB for the largest part; %d MiB usable: %s",
             sum(sizes),
@@ -127,8 +144,6 @@ class ImageWorker(Worker):
         else:
             self._pipe.enable_sequential_cpu_offload()
         self._offloaded = placement != "gpu"
-        self._on_gpu = True
-        job.progress("loading", "Model ready", fraction=1.0)
 
     def on_config(self) -> None:
         torch_memory.cap_vram(self.vram_budget_mb)
@@ -142,8 +157,11 @@ class ImageWorker(Worker):
         """GPU to RAM. The pipeline stays alive, so the next load is a copy, not a disk read."""
         if self._pipe is None:
             return
-        self._remove_offload_hooks()  # this also sends the components back to the CPU
-        self._pipe.to("cpu")
+        if isinstance(self._pipe, flux3.ModularImagePipeline):
+            self._pipe.park()
+        else:
+            self._remove_offload_hooks()  # this also sends the components back to the CPU
+            self._pipe.to("cpu")
         self._on_gpu = False
         self.backend.empty_cache()
 
@@ -158,7 +176,9 @@ class ImageWorker(Worker):
         """
         pipe, self._pipe = self._pipe, None
         self._on_gpu = self._offloaded = False
-        if pipe is not None:
+        if isinstance(pipe, flux3.ModularImagePipeline):
+            pipe.unload()
+        elif pipe is not None:
             _take_apart(pipe)
         del pipe
         gc.collect()
@@ -186,7 +206,7 @@ class ImageWorker(Worker):
     # Each task writes its prompt and chooses its size; `_draw` runs the model the same way for
     # all. The job's own parameters keep what the user wrote: the metadata says what was sent.
 
-    @task("image.generate", title="Generate an image", model=MODEL_ID)
+    @task("image.generate", title="Generate an image", models=GENERATE_MODELS)
     def generate(self, params: GenerateParams, job: Job) -> Result:
         framing = prompts.resolve_framing(params.framing, params.prompt)
         width, height = prompts.framing_size(framing)
@@ -199,7 +219,7 @@ class ImageWorker(Worker):
             metadata={"framing": framing},
         )
 
-    @task("image.edit", title="Edit an image", model=MODEL_ID, starts_creation=True)
+    @task("image.edit", title="Edit an image", models=REFERENCE_MODELS, starts_creation=True)
     def edit(self, params: EditParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         width, height = prompts.edit_size(*reference.size)  # the shape of the source
@@ -209,7 +229,7 @@ class ImageWorker(Worker):
     @task(
         "image.character",
         title="Draw a character sheet front",
-        model=MODEL_ID,
+        models=REFERENCE_MODELS,
         starts_creation=True,
     )
     def character(self, params: CharacterParams, job: Job) -> Result:
@@ -219,13 +239,18 @@ class ImageWorker(Worker):
         )
         return self._draw(job, prompt, *prompts.SHEET_SIZE, params.seed, reference)
 
-    @task("image.view", title="Draw a character sheet view", model=MODEL_ID)
+    @task("image.view", title="Draw a character sheet view", models=REFERENCE_MODELS)
     def view(self, params: ViewParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         prompt = prompts.view_prompt(params.view, params.pose)
         return self._draw(job, prompt, *prompts.SHEET_SIZE, params.seed, reference)
 
-    @task("image.piece", title="Draw a piece of a character", model=MODEL_ID, starts_creation=True)
+    @task(
+        "image.piece",
+        title="Draw a piece of a character",
+        models=REFERENCE_MODELS,
+        starts_creation=True,
+    )
     def piece(self, params: PieceParams, job: Job) -> Result:
         reference = self._reference(job, params.image)
         metadata: dict[str, Any] = {"role": params.role, "mirror": params.role in prompts.MIRRORED}
@@ -253,34 +278,49 @@ class ImageWorker(Worker):
     ) -> Result:
         """Run the model once and write `image.png`. `reference` is the picture to start from."""
         seed = seed if seed is not None else secrets.randbits(32)
+        model = job.model or flux2.BASE
+        steps, guidance = SAMPLING[model.variant_of or model.id]
 
-        def on_step_end(_pipe: Any, step: int, _timestep: Any, tensors: dict[str, Any]) -> Any:
-            # Raises `Cancelled` when asked to: the pipeline stops between two steps.
+        def report_step(step: int, start: float = 0.1) -> None:
             job.progress(
                 "sampling",
                 "Sampling",
-                step=step + 1,
-                total=STEPS,
-                fraction=0.1 + 0.85 * (step + 1) / STEPS,
+                step=step,
+                total=steps,
+                fraction=start + (0.95 - start) * step / steps,
             )
+
+        def on_step_end(_pipe: Any, step: int, _timestep: Any, tensors: dict[str, Any]) -> Any:
+            # Raises `Cancelled` when asked to: the pipeline stops between two steps.
+            report_step(step + 1)
             return tensors
 
-        # FLUX.2 klein takes reference pictures as `image`, a list of PIL pictures (it scales
-        # them to about a megapixel itself). Without one, it draws from the prompt alone.
-        references = {} if reference is None else {"image": [reference]}
-        job.progress("encoding", "Reading the prompt", fraction=0.05)
+        inputs = {
+            "prompt": prompt,
+            "width": width,
+            "height": height,
+            "num_inference_steps": steps,
+            **guidance,
+        }
+        # Both FLUX families take a list of PIL images for reference-conditioned drawing.
+        if reference is not None:
+            inputs["image"] = [reference]
         try:
             with self.backend.inference_mode():
-                output = self._pipe(
-                    prompt=prompt,
-                    width=width,
-                    height=height,
-                    num_inference_steps=STEPS,
-                    guidance_scale=GUIDANCE,
-                    generator=self.backend.make_generator(seed),
-                    callback_on_step_end=on_step_end,
-                    **references,
-                )
+                if isinstance(self._pipe, flux3.ModularImagePipeline):
+                    job.progress("upsampling", "Rewriting the prompt", fraction=0.05)
+                    image = self._pipe.draw(
+                        lambda step: report_step(step, start=0.45),
+                        generator=self.backend.make_generator(seed),
+                        **inputs,
+                    )
+                else:
+                    job.progress("encoding", "Reading the prompt", fraction=0.05)
+                    image = self._pipe(
+                        generator=self.backend.make_generator(seed),
+                        callback_on_step_end=on_step_end,
+                        **inputs,
+                    ).images[0]
         except BaseException:
             # A stopped run leaves components on the GPU: let diffusers put its hooks in order.
             if self._offloaded:
@@ -288,14 +328,14 @@ class ImageWorker(Worker):
             raise
 
         path = job.output_dir / "image.png"
-        output.images[0].convert("RGB").save(path, format="PNG")  # no alpha: the 3D step needs RGB
+        image.convert("RGB").save(path, format="PNG")  # no alpha: the 3D step needs RGB
         return job.result(
             artefacts=[job.artefact("image", path, "image/png")],
             metadata={
                 "seed": seed,
                 "width": width,
                 "height": height,
-                "steps": STEPS,
+                "steps": steps,
                 "prompt_sent": prompt,
                 **(metadata or {}),
             },

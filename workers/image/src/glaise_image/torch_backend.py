@@ -14,14 +14,25 @@ from typing import Any
 
 from glaise_worker import torch_memory
 
+from . import flux2, flux3, qwen
+
 
 class TorchBackend:
     def open_pipeline(self, path: Path) -> Any:
         """Read the pipeline into RAM in bfloat16. Nothing goes to the GPU yet."""
-        import torch
-        from diffusers import Flux2KleinPipeline
+        return flux2.open_pipeline(path)
 
-        return Flux2KleinPipeline.from_pretrained(path, dtype=torch.bfloat16)
+    def open_nf4(self, path: Path, vram_budget_mb: int | None) -> Any:
+        return flux2.open_nf4(path, vram_budget_mb)
+
+    def open_flux2_variant(self, path: Path, checkpoint: Path) -> Any:
+        return flux2.open_file_variant(path, checkpoint)
+
+    def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> Any:
+        return flux3.open_pipeline(path, pup, checkpoint)
+
+    def open_qwen(self, path: Path, checkpoint: Path | None) -> Any:
+        return qwen.open_pipeline(path, checkpoint)
 
     def make_generator(self, seed: int) -> Any:
         import torch
