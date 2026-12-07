@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,10 @@ from glaise_shape.backend import Folders, Latent
 from glaise_shape.worker import SamplingProgress, ShapeWorker
 from glaise_worker import Job
 from glaise_worker.protocol import Progress
+
+# An export turns on PyTorch's deterministic kernels, which imports its compiler, which names its
+# cache folder after the user. The test container runs under a user id that has no name.
+os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", str(Path(tempfile.gettempdir()) / "torchinductor"))
 
 
 class FakeBackend:

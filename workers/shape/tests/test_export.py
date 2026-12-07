@@ -298,6 +298,54 @@ def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatc
         assert painted[0].reshape(-1, 3).tolist() == [[1.0, 1.0, 1.0]] * 16
 
 
+def test_an_export_runs_the_ordered_kernels_and_puts_the_setting_back(monkeypatch):
+    vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32)
+    fake_mesh_library(monkeypatch, vertices)
+    during = []
+
+    def board(*_):
+        during.append(torch.are_deterministic_algorithms_enabled())
+        return b"preview"
+
+    monkeypatch.setattr(export.views, "board", board)
+    mesh = SimpleNamespace(
+        vertices=vertices,
+        faces=faces,
+        layout={"base_color": slice(3), "metallic": slice(3, 4), "roughness": slice(4, 5)},
+    )
+    settings = export.Preset(faces=100_000, texture_size=4, normal_map=False)
+    assert not torch.are_deterministic_algorithms_enabled()
+    first = export.export_glb(mesh, 512, settings, lambda *_: None)
+    second = export.export_glb(mesh, 512, settings, lambda *_: None)
+    assert during == [True, True]
+    assert not torch.are_deterministic_algorithms_enabled()
+    assert first.glb == second.glb and first.facts == second.facts
+
+
+def test_the_ordered_kernels_are_put_back_as_they_were_even_after_a_failure():
+    torch.use_deterministic_algorithms(True)
+    try:
+        with pytest.raises(RuntimeError), export.same_result_every_run():
+            assert torch.is_deterministic_algorithms_warn_only_enabled()
+            raise RuntimeError("stopped")
+        assert torch.are_deterministic_algorithms_enabled()
+        assert not torch.is_deterministic_algorithms_warn_only_enabled()
+    finally:
+        torch.use_deterministic_algorithms(False)
+    with pytest.raises(RuntimeError), export.same_result_every_run():
+        raise RuntimeError("stopped")
+    assert not torch.are_deterministic_algorithms_enabled()
+
+
+def test_smoothing_twice_gives_the_same_vertices_to_the_last_bit():
+    vertices, faces = sphere(noise=0.2)
+    with export.same_result_every_run():
+        first = smooth(vertices, faces, 5)
+        second = smooth(vertices, faces, 5)
+    assert torch.equal(first, second)
+
+
 def test_sharpening_leaves_a_flat_texture_alone_and_widens_an_edge():
     flat = torch.full((32, 32, 3), 0.4)
     assert torch.allclose(sharpen(flat, 1.0), flat, atol=1e-6)
