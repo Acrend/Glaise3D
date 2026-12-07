@@ -81,7 +81,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
-| `task up:gpu` | The same with the real workers (NVIDIA GPU; the first build compiles for about twenty minutes, the first jobs download about 44 GB) |
+| `task up:gpu` | The same with the real workers (NVIDIA GPU, 8 GB of memory or more: `scripts/build-images.sh` sizes the build to the memory; the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
