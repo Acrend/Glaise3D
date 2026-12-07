@@ -27,8 +27,9 @@ enum Command {
 
 #[derive(Args)]
 struct ServeArgs {
-    /// Address to listen on.
-    #[arg(long, env = "GLAISE_WORKER_LISTEN", default_value = "0.0.0.0:8000")]
+    /// Address to listen on: this machine only unless told otherwise, since a worker has no
+    /// access control. Compose and the demo launcher set it.
+    #[arg(long, env = "GLAISE_WORKER_LISTEN", default_value = "127.0.0.1:8000")]
     listen: SocketAddr,
     /// Which worker to pretend to be.
     #[arg(long, env = "GLAISE_WORKER_PROFILE")]

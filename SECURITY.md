@@ -24,6 +24,13 @@ there is no bounty, but reporters are credited in the release notes unless they 
   another machine needs an access token (`GLAISE_ACCESS_TOKEN`), and plain HTTP is not
   encrypted: beyond a home network you trust, put a VPN or a reverse proxy with TLS in front.
   See the [remote access guide](docs/src/content/docs/guide/remote-access.md).
+- The model workers have no access control: only the control plane may call them, so their
+  ports must stay reachable by it alone. Compose does not publish them, and a worker run on its
+  own listens on `127.0.0.1` by default. A worker also refuses what a page of another site can
+  send from a browser: any request with an `Origin` header, and a POST whose body or
+  `Content-Type` is not `application/json`. A plain link to one of its `GET` routes still reaches
+  it, which is why its port must not be open to others
+  ([ADR 0043](docs/src/content/docs/decisions/0043-a-worker-answers-only-the-control-plane.md)).
 - The application downloads model weights published by third parties. Glaise3D prefers the
   `safetensors` format, which cannot carry executable code, but some upstream projects still ship
   pickled checkpoints. Only install models from publishers you trust.

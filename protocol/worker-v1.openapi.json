@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Glaise3D worker protocol",
-    "description": "HTTP and JSON between the control plane and one model worker.",
+    "description": "HTTP and JSON between the control plane and one model worker.\n\nOnly the control plane may call a worker. Every operation answers 403 (forbidden) to a request that carries an Origin header, which browsers add and the control plane never sends, and a POST answers 415 (invalid_params) when it carries a body or a Content-Type that is not application/json.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -21,6 +21,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
                 }
               }
             }
@@ -49,6 +69,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
                 }
               }
             }
@@ -91,8 +131,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {
@@ -139,8 +199,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy or the model is loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {
@@ -187,8 +267,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {
@@ -214,6 +314,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
           }
         }
       }
@@ -233,8 +343,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {
@@ -281,8 +411,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {
@@ -308,6 +458,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
           }
         }
       }
@@ -327,8 +487,28 @@
               }
             }
           },
+          "403": {
+            "description": "Sent with an Origin header: a web page, not the control plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A body, or a Content-Type, that is not application/json",
             "content": {
               "application/json": {
                 "schema": {

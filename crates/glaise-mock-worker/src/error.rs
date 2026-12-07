@@ -28,6 +28,19 @@ impl ApiError {
         }
     }
 
+    /// 403: the request came from a web page, not from the control plane.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::FORBIDDEN, info: ErrorInfo::new(ErrorCode::Forbidden, message) }
+    }
+
+    /// 415: the body is not JSON.
+    pub fn not_json(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            info: ErrorInfo::new(ErrorCode::InvalidParams, message),
+        }
+    }
+
     /// 409: valid request, wrong moment (the worker is busy).
     pub fn conflict(message: impl Into<String>) -> Self {
         Self { status: StatusCode::CONFLICT, info: ErrorInfo::new(ErrorCode::Conflict, message) }

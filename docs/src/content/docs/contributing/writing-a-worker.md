@@ -59,7 +59,9 @@ class ImageWorker(Worker):
 ```
 
 **An entry point**: `serve(ImageWorker())`. It reads `GLAISE_WORKER_LISTEN` (default
-`0.0.0.0:8000`) and `GLAISE_DATA_DIR`.
+`127.0.0.1:8000`, this machine only) and `GLAISE_DATA_DIR`. A worker has no access control: its
+image sets `GLAISE_WORKER_LISTEN=0.0.0.0:8000` so that the control plane reaches it over the
+Compose network, whose ports are not published. Run on your own machine, keep the default.
 
 ### Several models for one task
 
@@ -161,8 +163,13 @@ curl http://localhost:8000/v1/manifest
 ```
 
 Point the control plane at it with `GLAISE_WORKERS=demo=http://localhost:8000` and the same
-`GLAISE_DATA_DIR` as the worker: they share that directory. The tests start the demo worker on a free
-port, drive it over real HTTP and check every answer against `protocol/worker-v1.openapi.json`.
+`GLAISE_DATA_DIR` as the worker: they share that directory. Only the control plane may call a
+worker: the SDK answers 403 to a request that carries an `Origin` header, which a browser adds to
+what a web page sends, and 415 to a POST whose body is not `application/json`: try an operation
+with `curl -H 'Content-Type: application/json' -d '{...}'`.
+
+The tests start the demo worker on a free port, drive it over real HTTP and check every answer
+against `protocol/worker-v1.openapi.json`.
 Do the same for yours: copy `workers/sdk/tests/conftest.py` and assert what your task promises.
 
 | Command | Effect |

@@ -84,6 +84,7 @@ COPY --from=llama /build/bin/llama-server /usr/local/bin/llama-server
 COPY --from=build /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
+    GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
     GLAISE_DATA_DIR=/data \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \

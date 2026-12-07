@@ -563,3 +563,54 @@ async fn rig_run_can_be_cancelled() {
     assert!(job.result.is_none());
     assert!(!worker.status().await.busy);
 }
+
+#[tokio::test]
+async fn a_request_a_web_page_could_send_is_refused() {
+    let worker = start(ProfileKind::Image, FAST).await;
+    let url = |path: &str| format!("{}{path}", worker.base);
+    let code = |response: reqwest::Response| async move {
+        let status = response.status();
+        let error: ErrorInfo = response.json().await.expect("ErrorInfo");
+        (status, error.code)
+    };
+
+    // What a page of any site may send without a preflight: a typed body, or one with no type.
+    let token = r#"{"hugging_face_token": "hf_from_a_web_page"}"#;
+    for content_type in
+        [Some("text/plain;charset=UTF-8"), Some("application/x-www-form-urlencoded"), None]
+    {
+        let mut request = worker.http.post(url("/v1/config")).body(token);
+        if let Some(content_type) = content_type {
+            request = request.header("content-type", content_type);
+        }
+        let answer = code(request.send().await.expect("request")).await;
+        assert_eq!(
+            answer,
+            (StatusCode::UNSUPPORTED_MEDIA_TYPE, ErrorCode::InvalidParams),
+            "{content_type:?}"
+        );
+    }
+    let typed = worker.http.post(url("/v1/cancel")).header("content-type", "text/plain");
+    let answer = code(typed.send().await.expect("request")).await;
+    assert_eq!(answer, (StatusCode::UNSUPPORTED_MEDIA_TYPE, ErrorCode::InvalidParams));
+
+    // A browser adds Origin to every write a page sends to another site, even without a body.
+    let run = json!({ "job_id": "j", "task": "image.generate", "params": { "prompt": "a fox" },
+                      "output_dir": "jobs/j" });
+    for request in [
+        worker.http.post(url("/v1/cancel")),
+        worker.http.post(url("/v1/run")).json(&run),
+        worker.http.get(url("/v1/status")),
+    ] {
+        let request = request.header("origin", "http://evil.example");
+        let answer = code(request.send().await.expect("request")).await;
+        assert_eq!(answer, (StatusCode::FORBIDDEN, ErrorCode::Forbidden));
+    }
+    assert!(worker.status().await.job.is_none(), "nothing was run");
+    // The very same run, sent by the control plane, is accepted.
+    assert_eq!(worker.post("/v1/run", run).await.0, StatusCode::OK);
+
+    // The control plane's own requests: cancel, park and unload carry no body and no type.
+    let cancel = worker.http.post(url("/v1/cancel")).send().await.expect("request");
+    assert_eq!(cancel.status(), StatusCode::OK);
+}

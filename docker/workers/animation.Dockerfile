@@ -72,6 +72,7 @@ COPY --chmod=755 docker/workers/blender-as-module.sh /usr/local/bin/blender
 # only writable place besides the two volumes.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
+    GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
     GLAISE_DATA_DIR=/data \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \

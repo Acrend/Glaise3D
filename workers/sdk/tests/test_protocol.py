@@ -5,10 +5,14 @@ Each answer is also checked against the protocol document by the client (see con
 
 from __future__ import annotations
 
+import http.client
 import json
+import urllib.parse
 import urllib.request
 
 from jsonschema import Draft202012Validator
+
+from glaise_worker.server import DEFAULT_LISTEN
 
 
 def test_manifest_speaks_protocol_one(fast):
@@ -216,6 +220,65 @@ def test_malformed_requests_and_unknown_paths(fast):
     assert (status, error["code"]) == (404, "not_found")
     assert fast.call("GET", "/v1/run")[0] == 404
     assert fast.post("/v1/manifest")[0] == 404
+
+
+def test_a_request_a_web_page_could_send_is_refused(fast):
+    # What a page of any site can send with fetch(..., {mode: "no-cors"}), with no preflight.
+    token = b'{"hugging_face_token": "hf_from_a_web_page"}'
+    for content_type in ["text/plain;charset=UTF-8", "application/x-www-form-urlencoded"]:
+        status, error = fast.call(
+            "POST", "/v1/config", raw=token, headers={"Content-Type": content_type}
+        )
+        assert (status, error["code"]) == (415, "invalid_params"), content_type
+    status, error = fast.call("POST", "/v1/cancel", raw=b"", headers={"Content-Type": "text/plain"})
+    assert (status, error["code"]) == (415, "invalid_params")
+    # A Blob without a type goes out with no Content-Type at all, in one piece or in chunks.
+    address = urllib.parse.urlsplit(fast.base)
+    for chunked in [False, True]:
+        connection = http.client.HTTPConnection(address.hostname, address.port, timeout=10)
+        connection.request(
+            "POST",
+            "/v1/cancel" if chunked else "/v1/config",
+            body=iter([token]) if chunked else token,
+            encode_chunked=chunked,
+        )
+        assert connection.getresponse().status == 415, chunked
+        connection.close()
+
+    # A browser adds Origin to every write a page sends to another site, even without a body.
+    run = {
+        "job_id": "j",
+        "task": "demo.generate",
+        "params": {"prompt": "a fox"},
+        "output_dir": "jobs/j",
+    }
+    for method, path, body in [
+        ("POST", "/v1/cancel", None),
+        ("POST", "/v1/run", run),
+        ("GET", "/v1/status", None),
+    ]:
+        status, error = fast.call(method, path, body, headers={"Origin": "http://evil.example"})
+        assert (status, error["code"]) == (403, "forbidden"), path
+    assert fast.status()["job"] is None, "nothing was run"
+    # The very same run, sent by the control plane, is accepted.
+    assert fast.post("/v1/run", run)[0] == 200
+
+
+def test_the_control_plane_may_post_without_a_body_or_a_content_type(fast):
+    # Its cancel, park and unload carry no body: nothing to label.
+    request = urllib.request.Request(fast.base + "/v1/cancel", method="POST")
+    with urllib.request.urlopen(request, timeout=10) as response:
+        assert response.status == 200
+    assert (
+        fast.call(
+            "POST", "/v1/cancel", headers={"Content-Type": "Application/JSON; charset=utf-8"}
+        )[0]
+        == 200
+    )
+
+
+def test_a_worker_listens_on_this_machine_only_by_default():
+    assert DEFAULT_LISTEN == "127.0.0.1:8000"
 
 
 def test_status_reports_the_last_job_until_another_replaces_it(fast):
