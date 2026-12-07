@@ -170,8 +170,8 @@ export const jobs = {
   },
 
   /** Sends a picture file; the job it becomes is selected like a created one. */
-  importImage(file: File, failureMessage: string) {
-    return adopt(api.importImage(file, failureMessage), failureMessage);
+  importImage(file: File, failureMessage: string, refusedMessage: string) {
+    return adopt(api.importImage(file, failureMessage, refusedMessage), failureMessage);
   },
 
   /** Deletes a job and everything made from it. `atWorkMessage` says why the server refused. */

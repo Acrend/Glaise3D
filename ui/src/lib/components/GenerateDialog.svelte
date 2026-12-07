@@ -143,7 +143,7 @@
     importing = file.name;
     const [shape] = afterImage;
     try {
-      const job = await jobs.importImage(file, t('errorImport'));
+      const job = await jobs.importImage(file, t('errorImport'), t('importRefused'));
       if (!job) return;
       const image = imageOf(job);
       if (shape && image) {
@@ -305,11 +305,15 @@
     {:else}
       <fieldset
         class="block k-image import"
+        aria-labelledby="import-title"
         ondragover={dragOver}
         ondragleave={() => (dragging = false)}
         ondrop={drop}
       >
-        <legend class="label">{t('importLegend')}</legend>
+        <div class="block-head">
+          <span class="kind-ico"><Icon name="image" /></span>
+          <h2 id="import-title">{t('importTitle')}</h2>
+        </div>
         <input
           id="picture"
           aria-label={t('importChoose')}

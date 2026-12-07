@@ -530,7 +530,8 @@ const fr: Messages = {
   countMore: 'Une image de plus',
   generateImage: 'Générer l’image',
   promptRequired: 'Saisissez un prompt pour générer une image.',
-  importLegend: 'Ou apportez votre propre image',
+  importTitle: 'Votre image',
+  importRefused: 'Ce fichier n’est pas une image PNG, JPEG ou WebP de 64 Mo au maximum.',
   importHint:
     'PNG, JPEG ou WebP, 64 Mo au maximum. Choisissez un fichier ou déposez-le sur ce panneau.',
   importChoose: 'Choisir une image',

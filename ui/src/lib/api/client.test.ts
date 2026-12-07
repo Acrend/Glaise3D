@@ -90,8 +90,15 @@ describe('a request refused for want of a session', () => {
   it('is told from other refusals, which leave the session alone', async () => {
     answer(apiError(400, 'invalid_params', 'not a picture'));
     const picture = new File([new Uint8Array([0x00])], 'notes.txt');
-    await expect(api.importImage(picture, FAILURE)).rejects.toThrow('not a picture');
+    await expect(api.importImage(picture, FAILURE)).rejects.toThrow(FAILURE);
     expect(access.status).toBe('granted');
+  });
+
+  it('says in the language of the interface why the file was refused', async () => {
+    const REFUSED = 'Ce fichier n’est pas une image.';
+    answer(apiError(400, 'invalid_params', 'the file is not a PNG, JPEG or WebP picture'));
+    const picture = new File([new Uint8Array([0x00])], 'notes.txt');
+    await expect(api.importImage(picture, FAILURE, REFUSED)).rejects.toThrow(REFUSED);
   });
 });
 
