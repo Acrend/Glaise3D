@@ -35,6 +35,11 @@ test("character framing is reported and an edit opens its own creation", async (
     dialog.getByText("a held object fuses to the hand", { exact: false }),
   ).toBeVisible();
   await dialog.getByRole("radio", { name: "Portrait 2:3" }).check();
+  // A chosen radio draws its dot.
+  const dotWidth = await dialog
+    .getByRole("radio", { name: "Portrait 2:3" })
+    .evaluate((radio) => parseFloat(getComputedStyle(radio, "::before").width));
+  expect(dotWidth).toBeGreaterThan(0);
   await dialog.getByLabel("Resolution", { exact: true }).selectOption("high");
   await screenshot(page, testInfo, "34-framing");
   await dialog.getByRole("button", { name: "Generate image" }).click();
@@ -95,6 +100,13 @@ test("the front and back of a new character can both be opened", async ({
   await dialog.getByRole("checkbox", { name: "Left profile" }).uncheck();
   await dialog.getByRole("checkbox", { name: "Right profile" }).uncheck();
   await expect(dialog.getByRole("checkbox", { name: "Back" })).toBeChecked();
+  // A checked box draws its tick, also the always-on Front view, which is disabled.
+  for (const name of ["Back", "Front"]) {
+    const markWidth = await dialog
+      .getByRole("checkbox", { name, exact: true })
+      .evaluate((box) => parseFloat(getComputedStyle(box, "::before").width));
+    expect(markWidth, `tick of ${name}`).toBeGreaterThan(0);
+  }
   await screenshot(page, testInfo, "36-character-1-dialog");
   await dialog.getByRole("button", { name: "Build the image set" }).click();
 
