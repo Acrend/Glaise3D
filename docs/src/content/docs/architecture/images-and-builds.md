@@ -81,7 +81,9 @@ Two constraints shape how this is done:
   maintainer-controlled runner with attested provenance; what exists today is simpler. The
   `Images` workflow builds the worker images on hosted runners, after freeing disk space, only
   for a release tag and never for a pull request, and it attests nothing. No worker image built
-  there has been run yet: the first release is the test.
+  there has been run yet: the first release is the test. Its build cache is kept in the registry
+  beside each image, under the tag `buildcache`, because the cache of GitHub Actions (10 GB for the
+  whole repository) is smaller than one worker image.
 - **Licences.** Some extensions, nvdiffrast among them, are under licences that restrict
   redistribution or commercial use. An image is published only once the licences of everything
   inside it allow it; otherwise that worker stays a local build, with its wheels still prebuilt
