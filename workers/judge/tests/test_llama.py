@@ -92,6 +92,7 @@ def test_the_command_names_both_files_and_keeps_the_server_local():
     assert command[command.index("--mmproj") + 1] == "/m/mmproj.gguf"
     assert command[command.index("--host") + 1] == "127.0.0.1"
     assert command[command.index("--port") + 1] == "9000"
+    assert command[command.index("--temp") + 1] == "0"  # the same picture, the same review
 
 
 def test_start_waits_until_the_server_answers_and_stop_ends_it(port):

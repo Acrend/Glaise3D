@@ -191,10 +191,12 @@ def _chat_body(
     content.append({"type": "text", "text": question})
     body = {
         "messages": [
-            {"role": "system", "content": criteria.system_prompt(language)},
+            {"role": "system", "content": criteria.system_prompt(language, asked)},
             {"role": "user", "content": content},
         ],
-        "temperature": 0.1,
+        # Greedy decoding. At 0.1 the same picture, reviewed twice, got 35 and then 100: a mark
+        # that changes from one review to the next cannot rank anything.
+        "temperature": 0.0,
         "max_tokens": MAX_ANSWER_TOKENS,
         # The server only lets the model write tokens that keep the answer inside this schema.
         "response_format": {

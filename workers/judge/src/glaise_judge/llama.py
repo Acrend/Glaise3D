@@ -68,7 +68,7 @@ class LlamaServer:
             "--parallel", "1",  # one review at a time: the whole context is for it
             "--jinja",  # the model's own chat template
             "--no-webui",
-            "--temp", "0.1",
+            "--temp", "0",  # greedy: the same picture gets the same review (see worker.py)
             "--top-p", "0.9",
             "--reasoning-budget", "0",  # the answer is a form to fill, not a problem to think over
         ]  # fmt: skip
