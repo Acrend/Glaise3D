@@ -1,8 +1,11 @@
 """What the judge looks for in a picture or in a 3D model, and how it is asked.
 
-The criteria, their weights and the wording of the marking scale come from the prototype, where
-they were tuned on real results. They are written in English; the model is told in which language
-to write its own texts.
+The criteria and their weights come from the prototype, where they were tuned on real results.
+Their wording does not: worded as the ideal ("no blur, no noise"), with a scale that only said
+what a 10 is, the default judge copied the criterion back as its finding and marked 10 pictures
+that were blurred, cut by the frame or given a second head. Each criterion now names the flaws to
+look for, and the scale gives examples of low marks. They are written in English; the model is
+told in which language to write its own texts.
 """
 
 from __future__ import annotations
@@ -25,33 +28,37 @@ IMAGE_CRITERIA = (
     Criterion(
         "anatomy",
         3,
-        "For a character, an animal or a creature: the number of arms, legs, hands, fingers, "
-        "eyes and ears; a face that is not deformed; limbs attached where they should be; "
-        "coherent proportions. Its mark is null when the picture shows no living being and no "
-        "character.",
+        "For a character, an animal or a creature. Count the heads, arms, legs, hands, fingers, "
+        "eyes and ears. Look for a head, limb or finger too many or missing, a deformed face, a "
+        "limb attached in the wrong place, proportions that do not hold together. Its mark is "
+        "null when the picture shows no living being and no character.",
     ),
     Criterion(
         "structure",
         3,
-        "The object is physically plausible: no parts fused, duplicated, floating or passing "
-        "through each other; symmetries respected; functional parts complete (handles, wheels, "
-        "hinges, feet).",
+        "Look for parts fused, duplicated, floating or passing through each other, a symmetry "
+        "broken, a functional part incomplete (handle, wheel, hinge, foot).",
     ),
     Criterion(
         "cleanliness",
         2,
-        "No blur, noise, smeared areas, incoherent textures, unreadable text or watermark.",
+        "Look for blur, noise or grain, smeared areas, incoherent textures, compression blocks, "
+        "unreadable text, a watermark.",
     ),
     Criterion(
         "fidelity",
         2,
-        "The picture shows what the description asks for: subject, materials, colours, style.",
+        "Compare with the description: a subject, material, colour, accessory or style that is "
+        "not the one asked for, or is missing.",
     ),
     Criterion(
         "ready_for_3d",
         2,
-        "One single object, whole in the frame, not cut, well detached from a plain background, "
-        "without a strong cast shadow, seen from an angle that shows its volume.",
+        "The picture must show one single subject, whole, large in the frame, on a plain "
+        "background, seen from an angle that shows its volume. Look for a second subject, a "
+        "subject cut by the edge of the frame (feet, legs, head or hands outside the picture), "
+        "a subject small in the frame, a busy background, a strong cast shadow, a view that "
+        "hides the volume.",
     ),
 )
 
@@ -62,35 +69,67 @@ MODEL_CRITERIA = (
     Criterion(
         "geometry",
         3,
-        "On the clay views: no holes, no floating pieces, no fused or bumpy surfaces, no broken "
-        "thin parts; a full volume, not a flattened one.",
+        "On the clay views, look for holes, missing parts, floating pieces, fused or bumpy "
+        "surfaces, broken thin parts, a volume flattened instead of full.",
     ),
     Criterion(
         "all_sides",
         3,
-        "The back and the sides are plausible: no face or pattern copied onto the back, no "
-        "hollow or flat back, no details of the front stuck onto the sides.",
+        "On the back and side views, look for a face or a pattern of the front copied onto the "
+        "back, a hollow or flat back, details of the front stuck onto the sides.",
     ),
     Criterion(
         "anatomy",
         2,
-        "For a character, an animal or a creature: the right number of limbs, fingers and eyes "
-        "from every side; nothing doubled, nothing missing. Its mark is null when the model "
+        "For a character, an animal or a creature. Count the heads, limbs, fingers and eyes "
+        "from every side; look for one too many or missing. Its mark is null when the model "
         "shows no living being and no character.",
     ),
     Criterion(
         "fidelity",
         2,
-        "The front view of the model matches the reference picture: outline, proportions, "
-        "parts that are there.",
+        "Compare the front view with the reference picture: a subject, outline, proportion or "
+        "part that is not the one in the picture, or is missing.",
     ),
     Criterion(
         "textures",
         2,
-        "On the coloured views: faithful colours, no visible seams, smears, empty or stretched "
-        "areas, no blurred details on the back.",
+        "On the coloured views, look for wrong colours, visible seams, smears, empty or "
+        "stretched areas, blurred details on the back.",
     ),
 )
+
+
+# How a mark is given. The examples anchor the low end of the scale: without them the models
+# marked clearly flawed pictures (blurred, cut by the frame, a second head) 9 or 10. The example
+# about fidelity is left out when fidelity is not asked about (no description, no reference): it
+# would invite a fidelity defect, and a defect caps the mark. The others stay even where their
+# criterion is not in the form, because the default judge is sensitive to the slightest change
+# of these words: removing the example about geometry from the review of a picture made it miss
+# a noisy picture and a busy background again.
+LOW_MARKS = (
+    ("cleanliness", "a blurred or noisy picture: cleanliness 0-3"),
+    (
+        "ready_for_3d",
+        "a subject cut by the frame, two subjects or a busy background: ready_for_3d 0-3",
+    ),
+    ("anatomy", "a second head or a missing arm: anatomy 0-2"),
+    ("fidelity", "another subject than the one asked for: fidelity 0-2"),
+    ("geometry", "a hole through the body or the legs missing: geometry 0-3"),
+)
+
+
+def scale(criteria: tuple[Criterion, ...]) -> str:
+    """How to mark `criteria`, the criteria the model is asked about."""
+    asked = {c.key for c in criteria}
+    examples = "; ".join(text for key, text in LOW_MARKS if key != "fidelity" or key in asked)
+    return (
+        "Mark each criterion from the flaws you found for it, not from an impression of the "
+        "whole: 10 = you looked for every flaw it lists and there is none; 7-9 = only small "
+        "details; 4-6 = a flaw anyone notices; 0-3 = a flaw that makes the result unusable on "
+        f"this criterion. Examples: {examples}. A flaw that makes a criterion worth 0-3 is also "
+        "listed in the defects as blocking, one that makes it worth 4-6 as major."
+    )
 
 
 def model_criteria_for(reference: bool) -> tuple[Criterion, ...]:
@@ -110,14 +149,15 @@ def criteria_for(request: str | None) -> tuple[Criterion, ...]:
     return tuple(c for c in IMAGE_CRITERIA if request or c.key != "fidelity")
 
 
-def system_prompt(language: str) -> str:
+def system_prompt(language: str, criteria: tuple[Criterion, ...] = IMAGE_CRITERIA) -> str:
+    """What the model is for, and how it marks the `criteria` it is asked about."""
     return (
-        "You are a quality controller for 3D assets generated by AI. You inspect what you are "
-        "shown rigorously and you describe only what you actually see. You explicitly count "
-        "limbs, fingers and eyes when there are any. A defect is an observable, located fact "
-        '("the left hand has six fingers"), never an impression. Marking of each criterion: '
-        "10 = no visible defect; 7-9 = minor defects; 4-6 = a clear defect that is noticed; "
-        "0-3 = a crippling defect. Be severe: a visible defect cannot be worth more than 6. "
+        "You are a quality controller for 3D assets generated by AI. Your job is to find what "
+        "is wrong: most generated results have flaws, and a review that finds none when there "
+        "are some is useless. You describe only what you actually see. You explicitly count "
+        "heads, limbs, fingers and eyes when there are any. A defect is an observable, located "
+        'fact ("the left hand has six fingers"), never an impression. '
+        f"{scale(criteria)} "
         "Answer only with the JSON that is asked for. Write every text of your answer in "
         f"{LANGUAGES[language]}."
     )
@@ -129,7 +169,11 @@ def image_prompt(request: str | None) -> str:
         lines.append(f'Description that was asked for: "{request}"')
     else:
         lines.append("No description was given with it.")
-    return "\n".join([*lines, *_form(criteria_for(request))])
+    seen = (
+        "what you see, counting heads, limbs, fingers and eyes if there are any, and naming "
+        "any part of the subject that is outside the frame"
+    )
+    return "\n".join([*lines, *_form(criteria_for(request), seen)])
 
 
 def model_prompt(request: str | None, reference: bool) -> str:
@@ -154,25 +198,31 @@ def model_prompt(request: str | None, reference: bool) -> str:
     )
     if request:
         lines.append(f'Description of the object: "{request}"')
-    return "\n".join([*lines, *_form(model_criteria_for(reference))])
+    seen = (
+        "what the views of the board show, view by view, and not what "
+        + ("the reference picture shows" if reference else "the description says")
+        + ": count heads, limbs, fingers and eyes in them, and name what is missing, broken "
+        "or different from one view to another"
+    )
+    return "\n".join([*lines, *_form(model_criteria_for(reference), seen)])
 
 
-def _form(criteria: tuple[Criterion, ...]) -> list[str]:
-    """How to fill the answer in: the same form whatever is judged."""
-    lines = [
-        '\nStart with "description": what you see, counting limbs, fingers and eyes if there '
-        "are any."
-    ]
+def _form(criteria: tuple[Criterion, ...], seen: str) -> list[str]:
+    """How to fill the answer in: the same form whatever is judged; `seen` says what the
+    description is about."""
+    lines = [f'\nStart with "description": {seen}.']
     lines.append(
-        'Then mark each criterion from 0 to 10 in "mark", with what you observed in "finding". '
-        'Where a criterion says that its mark is null, "mark" is the JSON value null, not a '
-        "number: a criterion that does not apply must not count as a perfect one."
+        'Then, for each criterion, write in "finding" the flaws you found for it, each with '
+        'where it is, or "none" when you looked and there is none; do not repeat the words of '
+        'the criterion. Then give its "mark" from 0 to 10. Where a criterion says that its '
+        'mark is null, "mark" is the JSON value null, not a number: a criterion that does not '
+        "apply must not count as a perfect one."
     )
     lines.extend(f"- {c.key}: {c.what}" for c in criteria)
     lines.append(
         '\nIn "defects", list each defect you found with its severity: blocking (makes the '
-        "result unusable), major (seen at first glance), minor (a detail). An empty list when "
-        "everything is right."
+        "result unusable), major (seen at first glance), minor (a detail). An empty list only "
+        "when every finding is none."
     )
     lines.append('"summary": one sentence of verdict.')
     return lines

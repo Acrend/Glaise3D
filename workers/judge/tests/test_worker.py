@@ -72,6 +72,10 @@ def test_the_model_gets_the_picture_the_request_the_form_and_the_language(
     assert 'asked for: "a blue teapot"' in text_part["text"]
     assert body["response_format"]["json_schema"]["schema"]["required"][0] == "description"
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    # Greedy: with sampling, the same picture got 35 in one review and 100 in the next.
+    assert body["temperature"] == 0.0
+    # The marking examples follow the criteria asked about: here with fidelity.
+    assert "fidelity 0-2" in system["content"]
 
 
 def test_a_picture_brought_without_a_request_is_judged_without_one(
@@ -87,6 +91,7 @@ def test_a_picture_brought_without_a_request_is_judged_without_one(
     assert [c["mark"] for c in opinion["criteria"]] == [None, 9, 9, None, 9]
     assert opinion["score"] == 90
     assert body["messages"][0]["content"].endswith("in English.")
+    assert "fidelity" not in body["messages"][0]["content"]
 
 
 def test_the_model_is_started_once_and_stopped_by_park_and_by_unload(worker, server, tmp_path):
