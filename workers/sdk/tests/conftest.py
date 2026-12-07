@@ -55,10 +55,59 @@ def _refuse_constant(name: str) -> Any:
     raise AssertionError(f"the worker answered {name}, which is not JSON")
 
 
+class Lockstep:
+    """Holds a worker at each pause until the client has read the status once while it waited.
+
+    Polling alone misses a stage that ends before the next poll, and on a loaded machine a poll
+    can take longer than a whole stage of the fast demo worker. With this, every state the worker
+    pauses in is seen by one poll, whatever the speed of the machine.
+    """
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._held = False  # the worker waits at a pause and has not been released yet
+
+    def pause(self) -> None:
+        """Worker side: wait for the client to look and let go."""
+        with self._condition:
+            self._held = True
+            self._condition.notify_all()
+            if not self._condition.wait_for(lambda: not self._held, timeout=10):
+                raise TimeoutError("the client never read the status during this pause")
+
+    def is_held(self) -> bool:
+        with self._condition:
+            return self._held
+
+    def release(self) -> None:
+        with self._condition:
+            self._held = False
+            self._condition.notify_all()
+
+
+class LockstepDemoWorker(DemoWorker):
+    """The demo worker, held by a `Lockstep` instead of sleeping at each pause."""
+
+    def __init__(self) -> None:
+        super().__init__(speed=0.0)
+        self.lockstep = Lockstep()
+
+    def _pause(self, seconds: float) -> None:
+        self.lockstep.pause()
+
+    # These are answered within the request: nobody polls while they run, so they must not wait.
+    def park(self) -> None:
+        pass
+
+    def unload(self) -> None:
+        pass
+
+
 class Client:
-    def __init__(self, base: str, data_dir: Path) -> None:
+    def __init__(self, base: str, data_dir: Path, lockstep: Lockstep | None = None) -> None:
         self.base = base
         self.data_dir = data_dir
+        self.lockstep = lockstep
 
     def call(
         self,
@@ -101,14 +150,21 @@ class Client:
         return self.post("/v1/run", {**body, **extra})
 
     def wait(self, timeout: float = 15.0) -> tuple[dict, list[tuple[str, float]]]:
-        """Poll until the job ends. Returns it with every (stage, fraction) seen on the way."""
+        """Poll until the job ends. Returns it with every (stage, fraction) seen on the way.
+
+        With a lockstep worker every pause is seen; otherwise a short stage may fall between polls.
+        """
         seen: list[tuple[str, float]] = []
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            # Checked before the read: only a read that starts while the worker waits saw its state.
+            held = self.lockstep is not None and self.lockstep.is_held()
             job = self.status()["job"]
             seen.append((job["progress"]["stage"], job["progress"]["fraction"]))
             if job["state"] != "running":
                 return job, seen
+            if held:
+                self.lockstep.release()
             time.sleep(0.005)
         raise AssertionError(f"the job did not finish within {timeout} s")
 
@@ -125,7 +181,7 @@ def start(tmp_path: Path):
         ).start()
         servers.append(server)
         host, port = server.server_address[:2]
-        return Client(f"http://{host}:{port}", tmp_path)
+        return Client(f"http://{host}:{port}", tmp_path, getattr(worker, "lockstep", None))
 
     yield start
     for server in servers:
@@ -137,6 +193,12 @@ def start(tmp_path: Path):
 def fast(start) -> Client:
     """A demo worker whose jobs take a fraction of a second."""
     return start(speed=0.02)
+
+
+@pytest.fixture
+def stepped(start) -> Client:
+    """A demo worker that only moves on once the client has seen where it stands."""
+    return start(LockstepDemoWorker())
 
 
 @pytest.fixture
