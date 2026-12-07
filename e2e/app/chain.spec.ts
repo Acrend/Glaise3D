@@ -140,6 +140,20 @@ test('one image request makes a character and its clips, with browser exports', 
   expect(combined.name).toMatch(/-clips\.glb$/);
   expect(animationNames(combined.bytes).sort()).toEqual([...clipNames].sort());
   await screenshot(page, testInfo, '30-chain-3-clips');
+  // Scrolled, the side column fades its content under its top edge instead of slicing it.
+  // (On a phone the column is not a scroller of its own.)
+  const side = stage.locator('.rig-side');
+  const scrolled = await side.evaluate((column) => {
+    column.scrollTo({ top: 40 });
+    return column.scrollTop > 0;
+  });
+  if (scrolled) {
+    await expect
+      .poll(() => side.evaluate((column) => getComputedStyle(column).maskImage))
+      .toContain('linear-gradient');
+    await screenshot(page, testInfo, '30-chain-4-side-scrolled');
+    await side.evaluate((column) => column.scrollTo({ top: 0 }));
+  }
 
   await tabs.getByRole('button', { name: '3D model', exact: true }).click();
   await stage.getByRole('button', { name: 'Download formats' }).click();
