@@ -151,6 +151,8 @@ worker, le fichier et son nombre de triangles peuvent changer. **Repeindre avec 
 le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme, aux
 textures neuves, les couleurs et, sauf si **Métal et rugosité aussi** est décoché, le métal et la
 rugosité. Le dos et les côtés sortent aussi nets que la face, là où le modèle 3D les devinait.
+Par défaut, le résultat est la peinture d'UltraTex seule ; **Projeter aussi l'image par-dessus**
+la recouvre de l'image là où celle-ci fait face au modèle, comme la projection d'un export.
 UltraTex interdit l'usage commercial : sa carte le dit, et propose de le télécharger depuis la
 fenêtre **Modèles**, où sa licence s'accepte d'abord. Les **Faits** de la nouvelle version donnent
 l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes.

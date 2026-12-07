@@ -34,6 +34,8 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   const form = edit.getByRole('form', { name: 'Repaint with UltraTex' });
   await expect(form).toBeVisible();
   await expect(form.getByRole('switch', { name: 'Metal and roughness too' })).toBeChecked();
+  // UltraTex's painting alone unless asked: the picture is not projected over it by default.
+  await expect(form.getByRole('switch', { name: 'Project the picture on top' })).not.toBeChecked();
   await expect(form.getByText('Commercial use: forbidden')).toBeVisible();
   const repaint = form.getByRole('button', { name: 'Repaint', exact: true });
   await expect(repaint).toBeDisabled();
@@ -70,6 +72,7 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   const factValue = (label: string) =>
     facts.locator('dt').filter({ hasText: label }).locator('+ dd');
   await expect(factValue('Metal and roughness painted')).toHaveText('No');
+  await expect(factValue('Picture projected onto the texture')).toHaveText('No');
   await expect(factValue('Surface painted')).toHaveText(/^\d+%$/);
   await expect(factValue('Fit to the picture')).toHaveText(/^\d+%$/);
   await expect(facts.getByText('Camera angle')).toBeVisible();

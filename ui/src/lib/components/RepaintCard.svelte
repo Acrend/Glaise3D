@@ -16,6 +16,9 @@
   let { job, picture }: { job: Job; picture: string } = $props();
 
   let materials = $state(true);
+  // Off by default: the repaint is UltraTex's painting alone. On, the picture is projected over
+  // it where it sees the surface squarely, as the projection of an export does.
+  let reproject = $state(false);
   let sending = $state(false);
 
   const file = $derived(modelOf(job));
@@ -34,7 +37,11 @@
     event.preventDefault();
     if (!file || blocked) return;
     sending = true;
-    await jobs.create(REPAINT_TASK, repaintParams(file.path, picture, materials), t('errorCreate'));
+    await jobs.create(
+      REPAINT_TASK,
+      repaintParams(file.path, picture, materials, reproject),
+      t('errorCreate')
+    );
     sending = false;
   }
 </script>
@@ -47,6 +54,17 @@
       <input type="checkbox" role="switch" bind:checked={materials} disabled={sending} />
       {t('repaintMaterials')}
     </label>
+    <label class="chain-toggle">
+      <input
+        type="checkbox"
+        role="switch"
+        bind:checked={reproject}
+        disabled={sending}
+        aria-describedby="repaint-reproject-hint"
+      />
+      {t('repaintReproject')}
+    </label>
+    <p class="hint" id="repaint-reproject-hint">{t('repaintReprojectHint')}</p>
     {#if model}<LicenceBadge use={model.licence.commercial_use} />{/if}
     <div class="actions">
       <button class="btn ghost" type="submit" disabled={blocked} aria-describedby="repaint-blocker">
