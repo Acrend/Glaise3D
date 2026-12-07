@@ -6,11 +6,16 @@
 #
 # TRELLIS.2 needs three CUDA extensions that no package index distributes. They are compiled here
 # once, as wheels, for the three GPU generations Glaise3D targets, then installed like any other
-# package (ADR 0010). Three stages:
+# package (ADR 0010). Five stages:
 #
 #   extensions   the CUDA toolkit and a compiler: builds the wheels, fetches TRELLIS.2's code
-#   build        a slim Python: the locked environment, plus the wheels and the code
-#   (last)       what runs: the environment, and the small C compiler Triton asks for
+#   natten       natten's published wheel
+#   deps         a slim Python: the locked environment without the worker and the SDK, plus the
+#                wheels and the code; decided by the lock file and the extensions alone, so a
+#                change of our code does not reinstall it (about 11 GB)
+#   ours         the worker and the SDK as two wheels
+#   (last)       what runs: the environment, the small C compiler Triton asks for, then our two
+#                packages in a layer of their own
 #
 # Everything in the image is under a licence that allows commercial use and redistribution
 # (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel, UltraTex's code: MIT). The weights UltraTex
@@ -157,24 +162,21 @@ ADD --checksum=sha256:b68ed41344b1f55e2b52fd54fc6a5849604f1ab929e221935051bce535
     https://github.com/SHI-Labs/NATTEN/releases/download/v0.21.6/natten-0.21.6%2Btorch2110cu128-cp312-cp312-linux_x86_64.whl \
     /wheels/natten-0.21.6+torch2110cu128-cp312-cp312-linux_x86_64.whl
 
-# ── Build: the virtual environment, exactly as locked, plus the wheels ──────
-FROM python:3.12.16-slim-trixie AS build
+# ── Dependencies: the virtual environment, exactly as locked, plus the wheels ─
+FROM python:3.12.16-slim-trixie AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /src
-COPY workers/sdk/pyproject.toml workers/sdk/README.md workers/sdk/
-COPY workers/sdk/src workers/sdk/src
 COPY workers/shape/pyproject.toml workers/shape/uv.lock workers/shape/
-COPY workers/shape/src workers/shape/src
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy
-# `--no-editable` copies the packages into the environment: the sources are not needed to run.
 # The wheels' own dependencies are already in the lock file, hence `--no-deps`.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,from=extensions,source=/wheels,target=/wheels \
     --mount=type=bind,from=extensions,source=/code,target=/code \
     --mount=type=bind,from=natten,source=/wheels,target=/natten-wheels \
-    uv sync --project workers/shape --frozen --no-dev --extra gpu --no-editable \
+    uv sync --project workers/shape --frozen --no-dev --extra gpu \
+      --no-install-project --no-install-package glaise-worker \
  && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl /natten-wheels/*.whl \
  && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
 # What was asked for on top of the published set: nothing, unless WITH_NVDIFFRAST=1.
@@ -190,6 +192,15 @@ RUN --mount=type=bind,from=extensions,source=/code,target=/code \
     cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf \
  && cp -r /code/ultratex /opt/ultratex
 
+# ── Ours: the worker and the SDK, its path dependency, as wheels ───────────
+FROM deps AS ours
+COPY workers/sdk/pyproject.toml workers/sdk/README.md workers/sdk/
+COPY workers/sdk/src workers/sdk/src
+COPY workers/shape/src workers/shape/src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv build --wheel --out-dir /wheels workers/sdk \
+ && uv build --wheel --out-dir /wheels workers/shape
+
 # ── What runs ───────────────────────────────────────────────────────────────
 FROM python:3.12.16-slim-trixie
 # The compiled extensions use OpenMP; PyTorch's wheels bring every CUDA library they need.
@@ -202,10 +213,14 @@ RUN apt-get update \
 # volume mounted there inherits.
 RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
  && install --directory --owner glaise --group glaise /data /models
-COPY --from=build /opt/venv /opt/venv
-COPY --from=build /opt/pixal3d /opt/pixal3d
-COPY --from=build /opt/naf /opt/naf
-COPY --from=build /opt/ultratex /opt/ultratex
+COPY --from=deps /opt/venv /opt/venv
+COPY --from=deps /opt/pixal3d /opt/pixal3d
+COPY --from=deps /opt/naf /opt/naf
+COPY --from=deps /opt/ultratex /opt/ultratex
+# The lock file already holds their dependencies, hence `--no-deps`.
+RUN --mount=type=bind,from=deps,source=/usr/local/bin/uv,target=/usr/local/bin/uv \
+    --mount=type=bind,from=ours,source=/wheels,target=/wheels \
+    uv pip install --python /opt/venv/bin/python --no-deps --no-cache /wheels/*.whl
 # TRELLIS.2 reads its attention backend from the environment when it is imported: `sdpa` is
 # PyTorch's own attention, so neither xformers nor flash-attn is installed (see attention.py in
 # the worker). FlexGEMM and Triton keep small caches of tuned and compiled kernels: they go to
