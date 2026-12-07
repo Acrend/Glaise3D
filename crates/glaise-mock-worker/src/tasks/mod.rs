@@ -7,6 +7,7 @@ pub mod animation;
 pub mod assembly;
 pub mod image;
 pub mod redraw;
+pub mod repaint;
 pub mod review;
 pub mod rig;
 pub mod shape;
@@ -58,6 +59,7 @@ pub enum TaskParams {
     Redraw(redraw::Params),
     Shape(shape::Params),
     ShapeExport(shape::ExportParams),
+    Repaint(repaint::Params),
     Review(review::Params),
     ModelReview(review::ModelParams),
     Rig(rig::Params),
@@ -78,6 +80,7 @@ impl TaskParams {
             shape::EXPORT_TASK => {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
             }
+            repaint::TASK => repaint::Params::parse(params, data_dir).map(Self::Repaint),
             review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
             review::MODEL_TASK => {
                 review::ModelParams::parse(params, data_dir).map(Self::ModelReview)
@@ -95,6 +98,7 @@ impl TaskParams {
             Self::Image(_) | Self::Redraw(_) => image::stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
+            Self::Repaint(p) => p.stages(),
             Self::Review(_) | Self::ModelReview(_) => review::stages(),
             Self::Rig(p) => p.stages(),
             Self::Animation(p) => p.stages(),
@@ -107,6 +111,7 @@ impl TaskParams {
     pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
         match self {
             Self::Animation(p) => p.refusal(data_dir),
+            Self::Repaint(p) => p.refusal(data_dir),
             _ => None,
         }
     }
@@ -117,6 +122,7 @@ impl TaskParams {
             Self::Redraw(p) => p.simulate_failure,
             Self::Shape(p) => p.simulate_failure,
             Self::ShapeExport(p) => p.simulate_failure,
+            Self::Repaint(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
             Self::ModelReview(p) => p.simulate_failure,
             Self::Rig(p) => p.simulate_failure,
@@ -135,6 +141,7 @@ impl TaskParams {
             Self::Redraw(p) => p.write(&absolute, output_dir),
             Self::Shape(p) => p.write(&absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
+            Self::Repaint(p) => p.write(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),
             Self::ModelReview(p) => p.write(),
             Self::Rig(p) => p.write(data_dir, &absolute, output_dir),

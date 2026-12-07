@@ -368,7 +368,8 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("judge", "model.review"),
             ("rig", "rig.generate"),
             ("shape", "shape.export"),
-            ("shape", "shape.generate")
+            ("shape", "shape.generate"),
+            ("shape", "shape.repaint")
         ]
     );
 }
