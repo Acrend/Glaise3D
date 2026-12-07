@@ -24,7 +24,8 @@ from __future__ import annotations
 
 import io
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -115,7 +116,42 @@ def export_glb(
     columns of `attrs` are the base colour, the metalness and the roughness). `grid_size` is the
     resolution of that volume (512, 1024 or 1536). `cut_out` is the RGBA picture the model was
     made from, cut out and cropped on its subject (a Pillow image), or None when it is unknown.
+
+    The same mesh and settings give the same file, byte for byte: see `same_result_every_run`.
     """
+    with same_result_every_run():
+        return _export_glb(mesh, grid_size, preset, report, cut_out)
+
+
+@contextmanager
+def same_result_every_run() -> Iterator[None]:
+    """Run PyTorch's deterministic kernels for the time of the block.
+
+    An export repeated with the same settings must give the same file: to compare two exports
+    that differ by one setting, and to test outputs. Several steps add floats in an order the GPU
+    chooses (`index_add_` in `smooth` and `vertex_normals`, with atomic additions): each run
+    rounds differently, and the UV layout cut on the smoothed mesh changes. PyTorch has an
+    ordered version of these kernels, a little slower, which it uses only when asked. Kernels
+    without one keep running and log a warning (`warn_only`), instead of failing the export.
+    CuMesh, which sums floats in the same way, is patched in the image (shape.Dockerfile).
+
+    What this does not cover is the latent's decoding: FlexGEMM tunes its kernels once per process
+    and may pick another tile after a restart, which changes the decoded mesh (ADR 0046).
+    """
+    import torch
+
+    before = torch.are_deterministic_algorithms_enabled()
+    warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    try:
+        yield
+    finally:
+        torch.use_deterministic_algorithms(before, warn_only=warn_only)
+
+
+def _export_glb(
+    mesh: Any, grid_size: int, preset: Preset, report: Report, cut_out: Any
+) -> Exported:
     import cumesh
     import torch
 

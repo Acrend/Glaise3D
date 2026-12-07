@@ -132,8 +132,10 @@ alone, full-length and from the front, then from the back and in profile.
 
 Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** opens **Edit** at the
 form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**
-builds the file again from the same generation with another export setting. The viewer turns with
-the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
+builds the file again from the same generation with another export setting. While the 3D worker
+runs, the same settings give the same file, so two exports differ only by what the changed setting
+changes; after the worker restarts, the file and its triangle count may change. The viewer turns
+with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
 model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor
 grid and the skeleton.
 

@@ -63,9 +63,12 @@ RUN git init --quiet /ext/FlexGEMM && cd /ext/FlexGEMM \
  && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
  && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels .
 
+# CuMesh is patched so that the same mesh gives the same result on every run: the patch says why.
+COPY docker/workers/patches/cumesh-same-result-every-run.patch /ext/
 RUN git init --quiet /ext/CuMesh && cd /ext/CuMesh \
  && git fetch --quiet --depth 1 https://github.com/JeffreyXiang/CuMesh.git "$CUMESH_REF" \
  && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
+ && git apply /ext/cumesh-same-result-every-run.patch \
  && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels .
 
 # TRELLIS.2: its Python package is copied as it is (it has no installer), and its o-voxel
@@ -179,7 +182,9 @@ COPY --from=build /opt/naf /opt/naf
 # TRELLIS.2 reads its attention backend from the environment when it is imported: `sdpa` is
 # PyTorch's own attention, so neither xformers nor flash-attn is installed (see attention.py in
 # the worker). FlexGEMM and Triton keep small caches of tuned and compiled kernels: they go to
-# /tmp, the only writable place besides the two volumes.
+# /tmp, the only writable place besides the two volumes. An export runs PyTorch's deterministic
+# kernels (export.py, `same_result_every_run`); cuBLAS is deterministic only with a fixed
+# workspace, which it reads from the environment when it starts.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
@@ -194,6 +199,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     FLEX_GEMM_AUTOTUNE_CACHE_PATH=/tmp/flex_gemm/autotune_cache.json \
     TRITON_CACHE_DIR=/tmp/triton \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    CUBLAS_WORKSPACE_CONFIG=:4096:8 \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
 USER glaise

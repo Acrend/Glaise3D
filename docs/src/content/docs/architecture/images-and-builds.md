@@ -36,7 +36,9 @@ compiled extensions to three by doing without nvdiffrast, nvdiffrec and a compil
 library ([ADR 0017](../decisions/0017-shape-worker-of-free-software.md)). Its three extensions
 compile in four to five minutes on the reference machine, for RTX 30, 40 and 50 at once, and only
 again when the worker's dependencies change. They are still compiled locally: publishing them as
-wheels (step 1 below) is not done.
+wheels (step 1 below) is not done. CuMesh is compiled with a small patch of Glaise3D's, so that the
+same mesh gives the same result on every run
+([ADR 0046](../decisions/0046-an-export-gives-the-same-file-twice.md)).
 
 ## Why it is slow
 

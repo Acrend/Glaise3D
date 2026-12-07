@@ -20,7 +20,9 @@ covers the first.
 3. **Memory before speed.** Running out of memory is the failure users meet. A stage that fits is
    worth more than a stage that is ten percent faster.
 4. **Repeat before concluding.** Several steps of the chain are not deterministic. One run proves
-   nothing.
+   nothing. An export is the exception: in one run of the 3D worker, the same latent and settings
+   give the same file ([ADR 0046](../decisions/0046-an-export-gives-the-same-file-twice.md)), so
+   two exports can be compared byte for byte.
 
 ## Baseline: speed
 
