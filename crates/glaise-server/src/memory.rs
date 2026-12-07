@@ -123,10 +123,22 @@ impl Memory {
         let GpuReport { name, vram_total_mb, vram_free_mb } = gpu;
         // A simulated card comes with simulated RAM: the demo must run the same on a laptop
         // and on a workstation, and its jobs allocate nothing of what their models announce.
-        let ram = if simulated { SIMULATED_RAM } else { machine_ram() };
+        // Both belong to Glaise alone, so what is free is what the workers do not hold. Each
+        // simulated worker reports the card as if it were alone on it, and nothing takes the
+        // simulated RAM: read as reported, the detection would grow with what the workers
+        // happen to hold at that moment, and a delayed detection would move the budget.
+        let (vram_free_mb, ram) = if simulated {
+            let available = SIMULATED_RAM_MB.saturating_sub(ram_held_mb);
+            (
+                vram_total_mb.saturating_sub(vram_held_mb),
+                Ram { total: Some(SIMULATED_RAM_MB), available: Some(available) },
+            )
+        } else {
+            (*vram_free_mb, machine_ram())
+        };
         let seen = Machine {
             vram_total_mb: Some(*vram_total_mb),
-            vram_free_mb: *vram_free_mb,
+            vram_free_mb,
             vram_held_mb,
             ram_total_mb: ram.total.unwrap_or_default(),
             ram_available_mb: ram.available.unwrap_or_default(),
@@ -158,8 +170,7 @@ struct Ram {
     available: Option<u32>,
 }
 
-/// The RAM of the machine that goes with a simulated GPU, all of it available.
-const SIMULATED_RAM: Ram = Ram { total: Some(SIMULATED_RAM_MB), available: Some(SIMULATED_RAM_MB) };
+/// The RAM of the machine that goes with a simulated GPU.
 const SIMULATED_RAM_MB: u32 = 65_536;
 
 fn machine_ram() -> Ram {
@@ -336,6 +347,38 @@ mod tests {
         // Done: later observations do not detect again.
         memory.observe(&[worker("image", false, Some(10_000))], at(9));
         assert_eq!(vram(&memory), Some(31_583));
+    }
+
+    /// A simulated worker holding a model: it sees the card as if it were alone on it.
+    fn simulated(name: &str, vram_used_mb: u32, ram_used_mb: u32) -> Entry {
+        use glaise_protocol::worker::{PROTOCOL, WorkerManifest};
+
+        let mut entry = worker(name, false, Some(32_607 - vram_used_mb));
+        let report = entry.status.as_mut().unwrap().memory.as_mut().unwrap();
+        report.vram_used_mb = vram_used_mb;
+        report.ram_used_mb = ram_used_mb;
+        entry.manifest = Some(WorkerManifest {
+            protocol: PROTOCOL,
+            name: name.into(),
+            simulated: true,
+            tasks: vec![],
+            models: vec![],
+        });
+        entry
+    }
+
+    #[test]
+    fn a_simulated_detection_does_not_depend_on_what_the_workers_hold() {
+        let t0 = Instant::now();
+        let mut memory = Memory::new(None, None).into_inner().unwrap();
+        memory.observe(&[simulated("image", 0, 512), simulated("shape", 0, 512)], t0);
+        let idle = memory.budget().unwrap().0;
+        assert_eq!(idle, Budget { vram_mb: 31_583, ram_mb: 65_536 - 6553 });
+
+        // One model on the card and another parked in RAM: the same machine, the same budget.
+        let holding = [simulated("image", 12_000, 4000), simulated("shape", 0, 9000)];
+        memory.detect_again(&holding, t0 + Duration::from_secs(10));
+        assert_eq!(memory.budget().unwrap().0, idle);
     }
 
     #[test]

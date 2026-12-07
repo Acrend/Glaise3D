@@ -2010,9 +2010,8 @@ async fn the_detected_budget_can_be_replaced_and_the_choice_survives_restart() {
     assert_eq!(initial.budget.unwrap().vram_mb, glaise_mock_worker::DEFAULT_VRAM_MB - 1024);
     // The RAM is simulated with the card: the figures do not depend on the machine of the test.
     assert_eq!(hardware.ram_total_mb, Some(65_536));
-    // A tenth is kept for the system, and what the workers hold already counts as usable.
-    let ram_mb = initial.budget.unwrap().ram_mb;
-    assert!((65_536 - 6_553..=65_536).contains(&ram_mb), "detected RAM budget: {ram_mb} MB");
+    // A tenth is kept for the system, whatever the workers hold at the time of the detection.
+    assert_eq!(initial.budget.unwrap().ram_mb, 65_536 - 6_553);
 
     let choice = MemoryNeed { vram_mb: 12_345, ram_mb: 67_890 };
     let chosen = studio.choose_budget(Some(choice)).await;

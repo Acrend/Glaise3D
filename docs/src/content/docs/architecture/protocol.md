@@ -147,7 +147,8 @@ memory held by workers, and leaves reserves for the rest of the system. It waits
 workers because the rig and animation workers run their model in a child process that they do
 not report: memory held by a running job would be counted as another program's. Until then a
 model job waits in the queue. A simulated GPU comes with 64 GiB of
-simulated RAM, so that the demo runs the same on any machine. Clearing a saved choice restores
+simulated RAM, so that the demo runs the same on any machine; both are Glaise's alone, so what
+its workers hold never changes the detected budget. Clearing a saved choice restores
 the configured limits or takes a fresh reading, at once or, while a job runs, when it ends
 ([ADR 0042](../decisions/0042-the-budget-is-detected-while-no-worker-is-busy.md)).
 See [ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md).
