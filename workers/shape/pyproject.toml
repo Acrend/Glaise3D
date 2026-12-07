@@ -47,10 +47,12 @@ gpu = ["torch", "torchvision"]
 packages = ["src/glaise_shape"]
 
 # The unit tests cover what needs no GPU: parameters, the life cycle with a fake backend, the
-# picture preparation, the GLB writer and the texture rasteriser. The rasteriser is written with
-# PyTorch, so the tests install its CPU build (about 200 MB), never the CUDA one.
+# picture preparation, the GLB writer and reader, the texture rasteriser, the bake of a repaint and
+# the parts of UltraTex that need no weights (safetensors writes small LoRA files for them). The
+# rasteriser is written with PyTorch, so the tests install its CPU build (about 200 MB), never the
+# CUDA one.
 [dependency-groups]
-test = ["pytest>=8", "pillow", "numpy", "scipy", "opencv-python-headless", "torch"]
+test = ["pytest>=8", "pillow", "numpy", "scipy", "opencv-python-headless", "safetensors", "torch"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

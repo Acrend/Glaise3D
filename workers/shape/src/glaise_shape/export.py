@@ -319,7 +319,7 @@ def _export_glb(
             texel_normals,
             values[:, colour],
             cut_out,
-            simplify=_simplified,
+            simplify=simplified,
         )
         values[:, colour] = colours
         painted[covered] = values
@@ -492,7 +492,7 @@ def rows_in(table: Any, wanted: Any) -> Any:
     return found
 
 
-def _simplified(vertices: Any, faces: Any, target: int) -> tuple[Any, Any]:
+def simplified(vertices: Any, faces: Any, target: int) -> tuple[Any, Any]:
     """A copy of a mesh reduced to about `target` triangles, by CuMesh (on the GPU)."""
     import cumesh
 

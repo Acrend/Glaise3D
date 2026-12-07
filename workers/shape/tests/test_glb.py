@@ -1,4 +1,4 @@
-"""The GLB writer, read back by hand: header, chunks, alignment and every accessor."""
+"""The GLB writer and reader, including layouts that the assembly worker can write."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import json
 import struct
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from glaise_shape import glb
@@ -176,3 +177,173 @@ def test_an_empty_mesh_still_gives_a_readable_file():
     document, _ = parse(glb.encode(empty))
     assert document["accessors"][0]["count"] == 0
     assert document["accessors"][0]["min"] == [0.0, 0.0, 0.0]
+
+
+PIXELS = np.array([[[255, 0, 12], [0, 128, 22]], [[64, 101, 220], [1, 200, 3]]], np.uint8)
+
+
+def image_bytes(pixels, format="PNG"):
+    output = io.BytesIO()
+    Image.fromarray(pixels).save(
+        output, format=format, **({"quality": 95} if format == "JPEG" else {})
+    )
+    return output.getvalue()
+
+
+def textured_model(**changes):
+    maps = {
+        "base_colour_png": image_bytes(PIXELS),
+        "metallic_roughness_png": image_bytes(PIXELS[::-1]),
+        "normal_png": image_bytes(PIXELS[:, ::-1]),
+    }
+    return model(**{**maps, **changes})
+
+
+def pack(document, binary):
+    binary += b"\0" * (-len(binary) % 4)
+    document["buffers"][0]["byteLength"] = len(binary)
+    payload = json.dumps(document).encode()
+    payload += b" " * (-len(payload) % 4)
+    return (
+        struct.pack(
+            "<IIIII",
+            glb.GLB_MAGIC,
+            2,
+            28 + len(payload) + len(binary),
+            len(payload),
+            glb.CHUNK_JSON,
+        )
+        + payload
+        + struct.pack("<II", len(binary), glb.CHUNK_BINARY)
+        + binary
+    )
+
+
+def test_decode_round_trip_with_all_maps():
+    normals = np.array([[1, 2, 3], [0, 0, 1], [1, 4, 9]], np.float32)
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    source = textured_model(normals=normals)
+    decoded = glb.decode(glb.encode(source))
+    for name in ("positions", "normals", "uvs", "triangles"):
+        np.testing.assert_array_equal(getattr(decoded, name), getattr(source, name))
+    assert decoded.positions.dtype == decoded.normals.dtype == decoded.uvs.dtype == np.float32
+    assert decoded.triangles.dtype == np.int64
+    np.testing.assert_array_equal(decoded.base_colour, PIXELS)
+    np.testing.assert_array_equal(decoded.metallic_roughness, PIXELS[::-1])
+    assert decoded.base_colour.dtype == decoded.metallic_roughness.dtype == np.uint8
+    assert decoded.normal_png == source.normal_png
+    assert decoded.double_sided is True
+
+
+def test_decode_composes_a_parent_trs_with_a_mesh_matrix():
+    source = textured_model(normals=np.tile([2**-0.5, 2**-0.5, 0], (3, 1)))
+    document, binary = parse(glb.encode(source))
+    child = np.diag([2, 3, 4, 1])
+    child[:3, 3] = [1, 2, 3]
+    document["nodes"] = [
+        {"children": [1], "translation": [5, 6, 7], "rotation": [0, 0, 2**-0.5, 2**-0.5]},
+        {"mesh": 0, "matrix": child.T.flatten().tolist()},
+    ]
+    decoded = glb.decode(pack(document, binary))
+    x, y, z = source.positions.T
+    np.testing.assert_allclose(decoded.positions, np.stack((3 - 3 * y, 7 + 2 * x, 10 + 4 * z), 1))
+    direction = np.array([-2, 3, 0]) / np.sqrt(13)
+    np.testing.assert_allclose(decoded.normals, np.tile(direction, (3, 1)), atol=1e-7)
+
+
+def test_decode_reads_interleaved_attributes_at_their_offsets():
+    source = textured_model()
+    document, binary = parse(glb.encode(source))
+    rows = np.column_stack((source.positions, source.normals, source.uvs)).astype("<f4")
+    offset = len(binary)
+    document["bufferViews"].append(
+        {"buffer": 0, "byteOffset": offset, "byteStride": 32, "byteLength": rows.nbytes}
+    )
+    for accessor, offset in zip(document["accessors"], (0, 12, 24), strict=False):
+        accessor.update(bufferView=len(document["bufferViews"]) - 1, byteOffset=offset)
+    decoded = glb.decode(pack(document, binary + rows.tobytes()))
+    np.testing.assert_array_equal(decoded.positions, source.positions)
+    np.testing.assert_array_equal(decoded.normals, source.normals)
+    np.testing.assert_array_equal(decoded.uvs, source.uvs)
+
+
+@pytest.mark.parametrize(("component", "dtype"), [(5121, "u1"), (5123, "<u2")])
+def test_decode_reads_small_unsigned_indices(component, dtype):
+    source = textured_model()
+    document, binary = parse(glb.encode(source))
+    indices = source.triangles.astype(dtype).tobytes()
+    accessor = document["accessors"][3]
+    accessor.update(componentType=component, byteOffset=4)
+    view = document["bufferViews"][accessor["bufferView"]]
+    view.update(byteOffset=len(binary), byteLength=len(indices) + 4)
+    decoded = glb.decode(pack(document, binary + b"\xff" * 4 + indices))
+    np.testing.assert_array_equal(decoded.triangles, source.triangles)
+
+
+def test_decode_computes_area_weighted_normals():
+    source = textured_model(
+        positions=np.array([[0, 0, 0], [1, 0, 0], [0, 2, 0], [0, 0, 1]]),
+        normals=np.zeros((4, 3)),
+        uvs=np.zeros((4, 2)),
+        triangles=np.array([[0, 1, 2], [0, 3, 1]]),
+    )
+    document, binary = parse(glb.encode(source))
+    del document["meshes"][0]["primitives"][0]["attributes"]["NORMAL"]
+    decoded = glb.decode(pack(document, binary))
+    common = np.array([0, 1, 2]) / np.sqrt(5)
+    np.testing.assert_allclose(decoded.normals, [common, common, [0, 0, 1], [0, 1, 0]])
+
+
+def test_decode_uses_vertex_order_when_indices_are_absent():
+    document, binary = parse(glb.encode(textured_model()))
+    del document["meshes"][0]["primitives"][0]["indices"]
+    decoded = glb.decode(pack(document, binary))
+    np.testing.assert_array_equal(decoded.triangles, [[0, 1, 2]])
+
+
+def test_decode_reads_jpeg_images_and_converts_a_jpeg_normal_map_to_png():
+    jpeg = image_bytes(PIXELS, "JPEG")
+    document, binary = parse(glb.encode(textured_model(base_colour_png=jpeg, normal_png=jpeg)))
+    material = document["materials"][0]
+    del material["pbrMetallicRoughness"]["metallicRoughnessTexture"]
+    del material["doubleSided"]
+    for index in (0, 2):
+        document["images"][index]["mimeType"] = "image/jpeg"
+    decoded = glb.decode(pack(document, binary))
+    with Image.open(io.BytesIO(jpeg)) as original:
+        np.testing.assert_array_equal(decoded.base_colour, np.asarray(original.convert("RGB")))
+    with Image.open(io.BytesIO(decoded.normal_png)) as normal:
+        assert normal.format == "PNG" and normal.mode == "RGB"
+        np.testing.assert_array_equal(np.asarray(normal), decoded.base_colour)
+    assert decoded.metallic_roughness is None
+    assert decoded.double_sided is False
+
+
+@pytest.mark.parametrize(
+    ("invalid", "message"),
+    [
+        ("extra primitive", "exactly one mesh primitive"),
+        ("no uv", "TEXCOORD_0"),
+        ("no texture", "base colour texture"),
+        ("lines", "triangle mode"),
+        ("skin", "must not contain a skin"),
+        ("integer uv", "normalised integer UVs are unsupported"),
+    ],
+)
+def test_decode_rejects_unsupported_meshes(invalid, message):
+    document, binary = parse(glb.encode(textured_model()))
+    primitives = document["meshes"][0]["primitives"]
+    if invalid == "extra primitive":
+        primitives.append(primitives[0])
+    elif invalid == "no uv":
+        del primitives[0]["attributes"]["TEXCOORD_0"]
+    elif invalid == "no texture":
+        del document["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]
+    elif invalid == "lines":
+        primitives[0]["mode"] = 1
+    elif invalid == "skin":
+        document["nodes"][0]["skin"] = 0
+    else:
+        document["accessors"][2].update(componentType=5123, normalized=True)
+    with pytest.raises(ValueError, match=message):
+        glb.decode(pack(document, binary))

@@ -281,6 +281,7 @@ test = [
     { name = "opencv-python-headless" },
     { name = "pillow" },
     { name = "pytest" },
+    { name = "safetensors" },
     { name = "scipy" },
     { name = "torch", version = "2.11.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' or extra == 'extra-12-glaise-shape-gpu') and extra == 'group-12-glaise-shape-test'" },
     { name = "torch", version = "2.11.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' or extra == 'extra-12-glaise-shape-gpu') and extra == 'group-12-glaise-shape-test'" },
@@ -316,6 +317,7 @@ test = [
     { name = "opencv-python-headless" },
     { name = "pillow" },
     { name = "pytest", specifier = ">=8" },
+    { name = "safetensors" },
     { name = "scipy" },
     { name = "torch", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "glaise-shape", group = "test" } },
 ]

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,15 +16,17 @@ from conftest import make_job
 from PIL import Image
 
 import glaise_shape.worker as worker_module
-from glaise_shape import rasterise
+from glaise_shape import rasterise, ultratex
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
+from glaise_shape.repaint_job import Options, Repainted
 from glaise_shape.worker import (
     FACES,
     INT8,
     MODEL_ID,
     ExportParams,
     GenerateParams,
+    RepaintParams,
     SamplingProgress,
     geometry_sampling,
 )
@@ -73,11 +76,44 @@ def generate(worker, tmp_path, cancel=None, **params):
 
 def test_both_tasks_offer_the_engines(worker):
     specs = {spec.name: spec for spec in worker.tasks()}
-    assert set(specs) == {"shape.generate", "shape.export"}
-    assert {spec.model for spec in specs.values()} == {MODEL_ID}
+    assert set(specs) == {"shape.generate", "shape.export", "shape.repaint"}
     engines = (MODEL_ID, "trellis-2-4b-int8", "pixal3d")
-    assert all(spec.model_ids == engines for spec in specs.values())
-    assert [model.id for model in worker.models] == [*engines, "birefnet", "rmbg-2.0", "glaise"]
+    for task in ("shape.generate", "shape.export"):
+        assert specs[task].model == MODEL_ID and specs[task].model_ids == engines
+    assert [model.id for model in worker.models] == [
+        *engines,
+        "birefnet",
+        "rmbg-2.0",
+        "ultratex",
+        "glaise",
+    ]
+
+
+def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
+    task = next(spec for spec in worker.tasks() if spec.name == "shape.repaint")
+    assert task.title == "Paint a 3D model again from its picture"
+    assert task.lane == "gpu" and not task.starts_creation
+    assert task.model == "ultratex" and task.model_ids == ("ultratex",)
+    model = next(model for model in worker.models if model.id == task.model)
+    assert model.role == "repaint" and model.licence.commercial_use == "forbidden"
+    (repo,) = model.repos
+    assert repo.id == "Comfy-Org/UltraTex"
+    assert repo.revision == ultratex.REVISION == "42368baa82740df7888146a94989eb9f566651bd"
+    assert repo.files == ultratex.FILES and len(set(repo.files)) == 6 and not repo.folders
+
+    schema = task.schema()
+    assert schema["required"] == ["source_model", "source_picture"]
+    properties = schema["properties"]
+    assert set(properties) == {"source_model", "source_picture", "materials", "reproject", "seed"}
+    for source in schema["required"]:
+        assert properties[source]["type"] == "string" and properties[source]["minLength"] == 1
+    for option in ("materials", "reproject"):
+        assert properties[option]["type"] == "boolean" and properties[option]["default"] is True
+    seed = properties["seed"]
+    assert seed["type"] == ["integer", "null"]
+    assert (seed["minimum"], seed["maximum"]) == (0, 4294967295)
+    defaults = parse(RepaintParams, {"source_model": "model.glb", "source_picture": "photo.png"})
+    assert defaults.seed is None
 
 
 @pytest.mark.parametrize("asked", [512, 1024, 1536])
@@ -561,6 +597,72 @@ def test_export_refuses_a_path_outside_and_a_missing_file(worker, backend, tmp_p
         with pytest.raises(InvalidParams, match="`latent`"):
             worker.export(parse(ExportParams, {"latent": bad}), job)
     assert backend.decoded == [] and backend.released == 0
+
+
+def test_repaint_cuts_out_an_opaque_picture_and_writes_the_result(
+    worker, backend, tmp_path, monkeypatch
+):
+    job, seen = make_job(tmp_path)
+    (tmp_path / "source.glb").write_bytes(b"input mesh")
+    source_picture = write_picture(tmp_path)
+    painter = SimpleNamespace(device="cpu")
+    worker._painter = painter
+    monkeypatch.setattr(worker_module.secrets, "randbits", lambda bits: 42)
+
+    def fake_repaint(source, cut_out, used_painter, options, report, on_step, simplify):
+        assert source == b"input mesh" and cut_out.mode == "RGBA"
+        assert used_painter is painter and options == Options(42, True, True)
+        report("preparing", "Finding the camera", 0.02)
+        for which in (ultratex.ALBEDO, ultratex.MATERIAL):
+            for step in range(1, which.steps + 1):
+                on_step(which.name, step, which.steps)
+        report("writing", "Writing the file", 0.94)
+        return Repainted(b"output mesh", b"view board", b"painted views", {"coverage": 0.9})
+
+    monkeypatch.setattr(worker_module, "repaint_glb", fake_repaint)
+    params = parse(RepaintParams, {"source_model": "source.glb", "source_picture": source_picture})
+    result = worker.repaint(params, job)
+    assert [image.mode for image in backend.cut_outs] == ["RGB"]
+    expected = [
+        ("model", "model.glb", "model/gltf-binary", b"output mesh"),
+        ("views", "views.png", "image/png", b"view board"),
+        ("painted", "painted.png", "image/png", b"painted views"),
+    ]
+    for artefact, (role, filename, media_type, contents) in zip(
+        result.artefacts, expected, strict=True
+    ):
+        assert (artefact.role, artefact.media_type, artefact.bytes) == (
+            role,
+            media_type,
+            len(contents),
+        )
+        assert tmp_path / artefact.path == job.output_dir / filename
+        assert (tmp_path / artefact.path).read_bytes() == contents
+    assert result.metadata == {
+        "seed": 42,
+        "source_model": "source.glb",
+        "source_picture": source_picture,
+        "coverage": 0.9,
+    }
+    painting = [(p.label, p.step, p.total) for p in seen if p.stage == "painting"]
+    assert painting == [
+        *(("Painting the colours", step, 4) for step in range(1, 5)),
+        *(("Painting the materials", step, 8) for step in range(1, 9)),
+    ]
+    fractions = [p.fraction for p in seen]
+    assert fractions == sorted(fractions)
+
+
+def test_repaint_reports_a_broken_glb_as_invalid_params(worker, backend, tmp_path):
+    job, _ = make_job(tmp_path)
+    (tmp_path / "broken.glb").write_bytes(b"broken")
+    source_picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    worker._painter = SimpleNamespace(device="cpu")
+    params = parse(RepaintParams, {"source_model": "broken.glb", "source_picture": source_picture})
+    with pytest.raises(InvalidParams, match=r"`source_model`: The GLB"):
+        worker.repaint(params, job)
+    assert not list(job.output_dir.iterdir())
+    assert not backend.cut_outs
 
 
 # ─── Progress of the sampling loops ─────────────────────────────────────────────────────────────

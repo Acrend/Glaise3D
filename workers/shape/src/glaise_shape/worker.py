@@ -4,7 +4,9 @@ Two tasks share the TRELLIS.2 and Pixal3D engines:
 
 - `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
 - `shape.export` exports a model that was generated before, with other settings, from its saved
-  latent: seconds of decoding instead of a new generation.
+  latent: seconds of decoding instead of a new generation;
+- `shape.repaint` paints a finished model again from its picture with UltraTex (ADR 0049): new
+  textures on every side, the same mesh (see `repaint_job.py`).
 
 Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
@@ -57,10 +59,11 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import picture, pixal, rasterise, weights
+from . import picture, pixal, rasterise, ultratex, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
-from .export import PRESETS, export_glb
+from .export import PRESETS, export_glb, simplified
+from .repaint_job import ULTRATEX, Options, repaint_glb, ultratex_folder
 
 log = logging.getLogger(__name__)
 
@@ -179,6 +182,9 @@ PREPARING = (0.0, 0.05)
 SAMPLING = (0.05, 0.60)
 DECODING = (0.60, 0.68)
 EXPORTING = (0.68, 1.0)
+# The same for a repaint. Painting is most of it: about 25 s for both passes on an RTX 5090,
+# where the rest takes a few seconds.
+PAINTING = {ultratex.ALBEDO.name: (0.10, 0.45), ultratex.MATERIAL.name: (0.45, 0.78)}
 
 
 @dataclass
@@ -243,6 +249,37 @@ class ExportParams:
     loose_pieces: float = field(default=0.001, metadata=LOOSE_PIECES)
     close_openings: bool = field(default=False, metadata=CLOSE_OPENINGS)
     rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
+
+
+@dataclass
+class RepaintParams:
+    # The model's path comes first in the order of the names: the control plane makes the job a
+    # child of the job of the first parameter that names one of its files, and a repaint is a
+    # new version of the model, not of the picture.
+    source_model: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the 3D model to paint again (a GLB artefact), relative to the data "
+                "directory."
+            ),
+        }
+    )
+    source_picture: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the picture the model was made from, relative to the data directory. "
+                "An opaque picture is cut out first."
+            ),
+        }
+    )
+    materials: bool = field(
+        default=True,
+        metadata={"description": "Paint the metalness and roughness as well (8 more steps)."},
+    )
+    reproject: bool = field(default=True, metadata=REPROJECT)
+    seed: int | None = field(default=None, metadata=SEED)
 
 
 class SamplingProgress:
@@ -373,6 +410,7 @@ class ShapeWorker(Worker):
         pixal.PIXAL,
         BIREFNET,
         RMBG,
+        ULTRATEX,
         *(RASTERISERS[name] for name in INSTALLED_RASTERISERS),
     ]
 
@@ -387,6 +425,9 @@ class ShapeWorker(Worker):
             pixal.PIXAL_ID: (pixal.PixalBackend(), weights.ensure_pixal_weights),
         }
         self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
+        # UltraTex, when it is the worker's model. The SDK keeps one model at a time, so it never
+        # shares the worker with TRELLIS.2 or Pixal3D: `unload` drops whichever is there.
+        self._painter: ultratex.Painter | None = None
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
@@ -396,6 +437,9 @@ class ShapeWorker(Worker):
             return
         if model.role == "rasteriser":
             return  # code, not weights: there is nothing to bring into memory
+        if model.id == ULTRATEX.id:
+            self._load_painter(job)
+            return
         if model.id not in self._backends:
             raise InvalidParams(f"Unknown shape model {model.id!r}.")
         backend, find_weights = self._backends[model.id]
@@ -411,12 +455,27 @@ class ShapeWorker(Worker):
         self.backend.to_gpu(self._pipe)
         job.progress("loading", "Model ready", fraction=1.0)
 
+    def _load_painter(self, job: Job) -> None:
+        if self._painter is None:
+            job.progress("loading", "Looking for the model on disk", fraction=0.0)
+            painter = ultratex.Painter(ultratex_folder())
+            job.check()
+            job.progress("loading", "Reading the model into memory", fraction=0.5)
+            painter.open()
+            self._painter = painter
+            job.check()
+        torch_memory.cap_vram(self.vram_budget_mb)
+        self._painter.to("cuda")
+        job.progress("loading", "Model ready", fraction=1.0)
+
     def on_config(self) -> None:
         torch_memory.cap_vram(self.vram_budget_mb)
 
     def park(self) -> None:
         if self._pipe is not None:
             self.backend.to_ram(self._pipe)
+        if self._painter is not None:
+            self._painter.to("cpu")
 
     def unload(self) -> None:
         self._cutouts.clear()
@@ -424,6 +483,10 @@ class ShapeWorker(Worker):
         if pipe is not None:
             self.backend.to_ram(pipe)
         del pipe
+        painter, self._painter = self._painter, None
+        if painter is not None:
+            painter.close()
+        del painter
         gc.collect()
         gc.collect()  # a second pass frees what the first one's finalisers released
         torch_memory.empty_cache()
@@ -528,6 +591,63 @@ class ShapeWorker(Worker):
                 "preset": params.preset,
                 "source_latent": params.latent,
                 **facts,
+            },
+        )
+
+    @task("shape.repaint", title="Paint a 3D model again from its picture", model=ULTRATEX.id)
+    def repaint(self, params: RepaintParams, job: Job) -> Result:
+        seed = params.seed if params.seed is not None else secrets.randbits(32)
+        source = job.input_file(params.source_model, "source_model")
+        image = picture.open_picture(job.input_file(params.source_picture, "source_picture"))
+        assert self._painter is not None  # the SDK loads the task's model before it runs
+
+        job.progress("preparing", "Cutting out the subject", fraction=0.0)
+        if not picture.is_cut_out(image):
+            image = self._cutouts.cut(BIREFNET.id, image, job)
+        cut_out = picture.kept_cut_out(image)
+        job.check()
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=fraction)
+
+        def on_step(name: str, done: int, total: int) -> None:
+            # Raises `Cancelled` when asked to: the painting stops between two steps.
+            label = (
+                "Painting the colours" if name == ultratex.ALBEDO.name else "Painting the materials"
+            )
+            fraction = _within(PAINTING[name], done / total)
+            job.progress("painting", label, step=done, total=total, fraction=fraction)
+
+        options = Options(seed=seed, materials=params.materials, reproject=params.reproject)
+        try:
+            repainted = repaint_glb(
+                source.read_bytes(),
+                cut_out,
+                self._painter,
+                options,
+                report,
+                on_step,
+                simplify=simplified,
+            )
+        except ValueError as error:
+            raise InvalidParams(f"`source_model`: {error}") from error
+        model_path = job.output_dir / "model.glb"
+        model_path.write_bytes(repainted.glb)
+        views_path = job.output_dir / "views.png"
+        views_path.write_bytes(repainted.views)
+        painted_path = job.output_dir / "painted.png"
+        painted_path.write_bytes(repainted.painted)
+        return job.result(
+            artefacts=[
+                job.artefact("model", model_path, "model/gltf-binary"),
+                job.artefact("views", views_path, "image/png"),
+                job.artefact("painted", painted_path, "image/png"),
+            ],
+            metadata={
+                "seed": seed,
+                "source_model": params.source_model,
+                "source_picture": params.source_picture,
+                **repainted.facts,
             },
         )
 
