@@ -263,7 +263,9 @@ montre pour chacune ce que Glaise occupe, ce que les autres programmes occupent 
 au système. **Limite pour Glaise** est le budget : un curseur et une valeur exacte, en Go, avec son
 origine à côté (**Détecté**, **Configuré**, **Choisi**). Une valeur tapée dans le champ exact est
 enregistrée avec Entrée ou en quittant le champ ; traverser le champ sans rien taper ne change rien.
-**Automatique** revient au budget détecté. Le panneau liste aussi ce qui occupe la mémoire, avec
+**Automatique** revient au budget détecté et relit la machine ; pendant qu'une tâche tourne, la
+lecture attend qu'elle soit finie et le budget précédent reste en vigueur d'ici là. Le panneau liste
+aussi ce qui occupe la mémoire, avec
 **Garer en RAM** (le modèle d'un worker au repos attend en RAM) et **Décharger** pour chacun.
 
 La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers

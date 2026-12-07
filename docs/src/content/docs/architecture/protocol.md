@@ -142,9 +142,14 @@ System mode is `starting` until every worker has answered, `demo` when one fakes
 and `live` otherwise.
 
 The budget is chosen, configured or detected, in that order. Detection uses the first GPU report
-and Linux's available RAM, counts the memory held by workers, and leaves reserves for the rest
-of the system. A simulated GPU comes with 64 GiB of simulated RAM, so that the demo runs the same
-on any machine. Clearing a saved choice restores the configured limits or takes a fresh reading.
+taken once no worker has been busy for three seconds and Linux's available RAM, counts the
+memory held by workers, and leaves reserves for the rest of the system. It waits for idle
+workers because the rig and animation workers run their model in a child process that they do
+not report: memory held by a running job would be counted as another program's. Until then a
+model job waits in the queue. A simulated GPU comes with 64 GiB of
+simulated RAM, so that the demo runs the same on any machine. Clearing a saved choice restores
+the configured limits or takes a fresh reading, at once or, while a job runs, when it ends
+([ADR 0042](../decisions/0042-the-budget-is-detected-while-no-worker-is-busy.md)).
 See [ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md).
 
 The worker and model management routes return 404 for an unknown name or identifier and

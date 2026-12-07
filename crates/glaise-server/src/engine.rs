@@ -87,9 +87,16 @@ pub(crate) async fn refresh_workers(app: &App) {
         });
     }
 
-    app.memory().observe(&app.registry.entries());
+    let detection = |app: &App| {
+        let memory = app.memory();
+        (memory.budget(), memory.hardware())
+    };
+    let detected_before = detection(app);
+    app.memory().observe(&app.registry.entries(), Instant::now());
     let after = app.registry.snapshot();
-    if without_jobs(after.clone()) != before {
+    // A detection taken now changes what `GET /system` answers even when no worker changed: the
+    // interface reads it again on this event.
+    if without_jobs(after.clone()) != before || detection(app) != detected_before {
         app.announce(Event::Workers { workers: after });
     }
 }
@@ -501,8 +508,11 @@ fn make_room_for(
     model: Option<&ModelDescriptor>,
     params: &serde_json::Value,
 ) -> Result<(), Blocked> {
-    let (Some((budget, _)), Some(model)) = (app.memory().budget(), model) else {
-        return Ok(());
+    let Some(model) = model else { return Ok(()) };
+    let Some((budget, _)) = app.memory().budget() else {
+        // A card is known but its reading waits for the workers to be idle: planning without
+        // it would start the model beside whatever is on the card.
+        return if app.memory().awaits_detection() { Err(Blocked::Wait) } else { Ok(()) };
     };
     let (full, reduced) = job_need(model, params);
     let refused = |too_big: glaise_core::memory::DoesNotFit| {
