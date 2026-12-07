@@ -39,16 +39,29 @@
 </script>
 
 {#if target && system.offers(task)}
-  <TaskModelSelect {task} disabled={asking} />
-  <button class="btn ghost" type="button" disabled={overBudget || asking} onclick={ask}>
-    {t(
-      overBudget
-        ? 'modelDoesNotFit'
-        : reviewed
-          ? 'reviewAgain'
-          : model
-            ? 'modelReviewAsk'
-            : 'reviewAsk'
-    )}
-  </button>
+  <div class="review-action">
+    <TaskModelSelect {task} compact disabled={asking} />
+    <button class="btn ghost" type="button" disabled={overBudget || asking} onclick={ask}>
+      {t(
+        overBudget
+          ? 'modelDoesNotFit'
+          : reviewed
+            ? 'reviewAgain'
+            : model
+              ? 'modelReviewAsk'
+              : 'reviewAsk'
+      )}
+    </button>
+  </div>
 {/if}
+
+<style>
+  /* The model of the review sits on the row of its button, as wide as its name. */
+  .review-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+</style>

@@ -432,3 +432,12 @@
     display: none;
   }
 }
+/* The judge model and the review button share one row when there is room, so the model picker
+   is as wide as a model name and never stretches across the wide library. */
+.lib-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
