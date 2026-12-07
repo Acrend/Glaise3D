@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceStepper from './ChoiceStepper.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   import { USUAL_CLIPS } from '../jobs/chain';
   import { ANIMATION_TASK, ANIMATION_TRIES } from '../jobs/params';
@@ -9,6 +10,7 @@
     tries = $bindable(1),
     immediate = false
   }: { enabled: boolean; tries: number; immediate?: boolean } = $props();
+  const id = $props.id();
 
   const labels = $derived(
     new Intl.ListFormat(language.current, { type: 'unit' }).format(
@@ -25,14 +27,10 @@
   {#if enabled}
     <TaskModelSelect task={ANIMATION_TASK} />
     <p class="hint">{labels}</p>
-    <label class="field">
-      <span class="label">{t('clipTriesLabel')}</span>
-      <select bind:value={tries}>
-        {#each ANIMATION_TRIES as option (option)}
-          <option value={option}>{option}</option>
-        {/each}
-      </select>
-    </label>
+    <div class="field">
+      <label class="label" for={`${id}-clip-tries`}>{t('clipTriesLabel')}</label>
+      <ChoiceStepper id={`${id}-clip-tries`} options={ANIMATION_TRIES} bind:value={tries} />
+    </div>
     <p class="hint">{t('chainAnimationLicence')}</p>
   {/if}
 </div>

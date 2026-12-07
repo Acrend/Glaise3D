@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceStepper from './ChoiceStepper.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a rig and under a clip: describes a movement and asks for a clip for that rig.
   // After a clip it starts filled with that clip's settings, to try another movement.
@@ -70,11 +71,7 @@
     <div class="row">
       <div>
         <label class="label" for="animate-tries">{t('triesLabel')}</label>
-        <select id="animate-tries" bind:value={tries}>
-          {#each ANIMATION_TRIES as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
+        <ChoiceStepper id="animate-tries" options={ANIMATION_TRIES} bind:value={tries} />
       </div>
       <label class="check">
         <input type="checkbox" role="switch" bind:checked={loop} />
@@ -112,11 +109,6 @@
     flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--space-3) var(--space-4);
-  }
-
-  select {
-    width: auto;
-    min-width: 5rem;
   }
 
   .check {
