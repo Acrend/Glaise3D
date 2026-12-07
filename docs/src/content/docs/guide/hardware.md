@@ -262,9 +262,9 @@ of profiles is still an intent, not something the application selects.
   transformer and 4.5 GiB of encoder for the image, 5 GiB of flows for the 3D model, read from
   the files their makers publish for ComfyUI. It is planned for 8 GB of VRAM and 32 GB of RAM;
   the prompt is not rewritten and 3D models are made at 512 or 1024. The INT8 decoders keep the
-  temporary tensors used for normalization after sparse subdivision in the input precision and process the
-  independent feed-forward layers in batches of voxels. This reduces the VRAM needed by dense
-  surfaces. Export rebuilds the surface on a 384 grid and reads the colours from the full volume.
+  temporary tensors used for normalization after sparse subdivision in the input precision and
+  process the independent feed-forward layers in batches of voxels. This reduces the VRAM needed
+  by dense surfaces. Export rebuilds the surface on a 384 grid and reads the colours from the full volume.
   An RTX 5060 Laptop with 8 GB ran
   it on 6 December 2026: about 5.1 GB of VRAM at the peak, 16 to 17 GB of RAM for a picture
   (two runs out of four reached 22 and 25 GB, not explained yet) and 21 GB for a 3D model; a
