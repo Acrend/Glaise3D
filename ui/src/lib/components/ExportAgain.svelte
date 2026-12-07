@@ -86,6 +86,13 @@
     max-width: 100%;
   }
 
+  /* A flex item does not shrink below its content by default: the select of the preset took the
+     width of its longest option and pushed out of the card on a narrow phone. */
+  .row > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   select {
     width: auto;
     max-width: 100%;

@@ -62,8 +62,12 @@
 </div>
 
 <style>
+  /* One column that may shrink below the width of its content: with the implicit `auto` column,
+     a row of chips took the width of its longest nowrap label and pushed out of a narrow card,
+     and the ellipsis of a chip never applied. */
   .presets {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     min-width: 0;
   }
