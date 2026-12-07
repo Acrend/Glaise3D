@@ -307,3 +307,24 @@
   display: block;
   width: 100%;
 }
+
+/* A side column that scrolls fades its content under its top edge, instead of slicing a line
+   of text in half. The fade only appears once the column is scrolled (a scroll-driven
+   animation), so the first card keeps its sharp border at rest. Where scroll timelines are not
+   supported nothing changes. */
+@supports (animation-timeline: scroll()) {
+  .stage-side,
+  #panel-edit .panel-scroll {
+    animation: fade-under-top-edge linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 1px;
+  }
+}
+@keyframes fade-under-top-edge {
+  from {
+    mask-image: none;
+  }
+  to {
+    mask-image: linear-gradient(to bottom, transparent, #000 14px);
+  }
+}
