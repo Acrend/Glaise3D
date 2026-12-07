@@ -7,6 +7,7 @@ import {
   roleOptions,
   selectedId,
   withStepChoices,
+  workerModelChoice,
   workerTasks
 } from './choices';
 
@@ -48,6 +49,25 @@ function worker(models: ModelDescriptor[], task: Partial<TaskDescriptor> = {}): 
 const several = worker([model('a'), model('b')], { model: 'a', models: ['a', 'b'] });
 
 describe('model choices', () => {
+  it('gives the chip of a worker the models of its main task', () => {
+    const image = worker([model('a'), model('b'), model('edit')], {
+      model: 'a',
+      models: ['a', 'b']
+    });
+    image.manifest!.tasks.unshift({
+      name: 'image.edit',
+      title: 'Edit',
+      lane: 'gpu',
+      model: 'edit',
+      params_schema: {},
+      starts_creation: false
+    });
+    const choice = workerModelChoice(image);
+    expect(choice?.task.name).toBe('image.generate');
+    expect(choice?.field).toEqual({ role: 'image', ids: ['a', 'b'], defaultId: 'a' });
+    expect(workerModelChoice({ name: 'assembly', reachable: true })).toBeUndefined();
+  });
+
   it('falls back to the default when the saved model is not declared any more', () => {
     const [context] = workerTasks([several]);
     expect(choiceParams(context, { image: 'b' })).toEqual({ model: 'b' });

@@ -55,8 +55,8 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await formats.click();
 
   // The budget of the demo does not hold both models on the GPU: the image model was parked.
-  await expect(workers.getByRole('listitem').filter({ hasText: 'image' })).toContainText('model in RAM');
-  await expect(workers.getByRole('listitem').filter({ hasText: 'shape' })).toContainText('model on GPU');
+  await expect(workers.getByRole('button', { name: /^Image:/ })).toHaveAttribute('data-where', 'ram');
+  await expect(workers.getByRole('button', { name: /^3D:/ })).toHaveAttribute('data-where', 'gpu');
 
   // Both jobs are in the history, and picking the first one shows its image again.
   const history = page.getByRole('region', { name: 'History' });

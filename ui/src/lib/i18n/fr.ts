@@ -493,6 +493,9 @@ const fr: Messages = {
   demoExplanation:
     'Mode démo : les résultats sont simulés. Aucun modèle d’IA ne tourne, l’image et le modèle 3D sont des exemples.',
   workersLabel: 'Workers',
+  workerChipLabel: '{stage} : {model}, {state}. Choisir le modèle',
+  workerChooseModel: 'Modèle des nouveaux travaux : {stage}',
+  workerManageModels: 'Télécharger et gérer les modèles',
   workerUnreachable: 'injoignable',
   workerIdle: 'au repos',
   workerWorking: 'au travail',
