@@ -5,7 +5,7 @@ sidebar:
   label: "0042 Detection while idle"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-06
+**Status:** Accepted · **Date:** 2026-12-06
 
 Amends [ADR 0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md).
 
