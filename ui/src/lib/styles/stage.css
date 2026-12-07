@@ -96,13 +96,19 @@
   min-height: 0;
   width: 100%;
   position: relative;
+  container-type: size;
 }
+/* The picture fills the frame at its own proportions, whatever its size in pixels: a small
+   imported picture is scaled up like a generated one, instead of showing as a dot. The outline
+   and the corners follow the picture, not the frame. */
 .image-frame img {
   position: absolute;
   inset: 0;
   margin: auto;
-  max-width: 100%;
-  max-height: 100%;
+  width: min(100cqw, 100cqh * var(--ratio, 1));
+  height: auto;
+  aspect-ratio: var(--ratio, 1);
+  object-fit: contain;
   border-radius: calc(16px * var(--r));
   box-shadow: var(--shadow);
   background: var(--surface-3);
