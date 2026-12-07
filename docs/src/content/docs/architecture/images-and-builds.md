@@ -121,6 +121,23 @@ No build ran out of memory. With four processors, eight files at once do not mak
 faster; they do on a machine with more. One file at a time, llama.cpp had compiled 160 of its 336
 files after an hour: that is why the judge compiles one file per 2 GB and not per 8.
 
+## A change of code rebuilds a small layer
+
+The image, shape, judge and assembly images install their locked environment in a stage of its
+own, `deps`, which reads only the worker's `pyproject.toml` and `uv.lock` (and, for shape, the
+compiled extensions). The worker and the SDK are built as two wheels in a stage `ours` and
+installed on top, in a layer of their own. A change of Python code therefore neither installs the
+environment again nor rewrites its layer, and a user who pulls a new release downloads only the
+layers that changed. Measured on the reference machine, with the cache warm, after adding one line
+to a file of the SDK:
+
+| Image | Before: rebuild, new layer | After: rebuild, new layer |
+| --- | --- | --- |
+| image | 178 s, 7.3 GB | 13 s, 287 kB |
+| shape | 200 s, 8.2 GB | 6 s, 496 kB |
+| judge | 7 s, 46 MB | 4 s, 254 kB |
+| assembly | 10 s, 194 MB | 14 s, 373 kB |
+
 ## What will be tracked
 
 Targets are set after the first multi-stage build is measured, not guessed now.
