@@ -105,8 +105,8 @@ open that port. The application is published on `127.0.0.1` only.
 
 ## The first build is long
 
-Building from the sources compiles the CUDA extensions of TRELLIS.2, llama.cpp and flash-attn:
-about twenty minutes the first time. The demo build takes a few minutes. Later builds reuse
+Building from the sources compiles the CUDA extensions of TRELLIS.2 and llama.cpp: about twenty
+minutes the first time. The demo build takes a few minutes. Later builds reuse
 Docker's cache. The first jobs also download models, up to about 44 GB; see
 [Installing](installing.md). The released images avoid the build.
 

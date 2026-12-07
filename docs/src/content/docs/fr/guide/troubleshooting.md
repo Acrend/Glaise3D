@@ -111,8 +111,8 @@ ouvrez ce port. L'application n'est publiée que sur `127.0.0.1`.
 
 ## La première construction est longue
 
-Construire depuis les sources compile les extensions CUDA de TRELLIS.2, llama.cpp et flash-attn :
-environ vingt minutes la première fois. La construction de la démo prend quelques minutes. Les
+Construire depuis les sources compile les extensions CUDA de TRELLIS.2 et de llama.cpp : environ
+vingt minutes la première fois. La construction de la démo prend quelques minutes. Les
 suivantes réutilisent le cache de Docker. Les premières tâches téléchargent aussi des modèles,
 jusqu'à environ 44 Go ; voyez l'[installation](installing.md). Les images publiées évitent la
 construction.
