@@ -47,6 +47,11 @@ openssl rand -hex 24
 - **Une limite aux mauvais essais.** Cinq mauvais jetons depuis une même adresse, ou trente
   depuis toutes les adresses ensemble, en dix minutes : les suivants ne sont même pas comparés, et
   la réponse dit combien de temps attendre. Un navigateur déjà entré continue de fonctionner.
+- **Aucun autre site ne peut afficher le studio dans un cadre**, porte ouverte ou fermée : aucune
+  page ne peut le cacher sous ses propres boutons pour vous y faire cliquer. Les pages de
+  l'interface ne chargent par ailleurs de scripts que depuis le plan de contrôle (une
+  `Content-Security-Policy`). Ouvrez le studio dans son propre onglet plutôt que dans un tableau de
+  bord.
 - **Pas de démarrage sans jeton quand l'application est joignable.** Si `GLAISE_BIND` n'est pas
   une adresse de bouclage et qu'aucun jeton n'est défini, le plan de contrôle refuse de démarrer
   et dit pourquoi. Un jeton de moins de seize caractères est refusé aussi.

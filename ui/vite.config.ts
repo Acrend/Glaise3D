@@ -11,7 +11,11 @@ export default defineConfig({
     sveltekit({
       // Single-page mode: every route is served by index.html, so the control plane
       // only has to serve a folder of static files.
-      adapter: adapter({ fallback: 'index.html' })
+      adapter: adapter({ fallback: 'index.html' }),
+      // The page loads scripts from its own origin only. SvelteKit starts the application with
+      // one inline script, which it allows by its hash in a <meta> tag of index.html. The control
+      // plane sends the rest of the policy as a header (crates/glaise-server/src/api.rs).
+      csp: { mode: 'hash', directives: { 'script-src': ['self'] } }
     })
   ],
   server: {

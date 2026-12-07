@@ -44,6 +44,23 @@ export function watchForErrors(page: Page): string[] {
   return errors;
 }
 
+/**
+ * Collects what the page's Content-Security-Policy refused; a test ends by expecting none.
+ * Call it before the first `goto`: it listens from the start of every document.
+ */
+export async function watchForPolicyViolations(page: Page): Promise<string[]> {
+  const violations: string[] = [];
+  await page.exposeFunction('reportPolicyViolation', (text: string) => violations.push(text));
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      const report = (window as unknown as { reportPolicyViolation: (text: string) => void })
+        .reportPolicyViolation;
+      report(`${event.effectiveDirective} refused ${event.blockedURI || 'an inline script'}`);
+    });
+  });
+  return violations;
+}
+
 export async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
