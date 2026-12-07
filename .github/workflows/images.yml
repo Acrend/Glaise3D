@@ -10,13 +10,13 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: Git tag of the release, for example v0.9.0
+        description: Git tag of the release, for example 1.0.1
         required: true
         type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: Git tag of the release, for example v0.9.0
+        description: Git tag of the release, for example 1.0.1
         required: true
         type: string
 
@@ -87,8 +87,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           case "$TAG" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "::error::'$TAG' is not a release tag such as v0.9.0"; exit 1 ;;
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::'$TAG' is not a release tag such as 1.0.1 (no v)"; exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +98,7 @@ jobs:
       - name: Write the version of the tag
         env:
           TAG: ${{ inputs.tag }}
-        run: printf '%s\n' "${TAG#v}" > version.txt
+        run: printf '%s\n' "$TAG" > version.txt
       # A hosted runner has about 14 GB free: not enough for CUDA and PyTorch layers. Remove
       # toolchains the build does not use.
       - name: Free disk space

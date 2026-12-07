@@ -20,7 +20,7 @@ fail() {
   exit 1
 }
 
-# A tag such as v1.0.0-rc.1 is a pre-release: it does not become "latest".
+# A tag such as 1.1.0-rc.1 is a pre-release: it does not become "latest".
 prerelease=false
 case "$tag" in *-*) prerelease=true ;; esac
 

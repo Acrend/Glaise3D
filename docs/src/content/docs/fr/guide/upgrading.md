@@ -90,7 +90,7 @@ mise à jour disparaît de la base ; ses fichiers restent dans le volume sans ê
    ```
 
 4. Démarrez l'ancienne version, ici `1.2.0`. Depuis les sources, récupérez son tag
-   (`git checkout v1.2.0`), puis démarrez-la comme pour la mise à jour ci-dessus : `task up` ou
+   (`git checkout 1.2.0`), puis démarrez-la comme pour la mise à jour ci-dessus : `task up` ou
    `task up:gpu`, ou la commande `docker compose ... up --build -d`. Depuis les images publiées,
    suivez la mise à jour ci-dessus avec `GLAISE_VERSION=1.2.0` : ses fichiers compose, ses
    images et la même valeur dans `.env`. Une version plus récente encore exportée dans le shell

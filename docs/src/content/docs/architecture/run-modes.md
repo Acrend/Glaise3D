@@ -99,7 +99,7 @@ the same files (`-f compose.yaml -f compose.gpu.yaml` for the real workers): the
 volumes are kept, and the library is copied before it is brought forward
 ([Upgrading](../guide/upgrading.md)).
 
-`latest` follows the plain releases only (`v1.2.3`). A pre-release such as `v1.0.0-rc.1` is
+`latest` follows the plain releases only (`1.2.3`). A pre-release such as `1.0.0-rc.1` is
 published under its own version and nothing else, so it must be named:
 `GLAISE_VERSION=1.0.0-rc.1 docker compose up`.
 
