@@ -324,20 +324,22 @@
       </p>
       <PrototypeImport />
       {#if waiting.length}
-        <TaskModelSelect task={REVIEW_TASK} disabled={asking} />
-        <button
-          class="btn tiny ghost lib-review"
-          type="button"
-          aria-label={reviewOverBudget
-            ? t('modelDoesNotFit')
-            : t('libraryReview', { count: waiting.length })}
-          onclick={reviewWaiting}
-          disabled={reviewOverBudget || asking}
-        >
-          {reviewOverBudget
-            ? t('modelDoesNotFit')
-            : t(wide ? 'libraryReview' : 'libraryReviewShort', { count: waiting.length })}
-        </button>
+        <div class="lib-review-row">
+          <TaskModelSelect task={REVIEW_TASK} compact disabled={asking} />
+          <button
+            class="btn tiny ghost lib-review"
+            type="button"
+            aria-label={reviewOverBudget
+              ? t('modelDoesNotFit')
+              : t('libraryReview', { count: waiting.length })}
+            onclick={reviewWaiting}
+            disabled={reviewOverBudget || asking}
+          >
+            {reviewOverBudget
+              ? t('modelDoesNotFit')
+              : t(wide ? 'libraryReview' : 'libraryReviewShort', { count: waiting.length })}
+          </button>
+        </div>
       {/if}
     </div>
 

@@ -42,6 +42,9 @@ test('the pictures of a batch are reviewed in one click from the library', async
   const offer = library.getByRole('button', {
     name: 'Review the pictures without a mark (2)',
   });
+  // The judge model sits beside the offer, as wide as a model name, not across the library.
+  const judgeModel = await library.getByLabel('Model', { exact: true }).boundingBox();
+  expect(judgeModel?.width).toBeLessThanOrEqual(260);
   await screenshot(page, testInfo, '28-review-batch-1-offer');
   await offer.click();
   await expect(offer).toHaveCount(0);

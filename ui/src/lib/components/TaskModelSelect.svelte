@@ -12,12 +12,15 @@
     field = 'model',
     label = field === 'cutout' ? 'modelsStageCutout' : 'modelField',
     disabled = false,
+    compact = false,
     secondaryTo
   }: {
     task: string;
     field?: 'model' | 'cutout';
     label?: Parameters<typeof t>[0];
     disabled?: boolean;
+    /** Beside a button in a row of actions: as wide as a model name, not as the row. */
+    compact?: boolean;
     secondaryTo?: string;
   } = $props();
 
@@ -54,7 +57,7 @@
 </script>
 
 {#if options && options.ids.length > 1 && !redundant}
-  <div class="model-choice">
+  <div class="model-choice" class:compact>
     <label class="label" for={id}>{t(label)}</label>
     <select
       {id}
@@ -96,6 +99,11 @@
     width: 100%;
     align-items: center;
     gap: 3px 8px;
+  }
+  .model-choice.compact {
+    flex: 0 1 15rem;
+    width: auto;
+    max-width: 100%;
   }
   select {
     min-width: 0;
