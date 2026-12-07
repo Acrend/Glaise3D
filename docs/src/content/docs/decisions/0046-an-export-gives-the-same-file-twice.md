@@ -5,7 +5,7 @@ sidebar:
   label: "0046 Same export, same file"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-07
+**Status:** Accepted · **Date:** 2026-12-07
 
 ## Context
 
