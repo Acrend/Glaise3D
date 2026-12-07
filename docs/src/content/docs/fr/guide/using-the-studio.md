@@ -147,7 +147,14 @@ Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvel
 géométrie**. **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un
 autre réglage d'export. Tant que le worker 3D tourne, les mêmes réglages donnent le même fichier :
 deux exports ne diffèrent que par ce que change le réglage modifié ; après un redémarrage du
-worker, le fichier et son nombre de triangles peuvent changer. La visionneuse tourne à la souris
+worker, le fichier et son nombre de triangles peuvent changer. **Repeindre avec UltraTex** repeint
+le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme, aux
+textures neuves, les couleurs et, sauf si **Métal et rugosité aussi** est décoché, le métal et la
+rugosité. Le dos et les côtés sortent aussi nets que la face, là où le modèle 3D les devinait.
+UltraTex interdit l'usage commercial : sa carte le dit, et propose de le télécharger depuis la
+fenêtre **Modèles**, où sa licence s'accepte d'abord. Les **Faits** de la nouvelle version donnent
+l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes.
+La visionneuse tourne à la souris
 (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour déplacer) et
 montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ; elle peut aussi
 montrer la grille au sol et le squelette.

@@ -148,6 +148,16 @@ une RTX 5090. Elle a trouvé que le juge par défaut donne 100
 à la plupart des images, et que deux exports d'un même latent ne donnaient pas le même fichier. Les
 corrections des deux attendent la relecture du propriétaire.
 
+Un modèle 3D fini peut être repeint de tous les côtés par
+[UltraTex](https://github.com/yiboz2001/UltraTex) : six vues peintes à partir de l'image source,
+posées sur la texture du modèle, la couleur de base et, sur demande, le métal et la rugosité. Il
+tourne dans le worker 3D, à partir de fichiers qui ne demandent aucun compte (12,1 Go au lieu des
+35,5 Go du prototype), en une trentaine de secondes de peinture sur une RTX 5090. Son modèle
+interdit l'usage commercial : il n'est téléchargé que depuis la fenêtre Modèles, une fois sa
+licence acceptée ([ADR
+0049](../../decisions/0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md), qui l'avance
+d'après la 1.0 à la 1.0).
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases déclenchées par un tag | Le site est en ligne et un tag poussé par le propriétaire publie une release |
@@ -187,15 +197,6 @@ Pistes regardées et pas commencées :
   une RTX 5090 en 1536, sur deux sujets : 65 et 130 secondes, 13 et 15 Go de VRAM. Sa surface
   est plus lisse et un visage sort plus net, mais le petit relief, rivets ou fourrure, est
   lissé : il est laissé de côté pour l'instant
-  ([ADR 0045](../../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
-- **Des textures repeintes de tous les côtés** avec
-  [UltraTex](https://github.com/yiboz2001/UltraTex) (code MIT), qui peint six vues en 2048 à
-  partir de l'image source : une réponse aux textures molles sur les côtés et le dos. Il
-  s'appuie sur des modèles FLUX dont les licences interdisent l'usage commercial : il serait
-  donc proposé comme le modèle d'animation, téléchargé seulement si l'utilisateur l'accepte.
-  Mesuré sur une RTX 5090 : 2 à 4 minutes par modèle et 14 à 15 Go de VRAM ; ses textures sont
-  propres de tous les côtés mais ne portent que la couleur de base, et le métal perd son aspect.
-  Il sera proposé comme une option pour repeindre, sur les cartes de 16 Go et plus, après la 1.0
   ([ADR 0045](../../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
 
