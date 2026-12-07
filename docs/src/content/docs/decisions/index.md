@@ -41,7 +41,7 @@ recommendations waiting for their review.
 | [0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md) | Without a setting the memory budget is detected from the machine; memory and model files are steered through the public API | Accepted · amended by 0040 and 0042 |
 | [0025](0025-a-creation-drawn-from-another-keeps-a-source.md) | A picture drawn from another is a creation of its own that keeps its source; pieces are placed and merged by a CPU worker without a model | Accepted |
 | [0026](0026-a-prototype-library-is-imported-as-finished-jobs.md) | The items of a prototype library become finished jobs with the names of the real tasks, their files copied | Accepted |
-| [0027](0027-one-token-opens-the-application-to-another-machine.md) | The control plane asks for one token when reached from another machine, limits wrong tries and refuses to start reachable without one | Accepted |
+| [0027](0027-one-token-opens-the-application-to-another-machine.md) | The control plane asks for one token when reached from another machine, limits wrong tries and refuses to start reachable without one | Accepted · amended by 0041 |
 | [0028](0028-a-library-is-upgraded-in-place-after-a-copy.md) | A library is migrated forward in place after a copy of the database; a library from a newer version is refused | Accepted |
 | [0029](0029-a-task-runs-with-one-of-several-models.md) | A task lists the models it can run with and the job chooses one in its parameters | Accepted |
 | [0030](0030-shape-cutout-choice.md) | Choose background removal independently of the shape engine, and offer Pixal3D beside TRELLIS.2 | Accepted |

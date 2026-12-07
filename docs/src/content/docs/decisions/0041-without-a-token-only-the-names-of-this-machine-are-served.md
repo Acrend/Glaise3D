@@ -5,7 +5,7 @@ sidebar:
   label: "0041 Host names"
 ---
 
-**Status:** Proposed · would amend [0027](0027-one-token-opens-the-application-to-another-machine.md)
+**Status:** Accepted · amends [0027](0027-one-token-opens-the-application-to-another-machine.md)
 · **Date:** 2026-12-06
 
 ## Context
