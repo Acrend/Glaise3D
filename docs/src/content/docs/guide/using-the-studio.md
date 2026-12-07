@@ -233,7 +233,12 @@ reduced mode"). A model that exceeds the budget is marked "Model exceeds memory 
 offers **Download** and **Delete files**. A lighter version often reads files of its full model:
 a quantized transformer of FLUX 3 Klein keeps its encoder and prompt upsampler. Those files count
 in its size on disk, and only what is missing is shown as left to download, so a version whose
-full model is installed asks for its own file alone. What fits which card is on the [hardware
+full model is installed asks for its own file alone. **Delete files** works file by file: a
+file stays while another installed model reads it, so the full model's encoder stays while a
+lighter version still uses it, and a version that reads only files of its full model can delete
+them once the full model's files are deleted. A version that reads exactly the files of another,
+such as FLUX.2 klein 4B NF4, which quantizes the weights of FLUX.2 klein 4B while it loads, shares
+all of them: deleting the files of either removes them for both. What fits which card is on the [hardware
 page](hardware.md).
 
 At the top of the Models window, **Workflows** gathers the models of a whole chain: the default

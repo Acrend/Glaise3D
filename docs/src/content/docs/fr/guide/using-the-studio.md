@@ -245,8 +245,14 @@ grand pour le budget mémoire ». Elle propose **Télécharger** et **Supprimer 
 version allégée lit souvent des fichiers de son modèle complet : un transformer quantifié de
 FLUX 3 Klein garde son encodeur et son prompt upsampler. Ces fichiers comptent dans sa taille sur
 le disque, et seul ce qui manque est affiché comme restant à télécharger : une version dont le
-modèle complet est installé ne demande que son propre fichier. Ce qui tient sur quelle carte est
-sur la [page matériel](../../guide/hardware.md).
+modèle complet est installé ne demande que son propre fichier. **Supprimer les fichiers** agit fichier
+par fichier : un fichier reste tant qu'un autre modèle installé le lit. L'encodeur du modèle
+complet reste donc tant qu'une version allégée s'en sert, et une version qui ne lit que des
+fichiers de son modèle complet peut les supprimer une fois ceux du modèle complet supprimés. Une
+version qui lit exactement les fichiers d'une autre, comme FLUX.2 klein 4B NF4, qui quantifie les
+poids de FLUX.2 klein 4B au chargement, les partage tous : supprimer les fichiers de l'une les
+retire aussi à l'autre.
+Ce qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.md).
 
 En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la chaîne
 par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui autorisent

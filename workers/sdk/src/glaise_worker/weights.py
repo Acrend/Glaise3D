@@ -253,6 +253,83 @@ def _wanted_on_disk(repo: Repo) -> list[Path]:
     return list(found.values())
 
 
+def covered(repo: Repo, others: Sequence[Repo]) -> bool:
+    """Whether every file `repo` wants is also wanted by one of `others`, from their selections.
+
+    Only the selections are compared, nothing is read on disk: a folder is covered by a folder of
+    another selection that contains it, an exact file by any selection that wants it.
+    """
+    others = [other for other in others if other.id == repo.id]
+    if any(not other.folders and not other.files for other in others):
+        return True
+    if not repo.folders and not repo.files:
+        return False
+    folders_covered = all(
+        any(folder.startswith(other.folders) for other in others if other.folders)
+        for folder in repo.folders
+    )
+    return folders_covered and all(any(o.wants(name) for o in others) for name in repo.files)
+
+
+def delete_own_files(repo: Repo, others: Sequence[Repo]) -> None:
+    """Delete the files `repo` wants that none of `others` wants, then what nothing uses any more.
+
+    `others` are the selections of the other installed models of the worker. In the Hub's layout a
+    snapshot holds links to the content in the repository's `blobs` folder: a blob goes once no
+    link leads to it, which also clears the blobs of a deletion that stopped half way. When no
+    snapshot holds a file any more, the whole folder goes, with every record of the repository;
+    otherwise only this selection's record goes. Only links are removed from the snapshots, never
+    what they lead to, and a snapshot folder that is itself a link is not entered.
+    """
+    others = [other for other in others if other.id == repo.id]
+    snapshots = repo_dir(repo) / "snapshots"
+    for folder in _snapshot_folders(snapshots):
+        for path in _snapshot_files(folder):
+            name = path.relative_to(folder).as_posix()
+            if repo.wants(name) and not any(other.wants(name) for other in others):
+                path.unlink()
+    remaining = [
+        path for folder in _snapshot_folders(snapshots) for path in _snapshot_files(folder)
+    ]
+    if not remaining:
+        delete_repos([repo])
+        return
+    _remove_unlinked_blobs(repo_dir(repo) / "blobs", remaining)
+    _remove_empty_folders(snapshots)
+    _record_path(repo).unlink(missing_ok=True)
+    legacy = _legacy_record_path(repo)
+    with suppress(OSError, ValueError, KeyError, TypeError):
+        if json.loads(legacy.read_text(encoding="utf-8"))["wanted"] == _wanted_key(repo):
+            legacy.unlink()
+
+
+def _snapshot_folders(snapshots: Path) -> list[Path]:
+    return [f for f in snapshots.glob("*") if f.is_dir() and not f.is_symlink()]
+
+
+def _snapshot_files(folder: Path) -> list[Path]:
+    """Every file of one snapshot: links to blobs, or real files on a system without links."""
+    return [Path(d) / name for d, _, names in os.walk(folder) for name in names]
+
+
+def _remove_unlinked_blobs(blobs: Path, remaining: Sequence[Path]) -> None:
+    """Remove the blobs no remaining link leads to. Unfinished downloads stay: they resume."""
+    if not blobs.is_dir() or blobs.is_symlink():
+        return
+    linked = {path.resolve() for path in remaining if path.is_symlink()}
+    for blob in blobs.iterdir():
+        if blob.name.endswith(".incomplete") or blob.is_symlink() or not blob.is_file():
+            continue
+        if blob.resolve() not in linked:
+            blob.unlink(missing_ok=True)
+
+
+def _remove_empty_folders(root: Path) -> None:
+    for directory, _, _ in sorted(os.walk(root), key=lambda entry: -len(entry[0])):
+        with suppress(OSError):  # not empty
+            Path(directory).rmdir()
+
+
 def delete_repos(repos: Sequence[Repo]) -> None:
     """Remove repository folders and the corresponding saved completeness records."""
     for repo in repos:

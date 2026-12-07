@@ -29,7 +29,7 @@ decides that on its own.
 | `POST /v1/run` | Start a task. Answers at once; the job is followed through `status` |
 | `POST /v1/load` | Bring a model to the GPU, as a job |
 | `POST /v1/fetch` | Start a `fetch` job to download a model without loading it |
-| `POST /v1/files/delete` | Delete a model's cached files. The worker must be idle and the model out of memory |
+| `POST /v1/files/delete` | Delete, file by file, the cached files of a model that no other installed model of the worker wants; a model reading exactly the same files loses them too (409 when nothing is its own). The worker must be idle and these models out of memory |
 | `POST /v1/cancel` | Ask the running job to stop at its next checkpoint |
 | `POST /v1/park` | Move the model from VRAM to RAM |
 | `POST /v1/unload` | Drop the model from memory |
