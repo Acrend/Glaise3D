@@ -111,7 +111,12 @@ alone, full-length and from the front, then from the back and in profile.
 - **Straighten and place on the ground**: the model is aligned to the axes, with its origin
   between the feet.
 - **Project the picture onto the texture**: sharper colours where the picture shows the model.
-- **Advanced**, closed by default, holds the fine settings. **Texture size** (1,024, 2,048 or
+- **Advanced**, closed by default, holds the fine settings. Under **Cleaning**: **Remove hidden
+  walls**, on by default, drops the triangles no camera can see (the inner skin of the model,
+  what clothes cover), about half of the mesh, which the visible surface gets instead;
+  **Loose pieces** removes the detached bits smaller than a share of the surface; **Close the
+  openings** fills every opening left, for a rig or a print (the **Rig** preset turns it on).
+  **Texture size** (1,024, 2,048 or
   4,096) replaces the size of the preset. **Smoothing** removes the grain of the voxels; too
   much melts small details. **Texture sharpness** sharpens the colours. **Crisp metal map** is
   for stylised subjects that shine like chrome. **Geometry steps** and **Geometry guidance**
@@ -141,12 +146,13 @@ picture**, and lists defects, exactly as for a picture. It advises; it never dis
 
 ## Rig and clips
 
-A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can be
-posed and animated. **Rig this model** asks for one. A rig works best on a light model: the
-interface asks you to export the model again with the Game setting first, which limits it to 60,000
-faces. A model that cannot be exported again (an assembled character, an imported model) only gets
-the warning that it is heavy. **Tries** says how many rigs are drawn; more tries take longer and the
-best is kept.
+A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can
+be posed and animated. **Rig this model** asks for one. A rig works best on a light, closed model:
+when the model is heavier or has openings, through which the skin weights leak, the interface
+asks you to export it again with the **Rig** preset first, which limits it to 50,000 faces and
+closes its openings. A model that cannot be exported again (an assembled character, an imported
+model) only gets the warning that it is heavy. **Tries** says how many rigs are drawn; more tries
+take longer and the best is kept.
 
 On a rig, **Animate** takes a **Movement** described in a sentence ("walks forward, then waves"),
 a **Loop** option and a number of tries, and makes a clip for that skeleton. **Usual clips**

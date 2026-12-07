@@ -337,6 +337,35 @@ def test_generate_passes_the_fine_settings_on(worker, backend, tmp_path, fake_ex
     assert backend.generated[0]["geometry"] == {"steps": 25}
 
 
+@pytest.mark.parametrize("params, source", [(GenerateParams, "image"), (ExportParams, "latent")])
+def test_the_cleaning_removes_hidden_walls_by_default_and_is_bounded(params, source):
+    values = parse(params, {source: "input"})
+    assert values.remove_hidden_walls is True and values.close_openings is False
+    assert values.loose_pieces == 0.001
+    for bad in (
+        {"loose_pieces": -0.001},
+        {"loose_pieces": 0.03},
+        {"remove_hidden_walls": "no"},
+        {"close_openings": 1},
+    ):
+        with pytest.raises(InvalidParams, match=next(iter(bad))):
+            parse(params, {source: "input", **bad})
+    values = parse(params, {source: "input", "loose_pieces": 0, "close_openings": True})
+    assert values.loose_pieces == 0 and values.close_openings is True
+
+
+def test_generate_passes_the_cleaning_settings_on(worker, tmp_path, fake_export):
+    generate(worker, tmp_path)
+    settings = fake_export[0]["preset"]
+    assert settings.remove_hidden_walls is True and settings.close_openings is False
+    assert settings.loose_pieces == 0.001
+
+    generate(worker, tmp_path, remove_hidden_walls=False, loose_pieces=0.005, close_openings=True)
+    settings = fake_export[1]["preset"]
+    assert settings.remove_hidden_walls is False and settings.close_openings is True
+    assert settings.loose_pieces == 0.005
+
+
 def test_generate_applies_export_overrides_to_its_preset(worker, tmp_path, fake_export):
     result, _, _ = generate(
         worker, tmp_path, faces=3_000, preset="game", normal_map=False, straighten=False

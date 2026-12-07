@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatDuration, formatMebibytes } from '../format';
   import type { MessageKey } from '../i18n';
-  import { factText, shapeSettingFacts } from '../jobs/facts';
+  import { factText, shapeCleaningFacts, shapeSettingFacts } from '../jobs/facts';
   import { jobModelId, modelUsedBy } from '../jobs/inspect';
   import { IMPORT_TASK } from '../jobs/params';
   import type { Job } from '../api/types';
@@ -15,7 +15,12 @@
     texture_size: 'metaTextureSize',
     smoothing: 'modelSmoothing',
     sharpness: 'modelSharpness',
-    crisp_metal: 'modelCrispMetal'
+    crisp_metal: 'modelCrispMetal',
+    remove_hidden_walls: 'modelHiddenWallsKept',
+    loose_pieces: 'modelLoosePieces',
+    close_openings: 'modelOpeningsClosed',
+    hidden_face_count: 'metaHiddenFaces',
+    open_edge_count: 'metaOpenEdges'
   } satisfies Record<string, MessageKey>;
 
   let { job }: { job: Job } = $props();
@@ -24,8 +29,13 @@
   const use = $derived(job ? sources.useOf(job) : null);
   const licence = $derived(use?.licence ?? null);
   const measure = $derived(job?.result?.measure);
-  const shapeSettings = $derived(
-    job ? shapeSettingFacts(job.task, job.result?.metadata, job.params) : []
+  const shapeFacts = $derived(
+    job
+      ? [
+          ...shapeSettingFacts(job.task, job.result?.metadata, job.params),
+          ...shapeCleaningFacts(job.task, job.result?.metadata)
+        ]
+      : []
   );
 
   const units = $derived({ mebibyte: t('unitMebibyte'), gibibyte: t('unitGibibyte') });
@@ -90,11 +100,15 @@
         </dl>
       {/if}
 
-      {#if shapeSettings.length}
+      {#if shapeFacts.length}
         <dl class="facts">
-          {#each shapeSettings as [key, value] (key)}
+          {#each shapeFacts as [key, value] (key)}
             <dt>{t(SETTING_LABELS[key])}</dt>
-            <dd>{value === true ? t('yes') : factText(key, value, language.current)}</dd>
+            <dd>
+              {typeof value === 'boolean'
+                ? t(value ? 'yes' : 'no')
+                : factText(key, value, language.current)}
+            </dd>
           {/each}
         </dl>
       {/if}

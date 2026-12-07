@@ -5,6 +5,9 @@ interface AdvancedModelOptions {
   smoothing: number | undefined;
   sharpness: number;
   crispMetal: boolean;
+  removeHiddenWalls: boolean;
+  loosePieces: number;
+  closeOpenings: boolean;
   geometrySteps: number | undefined;
   geometryGuidance: number | undefined;
 }
@@ -22,6 +25,9 @@ export const DEFAULT_ADVANCED_MODEL_OPTIONS: AdvancedModelOptions = {
   smoothing: 0,
   sharpness: 0,
   crispMetal: false,
+  removeHiddenWalls: true,
+  loosePieces: 0.001,
+  closeOpenings: false,
   geometrySteps: undefined,
   geometryGuidance: undefined
 };
@@ -53,6 +59,12 @@ export function modelOptionsOf(value: unknown): ModelOptions {
         ? options.sharpness
         : DEFAULT_ADVANCED_MODEL_OPTIONS.sharpness,
     crispMetal: options?.crispMetal === true,
+    removeHiddenWalls: options?.removeHiddenWalls !== false,
+    loosePieces:
+      typeof options?.loosePieces === 'number'
+        ? options.loosePieces
+        : DEFAULT_ADVANCED_MODEL_OPTIONS.loosePieces,
+    closeOpenings: options?.closeOpenings === true,
     geometrySteps: typeof options?.geometrySteps === 'number' ? options.geometrySteps : undefined,
     geometryGuidance:
       typeof options?.geometryGuidance === 'number' ? options.geometryGuidance : undefined
@@ -96,6 +108,9 @@ export function modelFields(schema: Record<string, unknown> | undefined) {
     smoothing: bounds(properties?.smoothing, 0, 40),
     sharpness: bounds(properties?.sharpness, 0, 1),
     crispMetal: !!properties?.crisp_metal,
+    removeHiddenWalls: !!properties?.remove_hidden_walls,
+    loosePieces: bounds(properties?.loose_pieces, 0, 0.02),
+    closeOpenings: !!properties?.close_openings,
     geometrySteps: bounds(properties?.geometry_steps, 4, 50),
     geometryGuidance: bounds(properties?.geometry_guidance, 1, 12)
   };
@@ -107,7 +122,11 @@ type ModelFields = ReturnType<typeof modelFields>;
 // when the user clears the field, so the numbers below test for null as well as undefined (`!=`).
 // The null stays in the form while the user types: a field half typed ("1e") also reads as null,
 // and the native validation of the form refuses to submit it.
-export function advancedModelOptionsParams(options: ModelOptions, fields: ModelFields) {
+export function advancedModelOptionsParams(
+  options: ModelOptions,
+  fields: ModelFields,
+  forRig = false
+) {
   return {
     ...(fields.textureSize &&
       options.textureSize !== undefined && { texture_size: options.textureSize }),
@@ -116,6 +135,12 @@ export function advancedModelOptionsParams(options: ModelOptions, fields: ModelF
       options.smoothing !== 0 && { smoothing: options.smoothing }),
     ...(fields.sharpness && options.sharpness !== 0 && { sharpness: options.sharpness }),
     ...(fields.crispMetal && options.crispMetal && { crisp_metal: options.crispMetal }),
+    ...(fields.removeHiddenWalls && !options.removeHiddenWalls && { remove_hidden_walls: false }),
+    ...(fields.loosePieces &&
+      options.loosePieces !== DEFAULT_ADVANCED_MODEL_OPTIONS.loosePieces && {
+        loose_pieces: options.loosePieces
+      }),
+    ...(fields.closeOpenings && (forRig || options.closeOpenings) && { close_openings: true }),
     ...(fields.geometrySteps &&
       options.geometrySteps != null && { geometry_steps: options.geometrySteps }),
     ...(fields.geometryGuidance &&
@@ -123,14 +148,14 @@ export function advancedModelOptionsParams(options: ModelOptions, fields: ModelF
   };
 }
 
-export function modelOptionsParams(options: ModelOptions, fields: ModelFields) {
+export function modelOptionsParams(options: ModelOptions, fields: ModelFields, forRig = false) {
   const { faces } = fields;
   return {
     ...(faces && options.count === 'custom' && { faces: options.faces }),
     ...(fields.normalMap && { normal_map: options.normalMap }),
     ...(fields.straighten && { straighten: options.straighten }),
     ...(fields.reproject && { reproject: options.reproject }),
-    ...advancedModelOptionsParams(options, fields)
+    ...advancedModelOptionsParams(options, fields, forRig)
   };
 }
 
@@ -156,6 +181,7 @@ export function validModelOptions(options: ModelOptions, fields: ModelFields) {
     (advanced.texture_size === undefined || fields.textureSize?.includes(advanced.texture_size)) &&
     validNumber(advanced.smoothing, fields.smoothing, true) &&
     validNumber(advanced.sharpness, fields.sharpness) &&
+    validNumber(advanced.loose_pieces, fields.loosePieces) &&
     validNumber(advanced.geometry_steps, fields.geometrySteps, true) &&
     validNumber(advanced.geometry_guidance, fields.geometryGuidance)
   );

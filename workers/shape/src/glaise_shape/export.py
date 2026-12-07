@@ -4,12 +4,14 @@ TRELLIS.2 gives a raw mesh of several million triangles and a sparse volume of c
 material values around it. An export:
 
 1. rebuilds the surface as one clean skin and reduces it towards the requested triangle count;
-2. unfolds it into a UV layout;
-3. paints the textures from the raw surface's material volume and the intermediate mesh's normals;
-4. lays the cut-out source picture over the colours where it sees the surface well
+2. drops the walls no camera can see (`hidden.py`), the loose pieces, and on request closes the
+   openings that are left;
+3. unfolds it into a UV layout;
+4. paints the textures from the raw surface's material volume and the intermediate mesh's normals;
+5. lays the cut-out source picture over the colours where it sees the surface well
    (`reproject.py`), before anything turns the model, so that the camera is fitted in the axes
    TRELLIS.2 built the model in;
-5. straightens the model and writes the file.
+6. straightens the model and writes the file.
 
 The mesh work runs on the GPU with CuMesh (MIT), the volume is read with FlexGEMM (MIT), and the
 texels are found by `rasterise.py`. TRELLIS.2's own export does the same with nvdiffrast, which
@@ -26,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import glb, normal_map, reproject, views
+from . import glb, hidden, normal_map, reproject, views
 from .decimate import decimate
 from .rasterise import interpolate, rasterise_uv, spread
 from .straighten import straighten_mesh
@@ -46,6 +48,10 @@ class Preset:
     smoothing: int = 0  # Taubin passes on the mesh: removes the grain of the voxels
     sharpness: float = 0.0  # strength of the unsharp mask on the base colour
     crisp_metal: bool = False  # push an undecided metal map to metal or not metal
+    # Cleaning. The first two are the prototype's defaults; the third is what a rig asks for.
+    remove_hidden_walls: bool = True  # drop the triangles no camera around the model can see
+    loose_pieces: float = 0.001  # loose pieces below this share of the surface are removed
+    close_openings: bool = False  # fill every opening the cleaning leaves, whatever its size
 
 
 # The prototype compared the first two on screen and found them indistinguishable at normal
@@ -61,8 +67,15 @@ LOW_POLY_LIMIT = PRESETS["game"].faces
 CUBE_LOW, CUBE_HIGH = -0.5, 0.5
 # Holes with a perimeter below this (in cube sides) are closed.
 HOLE_PERIMETER = 3e-2
-# Loose pieces with less surface than this are removed (CuMesh's threshold, upstream's value).
+# Loose pieces with less surface than this are always removed, in squared cube sides (CuMesh's
+# threshold, upstream's value): dust. `Preset.loose_pieces` then removes larger crumbs.
 CRUMB_AREA = 1e-5
+# "Any opening": CuMesh fills the holes whose perimeter is below this. The prototype's 4.0 cube
+# sides left a long rim unfilled (the hem of a skirt, a concave cut).
+ANY_PERIMETER = math.inf
+# Filling a hole can leave an edge shared by more than two triangles, and repairing that edge
+# can open a smaller hole: the prototype went round three times.
+CLOSING_ROUNDS = 3
 # The surface is rebuilt on the grid of the generation, but never on a finer one than this. On
 # a 1536 grid the rebuilding alone needed 15.8 GB of VRAM, more than the model itself, for a
 # surface that is then reduced to 500,000 triangles at most; on a 1024 grid it needs 7.5 GB and
@@ -153,6 +166,13 @@ def export_glb(
         work = cumesh.CuMesh()
         work.init(smooth(grainy_vertices, grainy_faces, preset.smoothing), grainy_faces)
         del grainy_vertices, grainy_faces
+    if preset.remove_hidden_walls:
+        report("meshing", "Removing the hidden walls", 0.25)
+        torch.cuda.empty_cache()
+        work, stats["hidden_face_count"] = _without_hidden_walls(work)
+    # Measured now, on a mesh that still has its detail and has lost its hidden walls: a crumb
+    # is small beside what is seen of the model.
+    crumb_area = max(CRUMB_AREA, preset.loose_pieces * _surface_area(*work.read()))
     reference = None
     if preset.normal_map:
         # The raw mesh has voxel facets. The cleaned intermediate retains the detail without them.
@@ -163,10 +183,12 @@ def export_glb(
             surface=cumesh.cuBVH(ref_vertices, ref_faces),
         )
 
+    report("meshing", "Reducing the mesh", 0.3)
     low_poly = preset.faces < LOW_POLY_LIMIT
     if low_poly:
+        _clean(work, crumb_area)
         work.simplify(max(150_000, 10 * preset.faces))
-        _clean(work)
+        _clean(work, crumb_area)
         points, triangles, overlap = decimate(*work.read(), preset.faces)
         stats["decimation_silhouette_iou"] = round(overlap, 3)
         # Start a new CuMesh so the previous geometry's adjacency cannot be reused.
@@ -174,8 +196,23 @@ def export_glb(
         work.init(points, triangles)
         del points, triangles
     else:
+        _clean(work, crumb_area)
         work.simplify(preset.faces)
-        _clean(work)
+        _clean(work, crumb_area)
+    if preset.close_openings:
+        # What is seen of the model stays as it is; only the openings are filled (a wrist, a
+        # collar, the underside of a skirt): skin weights leak through them, and a printer needs
+        # a volume.
+        before = int(work.num_faces)
+        for _ in range(CLOSING_ROUNDS):
+            work.fill_holes(max_hole_perimeter=ANY_PERIMETER)
+            work.repair_non_manifold_edges()
+        # CuMesh winds each new triangle by the order of its vertex numbers, not like the
+        # surface around it: a viewer that draws one side only would lose half of a cap. Each
+        # piece takes the orientation of its first triangle, which belongs to the surface (the
+        # caps come after it).
+        work.unify_face_orientations()
+        stats["closing_face_count"] = int(work.num_faces) - before
     work.remove_unreferenced_vertices()
 
     report("unwrapping", "Unfolding the surface", 0.4)
@@ -194,6 +231,13 @@ def export_glb(
     # with no area, which renumbers the vertices: each vertex of the layout is recognised by
     # where it is on the smoothed copy.
     vertex_of = rows_in(smoothed, unfolded.cuda())
+    # Measured on the triangles written, by the vertices of the mesh before its layout: the
+    # unwrapping may drop a triangle and open a rim, and its seams are not openings.
+    written = vertex_of[faces.long()]
+    stats["open_edge_count"] = hidden.open_edge_count(written)
+    # A back face can be seen through an opening, or where two neighbours disagree on which
+    # side is outside (a hole filled by the cleaning is wound by vertex numbers).
+    double_sided = bool(stats["open_edge_count"] or hidden.misoriented_edge_count(written))
     vertices = real_vertices[vertex_of].contiguous()
     normals = vertex_normals(real_vertices, real_faces)[vertex_of]
 
@@ -260,6 +304,9 @@ def export_glb(
     stats["smoothing"] = preset.smoothing
     stats["sharpness"] = preset.sharpness
     stats["crisp_metal"] = preset.crisp_metal
+    stats["remove_hidden_walls"] = preset.remove_hidden_walls
+    stats["loose_pieces"] = preset.loose_pieces
+    stats["close_openings"] = preset.close_openings
 
     report("writing", "Writing the file", 0.9)
     # glTF packs roughness in green and metalness in blue; red is free (often ambient occlusion,
@@ -281,8 +328,9 @@ def export_glb(
         triangles=faces_np,
         base_colour_png=_png(base_colour),
         metallic_roughness_png=_png(packed),
-        # The remeshed surface is closed and consistently oriented: back faces are never seen.
-        double_sided=False,
+        # A closed skin never shows its back. Through an opening it would: a viewer that draws
+        # one side only would show a hole there.
+        double_sided=double_sided,
         normal_png=normal_png,
     )
     stats.update(
@@ -418,11 +466,52 @@ def _simplified(vertices: Any, faces: Any, target: int) -> tuple[Any, Any]:
     return work.read()
 
 
-def _clean(work: Any) -> None:
+def _clean(work: Any, crumb_area: float = CRUMB_AREA) -> None:
     work.remove_duplicate_faces()
     work.repair_non_manifold_edges()
-    work.remove_small_connected_components(CRUMB_AREA)
+    work.remove_small_connected_components(_crumb_limit(work, crumb_area))
     work.fill_holes(max_hole_perimeter=HOLE_PERIMETER)
+
+
+def _crumb_limit(work: Any, crumb_area: float) -> float:
+    """`crumb_area`, lowered so that the largest piece of the mesh always stays."""
+    import torch
+
+    vertices, faces = work.read()
+    if not len(faces):
+        return crumb_area
+    work.get_connected_components()
+    _, pieces = work.read_connected_components()
+    a, b, c = (vertices[faces.long()[:, corner]] for corner in range(3))
+    areas = torch.linalg.cross(b - a, c - a).norm(dim=1) / 2
+    return hidden.loose_piece_limit(areas, pieces, crumb_area)
+
+
+def _without_hidden_walls(work: Any) -> tuple[Any, int]:
+    """The mesh without the triangles no camera sees, and how many they were.
+
+    Returns a new CuMesh when triangles go (one object serves one mesh). A mesh of which
+    nothing would be left is returned whole: the search failed, the model did not vanish.
+    """
+    import cumesh
+
+    vertices, faces = work.read()
+    seen = hidden.visible_faces(vertices, faces)
+    hidden_count = int((~seen).sum())
+    if not 0 < hidden_count < len(faces):
+        return work, 0
+    kept = cumesh.CuMesh()
+    kept.init(vertices, faces[seen].contiguous())
+    kept.remove_unreferenced_vertices()
+    return kept, hidden_count
+
+
+def _surface_area(vertices: Any, faces: Any) -> float:
+    """The area of a mesh, in squared cube sides."""
+    import torch
+
+    a, b, c = (vertices[faces.long()[:, corner]] for corner in range(3))
+    return float(torch.linalg.cross(b - a, c - a).norm(dim=1).sum() / 2)
 
 
 def _sample_volume(mesh: Any, grid_size: int, points: Any) -> Any:

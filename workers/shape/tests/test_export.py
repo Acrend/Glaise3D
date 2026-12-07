@@ -164,6 +164,12 @@ def test_export_writes_actual_counts_and_the_optional_bake_and_yaw(monkeypatch, 
         def remove_small_connected_components(self, _):
             pass
 
+        def get_connected_components(self):
+            pass
+
+        def read_connected_components(self):
+            return 1, torch.zeros(len(self.triangles), dtype=torch.int32)
+
         def remove_unreferenced_vertices(self):
             pass
 
@@ -232,6 +238,9 @@ def fake_mesh_library(monkeypatch, vertices):
 
         def uv_unwrap(self, **_):
             return self.points, self.triangles, vertices[:, :2].contiguous()
+
+        def read_connected_components(self):
+            return 1, torch.zeros(len(self.triangles), dtype=torch.int32)
 
         def __getattr__(self, name):  # the cleaning steps
             return lambda *_, **__: None

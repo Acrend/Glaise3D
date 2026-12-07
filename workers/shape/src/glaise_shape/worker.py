@@ -10,9 +10,13 @@ Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the sel
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
 off. Fine settings, neutral by default, are the prototype's advanced options: `texture_size`,
 `smoothing`, `sharpness` and `crisp_metal` for both tasks, `geometry_steps` and
-`geometry_guidance` for a generation. Results report `requested_face_count`, the achieved
-`face_count`, the applied `yaw_degrees`, the fine settings used, and what the projection of the
-source picture did (`reprojection`).
+`geometry_guidance` for a generation. The cleaning of the mesh has three settings:
+`remove_hidden_walls` (on by default), `loose_pieces` and `close_openings`. The removal leaves
+the surface open where the inner skin was: a caller that needs the closed shell of earlier
+versions sets `close_openings`, or `remove_hidden_walls=False` for that shell as it was. Results
+report `requested_face_count`, the achieved `face_count`, the applied `yaw_degrees`, the fine
+settings used, what the cleaning removed (`hidden_face_count`) and left (`open_edge_count`), and
+what the projection of the source picture did (`reprojection`).
 
 The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
 beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
@@ -91,6 +95,25 @@ CRISP_METAL = {
         "like chrome."
     )
 }
+REMOVE_HIDDEN_WALLS = {
+    "description": (
+        "Remove the triangles no camera around the model can see (the inner skin, what clothes "
+        "cover): about half of them, which the visible surface then gets."
+    )
+}
+LOOSE_PIECES = {
+    "minimum": 0.0,
+    "maximum": 0.02,
+    "description": (
+        "Loose pieces smaller than this share of the surface are removed. 0 removes only dust."
+    ),
+}
+CLOSE_OPENINGS = {
+    "description": (
+        "Fill every opening left in the mesh, whatever its size: for a rig or a print. "
+        "What is seen of the model does not change."
+    )
+}
 GEOMETRY_STEPS = {
     "minimum": 4,
     "maximum": 50,
@@ -146,6 +169,9 @@ class GenerateParams:
     smoothing: int = field(default=0, metadata=SMOOTHING)
     sharpness: float = field(default=0.0, metadata=SHARPNESS)
     crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
+    remove_hidden_walls: bool = field(default=True, metadata=REMOVE_HIDDEN_WALLS)
+    loose_pieces: float = field(default=0.001, metadata=LOOSE_PIECES)
+    close_openings: bool = field(default=False, metadata=CLOSE_OPENINGS)
     geometry_steps: int | None = field(default=None, metadata=GEOMETRY_STEPS)
     geometry_guidance: float | None = field(default=None, metadata=GEOMETRY_GUIDANCE)
 
@@ -169,6 +195,9 @@ class ExportParams:
     smoothing: int = field(default=0, metadata=SMOOTHING)
     sharpness: float = field(default=0.0, metadata=SHARPNESS)
     crisp_metal: bool = field(default=False, metadata=CRISP_METAL)
+    remove_hidden_walls: bool = field(default=True, metadata=REMOVE_HIDDEN_WALLS)
+    loose_pieces: float = field(default=0.001, metadata=LOOSE_PIECES)
+    close_openings: bool = field(default=False, metadata=CLOSE_OPENINGS)
 
 
 class SamplingProgress:
@@ -470,6 +499,9 @@ class ShapeWorker(Worker):
             smoothing=params.smoothing,
             sharpness=params.sharpness,
             crisp_metal=params.crisp_metal,
+            remove_hidden_walls=params.remove_hidden_walls,
+            loose_pieces=params.loose_pieces,
+            close_openings=params.close_openings,
         )
         exported = export_glb(mesh, grid_size, settings, report, cut_out=cut_out)
         model_path = job.output_dir / "model.glb"

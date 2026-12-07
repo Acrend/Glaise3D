@@ -115,7 +115,12 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
   pieds.
 - **Projeter l'image sur la texture** : couleurs plus nettes là où l'image montre le modèle.
-- **Avancé**, replié par défaut, contient les réglages fins. **Taille de texture** (1 024,
+- **Avancé**, replié par défaut, contient les réglages fins. Sous **Nettoyage** : **Retirer les
+  parois cachées**, actif par défaut, retire les triangles qu'aucune caméra ne voit (la peau
+  intérieure du modèle, ce que les vêtements recouvrent), environ la moitié du maillage, que la
+  surface visible récupère ; **Miettes** retire les morceaux détachés plus petits qu'une part
+  de la surface ; **Reboucher les ouvertures** rebouche toutes les ouvertures restantes, pour
+  un rig ou une impression (le préréglage **Rig** l'active). **Taille de texture** (1 024,
   2 048 ou 4 096) remplace celle du préréglage. **Lissage** enlève le grain des voxels ; trop
   fort, il efface les petits détails. **Netteté de la texture** accentue les couleurs. **Carte
   métal franche** sert aux sujets stylisés qui brillent comme du chrome. **Pas de géométrie**
@@ -145,12 +150,14 @@ l'image**, et liste des défauts, comme pour une image. Il conseille ; il n'éca
 
 ## Rig et animations
 
-Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse être
-mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs résultats sur un
-modèle léger : l'interface vous demande d'exporter d'abord le modèle à nouveau avec le réglage jeu,
-qui le limite à 60 000 faces. Un modèle qui ne peut pas être exporté à nouveau (un personnage
-assemblé, un modèle importé) reçoit seulement l'avertissement qu'il est lourd. **Essais** dit
-combien de rigs sont dessinés ; plus d'essais prennent plus de temps, et le meilleur est gardé.
+Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse
+être mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs
+résultats sur un modèle léger et fermé : quand le modèle est plus lourd ou a des ouvertures, par
+lesquelles les poids de peau débordent, l'interface vous demande d'exporter d'abord le modèle à
+nouveau avec le préréglage **Rig**, qui le limite à 50 000 faces et rebouche ses ouvertures. Un
+modèle qui ne peut pas être exporté à nouveau (un personnage assemblé, un modèle importé) reçoit
+seulement l'avertissement qu'il est lourd. **Essais** dit combien de rigs sont dessinés ; plus
+d'essais prennent plus de temps, et le meilleur est gardé.
 
 Sur un rig, **Animer** prend un **Mouvement** décrit en une phrase (« avance, puis fait un signe
 de la main »), une option **Boucle** et un nombre d'essais, et fabrique un clip pour ce

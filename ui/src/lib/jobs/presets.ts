@@ -83,6 +83,9 @@ export interface ModelPresetValue {
   smoothing?: number;
   sharpness?: number;
   crispMetal?: boolean;
+  removeHiddenWalls?: boolean;
+  loosePieces?: number;
+  closeOpenings?: boolean;
   normalMap?: boolean;
   straighten?: boolean;
   reproject?: boolean;
@@ -98,9 +101,12 @@ export interface BuiltInModelPreset {
 
 /** The three exports of the prototype: Polyvalent, Jeu / rendu temps réel and Rig / animation. */
 export const BUILT_IN_MODEL_PRESETS: readonly BuiltInModelPreset[] = [
-  { id: 'all_round', value: { preset: 'all_round', faces: 500000, textureSize: 4096 } },
-  { id: 'game', value: { preset: 'game', faces: 60000, textureSize: 2048 } },
-  { id: 'rig', value: { preset: 'game', faces: 50000, textureSize: 2048 } }
+  {
+    id: 'all_round',
+    value: { preset: 'all_round', faces: 500000, textureSize: 4096, closeOpenings: false }
+  },
+  { id: 'game', value: { preset: 'game', faces: 60000, textureSize: 2048, closeOpenings: false } },
+  { id: 'rig', value: { preset: 'game', faces: 50000, textureSize: 2048, closeOpenings: true } }
 ];
 
 export function effectiveFaces(options: ModelOptions, preset: Preset): number | undefined {
@@ -126,6 +132,9 @@ export function modelPresetOf(
     smoothing: options.smoothing ?? 0,
     sharpness: options.sharpness,
     crispMetal: options.crispMetal,
+    removeHiddenWalls: options.removeHiddenWalls,
+    loosePieces: options.loosePieces,
+    closeOpenings: options.closeOpenings,
     normalMap: options.normalMap,
     straighten: options.straighten,
     reproject: options.reproject,
@@ -144,6 +153,9 @@ export function applyModelPreset(value: ModelPresetValue, options: ModelOptions)
   if (value.smoothing !== undefined) next.smoothing = value.smoothing;
   if (value.sharpness !== undefined) next.sharpness = value.sharpness;
   if (value.crispMetal !== undefined) next.crispMetal = value.crispMetal;
+  if (value.removeHiddenWalls !== undefined) next.removeHiddenWalls = value.removeHiddenWalls;
+  if (value.loosePieces !== undefined) next.loosePieces = value.loosePieces;
+  if (value.closeOpenings !== undefined) next.closeOpenings = value.closeOpenings;
   if (value.normalMap !== undefined) next.normalMap = value.normalMap;
   if (value.straighten !== undefined) next.straighten = value.straighten;
   if (value.reproject !== undefined) next.reproject = value.reproject;
@@ -197,6 +209,9 @@ export function parseModelPreset(raw: unknown): ModelPresetValue | undefined {
       smoothing: optionalNumber(value.smoothing),
       sharpness: optionalNumber(value.sharpness),
       crispMetal: optionalFlag(value.crispMetal),
+      removeHiddenWalls: optionalFlag(value.removeHiddenWalls),
+      loosePieces: optionalNumber(value.loosePieces),
+      closeOpenings: optionalFlag(value.closeOpenings),
       normalMap: optionalFlag(value.normalMap),
       straighten: optionalFlag(value.straighten),
       reproject: optionalFlag(value.reproject),

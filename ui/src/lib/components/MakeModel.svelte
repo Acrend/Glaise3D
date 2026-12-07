@@ -50,7 +50,7 @@
         SHAPE_TASK,
         {
           ...shapeParams(image.path, resolution, rig ? 'game' : preset),
-          ...modelOptionsParams(options, fields)
+          ...modelOptionsParams(options, fields, rig)
         },
         t('errorCreate'),
         steps
@@ -66,6 +66,7 @@
   <ModelSettings bind:resolution bind:preset forRig={rig} />
   <ModelOptionsFields
     task={SHAPE_TASK}
+    forRig={rig}
     preset={rig ? 'game' : preset}
     {resolution}
     bind:options

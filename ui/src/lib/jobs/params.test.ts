@@ -12,6 +12,7 @@ import {
   imageBatch,
   imageParams,
   isHeavyForRig,
+  isOpenForRig,
   otherPreset,
   parseSeed,
   reviewLanguage,
@@ -200,6 +201,14 @@ describe('animationDraftOf', () => {
       loop: false
     });
     expect(animationDraftOf(null)).toEqual(EMPTY_ANIMATION_DRAFT);
+  });
+});
+
+describe('isOpenForRig', () => {
+  it('is true when the model reports an open edge, false when closed or unknown', () => {
+    expect(isOpenForRig(84)).toBe(true);
+    expect(isOpenForRig(0)).toBe(false);
+    expect(isOpenForRig(undefined)).toBe(false);
   });
 });
 

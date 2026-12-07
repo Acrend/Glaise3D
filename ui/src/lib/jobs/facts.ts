@@ -2,7 +2,7 @@
 // shape depends on the task: what is known gets a proper format, the rest is shown as it came.
 import { formatDuration, formatFact, formatPercent } from '../format';
 import type { Language, MessageKey } from '../i18n';
-import { presetTextureSize } from './model-settings';
+import { DEFAULT_ADVANCED_MODEL_OPTIONS, presetTextureSize } from './model-settings';
 import { EXPORT_TASK, SHAPE_TASK } from './params';
 
 /**
@@ -87,6 +87,8 @@ const LOCALIZED_NUMBER_FACTS: readonly string[] = [
   'vertices',
   'raw_face_count',
   'requested_face_count',
+  'hidden_face_count',
+  'open_edge_count',
   'texture_size',
   'atlas',
   'sharpness'
@@ -98,8 +100,17 @@ const DEGREE_FACTS: readonly string[] = ['yaw_degrees'];
 /** Fractions from 0 to 1, shown as percentages. */
 const FRACTION_FACTS: readonly string[] = ['uv_coverage'];
 
-const SHAPE_SETTING_KEYS = ['texture_size', 'smoothing', 'sharpness', 'crisp_metal'] as const;
+const SHAPE_SETTING_KEYS = [
+  'texture_size',
+  'smoothing',
+  'sharpness',
+  'crisp_metal',
+  'remove_hidden_walls',
+  'loose_pieces',
+  'close_openings'
+] as const;
 type ShapeSetting = (typeof SHAPE_SETTING_KEYS)[number];
+const SHAPE_CLEANING_COUNTS = ['hidden_face_count', 'open_edge_count'] as const;
 
 function isShapeTask(task: string | undefined): boolean {
   return task === SHAPE_TASK || task === EXPORT_TASK;
@@ -114,7 +125,12 @@ export function shownFacts(
     ([key]) =>
       !LINEAGE_FACTS.includes(key) &&
       !DIAGNOSTIC_FACTS.includes(key) &&
-      !(isShapeTask(task) && SHAPE_SETTING_KEYS.some((setting) => setting === key))
+      !(
+        isShapeTask(task) &&
+        (SHAPE_SETTING_KEYS.some((setting) => setting === key) ||
+          SHAPE_CLEANING_COUNTS.some((count) => count === key) ||
+          key === 'closing_face_count')
+      )
   );
 }
 
@@ -125,7 +141,15 @@ export function shapeSettingFacts(
   params: unknown
 ): [ShapeSetting, number | boolean][] {
   if (!isShapeTask(task) || !metadata) return [];
-  const { texture_size, smoothing, sharpness, crisp_metal } = metadata;
+  const {
+    texture_size,
+    smoothing,
+    sharpness,
+    crisp_metal,
+    remove_hidden_walls,
+    loose_pieces,
+    close_openings
+  } = metadata;
   const requested = params as { preset?: unknown; texture_size?: unknown } | null;
   const preset = (metadata.preset ?? requested?.preset) === 'game' ? 'game' : 'all_round';
   // The result records the actual size even for a preset. The request tells if it was set explicitly.
@@ -137,11 +161,31 @@ export function shapeSettingFacts(
         : undefined,
     smoothing: typeof smoothing === 'number' && smoothing > 0 ? smoothing : undefined,
     sharpness: typeof sharpness === 'number' && sharpness > 0 ? sharpness : undefined,
-    crisp_metal: crisp_metal === true ? true : undefined
+    crisp_metal: crisp_metal === true ? true : undefined,
+    // Each yes or no answers its label: "Hidden walls kept", "Openings closed".
+    remove_hidden_walls: remove_hidden_walls === false ? true : undefined,
+    loose_pieces:
+      typeof loose_pieces === 'number' &&
+      loose_pieces !== DEFAULT_ADVANCED_MODEL_OPTIONS.loosePieces
+        ? loose_pieces
+        : undefined,
+    // Asked for, the closing says whether it left an edge open.
+    close_openings:
+      close_openings === true
+        ? !(typeof metadata.open_edge_count === 'number' && metadata.open_edge_count > 0)
+        : undefined
   };
   return SHAPE_SETTING_KEYS.flatMap((key) => {
     const value = values[key];
     return value === undefined ? [] : [[key, value]];
+  });
+}
+
+export function shapeCleaningFacts(task: string, metadata: Record<string, unknown> | undefined) {
+  if (!isShapeTask(task) || !metadata) return [];
+  return SHAPE_CLEANING_COUNTS.flatMap((key) => {
+    const count = metadata[key];
+    return typeof count === 'number' ? [[key, count] as const] : [];
   });
 }
 
@@ -157,6 +201,12 @@ export function factText(key: string, value: unknown, language: Language): strin
         style: 'unit',
         unit: 'degree',
         unitDisplay: 'narrow'
+      }).format(value);
+    }
+    if (key === 'loose_pieces') {
+      return new Intl.NumberFormat(language, {
+        style: 'percent',
+        maximumSignificantDigits: 15
       }).format(value);
     }
     if (key === 'duration_s') return formatDuration(value * 1000, language);

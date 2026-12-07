@@ -14,6 +14,7 @@
     max,
     scale = 1,
     fieldStep = 1,
+    exact = false,
     unit,
     sliderLabel,
     fieldLabel,
@@ -33,6 +34,8 @@
     max: number;
     scale?: number;
     fieldStep?: number;
+    /** Let the number field accept values between slider steps. */
+    exact?: boolean;
     unit: string;
     sliderLabel: string;
     fieldLabel: string;
@@ -47,11 +50,12 @@
     onkeydown?: (event: KeyboardEvent) => void;
   } = $props();
 
-  // Everything the user sees or types sits on the grid of the arrows (`fieldStep` displayed units),
-  // and the slider steps on the same grid, so a figure from the server never shows as 23.17.
+  // The slider and arrow buttons step by `fieldStep` displayed units. The number field usually
+  // snaps to that grid as well, so a figure from the server never shows as 23.17. Exact mode
+  // displays and accepts values between steps.
   const grid = $derived(fieldStep * scale);
   const field = $derived({ min, max, scale, grid });
-  const shown = (raw: number) => shownValue(raw, field);
+  const shown = (raw: number) => (exact ? String(raw / scale) : shownValue(raw, field));
   // `bind:value` on a number field writes a number, or null once emptied.
   let text = $state<string | number | null>('');
   let editing = false;
@@ -64,16 +68,27 @@
     if (!editing) text = next;
   });
 
+  const clampToRange = (raw: number) => Math.min(max, Math.max(min, raw));
+
+  // Exact mode keeps a typed figure between the steps, held inside the bounds.
+  function typedExact(): number | undefined {
+    if (!typed) return undefined;
+    const parsed = Number.parseFloat(String(text));
+    return Number.isNaN(parsed) ? undefined : clampToRange(parsed * scale);
+  }
+
   function commitText() {
     editing = false;
-    const raw = typedValue(text, typed, field);
+    const raw = exact ? typedExact() : typedValue(text, typed, field);
     typed = false;
-    if (raw === undefined) text = shown(value);
+    if (raw === undefined || (exact && raw === value)) text = shown(value);
     else oncommit(raw);
   }
 
   function nudge(direction: 1 | -1) {
-    if (!busy) oncommit(clampToGrid(value + direction * grid, field));
+    if (busy) return;
+    const next = value + direction * grid;
+    oncommit(exact ? clampToRange(Number(next.toPrecision(15))) : clampToGrid(next, field));
   }
 </script>
 
@@ -107,17 +122,22 @@
     <input
       type="number"
       inputmode="decimal"
-      min={min / scale}
-      max={max / scale}
-      step={fieldStep}
+      min={exact ? undefined : min / scale}
+      max={exact ? undefined : max / scale}
+      step={exact ? 'any' : fieldStep}
       bind:value={text}
       readonly={busy}
       aria-label={fieldLabel}
+      aria-describedby={exact ? describedby : undefined}
       onfocus={() => {
         editing = true;
         typed = false;
       }}
-      oninput={() => (typed = true)}
+      oninput={() => {
+        typed = true;
+        // After Enter saved a figure, typing again is editing again.
+        if (exact) editing = true;
+      }}
       onblur={commitText}
       onkeydown={(event) => {
         if (event.key !== 'Enter') return;

@@ -203,6 +203,23 @@ export const en = {
   modelAdvanced: 'Advanced',
   modelAdvancedModified: 'modified',
   modelAdvancedReset: 'Reset',
+  modelCleaning: 'Cleaning',
+  modelRemoveHiddenWalls: 'Remove hidden walls',
+  modelRemoveHiddenWallsHint:
+    'Drops the triangles no camera can see: the inner skin, what clothes cover. About half of the mesh, which the visible surface gets instead.',
+  modelLoosePieces: 'Loose pieces',
+  modelLoosePiecesHint:
+    'Removes loose pieces smaller than this share of the surface. 0 removes only dust.',
+  modelLoosePiecesExact: 'Loose pieces (%)',
+  modelLoosePiecesMore: 'Increase loose pieces threshold',
+  modelLoosePiecesLess: 'Decrease loose pieces threshold',
+  modelCloseOpenings: 'Close the openings',
+  modelCloseOpeningsHint:
+    'Fills every opening left in the mesh, for a rig or a print. What is seen does not change.',
+  modelHiddenWallsKept: 'Hidden walls kept',
+  modelOpeningsClosed: 'Openings closed',
+  metaHiddenFaces: 'Hidden triangles removed',
+  metaOpenEdges: 'Open edges',
   modelSmoothing: 'Smoothing',
   modelSmoothingHint: 'Removes voxel grain. Too much smoothing melts small details.',
   modelSharpness: 'Texture sharpness',
@@ -641,9 +658,11 @@ export const en = {
     'A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can be posed and animated.',
   rigAsk: 'Rig this model',
   rigHeavyHint:
-    'A rig works best on a light model. Export this model again with the game setting first.',
+    'A rig works best on a light model. Export this model again with the Rig preset first.',
   rigHeavyGeneralHint:
     'A rig works best on a light model. This one has many faces: the rig may come out less well.',
+  rigOpenHint:
+    'This model has openings, through which the skin weights leak. Export it again with the Rig preset first: it closes them.',
   rigReady: 'Rig ready',
   animationReady: 'Animation ready',
   triesLabel: 'Tries',
