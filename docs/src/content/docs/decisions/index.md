@@ -63,6 +63,7 @@ recommendations waiting for their review.
 | [0047](0047-a-release-tag-has-no-v.md) | A release tag is `X.Y.Z` without a `v`; the tag rules cover every tag; a release can be published again by hand | Accepted |
 | [0048](0048-more-interface-languages-english-and-french-kept-complete.md) | The interface ships in nine languages; English and French are written with every change, the others in passes, a lagging one marked partial | Accepted |
 | [0049](0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md) | UltraTex repaints a finished model in 1.0, as a task of the shape worker in its own process, from Comfy-Org's files (12.1 GB, no gate, no text encoder) | Proposed · amends 0045 |
+| [0051](0051-int8-convrot-layers-multiply-in-int8.md) | INT8 ConvRot layers multiply in INT8, as comfy-kitchen does, with the element-wise steps fused by `torch.compile` | Proposed · amends 0035 |
 
 ## The three choices that shape everything else
 
