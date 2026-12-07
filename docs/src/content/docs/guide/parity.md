@@ -23,7 +23,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 | Editing a picture by an instruction | Done |
 | Starting again from a picture or from its settings | Done |
 | Fineness of the 3D model: 512, 1024 or 1536 | Done |
-| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files, and an INT8 ConvRot version without the prompt upsampler, [ADR 0035](../decisions/0035-int8-convrot-weights-without-comfyui.md), not run on a GPU yet) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Each one drew pictures on an RTX 5090; the GGUF files of FLUX 3 Klein and Qwen-Image and the NVFP4 file of FLUX.2 were tried and are not offered |
+| Choice of the image model | Done in the worker: FLUX.2 klein 4B (default, with an NF4 version computed on load and files to download: Q8_0, Q4_K_M), FLUX 3 Klein (BF16, NVFP4 and FP8R files, and an INT8 ConvRot version without the prompt upsampler, [ADR 0035](../decisions/0035-int8-convrot-weights-without-comfyui.md), not run on a GPU yet: its repository is gated) and Qwen-Image 2.1 Turbo (generation only, as in the prototype). Each one drew pictures on an RTX 5090; the GGUF files of FLUX 3 Klein and Qwen-Image and the NVFP4 file of FLUX.2 were tried and are not offered |
 | Choice of the cut-out model, the rasteriser and the 3D engine | Done for the 3D engine (TRELLIS.2, its INT8 ConvRot version at 1024, or Pixal3D) and the cut-out model (BiRefNet by default, RMBG-2.0 on request), [ADR 0030](../decisions/0030-shape-cutout-choice.md). The rasteriser too, where the 3D worker was built with nvdiffrast, [ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md). ISNet: drop proposed |
 | A character taken from a photograph (front, back and profile pictures) | Done |
 | One switch that chains picture, closed mesh, rig and animations | Done: picture, 3D model, rig and the five usual clips in one request. The closed mesh for rigging is the game export for now |
@@ -60,7 +60,7 @@ A version number says in which milestone of the [roadmap](roadmap.md) the line i
 
 | Feature of the prototype | In the rewrite |
 | --- | --- |
-| A local vision model marks criteria from 0 to 10; a mark out of 100, capped by serious defects | Done |
+| A local vision model marks criteria from 0 to 10; a mark out of 100, capped by serious defects | Done. The bench of 7 December found that the default judge gives 100 to most pictures and to every board, flawed or not; a recalibration of its wording is proposed for review |
 | Boards of six views, with the colours and in clay | Done, by the fast renderer |
 | Several judges | Both review tasks offer Qwen3.5 9B by default, Gemma 4 12B and Qwen3.8 27B, chosen in the interface where a review is asked. Only one judge is loaded at a time |
 | Boards drawn by Blender | Drop proposed: the prototype measured the same verdicts on both kinds of boards |
