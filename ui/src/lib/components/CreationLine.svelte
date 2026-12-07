@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { answeredRefusals } from '../jobs/consent';
   import { taskLabel, variantLabel } from '../labels';
   import { lineOf } from '../library/creations';
   import { jobs } from '../state/jobs.svelte';
@@ -7,7 +8,10 @@
   import StateBadge from './StateBadge.svelte';
 
   const job = $derived(jobs.selected);
-  const entries = $derived(job ? lineOf(jobs.list, job.creation) : []);
+  const answered = $derived(answeredRefusals(jobs.list));
+  const entries = $derived(
+    job ? lineOf(jobs.list, job.creation).filter((entry) => !answered.has(entry.job.id)) : []
+  );
 </script>
 
 <!-- The picture the selected job belongs to and everything made from it: the way from a
@@ -32,7 +36,7 @@
                 <span class="variant">{variant}</span>
               {/if}
             </span>
-            <StateBadge state={entry.job.state} />
+            <StateBadge job={entry.job} />
           </button>
         </li>
       {/each}

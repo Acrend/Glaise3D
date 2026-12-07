@@ -117,7 +117,7 @@
               {variantLabel(version) ?? jobSummary(version, jobs.list)}
             </span>
           </b>
-          {#if version.state !== 'succeeded'}<StateBadge state={version.state} />{/if}
+          {#if version.state !== 'succeeded'}<StateBadge job={version} />{/if}
         </button>
       {/each}
     </div>

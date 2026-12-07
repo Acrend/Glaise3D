@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../api/types';
-import { asksForConsent, paramsWithDownload, refusedClipsOf } from './consent';
+import { answeredRefusals, asksForConsent, paramsWithDownload, refusedClipsOf } from './consent';
 import { animationParams } from './params';
 
 function animation(overrides: Partial<Job>): Job {
@@ -79,5 +79,24 @@ describe('refusedClipsOf', () => {
     const second = animation({ id: 'b' });
     const retry = animation({ id: 'c', state: 'queued', params: paramsWithDownload(first) });
     expect(refusedClipsOf(second, [retry, second, first])).toEqual([second]);
+  });
+});
+
+describe('answeredRefusals', () => {
+  it('names the refusals a retry with the download answered, and only those', () => {
+    const first = animation({ id: 'a' });
+    const second = animation({ id: 'b' });
+    const retry = animation({ id: 'c', state: 'running', params: paramsWithDownload(first) });
+    expect([...answeredRefusals([first, second, retry])]).toEqual(['a']);
+  });
+
+  it('keeps every refusal while no retry was accepted', () => {
+    const first = animation({ id: 'a' });
+    const failedRetry = animation({
+      id: 'c',
+      error: { code: 'internal', message: 'x' },
+      params: paramsWithDownload(first)
+    });
+    expect(answeredRefusals([first, failedRetry]).size).toBe(0);
   });
 });

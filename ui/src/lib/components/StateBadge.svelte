@@ -1,15 +1,29 @@
 <script lang="ts">
-  import type { JobState } from '../api/types';
+  import type { Job } from '../api/types';
+  import { asksForConsent } from '../jobs/consent';
   import { stateLabel } from '../labels';
+  import { t } from '../state/language.svelte';
+  import Icon from './Icon.svelte';
 
-  let { state }: { state: JobState } = $props();
+  let { job }: { job: Job } = $props();
+
+  // A clip refused only because its model is not downloaded yet waits for the user's go: it is
+  // not a failure, and must not look like one.
+  const waiting = $derived(asksForConsent(job));
 </script>
 
 <!-- The marker's shape changes with the state as well as its colour, and the word is always there. -->
-<span class="badge {state}">
-  <span class="marker" aria-hidden="true"></span>
-  {stateLabel(state)}
-</span>
+{#if waiting}
+  <span class="badge waiting">
+    <Icon name="download" />
+    {t('stateWaitingForModel')}
+  </span>
+{:else}
+  <span class="badge {job.state}">
+    <span class="marker" aria-hidden="true"></span>
+    {stateLabel(job.state)}
+  </span>
+{/if}
 
 <style>
   .badge {
@@ -25,6 +39,15 @@
     height: 0.6rem;
     border: 2px solid currentColor;
     border-radius: 50%;
+  }
+
+  .waiting {
+    color: var(--warn);
+  }
+
+  .waiting :global(svg) {
+    width: 0.8rem;
+    height: 0.8rem;
   }
 
   .queued {
