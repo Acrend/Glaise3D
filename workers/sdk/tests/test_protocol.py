@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
 import urllib.parse
 import urllib.request
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from glaise_worker.server import DEFAULT_LISTEN
@@ -262,6 +264,37 @@ def test_a_request_a_web_page_could_send_is_refused(fast):
     assert fast.status()["job"] is None, "nothing was run"
     # The very same run, sent by the control plane, is accepted.
     assert fast.post("/v1/run", run)[0] == 200
+
+
+def test_a_body_sent_in_chunks_is_read_to_its_end_before_the_answer(fast):
+    # Answering before the last chunk, then closing, would reset the connection under a client
+    # that is still writing: it would see a broken pipe instead of the refusal.
+    address = urllib.parse.urlsplit(fast.base)
+    with socket.create_connection((address.hostname, address.port), timeout=10) as client:
+        client.sendall(
+            b"POST /v1/cancel HTTP/1.1\r\nHost: worker\r\nTransfer-Encoding: chunked\r\n\r\n"
+            b"5\r\nhello\r\n"
+        )
+        client.settimeout(0.3)
+        with pytest.raises(TimeoutError):
+            client.recv(1)  # no answer while the body goes on
+        client.settimeout(10)
+        client.sendall(b"6\r\n world\r\n0\r\n\r\n")
+        answer = client.makefile("rb").read()
+    assert answer.startswith(b"HTTP/1.0 415 "), answer[:40]
+    assert b'"invalid_params"' in answer
+
+    # A body sent in chunks with the right type is read like any other.
+    connection = http.client.HTTPConnection(address.hostname, address.port, timeout=10)
+    connection.request(
+        "POST",
+        "/v1/config",
+        body=iter([b'{"vram_budget_mb": ', b"8000}"]),
+        headers={"Content-Type": "application/json"},
+        encode_chunked=True,
+    )
+    assert connection.getresponse().status == 200
+    connection.close()
 
 
 def test_the_control_plane_may_post_without_a_body_or_a_content_type(fast):

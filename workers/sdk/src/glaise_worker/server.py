@@ -105,11 +105,40 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(500, {"code": "internal", "message": "internal error, see the worker log"})
 
     def _read_body(self) -> bytes:
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            return self._read_chunks()
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
         return self.rfile.read(min(length, MAX_BODY_BYTES)) if length > 0 else b""
+
+    def _read_chunks(self) -> bytes:
+        """Read a body sent in chunks, to its end, before any answer.
+
+        Answering first and closing would leave the rest of the body unread: the client, still
+        writing, would get a broken pipe or a reset instead of the answer. A body larger than
+        `MAX_BODY_BYTES`, or one that is not valid chunked encoding, is read no further and its
+        connection closed.
+        """
+        body = bytearray()
+        while True:
+            line = self.rfile.readline(1024)
+            try:
+                size = int(line.split(b";", 1)[0].strip(), 16)
+            except ValueError:
+                self.close_connection = True
+                return bytes(body)
+            if size == 0:
+                # Trailer fields, if any, end with an empty line.
+                while self.rfile.readline(1024).strip():
+                    pass
+                return bytes(body)
+            if len(body) + size > MAX_BODY_BYTES:
+                self.close_connection = True
+                return bytes(body)
+            body += self.rfile.read(size)
+            self.rfile.readline(1024)  # the line break after the chunk
 
     @staticmethod
     def _json(raw: bytes, empty_ok: bool = False) -> Any:
