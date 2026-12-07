@@ -432,7 +432,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_idle_stream_ends_at_the_second_its_session_expires() {
-        let access = Arc::new(Access::new(Gate::Token("a token".into())));
+        let access = Arc::new(Access::new(Gate::Token("a token".into()), Vec::new()));
         access.add_session("a".into());
         let mut headers = HeaderMap::new();
         headers.insert(COOKIE, HeaderValue::from_static("glaise_session=a"));
@@ -449,7 +449,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_a_session_that_ends_wakes_the_streams() {
-        let access = Access::new(Gate::Token("a token".into()));
+        let access = Access::new(Gate::Token("a token".into()), Vec::new());
         let changes = access.sessions_changed.subscribe();
         access.add_session("a".into());
         access.end_session("unknown");
