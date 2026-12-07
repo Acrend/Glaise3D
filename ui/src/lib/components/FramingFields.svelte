@@ -76,13 +76,22 @@
   </div>
 </fieldset>
 
-<div class="field">
-  <label class="label" for="image-definition">{t('imageDefinition')}</label>
-  <select id="image-definition" bind:value={settings.definition}>
-    <option value="standard">{t('imageStandard')}</option>
-    <option value="high">{t('imageHigh')}</option>
-  </select>
-</div>
+<fieldset class="field sizes">
+  <legend class="label">{t('imageDefinition')}</legend>
+  <div class="seg">
+    {#each ['standard', 'high'] as const as definition (definition)}
+      <label class:on={settings.definition === definition}>
+        <input
+          type="radio"
+          name="image-definition"
+          value={definition}
+          bind:group={settings.definition}
+        />
+        {t(definition === 'standard' ? 'imageStandard' : 'imageHigh')}
+      </label>
+    {/each}
+  </div>
+</fieldset>
 
 <style>
   .framing-options {

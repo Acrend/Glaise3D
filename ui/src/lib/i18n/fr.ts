@@ -425,6 +425,7 @@ const fr: Messages = {
   modelInUse: 'En service',
   modelUseFor: 'Utiliser pour {role}',
   modelUseChoice: '{action} — {model}',
+  modelsDownloadMore: 'Télécharger d’autres modèles',
   modelNotDownloaded: 'À télécharger',
   modelOptionDetails: '{model} · {detail}',
   modelTaskDefault: 'Réglage d’origine',

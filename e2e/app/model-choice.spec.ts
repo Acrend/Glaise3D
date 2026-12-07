@@ -39,6 +39,10 @@ test('the chosen image model runs the job and a workflow changes the choices', a
   await expect(models).toBeHidden();
 
   await openGenerate(page);
+  // The Generate dialog shows the image models as cards, the chosen one checked.
+  await expect(
+    page.getByRole('dialog').getByRole('radio', { name: 'FLUX 3 Klein (simulated)', exact: true }),
+  ).toBeChecked();
   await page.getByLabel('Prompt').fill(prompt);
   await page.getByRole('button', { name: 'Generate image' }).click();
   const card = page.getByRole('region', { name: 'Identity card' });

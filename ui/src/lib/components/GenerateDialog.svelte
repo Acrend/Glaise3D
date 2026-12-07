@@ -208,7 +208,7 @@
     </button>
   </div>
 
-  <div class="gen-body">
+  <div class="gen-body" class:no-3d={!settings.model}>
     <div class="seg" id="source-seg" role="group" aria-label={t('sourceLabel')}>
       <button
         type="button"
@@ -247,7 +247,7 @@
         </div>
         <PromptPresets bind:prompt={imageDraft.prompt} />
 
-        <TaskModelSelect task={IMAGE_TASK} disabled={busy} />
+        <TaskModelSelect task={IMAGE_TASK} cards disabled={busy} />
         <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
 
         <div class="grid2">
