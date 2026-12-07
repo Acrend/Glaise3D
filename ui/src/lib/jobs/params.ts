@@ -67,9 +67,19 @@ export function imageParams(
   };
 }
 
-/** How many images one click may ask for: several let a person keep the best before going 3D. */
-export const BATCH_SIZES = [1, 2, 4] as const;
-export type BatchSize = (typeof BATCH_SIZES)[number];
+/**
+ * How many images one click may ask for: several let a person keep the best before going 3D.
+ * Each one is a job in the queue, so the ceiling keeps one click from filling it for an hour.
+ */
+export const MAX_BATCH = 16;
+
+/** The number of images typed in the form, or 'invalid' unless it is a whole number in range. */
+export function batchCount(text: string): number | 'invalid' {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return 'invalid';
+  const count = Number(trimmed);
+  return count >= 1 && count <= MAX_BATCH ? count : 'invalid';
+}
 
 /**
  * The parameters of `count` images of one prompt. Without a seed each image gets a random one.
@@ -80,7 +90,7 @@ export function imageBatch(
   prompt: string,
   size: ImageSize | undefined,
   seed: number | undefined,
-  count: BatchSize
+  count: number
 ): Record<string, unknown>[] {
   return Array.from({ length: count }, (_, index) =>
     imageParams(prompt, size, seed === undefined ? undefined : (seed + index) % (MAX_SEED + 1))

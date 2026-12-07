@@ -516,6 +516,9 @@ export const en = {
   countLabel: 'Number of images',
   countHint:
     'Several images of one prompt, to keep the best. With a seed they take the seeds that follow it.',
+  countInvalid: 'Enter a whole number of images from 1 to {max}.',
+  countFewer: 'One image fewer',
+  countMore: 'One image more',
   generateImage: 'Generate image',
   promptRequired: 'Write a prompt to generate an image.',
   importLegend: 'Or bring your own picture',

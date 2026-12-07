@@ -522,6 +522,9 @@ const fr: Messages = {
   countLabel: 'Nombre d’images',
   countHint:
     'Plusieurs images d’un même prompt, pour garder la meilleure. Avec une graine, elles prennent les graines suivantes.',
+  countInvalid: 'Saisissez un nombre entier d’images de 1 à {max}.',
+  countFewer: 'Une image de moins',
+  countMore: 'Une image de plus',
   generateImage: 'Générer l’image',
   promptRequired: 'Saisissez un prompt pour générer une image.',
   importLegend: 'Ou apportez votre propre image',
