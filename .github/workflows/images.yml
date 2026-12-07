@@ -147,5 +147,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # The layers of the last release, every stage included, kept beside the image under the
+          # tag `buildcache`: a release whose lock files and native builds did not change reuses
+          # them instead of installing and compiling again, and the layers the image shares with
+          # its cache are not uploaded twice. The cache of GitHub Actions holds 10 GB for the whole
+          # repository, less than one of these images: it was evicted all the time, and writing it
+          # took 1 h 14 for the rig image of 1.0.1. A cache that cannot be written is reported in
+          # the log and does not stop the release (`ignore-error`).
+          cache-from: type=registry,ref=${{ matrix.image }}:buildcache
+          cache-to: type=registry,ref=${{ matrix.image }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
