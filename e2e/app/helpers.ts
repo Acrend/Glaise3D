@@ -51,6 +51,18 @@ export async function expectNoHorizontalScroll(page: Page) {
   expect(overflow, 'the page must not scroll sideways').toBeLessThanOrEqual(0);
 }
 
+/** The worker chips of the header show each name whole, or none: never "Im…" or "3…". */
+export async function expectWholeChipNames(page: Page) {
+  const cut = await page
+    .locator('.workers .chip-kind')
+    .evaluateAll((names) =>
+      names
+        .filter((name) => name.clientWidth > 0 && name.scrollWidth > name.clientWidth)
+        .map((name) => name.textContent),
+    );
+  expect(cut, 'worker names cut in the header').toEqual([]);
+}
+
 /** CRC-32 of a PNG chunk, written out so that the test needs no library. */
 function crc32(bytes: Buffer): number {
   let crc = 0xffffffff;

@@ -3,6 +3,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import {
   expectNoHorizontalScroll,
+  expectWholeChipNames,
   orangePng,
   screenshot,
   screenshotOf,
@@ -173,4 +174,5 @@ test('the library opens from its address and speaks French', async ({ page }, te
   ).toBeVisible();
   await screenshot(page, testInfo, '24-library-french');
   await expectNoHorizontalScroll(page);
+  await expectWholeChipNames(page);
 });
