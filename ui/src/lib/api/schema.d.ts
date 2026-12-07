@@ -79,7 +79,9 @@ export interface paths {
          * Live updates as server-sent events.
          * @description Each event is named after its `type` (`job`, `workers`) and carries an `Event` as JSON. The
          *     stream opens with the current state of the workers. A client that reconnects must fetch the
-         *     job list again: events sent while it was away are not replayed.
+         *     job list again: events sent while it was away are not replayed. When the gate is on, the
+         *     stream ends with the session that opened it: on leaving, on expiry, or when a newer session
+         *     pushes it out.
          */
         get: operations["events"];
         put?: never;

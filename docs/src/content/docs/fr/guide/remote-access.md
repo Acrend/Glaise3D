@@ -41,7 +41,9 @@ openssl rand -hex 24
   cookie qui contient un identifiant de session aléatoire (`HttpOnly`, `SameSite=Strict`). Le
   jeton lui-même n'est jamais conservé dans le navigateur. Les sessions vivent dans la mémoire du
   plan de contrôle : soixante-quatre au plus, chacune prend fin au bout de trente jours ou quand
-  le plan de contrôle redémarre, auquel cas vous saisissez à nouveau le jeton.
+  le plan de contrôle redémarre, auquel cas vous saisissez à nouveau le jeton. Quand une session
+  prend fin (vous quittez, elle expire, ou une soixante-cinquième la pousse dehors), les mises à
+  jour en direct que recevaient ses onglets s'arrêtent aussitôt.
 - **Une limite aux mauvais essais.** Cinq mauvais jetons depuis une même adresse, ou trente
   depuis toutes les adresses ensemble, en dix minutes : les suivants ne sont même pas comparés, et
   la réponse dit combien de temps attendre. Un navigateur déjà entré continue de fonctionner.

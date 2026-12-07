@@ -8,12 +8,15 @@
 //! - [`require_session`], on every route under `/api/v1` except the three of this module.
 //!
 //! The token is given once; the answer is a cookie that holds a random session identifier.
-//! Sessions live in memory only, so a restart of the control plane ends them all.
+//! Sessions live in memory only, so a restart of the control plane ends them all. A request
+//! is checked when it arrives; the event stream, which stays open, ends with its session
+//! ([`session_ended`]).
 
 use std::collections::VecDeque;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::Duration;
 
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::header::{COOKIE, HOST, ORIGIN, RETRY_AFTER, SET_COOKIE};
@@ -25,6 +28,8 @@ use axum::{Json, Router};
 use glaise_core::access::{Attempts, Gate, same_token, sent_by_another_site};
 use glaise_protocol::api::{AccessRequest, AccessState, ApiError};
 use glaise_protocol::common::{ErrorCode, ErrorInfo};
+use tokio::sync::watch;
+use tokio::time::Instant;
 
 use crate::api::Failure;
 use crate::app::App;
@@ -45,7 +50,10 @@ pub struct Access {
     gate: Gate,
     attempts: Mutex<Attempts>,
     sessions: Mutex<Sessions>,
-    /// The start of the monotonic clock the rules count seconds on.
+    /// Told whenever a session is given or ended, so that open event streams look again.
+    sessions_changed: watch::Sender<()>,
+    /// The start of the monotonic clock the rules count seconds on (tokio's, which tests can
+    /// move forward).
     started: Instant,
 }
 
@@ -55,6 +63,7 @@ impl Access {
             gate,
             attempts: Mutex::default(),
             sessions: Mutex::default(),
+            sessions_changed: watch::Sender::new(()),
             started: Instant::now(),
         }
     }
@@ -85,6 +94,68 @@ impl Access {
     fn sessions(&self) -> MutexGuard<'_, Sessions> {
         self.sessions.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+
+    /// Gives a session; a sixty-fifth one ends the oldest.
+    fn add_session(&self, id: String) {
+        let pushed_out = self.sessions().add(id, self.now());
+        if pushed_out {
+            self.sessions_changed.send_replace(());
+        }
+    }
+
+    fn end_session(&self, id: &str) {
+        let removed = self.sessions().remove(id);
+        if removed {
+            self.sessions_changed.send_replace(());
+        }
+    }
+}
+
+/// The session an event stream was opened with: the stream ends with it.
+///
+/// Without that, a tab left open after "leave", or a stolen cookie past its expiry, would keep
+/// receiving every prompt and every job. With the gate open there is no session, and the stream
+/// never ends for this reason.
+#[derive(Clone)]
+pub(crate) struct StreamSession {
+    access: Arc<Access>,
+    /// `None` when the gate is open.
+    id: Option<String>,
+}
+
+impl StreamSession {
+    pub(crate) fn of(access: Arc<Access>, headers: &HeaderMap) -> Self {
+        let id = session_of(headers).filter(|_| access.required()).map(str::to_owned);
+        Self { access, id }
+    }
+
+    /// Whether the stream may still send. Checked before each event, so that no event leaves
+    /// after its session ended, even one published at that very moment.
+    pub(crate) fn is_live(&self) -> bool {
+        self.id.as_deref().is_none_or(|id| self.access.sessions().is_live(id, self.access.now()))
+    }
+
+    /// Completes when the session ends, so that an idle stream closes too: at once when its
+    /// browser leaves or a newer session pushes it out, at the second it expires otherwise.
+    pub(crate) fn ended(&self) -> impl Future<Output = ()> + Send + use<> {
+        let mut changes = self.access.sessions_changed.subscribe();
+        let (access, id) = (Arc::clone(&self.access), self.id.clone());
+        async move {
+            let Some(id) = id else { return std::future::pending().await };
+            loop {
+                let Some(made) = access.sessions().made(&id, access.now()) else { return };
+                let expires = access.started + Duration::from_secs(made + SESSION_LIFE_SECONDS);
+                tokio::select! {
+                    changed = changes.changed() => {
+                        if changed.is_err() {
+                            return;
+                        }
+                    }
+                    () = tokio::time::sleep_until(expires) => {}
+                }
+            }
+        }
+    }
 }
 
 /// The live sessions, oldest first, each with the second it was made.
@@ -98,21 +169,32 @@ struct Sessions {
 
 impl Sessions {
     /// Keeps a new session, dropping the oldest one when [`MAX_SESSIONS`] are already kept.
-    fn add(&mut self, id: String, now: u64) {
+    /// Answers whether one was dropped.
+    fn add(&mut self, id: String, now: u64) -> bool {
         self.forget_old(now);
-        if self.live.len() >= MAX_SESSIONS {
+        let full = self.live.len() >= MAX_SESSIONS;
+        if full {
             self.live.pop_front();
         }
         self.live.push_back((id, now));
+        full
     }
 
     fn is_live(&mut self, id: &str, now: u64) -> bool {
-        self.forget_old(now);
-        self.live.iter().any(|(live, _)| live == id)
+        self.made(id, now).is_some()
     }
 
-    fn remove(&mut self, id: &str) {
+    /// The second a live session was made, or `None` when it is not live.
+    fn made(&mut self, id: &str, now: u64) -> Option<u64> {
+        self.forget_old(now);
+        self.live.iter().find(|(live, _)| live == id).map(|(_, made)| *made)
+    }
+
+    /// Ends a session; answers whether there was one.
+    fn remove(&mut self, id: &str) -> bool {
+        let before = self.live.len();
         self.live.retain(|(live, _)| live != id);
+        self.live.len() < before
     }
 
     fn forget_old(&mut self, now: u64) {
@@ -245,7 +327,7 @@ pub(crate) async fn enter(
         }
     };
     let cookie = session_cookie(&headers, &id);
-    access.sessions().add(id, now);
+    access.add_session(id);
     (StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]).into_response()
 }
 
@@ -257,7 +339,7 @@ pub(crate) async fn enter(
 )]
 pub(crate) async fn leave(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
     if let Some(id) = session_of(&headers) {
-        app.access.sessions().remove(id);
+        app.access.end_session(id);
     }
     (StatusCode::NO_CONTENT, [(SET_COOKIE, session_cookie(&headers, ""))]).into_response()
 }
@@ -308,6 +390,41 @@ mod tests {
     use super::*;
 
     const DAY: u64 = 24 * 60 * 60;
+
+    /// Lets the tasks that can run do so, without letting the paused clock move.
+    async fn let_tasks_run() {
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_stream_ends_at_the_second_its_session_expires() {
+        let access = Arc::new(Access::new(Gate::Token("a token".into())));
+        access.add_session("a".into());
+        let mut headers = HeaderMap::new();
+        headers.insert(COOKIE, HeaderValue::from_static("glaise_session=a"));
+        let session = StreamSession::of(Arc::clone(&access), &headers);
+        let ended = tokio::spawn(session.ended());
+
+        tokio::time::advance(Duration::from_secs(SESSION_LIFE_SECONDS - 1)).await;
+        let_tasks_run().await;
+        assert!(session.is_live() && !ended.is_finished(), "one second before expiry");
+        tokio::time::advance(Duration::from_secs(1)).await;
+        let_tasks_run().await;
+        assert!(!session.is_live() && ended.is_finished(), "at expiry");
+    }
+
+    #[tokio::test]
+    async fn only_a_session_that_ends_wakes_the_streams() {
+        let access = Access::new(Gate::Token("a token".into()));
+        let changes = access.sessions_changed.subscribe();
+        access.add_session("a".into());
+        access.end_session("unknown");
+        assert!(!changes.has_changed().unwrap(), "nothing ended");
+        access.end_session("a");
+        assert!(changes.has_changed().unwrap());
+    }
 
     #[test]
     fn a_session_lives_thirty_days() {
