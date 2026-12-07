@@ -252,7 +252,7 @@
   .card input {
     position: absolute;
     top: 11px;
-    right: 12px;
+    inset-inline-end: 12px;
   }
 
   .card b {
@@ -290,7 +290,7 @@
     background: none;
     border: 0;
     padding: 2px 0;
-    text-align: left;
+    text-align: start;
     text-decoration: underline;
     font-size: 0.75rem;
   }

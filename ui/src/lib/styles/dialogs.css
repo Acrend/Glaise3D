@@ -50,7 +50,7 @@
 }
 .gen-modal .foot-row {
   max-width: 520px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .gen-modal {
@@ -85,7 +85,7 @@
 }
 .gen-modal .foot-row .btn {
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sizes .seg label {
   position: relative;

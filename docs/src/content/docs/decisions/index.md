@@ -17,7 +17,7 @@ recommendations waiting for their review.
 | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Decisions with lasting consequences are written down as records | Accepted |
 | [0002](0002-start-from-a-clean-history.md) | The repository starts from a clean history; the prototype is preserved as a report | Accepted |
-| [0003](0003-english-repository-bilingual-interface.md) | English repository, interface in English and French | Accepted |
+| [0003](0003-english-repository-bilingual-interface.md) | English repository, interface in English and French | Accepted · amended by 0048 |
 | [0004](0004-apache-2-0-and-model-licences-as-data.md) | Apache-2.0 for the code; model licences tracked as data and shown to the user | Accepted · amended on 2026-12-06 |
 | [0005](0005-rust-control-plane-python-model-plane.md) | Control plane in Rust, models in Python workers | Accepted |
 | [0006](0006-typed-worker-protocol.md) | One typed, versioned worker protocol, with generated code on each side | Accepted |
@@ -61,6 +61,7 @@ recommendations waiting for their review.
 | [0045](0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md) | TRELLIS.2 stays; UltraTex may repaint a finished model's base colour after 1.0 (non-commercial, opt-in, 16 GB cards); Direct3D-V3 is not added for now | Accepted |
 | [0046](0046-an-export-gives-the-same-file-twice.md) | An export gives the same file twice: CuMesh patched to sort its adjacency lists, PyTorch's deterministic kernels during the export | Accepted |
 | [0047](0047-a-release-tag-has-no-v.md) | A release tag is `X.Y.Z` without a `v`; the tag rules cover every tag; a release can be published again by hand | Accepted |
+| [0048](0048-more-interface-languages-english-and-french-kept-complete.md) | The interface ships in nine languages; English and French are written with every change, the others in passes, a lagging one marked partial | Accepted |
 
 ## The three choices that shape everything else
 

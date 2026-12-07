@@ -130,7 +130,7 @@
 .theme-menu {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 30;
   width: 300px;
   padding: 8px;
@@ -152,7 +152,7 @@
   border: 1px solid transparent;
   background: transparent;
   font-weight: 600;
-  text-align: left;
+  text-align: start;
 }
 .theme-opt:hover {
   background: var(--surface-2);
@@ -196,7 +196,7 @@
   gap: 10px;
   height: 38px;
   padding: 0 12px;
-  text-align: left;
+  text-align: start;
   border-radius: calc(12px * var(--r));
   border: 1px solid color-mix(in srgb, var(--k, var(--accent)) 45%, var(--line));
   background: color-mix(in srgb, var(--k, var(--accent)) 10%, var(--surface-2));
@@ -213,7 +213,7 @@
 .activity-pill::after {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   bottom: 0;
   height: 3px;
   width: calc(var(--progress, 0) * 100%);
@@ -373,7 +373,7 @@
   display: flex;
   align-items: stretch;
   flex: none;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   padding: 0;
   border: 1.5px solid var(--line-strong);
   border-radius: calc(12px * var(--r));
@@ -434,7 +434,7 @@
 .meter .mk {
   width: 7px;
   height: 7px;
-  margin-right: 5px;
+  margin-inline-end: 5px;
 }
 .memory-bar {
   position: relative;
@@ -493,7 +493,7 @@
   border: 1px solid var(--line);
   background: var(--surface-2);
   font-weight: 600;
-  text-align: left;
+  text-align: start;
 }
 .lock-opt:hover {
   border-color: var(--line-strong);
@@ -514,7 +514,7 @@
 .demo .tip {
   display: none;
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: calc(100% + 10px);
   width: min(250px, 70vw);
   z-index: 31;
@@ -666,7 +666,7 @@
     gap: 3px;
   }
   .meter .mk {
-    margin-right: 3px;
+    margin-inline-end: 3px;
   }
   .meter-head,
   .meter-head b {

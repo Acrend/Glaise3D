@@ -21,13 +21,18 @@ results; see [Installing](installing.md).
 The 3D viewer fills the centre and stays for the whole session. A tab per stage (picture, 3D
 model, rig and animation) sits above it, and the library, with thumbnails, is beside it. The
 header holds the **Generate** button, the workers with their state (idle, working,
-unreachable), the memory gauges, the Models window, the colour palette and the language
-(English or Français), and the version. The chip of a worker names the model chosen for its
-main task: making a picture for the image worker, a 3D model for the shape worker. A click on it
-lists the models of that task, with their licence and whether they are downloaded, and chooses
-one. The other tasks of a worker, such as editing a picture or drawing a piece, keep their own
-choice in the Models window, which is also where a phone chooses. Until you open a creation, the
-viewer says "From idea to object".
+unreachable), the memory gauges, the Models window, the colour palette, the language menu and
+the version. The chip of a worker names the model chosen for its main task: making a picture for
+the image worker, a 3D model for the shape worker. A click on it lists the models of that task,
+with their licence and whether they are downloaded, and chooses one. The other tasks of a worker,
+such as editing a picture or drawing a piece, keep their own choice in the Models window, which is
+also where a phone chooses. Until you open a creation, the viewer says "From idea to object".
+
+The interface speaks English, French, German, Spanish, Italian, Russian, Arabic (right to left),
+Chinese and Japanese. English and French are always complete; the others are translated in passes,
+and a message they lack shows in English. When a language lacks more than a few messages, the menu
+marks it **partial**. A flag stands beside each language name, in the menu and on its button, so
+that the menu is easy to find again after switching to a language you cannot read.
 
 ## Generate a picture
 

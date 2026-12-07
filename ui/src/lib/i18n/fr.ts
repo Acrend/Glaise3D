@@ -1,6 +1,7 @@
 import type { Messages } from './en';
 
-// French catalogue. Typed against the English one: a missing or extra key does not compile.
+// French catalogue. Typed against the English one: a missing or extra key does not compile. English
+// and French are written together with every change (ADR 0048).
 const fr: Messages = {
   taskImageEdit: 'Modifier l’image',
   taskImageCharacter: 'En tirer un personnage',
@@ -298,6 +299,8 @@ const fr: Messages = {
   skinGaletTone: 'tout en rondeur, ombres douces',
   languageName: 'Français',
   languageMenuLabel: 'Langue : {language}',
+  languagePartial: 'partiel',
+  languagePartialHint: '{percent} traduits, le reste s’affiche en anglais',
   viewGrid: 'Grille au sol',
   viewScrub: 'Position dans l’animation',
   downloadPicture: 'Télécharger l’image',

@@ -42,7 +42,7 @@
   .message {
     padding: var(--space-3);
     background: var(--surface-2);
-    border-left: 3px solid var(--danger);
+    border-inline-start: 3px solid var(--danger);
     font-family: var(--font-num);
     font-size: 0.875rem;
     overflow-wrap: anywhere;

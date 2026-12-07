@@ -193,11 +193,11 @@
     display: grid;
     gap: 6px;
     margin: 0;
-    padding-left: 1.4em;
+    padding-inline-start: 1.4em;
   }
   ul {
     margin: 4px 0 0;
-    padding-left: 1.2em;
+    padding-inline-start: 1.2em;
   }
   .models-intro {
     display: block;

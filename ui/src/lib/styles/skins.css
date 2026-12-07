@@ -98,7 +98,7 @@
   border-radius: calc(10px * var(--r));
   border: 1px solid var(--line);
   background: transparent;
-  text-align: left;
+  text-align: start;
   font-weight: 600;
 }
 .skin-opt:hover {

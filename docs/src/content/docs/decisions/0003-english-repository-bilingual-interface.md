@@ -5,7 +5,8 @@ sidebar:
   label: "0003 English and French"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-04
+**Status:** Accepted · amended by
+[0048](0048-more-interface-languages-english-and-french-kept-complete.md) · **Date:** 2026-12-04
 
 ## Context
 

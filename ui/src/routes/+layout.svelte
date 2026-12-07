@@ -19,6 +19,7 @@
   import { ApiRequestError, api } from '../lib/api/client';
   import AccessGate from '../lib/components/AccessGate.svelte';
   import { access } from '../lib/state/access.svelte';
+  import { direction } from '../lib/i18n';
   import { language, t } from '../lib/state/language.svelte';
   import { startLive } from '../lib/state/live';
   import { view } from '../lib/state/view.svelte';
@@ -34,6 +35,7 @@
   // Screen readers and the browser's hyphenation and spell checking need the real language.
   $effect(() => {
     document.documentElement.lang = language.current;
+    document.documentElement.dir = direction(language.current);
   });
 
   // Before anything else, ask whether this browser may use the API (ADR 0027).

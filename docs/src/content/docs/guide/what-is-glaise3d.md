@@ -11,7 +11,7 @@ it. Every step runs on your own computer. *Glaise* is the French word for modell
 ![The prototype's interface in simulation mode: a 3D viewer in the centre, editing tools on the left, versions, identity card and library on the right](../../../assets/prototype-model-view.png)
 
 *The prototype's interface, running in simulation mode (no GPU, synthetic model). Its labels are in
-French; the rewrite ships in English and French.*
+French; the rewrite ships in English, French and seven more languages.*
 
 ## The chain
 
@@ -42,7 +42,7 @@ project other people can run, read and contribute to.
 | --- | --- | --- |
 | Hardware | Built for one RTX 5090 | NVIDIA RTX 30, 40 and 50 series, with [memory tiers](hardware.md) |
 | Code | Python gateway in one 2,365-line file, 2,351-line UI script | Small modules with typed contracts between them |
-| Language | French only, down to task names | English code, English and French interface |
+| Language | French only, down to task names | English code; interface in English, French and seven more languages |
 | Running it | The author's Task and Docker workflow | That workflow for developers, plus `docker compose up` for everyone else |
 | Changes | One person, local git | Pull requests, CI, releases cut by a tag |
 

@@ -330,7 +330,7 @@
     text-decoration: underline;
   }
   .model-size {
-    text-align: right;
+    text-align: end;
   }
   .row-actions {
     justify-content: flex-end;

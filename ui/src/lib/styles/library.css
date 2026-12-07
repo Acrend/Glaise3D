@@ -32,7 +32,7 @@
   border-radius: calc(12px * var(--r));
   border: 1px solid transparent;
   background: transparent;
-  text-align: left;
+  text-align: start;
   width: 100%;
 }
 .lib-item {
@@ -217,11 +217,11 @@
 }
 .lib-list[data-view='grid'] .lib-del {
   top: 7px;
-  right: 7px;
+  inset-inline-end: 7px;
 }
 .lib-list[data-view='grid'] .lib-thumb .stack {
-  right: auto;
-  left: 4px;
+  inset-inline-end: auto;
+  inset-inline-start: 4px;
   top: 4px;
 }
 .lib-tags .tag.rigged {
@@ -289,7 +289,7 @@
 }
 .lib-thumb .score {
   position: absolute;
-  left: 3px;
+  inset-inline-start: 3px;
   bottom: 3px;
   min-width: 22px;
   height: 18px;
@@ -298,7 +298,7 @@
 }
 .lib-thumb .stack {
   position: absolute;
-  left: 4px;
+  inset-inline-start: 4px;
   top: 4px;
   padding: 1px 5px;
   color: var(--accent-ink);
@@ -313,7 +313,7 @@
 .lib-del {
   position: absolute;
   top: 7px;
-  right: 7px;
+  inset-inline-end: 7px;
   opacity: 0;
 }
 .lib-entry:hover .lib-del,
@@ -394,7 +394,7 @@
 
 .lib-new {
   position: absolute;
-  right: 3px;
+  inset-inline-end: 3px;
   bottom: 3px;
   padding: 1px 5px;
   border-radius: var(--r-pill);
