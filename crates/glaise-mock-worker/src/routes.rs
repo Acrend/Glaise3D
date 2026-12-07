@@ -29,7 +29,7 @@ type App = State<Arc<Shared>>;
 #[openapi(
     info(
         title = "Glaise3D worker protocol",
-        version = "1.3",
+        version = "1.4",
         description = "HTTP and JSON between the control plane and one model worker.\n\nOnly the control plane may call a worker. Every operation answers 403 (forbidden) to a request that carries an Origin header, which browsers add and the control plane never sends, and a POST answers 415 (invalid_params) when it carries a body or a Content-Type that is not application/json."
     ),
     paths(manifest, status, run, load, fetch, delete_files, cancel, park, unload, config),

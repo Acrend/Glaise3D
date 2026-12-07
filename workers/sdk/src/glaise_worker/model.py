@@ -18,6 +18,23 @@ class Licence:
 
 
 @dataclass(frozen=True)
+class Need:
+    """What a job needs when its parameter `param` is a number of at least `at_least`.
+
+    Declare one when the model's own figures hold for some jobs only, for example when a larger
+    grid needs more memory. The control plane plans each job with the largest figures among the
+    entries its parameters reach; a reduced mode remains only when they all declare one.
+    """
+
+    param: str
+    at_least: float
+    vram_mb: int
+    ram_mb: int
+    reduced_vram_mb: int | None = None
+    reduced_ram_mb: int | None = None
+
+
+@dataclass(frozen=True)
 class Model:
     """A model the worker can bring to the GPU, with what it costs (in mebibytes)."""
 
@@ -35,3 +52,6 @@ class Model:
     variant_of: str | None = None
     variant: str | None = None
     summary: str | None = None
+    # Jobs whose parameters need more than the figures above. Last, so that a model declared
+    # with positional arguments keeps its meaning.
+    needs: tuple[Need, ...] = ()

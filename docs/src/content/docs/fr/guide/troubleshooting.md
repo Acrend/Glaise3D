@@ -53,6 +53,9 @@ d'après la carte et la RAM de la machine, sauf si vous le fixez.
 - Si le budget détecté est trop prudent, augmentez la **Limite pour Glaise** dans le panneau, au
   curseur ou par la valeur exacte ; **Automatique** annule. Les deux mêmes valeurs se règlent avec
   `GLAISE_VRAM_BUDGET_MB` et `GLAISE_RAM_BUDGET_MB`, les deux ou aucune.
+- Certaines tâches demandent plus que d'autres avec le même modèle : en mode réduit, TRELLIS.2
+  demande 9400 Mio de VRAM pour générer sur une grille de 1536, là où 512 et 1024 demandent
+  5800 Mio. Choisissez une grille plus petite, et la tâche peut tenir.
 - Un modèle qui demande plus que ce que la carte a ne peut pas tourner. Ce dont chaque étape a
   besoin, et ce qui reste à essayer sous 32 Go de VRAM, est sur la
   [page matériel](../../guide/hardware.md).

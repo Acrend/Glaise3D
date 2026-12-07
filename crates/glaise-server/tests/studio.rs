@@ -478,6 +478,35 @@ async fn a_job_whose_model_exceeds_the_budget_fails_with_out_of_memory() {
 }
 
 #[tokio::test]
+async fn a_job_is_planned_with_what_its_parameters_need() {
+    let studio = Studio::start(FAST, Some((12_000, 64_000))).await;
+    let mut params = image_params();
+    params["model"] = json!("flux-2-klein-4b-nf4");
+    let image = studio.create("image.generate", params).await;
+    let image = studio.wait_for_state(&image.id, JobState::Succeeded).await;
+    let shape =
+        |resolution: u32| json!({ "image": artefact_path(&image), "resolution": resolution });
+
+    // The model needs 11400 MB, but 15500 MB on a 1536 grid: more than the budget, so that job
+    // fails at once instead of starting.
+    let large = studio.create("shape.generate", shape(1536)).await;
+    let failed = studio.wait_for_state(&large.id, JobState::Failed).await;
+    let (code, message) = error_of(&failed);
+    assert_eq!(code, ErrorCode::OutOfMemory);
+    assert!(message.contains("15500 MB of VRAM"), "the job's own need: {message}");
+    let status = worker_status(&studio.http, &studio.shape_url).await;
+    assert!(status.job.is_none(), "the worker was given the job: {:?}", status.job);
+
+    // A grid the task does not offer is the worker's to refuse, not a lack of memory.
+    let invalid = studio.create("shape.generate", shape(2048)).await;
+    let failed = studio.wait_for_state(&invalid.id, JobState::Failed).await;
+    assert_eq!(error_of(&failed).0, ErrorCode::InvalidParams);
+
+    let small = studio.create("shape.generate", shape(1024)).await;
+    studio.wait_for_state(&small.id, JobState::Succeeded).await;
+}
+
+#[tokio::test]
 async fn a_job_runs_with_the_chosen_model_and_its_memory_budget() {
     let studio = Studio::start(FAST, Some((8_000, 64_000))).await;
     let model = "flux-2-klein-4b-nf4";

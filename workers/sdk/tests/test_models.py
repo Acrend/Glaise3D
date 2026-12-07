@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 
 import pytest
 from demo_worker import DemoWorker, GenerateParams
 from jsonschema import Draft202012Validator
 
-from glaise_worker import Job, Model, Result, task
+from glaise_worker import Job, Model, Need, Result, task
 from glaise_worker.engine import ApiError, Engine
 
 
@@ -152,3 +152,37 @@ def test_a_model_that_stopped_on_its_own_is_reported_gone_and_loaded_again(tmp_p
     assert status.job.state == "succeeded", status.job.error
     assert worker.loads == ["demo-model", "demo-model"]
     assert status.model.placement == "gpu"
+
+
+def test_figures_that_hold_from_a_parameter_value_up_travel_in_the_manifest(tmp_path):
+    larger = Need(
+        "width", 1024, vram_mb=3000, ram_mb=4000, reduced_vram_mb=1500, reduced_ram_mb=4000
+    )
+    plain = Need("steps", 50, vram_mb=2000, ram_mb=2000)
+
+    class GreedyWorker(DemoWorker):
+        models = [replace(DemoWorker.models[0], needs=(larger, plain)), *DemoWorker.models[1:]]
+
+    models = asdict(Engine(GreedyWorker(speed=0.02), tmp_path).manifest())["models"]
+    assert models[0]["needs"] == [
+        {
+            "param": "width",
+            "at_least": 1024,
+            "memory": {"vram_mb": 3000, "ram_mb": 4000},
+            "reduced_memory": {"vram_mb": 1500, "ram_mb": 4000},
+        },
+        {
+            "param": "steps",
+            "at_least": 50,
+            "memory": {"vram_mb": 2000, "ram_mb": 2000},
+            "reduced_memory": None,
+        },
+    ]
+    # A model without such figures sends an empty list, which the control plane reads as none.
+    assert models[1]["needs"] == []
+
+
+def test_a_model_declared_with_positional_arguments_keeps_its_download_size():
+    licence = DemoWorker.models[0].licence
+    model = Model("m", "M", licence, 1000, 2000, 500, None, None, 1234)
+    assert (model.download_mb, model.needs) == (1234, ())

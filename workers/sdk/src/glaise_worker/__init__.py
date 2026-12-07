@@ -5,7 +5,7 @@ See docs/src/content/docs/contributing/writing-a-worker.md and workers/examples/
 
 from .errors import Cancelled, InvalidParams, ModelMissing
 from .job import Job, Result
-from .model import Licence, Model
+from .model import Licence, Model, Need
 from .server import create_server, serve
 from .worker import Worker, task
 
@@ -16,6 +16,7 @@ __all__ = [
     "Licence",
     "Model",
     "ModelMissing",
+    "Need",
     "Result",
     "Worker",
     "create_server",

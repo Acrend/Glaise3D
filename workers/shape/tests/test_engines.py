@@ -8,8 +8,10 @@ import pytest
 from conftest import FakeBackend, make_job
 
 from glaise_shape import pixal
-from glaise_shape.worker import MODEL_ID
+from glaise_shape.worker import INT8_ID, MODEL_ID
 from glaise_worker import InvalidParams
+from glaise_worker.engine import Engine
+from glaise_worker.protocol import MemoryNeed
 
 
 def _model(worker, model_id):
@@ -63,3 +65,17 @@ def test_pixal_declares_what_the_models_window_needs():
     assert repos["Comfy-Org/Pixal3D"].files == ("diffusion_models/pixal3d_bf16.safetensors",)
     assert "Ruicheng/moge-2-vitl" in repos
     assert model.vram_mb and model.download_mb
+
+
+def test_a_1536_grid_of_trellis_is_planned_above_the_reduced_figure(worker, tmp_path):
+    models = {m.id: m for m in Engine(worker, tmp_path).manifest().models}
+    trellis = models[MODEL_ID]
+    (grid,) = trellis.needs
+    assert (grid.param, grid.at_least) == ("resolution", 1536)
+    assert grid.memory == trellis.memory
+    # Measured: 9364 MiB under a cap, against 5314 MiB for 512 and 1024. Both reduced figures
+    # must be there, or the SDK sends no reduced need and the job needs the full 15500 MiB.
+    assert grid.reduced_memory == MemoryNeed(vram_mb=9400, ram_mb=trellis.reduced_memory.ram_mb)
+    assert grid.reduced_memory.vram_mb >= 9364 > trellis.reduced_memory.vram_mb
+    # The INT8 version always works at 1024 grids.
+    assert models[INT8_ID].needs == []

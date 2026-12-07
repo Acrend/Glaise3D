@@ -5,7 +5,8 @@ sidebar:
   label: "0024 Memory and models"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-05
+**Status:** Accepted · amended by
+[0040](0040-a-model-declares-its-memory-per-job-parameter.md) · **Date:** 2026-12-05
 
 ## Context
 

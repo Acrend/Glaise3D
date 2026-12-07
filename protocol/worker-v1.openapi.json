@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "1.3"
+    "version": "1.4"
   },
   "paths": {
     "/v1/cancel": {
@@ -919,6 +919,13 @@
             "$ref": "#/components/schemas/MemoryNeed",
             "description": "Measured peak while the model is on the GPU and working."
           },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParamNeed"
+            },
+            "description": "Figures that replace `memory` and `reduced_memory` for the jobs whose parameters ask for\nmore, such as a larger grid. Empty when one pair of figures holds for every job."
+          },
           "parked_ram_mb": {
             "type": "integer",
             "format": "int32",
@@ -1009,6 +1016,41 @@
           },
           "placement": {
             "$ref": "#/components/schemas/Placement"
+          }
+        }
+      },
+      "ParamNeed": {
+        "type": "object",
+        "description": "What a job of a model needs when one of its parameters reaches a threshold.\n\nIt applies to a job whose parameter `param` is a number of at least `at_least`. When several\napply, the control plane plans with the largest of their figures.",
+        "required": [
+          "param",
+          "at_least",
+          "memory"
+        ],
+        "properties": {
+          "at_least": {
+            "type": "number",
+            "format": "double",
+            "description": "Least value of the parameter from which these figures hold."
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryNeed",
+            "description": "Measured peak of such a job with the model on the GPU and working."
+          },
+          "param": {
+            "type": "string",
+            "description": "Name of a parameter of the task, for example `resolution`."
+          },
+          "reduced_memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryNeed",
+                "description": "Least memory such a job needs when parts of the model take turns on the GPU. Absent\nwhen such a job has no reduced mode: then it runs only with `memory`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
