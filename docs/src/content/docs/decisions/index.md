@@ -63,6 +63,7 @@ recommendations waiting for their review.
 | [0047](0047-a-release-tag-has-no-v.md) | A release tag is `X.Y.Z` without a `v`; the tag rules cover every tag; a release can be published again by hand | Accepted |
 | [0048](0048-more-interface-languages-english-and-french-kept-complete.md) | The interface ships in nine languages; English and French are written with every change, the others in passes, a lagging one marked partial | Accepted |
 | [0049](0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md) | UltraTex repaints a finished model in 1.0, as a task of the shape worker in its own process, from Comfy-Org's files (12.1 GB, no gate, no text encoder) | Proposed · amends 0045 |
+| [0052](0052-trellis-2-int8-also-works-at-512.md) | TRELLIS.2 INT8 paints a 512 grid with its texture flow of 1024, as ComfyUI does | Proposed · amends 0035 and 0040 |
 
 ## The three choices that shape everything else
 
