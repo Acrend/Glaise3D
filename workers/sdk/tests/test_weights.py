@@ -236,6 +236,29 @@ def test_progress_never_goes_down_and_ends_at_one_over_all_repositories(tmp_path
     assert any(abs(f - 0.4) < 1e-9 for f in fractions)
 
 
+def test_a_file_done_before_the_first_look_is_still_counted(tmp_path, monkeypatch):
+    class AlreadyDone:
+        """A download thread that has finished by the time the job thread looks at it."""
+
+        def __init__(self, target, name, daemon):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
+    monkeypatch.setattr(weights, "threading", types.SimpleNamespace(Thread=AlreadyDone))
+    job, seen = make_job(tmp_path)
+    weights.ensure(job, [FIRST, SECOND], FakeHub())
+    # One report after each file: 10, 40, 60 and 100 of the 100 expected bytes.
+    assert [p.fraction for p in seen] == [0.0, 0.1, 0.4, 0.6, 1.0, 1.0]
+
+
 def test_the_progress_follows_a_file_that_is_being_written(tmp_path):
     reached = threading.Event()
     seen: list[Progress] = []
@@ -322,6 +345,9 @@ def test_cancellation_during_the_last_file_is_still_raised(tmp_path):
     with pytest.raises(Cancelled):
         weights.ensure(make_job(tmp_path, cancel)[0], [FIRST], hub)
     assert len(hub.downloaded) == 2
+    # Every file arrived before the cancellation was seen: a retry finds them without the network.
+    [path] = weights.ensure(make_job(tmp_path)[0], [FIRST], download=False)
+    assert path == weights.snapshot_dir(FIRST, "rev1")
 
 
 def test_an_error_in_the_download_thread_is_raised_in_the_job_thread(tmp_path):
