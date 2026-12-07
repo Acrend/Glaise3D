@@ -754,7 +754,7 @@ export const en = {
   librarySortOldest: 'Oldest',
   librarySortMark: 'Best mark',
   libraryPictureLabel: 'Pictures',
-  libraryPictureAll: 'All',
+  libraryPictureAll: 'Any origin',
   libraryPictureGenerated: 'Generated',
   libraryPictureBrought: 'Brought by you',
   libraryModelsLabel: '3D models',

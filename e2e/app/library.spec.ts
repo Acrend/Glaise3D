@@ -141,6 +141,8 @@ test('the library is narrowed by its filters and follows the chosen order', asyn
   await pictures.getByRole('button', { name: 'Brought by you', exact: true }).click();
   await expect(library.getByText('Creations shown: 1')).toBeVisible();
   await expect(cards.first()).toContainText(brought);
+  // A picture without a 3D model carries no "3D models: 0" tag.
+  await expect(cards.first()).not.toContainText('3D models');
   await screenshot(page, testInfo, '25-library-filtered');
   await expectNoHorizontalScroll(page);
   await pictures.getByRole('button', { name: 'Generated', exact: true }).click();
@@ -149,7 +151,7 @@ test('the library is narrowed by its filters and follows the chosen order', asyn
   // Filters add up: a generated picture without a 3D model, there is none here.
   await models.getByRole('button', { name: 'Without a 3D model', exact: true }).click();
   await expect(library.getByText('Nothing matches what is asked.')).toBeVisible();
-  await pictures.getByRole('button', { name: 'All', exact: true }).click();
+  await pictures.getByRole('button', { name: 'Any origin', exact: true }).click();
   await expect(cards.first()).toContainText(brought);
   await models.getByRole('button', { name: 'With a 3D model', exact: true }).click();
   await expect(library.getByText('Creations shown: 1')).toBeVisible();

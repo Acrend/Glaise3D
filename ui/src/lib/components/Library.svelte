@@ -350,6 +350,8 @@
           {@const current = jobs.selected?.creation === creation.id}
           {@const description = title(creation)}
           {@const origin = originOf(creation)}
+          {@const tagged =
+            summary.models > 0 || rigged || summary.score !== null || summary.working > 0}
           {#if day}<li class="lib-day" role="presentation">{day}</li>{/if}
           <li class="lib-entry">
             <button
@@ -384,18 +386,18 @@
               </span>
               <span class="lib-meta">
                 <span class="lib-title" id={`lib-title-${creation.id}`}>{description}</span>
-                <span class="lib-tags">
-                  <span class="tag" class:has3d={summary.models > 0}>
-                    {t('libraryModels', { count: summary.models })}
-                  </span>
-                  {#if rigged}<span class="tag rigged">{t('libraryKindRig')}</span>{/if}
-                  {#if summary.score !== null}<span class="tag">
-                      {t('libraryScore', { score: summary.score })}
-                    </span>{/if}
-                  {#if summary.working > 0}<span class="tag">
-                      {t('libraryWorking', { count: summary.working })}
-                    </span>{/if}
-                </span>
+                {#if tagged}<span class="lib-tags">
+                    {#if summary.models > 0}<span class="tag has3d">
+                        {t('libraryModels', { count: summary.models })}
+                      </span>{/if}
+                    {#if rigged}<span class="tag rigged">{t('libraryKindRig')}</span>{/if}
+                    {#if summary.score !== null}<span class="tag">
+                        {t('libraryScore', { score: summary.score })}
+                      </span>{/if}
+                    {#if summary.working > 0}<span class="tag">
+                        {t('libraryWorking', { count: summary.working })}
+                      </span>{/if}
+                  </span>{/if}
                 <time class="lib-time" datetime={new Date(creation.updated_at).toISOString()}>
                   {formatRelativeTime(creation.updated_at, now, language.current)}
                 </time>
