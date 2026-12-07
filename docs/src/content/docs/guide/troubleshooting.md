@@ -66,7 +66,10 @@ so it is only downloaded when you agree.
 
 **What to do:** in the animation screen press "Download and animate", or open the Models window
 and press **Download** for the model. A download may fail ("The download failed.") or be
-cancelled: start it again. TRELLIS.2 also needs a Hugging Face token once you have
+cancelled: start it again. When the message says that a repository "does not hold" a file
+because it "changed since this version of the application was written", starting again will not
+help: the files moved upstream, and only a newer release of Glaise3D reads them, see
+[Upgrading](upgrading.md). TRELLIS.2 also needs a Hugging Face token once you have
 accepted the licence of DINOv3: enter it in the Models window ("Add your Hugging Face token" under
 a refused download) or set `HF_TOKEN`, see [Installing](installing.md).
 

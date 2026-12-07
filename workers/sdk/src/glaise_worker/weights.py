@@ -139,7 +139,9 @@ def _read_record(repo: Repo) -> Listing | None:
             return None
         if repo.revision is not None and data["revision"] != repo.revision:
             return None
-        return Listing(data["revision"], [RepoFile(f["name"], f["size"]) for f in data["files"]])
+        listing = Listing(data["revision"], [RepoFile(f["name"], f["size"]) for f in data["files"]])
+        # A record written before the selection was checked may lack a wanted file or folder.
+        return None if _absent(repo, listing) else listing
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -422,8 +424,9 @@ def ensure(
         pending = []
         for repo in incomplete:
             listing = hub.list_files(repo)
+            job.check()  # a cancellation asked while listing wins over what the listing says
+            _refuse_absent(repo, listing)
             pending.append(_Pending(repo, listing.revision, select_files(repo, listing.files)))
-            job.check()
         expected = sum(p.expected() for p in pending) or 1
         pending.sort(key=lambda p: p.repo.access_url is None)  # stable: gated ones first
 
@@ -440,6 +443,34 @@ def ensure(
             found[p.repo.id] = snapshot_dir(p.repo, p.revision)
         report()
     return [path for repo in repos if (path := found[repo.id]) is not None]
+
+
+def _refuse_absent(repo: Repo, listing: Listing) -> None:
+    """Refuse a selection the repository does not hold: what is not fetched would count as done.
+
+    An exact file that is not listed, or a folder with no file in it, was renamed or removed
+    upstream (most repositories are not pinned). Without this check the record would say the
+    model is complete and its loader would fail later, deep inside the library that reads it.
+    """
+    absent = _absent(repo, listing)
+    if absent:
+        raise ModelUnavailable(
+            f"{repo.id} at revision {listing.revision} does not hold {', '.join(absent)}: the "
+            "repository changed since this version of the application was written, which needs "
+            "an update to read it."
+        )
+
+
+def _absent(repo: Repo, listing: Listing) -> list[str]:
+    """What the selection wants that the listing does not hold: exact files, then empty folders."""
+    names = {file.name for file in listing.files}
+    absent = [name for name in repo.files if name not in names]
+    absent += [
+        f"{folder} (no file)"
+        for folder in repo.folders
+        if not any(name.startswith(folder) for name in names)
+    ]
+    return absent
 
 
 def _download_with_progress(

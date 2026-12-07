@@ -184,6 +184,47 @@ def test_the_folders_come_back_in_the_order_of_the_repositories(tmp_path):
     assert again == [weights.snapshot_dir(FIRST, "rev1"), weights.snapshot_dir(SECOND, "rev2")]
 
 
+def test_an_exact_file_the_repository_does_not_hold_is_refused(tmp_path):
+    repo = Repo("o/first", files=("a.json", "gone.safetensors"), revision="rev1")
+    hub = FakeHub()
+    with pytest.raises(ModelUnavailable, match="o/first at revision rev1 does not hold gone"):
+        weights.ensure(make_job(tmp_path)[0], [repo], hub)
+    assert hub.downloaded == []
+    assert weights.find_local(repo) is None
+
+
+def test_a_folder_with_no_file_in_the_repository_is_refused(tmp_path):
+    repo = Repo("o/first", folders=("transformer/",), files=("a.json",), revision="rev1")
+    with pytest.raises(ModelUnavailable, match=r"transformer/ \(no file\)"):
+        weights.ensure(make_job(tmp_path)[0], [repo], FakeHub())
+    assert weights.find_local(repo) is None
+    assert weights.model_files("m", [repo]).state != "complete"
+
+
+def test_a_record_saved_without_a_wanted_file_is_not_complete(tmp_path):
+    # Written by a version that did not check the selection: it lists `a.json` alone.
+    repo = Repo("o/first", files=("a.json", "gone.safetensors"), revision="rev1")
+    weights.ensure(make_job(tmp_path)[0], [Repo("o/first", files=("a.json",))], FakeHub())
+    weights._write_record(repo, "rev1", [RepoFile("a.json", 10)])
+    assert weights.find_local(repo) is None
+    folder = Repo("o/first", folders=("transformer/",), files=("a.json",), revision="rev1")
+    weights._write_record(folder, "rev1", [RepoFile("a.json", 10)])
+    assert weights.find_local(folder) is None
+
+
+def test_a_cancellation_while_listing_wins_over_an_incomplete_listing(tmp_path):
+    cancel = threading.Event()
+    repo = Repo("o/first", files=("gone.safetensors",), revision="rev1")
+
+    class CancelledWhileListing(FakeHub):
+        def list_files(self, wanted):
+            cancel.set()
+            return super().list_files(wanted)
+
+    with pytest.raises(Cancelled):
+        weights.ensure(make_job(tmp_path, cancel)[0], [repo], CancelledWhileListing())
+
+
 def test_progress_never_goes_down_and_ends_at_one_over_all_repositories(tmp_path):
     job, seen = make_job(tmp_path)
     weights.ensure(job, [FIRST, SECOND], FakeHub())
