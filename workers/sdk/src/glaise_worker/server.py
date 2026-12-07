@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import signal
 import threading
@@ -126,7 +127,7 @@ class _Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "invalid_params", f"the body is not valid JSON: {error}") from error
 
     def _send(self, status: int, body: dict[str, Any]) -> None:
-        payload = json.dumps(body).encode()
+        payload = json.dumps(_finite(body), allow_nan=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -135,6 +136,29 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         log.debug("%s %s", self.address_string(), format % args)
+
+
+def _finite(value: Any) -> Any:
+    """The value with every NaN or infinite number replaced by null.
+
+    Python writes them as `NaN` and `Infinity`, which are not JSON: the control plane would fail
+    to read the whole answer, and a status that cannot be read makes the worker look dead. A
+    measure in a result's metadata can be such a number (a division by a zero length). Such a
+    number used as a key becomes the text Python has always written for it, which JSON accepts.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {_finite_key(key): _finite(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite(item) for item in value]
+    return value
+
+
+def _finite_key(key: Any) -> Any:
+    if isinstance(key, float) and not math.isfinite(key):
+        return "NaN" if math.isnan(key) else ("Infinity" if key > 0 else "-Infinity")
+    return key
 
 
 def create_server(
