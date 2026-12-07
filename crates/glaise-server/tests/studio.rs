@@ -397,7 +397,9 @@ async fn an_image_job_goes_from_queued_to_succeeded_and_its_file_can_be_download
     let response = studio.get(&format!("/api/v1/files/{}", artefact.path)).await;
     assert_eq!(response.status(), StatusCode::OK);
     let policy = response.headers().get("content-security-policy").expect("a content policy");
-    assert!(policy.to_str().unwrap().contains("sandbox"), "policy: {policy:?}");
+    let policy = policy.to_str().unwrap();
+    assert!(policy.contains("sandbox") && policy.contains("frame-ancestors 'none'"), "{policy}");
+    assert_eq!(response.headers().get("x-frame-options").expect("a frame rule"), "DENY");
     let body = response.bytes().await.expect("a body");
     assert_eq!(body.len() as u64, artefact.bytes);
     assert!(body.starts_with(b"<svg"), "not an SVG: {:?}", &body[..body.len().min(40)]);

@@ -9,7 +9,9 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::header::{CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
+use axum::http::header::{
+    CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -45,6 +47,18 @@ const MAX_LIST_LIMIT: u32 = 500;
 const MAX_PICTURE_BYTES: usize = 64 * 1024 * 1024;
 /// What is kept of the name of an imported file: it is shown, never used as a path.
 const MAX_FILE_NAME_CHARS: usize = 200;
+
+/// What a page of the interface may load, sent with every answer but the job files, which keep
+/// their own stricter policy. `frame-ancestors 'none'` stops another site from showing the
+/// studio in a frame and tricking the user into clicking in it. The viewer reads the textures
+/// of a model through `blob:` and `data:` addresses, and the fonts carry small `data:` files.
+/// Styles stay `'unsafe-inline'`: Svelte writes `style` attributes. Inline scripts are allowed
+/// here, but the interface narrows `script-src` with a `<meta>` tag that lists the hash of its
+/// one start-up script (ui/vite.config.ts): a browser enforces both policies.
+const PAGE_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; \
+    connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; \
+    frame-ancestors 'none'";
 
 #[derive(OpenApi)]
 #[openapi(
@@ -94,8 +108,9 @@ pub fn openapi_json() -> String {
 pub fn router(app: Arc<App>) -> Router {
     // Job files come from models and, one day, from imported libraries: they are never trusted
     // as pages. Opened directly, an SVG or HTML file gets no scripts and no access to the API.
-    let no_scripts =
-        HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    let no_scripts = HeaderValue::from_static(
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    );
     let files = Router::new()
         .nest_service("/jobs", ServeDir::new(app.config.jobs_dir()))
         .layer(SetResponseHeaderLayer::overriding(CONTENT_SECURITY_POLICY, no_scripts))
@@ -150,7 +165,32 @@ pub fn router(app: Arc<App>) -> Router {
             .fallback_service(ServeDir::new(ui).fallback(ServeFile::new(ui.join("index.html")))),
         None => router,
     };
-    router.with_state(app).layer(TraceLayer::new_for_http())
+    with_security_headers(router.with_state(app)).layer(TraceLayer::new_for_http())
+}
+
+/// The headers that tell a browser how to treat every answer, the interface's pages included.
+fn with_security_headers(router: Router) -> Router {
+    router
+        // `if_not_present`: the job files have set their sandbox policy already.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(PAGE_POLICY),
+        ))
+        // The same rule as `frame-ancestors`, for browsers that predate it.
+        .layer(SetResponseHeaderLayer::overriding(
+            X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        // Not `no-referrer`: under it a browser sends `Origin: null` with a write to the same
+        // site, which `access::refuse_other_sites` would then refuse.
+        .layer(SetResponseHeaderLayer::overriding(
+            REFERRER_POLICY,
+            HeaderValue::from_static("same-origin"),
+        ))
 }
 
 /// Version, mode and workers.

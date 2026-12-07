@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { openGenerate, screenshotCanvas } from './helpers';
+import { openGenerate, screenshotCanvas, watchForPolicyViolations } from './helpers';
 
 const shotsDir = fileURLToPath(new URL('../../data/shots/app/', import.meta.url));
 
@@ -42,6 +42,7 @@ async function expectDrawn(page: Page, canvas: Locator) {
 test('a generated model is shown in the 3D viewer, in each display mode', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
+  const violations = await watchForPolicyViolations(page);
   const stage = page.getByRole('region', { name: 'Result' });
 
   await page.goto('/');
@@ -104,4 +105,5 @@ test('a generated model is shown in the 3D viewer, in each display mode', async 
   await expect(grid).toHaveAttribute('aria-pressed', 'false');
 
   expect(errors).toEqual([]);
+  expect(violations, 'the Content-Security-Policy refused nothing').toEqual([]);
 });

@@ -31,6 +31,10 @@ there is no bounty, but reporters are credited in the release notes unless they 
   `Content-Type` is not `application/json`. A plain link to one of its `GET` routes still reaches
   it, which is why its port must not be open to others
   ([ADR 0043](docs/src/content/docs/decisions/0043-a-worker-answers-only-the-control-plane.md)).
+- The interface cannot be shown in a frame by another site, and its pages load scripts only from
+  the control plane: every answer carries `Content-Security-Policy` (with
+  `frame-ancestors 'none'`), `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`
+  ([ADR 0044](docs/src/content/docs/decisions/0044-the-interface-is-served-with-a-content-security-policy.md)).
 - The application downloads model weights published by third parties. Glaise3D prefers the
   `safetensors` format, which cannot carry executable code, but some upstream projects still ship
   pickled checkpoints. Only install models from publishers you trust.

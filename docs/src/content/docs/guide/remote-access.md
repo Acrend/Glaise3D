@@ -45,6 +45,10 @@ openssl rand -hex 24
 - **A limit on wrong tries.** Five wrong tokens from one address, or thirty from all addresses
   together, within ten minutes: the next ones are not even compared, and the answer says how
   long to wait. A browser that is already in keeps working meanwhile.
+- **No other site can show the studio in a frame**, whether the gate is on or off, so no page can
+  hide it under buttons of its own and make you click in it. The pages of the interface also load
+  scripts only from the control plane (a `Content-Security-Policy`). Open the studio in a tab of
+  its own rather than inside a dashboard.
 - **No start without a token when reachable.** If `GLAISE_BIND` is not a loopback address and no
   token is set, the control plane refuses to start and says why. A token shorter than sixteen
   characters is refused too.

@@ -31,7 +31,7 @@ export const THEMES = [
 ] as const;
 
 // The custom palette is not in the list: its colours are the user's, derived into tokens that
-// are set on the root element (and kept ready for the first paint, see app.html).
+// are set on the root element (and kept ready for the first paint, see static/theme.js).
 export const CUSTOM = 'custom';
 
 // The skin sets the shapes and the type of headings; the palette sets the colours. They are

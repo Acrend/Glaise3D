@@ -1,4 +1,5 @@
-//! The access gate (ADR 0027), driven through the public HTTP API.
+//! The access gate (ADR 0027) and the other defences against pages of other sites, driven
+//! through the public HTTP API.
 //!
 //! Each test starts its own control plane, without workers: the gate stands in front of every
 //! route, so `GET /api/v1/system` is enough to see whether a request was let through. The
@@ -382,4 +383,33 @@ async fn the_control_plane_does_not_start_reachable_without_a_good_token() {
     let short = config(data_dir.path(), listen, Some("fifteen-letters"));
     let refusal = App::new(short).err().expect("a refusal");
     assert!(format!("{refusal:#}").contains("16 at least"), "{refusal:#}");
+}
+
+#[tokio::test]
+async fn no_answer_may_be_framed_by_another_site_or_sniffed() {
+    for token in [None, Some(TOKEN)] {
+        let plane = Plane::start(token).await;
+        // A page, an API answer, a refusal by the gate, the health check and a job file.
+        for path in ["/", "/library", "/api/v1/access", "/api/v1/system", "/healthz"] {
+            let response = plane.get(path, None).await;
+            let headers = response.headers();
+            let header = |name: &str| headers.get(name).map(|value| value.to_str().unwrap());
+            let policy = header("content-security-policy").unwrap_or_else(|| panic!("{path}"));
+            assert!(policy.contains("frame-ancestors 'none'"), "{path}: {policy}");
+            assert!(policy.contains("default-src 'self'"), "{path}: {policy}");
+            assert_eq!(header("x-frame-options"), Some("DENY"), "{path}");
+            assert_eq!(header("x-content-type-options"), Some("nosniff"), "{path}");
+            assert_eq!(header("referrer-policy"), Some("same-origin"), "{path}");
+        }
+    }
+    // A job file keeps its own policy: no scripts at all, even opened on its own.
+    let plane = Plane::start(None).await;
+    let file = plane.get("/api/v1/files/jobs/none/image.svg", None).await;
+    let policy = file.headers().get("content-security-policy").expect("a policy");
+    let policy = policy.to_str().unwrap();
+    assert!(
+        policy.starts_with("sandbox;") && policy.contains("frame-ancestors 'none'"),
+        "{policy}"
+    );
+    assert_eq!(file.headers().get("x-frame-options").expect("a header"), "DENY");
 }
