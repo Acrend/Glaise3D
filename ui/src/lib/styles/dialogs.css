@@ -117,3 +117,19 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* From 1100 px the dialog has the prototype's two columns: the picture on the left, the 3D model
+   and what follows on the right. */
+@media (min-width: 1100px) {
+  .gen-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .gen-body > #source-seg,
+  .gen-body > .k-image {
+    grid-column: 1;
+  }
+  .gen-body > .k-3d {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}

@@ -247,7 +247,7 @@
         </div>
         <PromptPresets bind:prompt={imageDraft.prompt} />
 
-        <TaskModelSelect task={IMAGE_TASK} disabled={busy} />
+        <TaskModelSelect task={IMAGE_TASK} cards disabled={busy} />
         <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
 
         <div class="grid2">

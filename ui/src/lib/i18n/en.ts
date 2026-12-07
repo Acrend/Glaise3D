@@ -420,6 +420,7 @@ export const en = {
   modelUseFor: 'Use for {role}',
   modelUseChoice: '{action} — {model}',
   modelNotDownloaded: 'Not downloaded',
+  modelsDownloadMore: 'Download more models',
   modelOptionDetails: '{model} · {detail}',
   modelTaskDefault: 'Task default',
   modelDownloadInModels: 'Download in Models',

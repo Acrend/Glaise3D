@@ -40,7 +40,7 @@ test("character framing is reported and an edit opens its own creation", async (
     .getByRole("radio", { name: "Portrait 2:3" })
     .evaluate((radio) => parseFloat(getComputedStyle(radio, "::before").width));
   expect(dotWidth).toBeGreaterThan(0);
-  await dialog.getByLabel("Resolution", { exact: true }).selectOption("high");
+  await dialog.getByRole("radio", { name: "High (slower)" }).check();
   await screenshot(page, testInfo, "34-framing");
   await dialog.getByRole("button", { name: "Generate image" }).click();
 
