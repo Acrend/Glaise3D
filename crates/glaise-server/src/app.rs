@@ -45,7 +45,7 @@ pub struct App {
     /// The workers that were asked to park or unload their model and have not answered yet.
     pub moving_models: InFlight,
     /// The access gate: whether a token is required, the sessions it gave.
-    pub access: Access,
+    pub access: Arc<Access>,
     /// The Hugging Face token entered in the interface.
     pub hugging_face: TokenStore,
     /// Held by an import of the prototype library from the moment it reads what is already
@@ -104,7 +104,7 @@ impl App {
             turn: Mutex::new(()),
             handoff: std::sync::Mutex::default(),
             moving_models: InFlight::default(),
-            access: Access::new(gate),
+            access: Arc::new(Access::new(gate)),
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
             importing: Arc::default(),
             stopping: watch::channel(false).0,

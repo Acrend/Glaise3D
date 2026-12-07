@@ -7,6 +7,7 @@
 
 use std::net::SocketAddr;
 use std::path::Path;
+use std::time::Duration;
 
 use glaise_protocol::api::{AccessState, ApiError};
 use glaise_protocol::common::ErrorCode;
@@ -302,6 +303,59 @@ async fn the_sixty_fifth_session_ends_the_first() {
     assert_eq!(plane.status("/api/v1/system", Some(&sessions[0])).await, StatusCode::UNAUTHORIZED);
     assert_eq!(plane.status("/api/v1/system", Some(&sessions[1])).await, StatusCode::OK);
     assert_eq!(plane.status("/api/v1/system", Some(&sessions[64])).await, StatusCode::OK);
+}
+
+/// Reads the first event of an open stream: the state of the workers.
+async fn first_event(stream: &mut reqwest::Response) {
+    assert_eq!(stream.status(), StatusCode::OK);
+    let chunk = stream.chunk().await.expect("a readable stream").expect("a first event");
+    assert!(String::from_utf8_lossy(&chunk).contains("event: workers"), "{chunk:?}");
+}
+
+/// Whether the stream ends within a few seconds. Nothing else is sent meanwhile: the keep-alive
+/// comes every 15 s.
+async fn ends(stream: &mut reqwest::Response, within: Duration) -> bool {
+    let end = async { while let Ok(Some(_)) = stream.chunk().await {} };
+    tokio::time::timeout(within, end).await.is_ok()
+}
+
+#[tokio::test]
+async fn the_event_stream_ends_with_its_session() {
+    let plane = Plane::start(Some(TOKEN)).await;
+    let (leaving, staying) = (plane.session().await, plane.session().await);
+    let mut left = plane.get("/api/v1/events", Some(&leaving)).await;
+    let mut kept = plane.get("/api/v1/events", Some(&staying)).await;
+    first_event(&mut left).await;
+    first_event(&mut kept).await;
+
+    // "Leave" in one browser ends its stream, and only its stream.
+    let request = plane.http.delete(plane.url("/api/v1/access")).header(COOKIE, &leaving);
+    assert_eq!(request.send().await.expect("request").status(), StatusCode::NO_CONTENT);
+    assert!(ends(&mut left, Duration::from_secs(5)).await, "the stream of a session that left");
+    assert!(!ends(&mut kept, Duration::from_millis(300)).await, "another session's stream");
+
+    // At sixty-four sessions (`staying`, `newer` and 62 more) every stream stays open; a
+    // sixty-fifth session pushes the oldest out, and its stream with it, but no other.
+    let newer = plane.session().await;
+    let mut newer_stream = plane.get("/api/v1/events", Some(&newer)).await;
+    first_event(&mut newer_stream).await;
+    for _ in 0..62 {
+        plane.session().await;
+    }
+    assert!(!ends(&mut kept, Duration::from_millis(300)).await, "sixty-four sessions are kept");
+    plane.session().await;
+    assert!(ends(&mut kept, Duration::from_secs(5)).await, "the stream of a pushed-out session");
+    assert!(!ends(&mut newer_stream, Duration::from_millis(300)).await, "a newer session's");
+}
+
+#[tokio::test]
+async fn an_open_gate_keeps_the_event_stream_open() {
+    let plane = Plane::start(None).await;
+    let mut stream = plane.get("/api/v1/events", None).await;
+    first_event(&mut stream).await;
+    let request = plane.http.delete(plane.url("/api/v1/access"));
+    assert_eq!(request.send().await.expect("request").status(), StatusCode::NO_CONTENT);
+    assert!(!ends(&mut stream, Duration::from_millis(300)).await);
 }
 
 #[tokio::test]

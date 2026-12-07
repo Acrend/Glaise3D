@@ -37,6 +37,8 @@ uuid.workspace = true
 [dev-dependencies]
 glaise-mock-worker.workspace = true
 tempfile.workspace = true
+# `test-util` lets a test move tokio's clock forward: a session expires after thirty days.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

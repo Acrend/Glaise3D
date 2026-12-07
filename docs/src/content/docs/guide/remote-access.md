@@ -40,7 +40,8 @@ openssl rand -hex 24
   holds a random session identifier (`HttpOnly`, `SameSite=Strict`). The token itself is never
   stored in the browser. Sessions live in the memory of the control plane: sixty-four at most,
   each ending after thirty days or when the control plane restarts, in which case you type the
-  token again.
+  token again. When a session ends (you leave, it expires, or a sixty-fifth one pushes it out),
+  the live updates that its tabs were receiving stop at once.
 - **A limit on wrong tries.** Five wrong tokens from one address, or thirty from all addresses
   together, within ten minutes: the next ones are not even compared, and the answer says how
   long to wait. A browser that is already in keeps working meanwhile.

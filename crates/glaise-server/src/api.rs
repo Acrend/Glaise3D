@@ -10,7 +10,7 @@ use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -493,14 +493,19 @@ async fn import_image(
 ///
 /// Each event is named after its `type` (`job`, `workers`) and carries an `Event` as JSON. The
 /// stream opens with the current state of the workers. A client that reconnects must fetch the
-/// job list again: events sent while it was away are not replayed.
+/// job list again: events sent while it was away are not replayed. When the gate is on, the
+/// stream ends with the session that opened it: on leaving, on expiry, or when a newer session
+/// pushes it out.
 #[utoipa::path(
     get, path = "/api/v1/events", tag = "system",
     responses((status = 200, content_type = "text/event-stream", body = Event))
 )]
 async fn events(
     State(app): State<Arc<App>>,
+    headers: HeaderMap,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let session = access::StreamSession::of(Arc::clone(&app.access), &headers);
+    let session_ended = session.ended();
     let first = Event::Workers { workers: app.registry.snapshot() };
     // A subscriber that falls too far behind gets an error from the channel: ending its stream
     // makes the browser reconnect and start again from a clean state.
@@ -508,8 +513,10 @@ async fn events(
         BroadcastStream::new(app.subscribe()).take_while(|event| std::future::ready(event.is_ok()));
     let stream = stream::once(std::future::ready(first))
         .chain(live.filter_map(|event| std::future::ready(event.ok())))
+        .take_while(move |_| std::future::ready(session.is_live()))
         .map(|event| Ok(server_sent(&event)))
-        .take_until(app.stopped());
+        .take_until(app.stopped())
+        .take_until(session_ended);
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
