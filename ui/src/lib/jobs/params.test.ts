@@ -16,6 +16,7 @@ import {
   otherPreset,
   parseSeed,
   repaintParams,
+  repaintsMaterials,
   reviewLanguage,
   rigParams,
   shapeParams
@@ -241,5 +242,16 @@ describe('repaintParams', () => {
 
   it('asks for the picture on top only when the switch says so', () => {
     expect(repaintParams('m.glb', 'p.png', true, true)).toMatchObject({ reproject: true });
+  });
+});
+
+describe('repaintsMaterials', () => {
+  it('offers metal and roughness with UltraTex, and before the model is known', () => {
+    expect(repaintsMaterials('ultratex')).toBe(true);
+    expect(repaintsMaterials(undefined)).toBe(true);
+  });
+
+  it('does not with MV-Adapter, which paints the colours only', () => {
+    expect(repaintsMaterials('mv-adapter')).toBe(false);
   });
 });

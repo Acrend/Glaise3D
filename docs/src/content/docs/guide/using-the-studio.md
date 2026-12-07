@@ -139,14 +139,16 @@ Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** ope
 form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**
 builds the file again from the same generation with another export setting. While the 3D worker
 runs, the same settings give the same file, so two exports differ only by what the changed setting
-changes; after the worker restarts, the file and its triangle count may change. **Repaint with
-UltraTex** paints the model again from its picture, on every side: a new version with the same
-shape and new textures, the colours and, unless **Metal and roughness too** is off, the
-metalness and roughness. The back and the sides come out as sharp as the front, where the 3D
-model guessed them. By default the result is UltraTex's painting alone; **Project the picture on
-top** covers it with the picture where the picture faces the model, as the projection of an
-export does. UltraTex forbids commercial use: its card says so, and asks to download it
-from the **Models** window, where its licence is accepted first. The new version's **Facts** give
+changes; after the worker restarts, the file and its triangle count may change. **Repaint the
+model** paints the model again from its picture, on every side: a new version with the same shape
+and new textures. The back and the sides come out as sharp as the front, where the 3D model
+guessed them. Two models do it, chosen in the card. UltraTex, the default, paints the colours and,
+unless **Metal and roughness too** is off, the metalness and roughness; it forbids commercial use,
+so it is downloaded from the **Models** window only, where its licence is accepted first.
+MV-Adapter paints the colours only, and what it makes may be used commercially within the use
+restrictions of SDXL's licence. By default the result is the model's painting alone; **Project the
+picture on top** covers it with the picture where the picture faces the model, as the projection of
+an export does. The new version's **Facts** give
 how well the picture fitted the model and the share of the texture the six painted views cover.
 The viewer turns
 with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the

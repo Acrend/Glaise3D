@@ -1,7 +1,8 @@
-// Painting a 3D model again from its picture with UltraTex. The model forbids commercial use and
-// is downloaded from the Models window only, after the user accepts its licence: the card is
-// blocked until then, sends the person to the window, and the repaint becomes a new version of
-// the model. Screenshots go to data/shots/app/<project>/.
+// Painting a 3D model again from its picture, with UltraTex or MV-Adapter. UltraTex forbids
+// commercial use and is downloaded from the Models window only, after the user accepts its
+// licence: the card is blocked until then, sends the person to the window, and the repaint becomes
+// a new version of the model. MV-Adapter paints the colours only and asks for no consent.
+// Screenshots go to data/shots/app/<project>/.
 import { expect, test } from '@playwright/test';
 import {
   expectNoHorizontalScroll,
@@ -31,8 +32,10 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
 
   // The card is there, with its licence, and cannot start while the model is not on the machine.
   const edit = await showEdit(page);
-  const form = edit.getByRole('form', { name: 'Repaint with UltraTex' });
+  const form = edit.getByRole('form', { name: 'Repaint the model' });
   await expect(form).toBeVisible();
+  // UltraTex is the task's own model, chosen until the person picks another.
+  await expect(form.getByLabel('Model')).toHaveValue('ultratex');
   await expect(form.getByRole('switch', { name: 'Metal and roughness too' })).toBeChecked();
   // UltraTex's painting alone unless asked: the picture is not projected over it by default.
   await expect(form.getByRole('switch', { name: 'Project the picture on top' })).not.toBeChecked();
@@ -94,6 +97,64 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   await screenshot(page, testInfo, '45-repaint-3-result');
   // On a phone the scene took the screen: open the panel again.
   await screenshotOf(await showEdit(page), testInfo, '45-repaint-4-edit');
+
+  await expectNoHorizontalScroll(page);
+  expect(errors).toEqual([]);
+});
+
+test('MV-Adapter repaints the colours only and asks for no consent', async ({
+  page,
+  request,
+}, testInfo) => {
+  const errors = watchForErrors(page);
+  const stage = page.getByRole('region', { name: 'Result' });
+  expect((await request.delete('/api/v1/models/mv-adapter/files')).ok()).toBe(true);
+
+  await page.goto('/');
+  await openGenerate(page);
+  await page.getByLabel('Prompt').fill(`A repaint kettle, ${testInfo.project.name} ${Date.now()}`);
+  await page.getByRole('button', { name: 'Generate image' }).click();
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 15_000 });
+
+  // Chosen in the card: no metal and roughness to offer, and a licence that allows commercial use
+  // within its conditions.
+  const edit = await showEdit(page);
+  const form = edit.getByRole('form', { name: 'Repaint the model' });
+  await form.getByLabel('Model').selectOption('mv-adapter');
+  await expect(form.getByRole('switch', { name: 'Metal and roughness too' })).toHaveCount(0);
+  await expect(form.getByText(/MV-Adapter \(simulated\) paints the colours only/)).toBeVisible();
+  await expect(form.getByText('Commercial use: conditions apply')).toBeVisible();
+  const repaint = form.getByRole('button', { name: 'Repaint', exact: true });
+  await expect(repaint).toBeDisabled();
+  await expect(
+    form.getByText(/MV-Adapter \(simulated\) is not on this computer yet: download it/),
+  ).toBeVisible();
+  await form.scrollIntoViewIfNeeded();
+  await screenshotOf(form, testInfo, '46-repaint-mv-1-chosen');
+
+  // Downloaded from the Models window with no licence to accept first.
+  await form.getByRole('button', { name: 'Download in Models' }).click();
+  const models = page.getByRole('dialog', { name: 'Models' });
+  const adapter = models.getByRole('article', { name: 'MV-Adapter (simulated)' });
+  await adapter.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(adapter.getByRole('group', { name: 'Non-commercial licence' })).toHaveCount(0);
+  await expect(adapter.getByRole('status')).toHaveText('Complete', { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(models).toBeHidden();
+
+  await expect(repaint).toBeEnabled();
+  await repaint.click();
+  await showSceneOnPhone(page);
+  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 30_000 });
+  const facts = stage.getByRole('heading', { name: 'Facts' }).locator('xpath=..');
+  const factValue = (label: string) =>
+    facts.locator('dt').filter({ hasText: label }).locator('+ dd');
+  await expect(factValue('Metal and roughness painted')).toHaveText('No');
+  const card = stage.getByRole('region', { name: 'Identity card' });
+  await expect(card.getByText(/CreativeML Open RAIL\+\+-M/)).toBeVisible();
+  await expect(card.getByText('Commercial use: forbidden', { exact: true })).toHaveCount(0);
+  await screenshot(page, testInfo, '46-repaint-mv-2-result');
 
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);

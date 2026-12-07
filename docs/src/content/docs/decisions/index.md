@@ -67,6 +67,7 @@ recommendations waiting for their review.
 | [0051](0051-int8-convrot-layers-multiply-in-int8.md) | INT8 ConvRot layers multiply in INT8, as comfy-kitchen does, with the element-wise steps fused by `torch.compile` | Proposed · amends 0035 |
 | [0052](0052-trellis-2-int8-also-works-at-512.md) | TRELLIS.2 INT8 paints a 512 grid with its texture flow of 1024, as ComfyUI does | Proposed · amends 0035 and 0040 |
 | [0053](0053-the-judge-runs-the-llama-cpp-build-its-authors-publish.md) | The judge runs the Linux build of llama.cpp its authors publish for CUDA 12.8, at the pinned release, instead of compiling it | Proposed · amends 0019 |
+| [0054](0054-mv-adapter-repaints-a-model-beside-ultratex.md) | MV-Adapter on SDXL repaints a model beside UltraTex: colours only, commercial use allowed within SDXL's licence, views drawn and baked by the worker | Proposed · amends 0049 |
 
 ## The three choices that shape everything else
 

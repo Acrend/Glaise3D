@@ -1,14 +1,18 @@
-"""Render UltraTex's normal views and bake its painted views onto the original UV layout.
+"""Draw a model from a painter's six cameras, and bake the painted views onto its UV layout.
 
-UltraTex's world is Z up: glTF (x, y, z) becomes world (x, -z, y) after framing. The six
-camera-to-world poses use OpenGL axes (right, up, back). They look from -Y, -X, +Y, +X, +Z
-and -Z at distance 1.67. Both focal lengths scale from 6400 pixels at 4096 and the principal
-point is at the centre. Images have x right and y down. World normals are stored as
-round((n + 1) / 2 * 255) with Z negated, binary alpha, and transparent black outside the mesh.
-Arrays are in view order. The canvas order in `ultratex.py` is [0, 1, 3 / 2, 4, 5].
+Both painters work in a Z-up world: glTF (x, y, z) becomes world (x, -z, y) after framing. Their
+six cameras (a `Rig`) look at the model from fixed sides; the camera-to-world poses use OpenGL
+axes (right, up, back), and pictures have x to the right and y downwards.
 
-Ported from the local prototype's make_gbuffers.py and bake_views.py of 2026-12-06.
-See `ultratex.py` for inference and ADR 0049 for the repaint task.
+- UltraTex (`ULTRATEX_RIG`): perspective, from -Y, -X, +Y, +X, +Z and -Z at distance 1.67, both
+  focal lengths 6400 pixels at 4096, the model's bounding sphere of radius 0.5. Its normal views
+  store round((n + 1) / 2 * 255) with Z negated, binary alpha, transparent black outside the
+  mesh (`render_normals`); its canvas order in `ultratex.py` is [0, 1, 3 / 2, 4, 5].
+- MV-Adapter (`MV_ADAPTER_RIG`): orthographic, 1.1 wide, from -Y, +X, +Y, -X, +Z and -Z, the
+  model in a box of side 1 (`mvadapter.py` encodes its position and normal maps).
+
+Ported from the local prototype's make_gbuffers.py and bake_views.py of 2026-12-06, and from
+MV-Adapter's `get_orthogonal_camera`. See ADR 0049 and ADR 0054 for the repaint task.
 """
 
 from __future__ import annotations
@@ -49,6 +53,41 @@ _AXES = (
     ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
     ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
 )
+# MV-Adapter's six views, as its `get_c2w` builds them from azimuths -90, 0, 90, 180, 90, 90 and
+# elevations 0, 0, 0, 0, 89.99, -89.99: front, +X, back, -X, top, bottom.
+_MV_AXES = (
+    ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
+    ((0, 1, 0), (0, 0, 1), (1, 0, 0)),
+    ((-1, 0, 0), (0, 0, 1), (0, 1, 0)),
+    ((0, -1, 0), (0, 0, 1), (-1, 0, 0)),
+    ((-1, 0, 0), (0, -1, 0), (0, 0, 1)),
+    ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
+)
+
+
+@dataclass(frozen=True)
+class Rig:
+    """Where a painter's six cameras stand and how they project, and how the model is fitted.
+
+    A perspective rig gives `focal_at_4096`, the focal length in pixels for a 4096 picture; an
+    orthographic one gives `extent`, half the width of world the picture shows. `fit` is
+    "sphere" (the bounding sphere has radius `RADIUS`) or "box" (the bounding box is centred
+    and its largest half side is `RADIUS`).
+    """
+
+    axes: tuple[tuple[tuple[int, int, int], ...], ...]
+    distance: float
+    focal_at_4096: float | None = None
+    extent: float | None = None
+    fit: str = "sphere"
+
+    @property
+    def orthographic(self) -> bool:
+        return self.extent is not None
+
+
+ULTRATEX_RIG = Rig(_AXES, DISTANCE, focal_at_4096=FOCAL_AT_4096, fit="sphere")
+MV_ADAPTER_RIG = Rig(_MV_AXES, 1.8, extent=0.55, fit="box")
 
 
 @dataclass(frozen=True)
@@ -75,14 +114,17 @@ def _z_up(points: Tensor) -> Tensor:
     return torch.stack((x, -z, y), dim=-1)
 
 
-def frame_for(positions: Tensor, azimuth: float) -> Frame:
-    """Face the picture's camera, in radians from glTF +Z towards +X, then fit the radius."""
+def frame_for(positions: Tensor, azimuth: float, rig: Rig = ULTRATEX_RIG) -> Frame:
+    """Face the picture's camera, in radians from glTF +Z towards +X, then fit the rig."""
     if not len(positions):
         raise ValueError("The mesh must have vertices to frame it.")
     turn = -azimuth
     turned = _turn(positions, turn)
     centre = (turned.amin(dim=0) + turned.amax(dim=0)) / 2
-    radius = float((turned - centre).norm(dim=1).max())
+    if rig.fit == "box":
+        radius = float((turned - centre).abs().max())
+    else:
+        radius = float((turned - centre).norm(dim=1).max())
     if not math.isfinite(radius) or radius <= 0:
         raise ValueError("The mesh must have a finite, positive bounding radius.")
     x, y, z = centre.tolist()
@@ -95,64 +137,94 @@ def to_world(points: Tensor, frame: Frame) -> Tensor:
     return _z_up(centred * frame.scale)
 
 
-def poses() -> Tensor:
+def poses(rig: Rig = ULTRATEX_RIG) -> Tensor:
     """The six camera-to-world matrices, [6, 3, 4], on the CPU."""
     import torch
 
-    rotation = torch.tensor(_AXES, dtype=torch.float32).transpose(1, 2)
-    return torch.cat((rotation, rotation[..., 2:3] * DISTANCE), dim=-1)
+    rotation = torch.tensor(rig.axes, dtype=torch.float32).transpose(1, 2)
+    return torch.cat((rotation, rotation[..., 2:3] * rig.distance), dim=-1)
 
 
-def _camera_coordinates(points: Tensor, pose: Tensor, size: int) -> tuple[Tensor, Tensor]:
-    """Return rightward and downward focal offsets, and forward depth, before division."""
-    camera = (points - pose[:, 3]) @ pose[:, :3]
-    focal = FOCAL_AT_4096 * size / 4096
-    return camera[:, :2] * camera.new_tensor((focal / size, -focal / size)), -camera[:, 2]
-
-
-def project(world_points: Tensor, view: int, size: int) -> tuple[Tensor, Tensor]:
+def project(
+    world_points: Tensor, view: int, size: int, rig: Rig = ULTRATEX_RIG
+) -> tuple[Tensor, Tensor]:
     """Return normalized (x right, y down) image coordinates and positive forward depth."""
-    pose = poses()[view].to(world_points)
-    return _project(world_points, pose, size)
+    pose = poses(rig)[view].to(world_points)
+    return _project(world_points, pose, size, rig)
 
 
-def _project(points: Tensor, pose: Tensor, size: int) -> tuple[Tensor, Tensor]:
-    xy, depth = _camera_coordinates(points, pose, size)
+def _project(points: Tensor, pose: Tensor, size: int, rig: Rig) -> tuple[Tensor, Tensor]:
+    camera = (points - pose[:, 3]) @ pose[:, :3]
+    depth = -camera[:, 2]
+    if rig.orthographic:
+        scale = 1 / (2 * rig.extent)
+        return camera[:, :2] * camera.new_tensor((scale, -scale)) + 0.5, depth
+    focal = rig.focal_at_4096 / 4096
+    xy = camera[:, :2] * camera.new_tensor((focal, -focal))
     return xy / depth[:, None] + 0.5, depth
 
 
-def _draw(world: Tensor, faces: Tensor, pose: Tensor, size: int) -> Drawing:
+def _draw(world: Tensor, faces: Tensor, pose: Tensor, size: int, rig: Rig) -> Drawing:
     import torch
 
-    xy, depth = _camera_coordinates(world, pose, size)
-    # Camera.draw divides clip xyz by w. Use -1/depth for visibility: it is linear across
-    # the projected triangle and increases with distance. Clip Y points up.
-    clip = torch.stack((2 * xy[:, 0], -2 * xy[:, 1], -torch.ones_like(depth), depth), dim=1)
+    xy, depth = _project(world, pose, size, rig)
+    # Camera.draw divides clip xyz by w and wants a depth that is linear across a projected
+    # triangle and grows with distance: -1/depth in perspective (w = depth), the depth itself in
+    # orthographic projection (w = 1), brought near [-1, 1]. Clip Y points up.
+    w = torch.ones_like(depth) if rig.orthographic else depth
+    key = (depth - rig.distance) / 2 if rig.orthographic else -depth.reciprocal()
+    clip = torch.stack((2 * (xy[:, 0] - 0.5) * w, -2 * (xy[:, 1] - 0.5) * w, key * w, w), dim=1)
     return draw(clip, faces, size)
 
 
-def render_normals(
-    positions: Tensor, normals: Tensor, faces: Tensor, frame: Frame, size: int = VIEW_SIZE
-) -> np.ndarray:
-    """Return [6, size, size, 4] uint8 in the bump_normal_world convention."""
+def _depth_of(drawing: Drawing, rig: Rig) -> Tensor:
+    """The forward depth at each pixel, from the key `_draw` gave the rasteriser."""
+    if rig.orthographic:
+        return drawing.depth * 2 + rig.distance
+    return -drawing.depth.reciprocal()
+
+
+def _towards_camera(points: Tensor, pose: Tensor, rig: Rig) -> Tensor:
+    """Unit vectors from points to the camera: its back axis when the projection is parallel."""
+    import torch.nn.functional as F
+
+    if rig.orthographic:
+        return pose[:, 2].expand_as(points)
+    return F.normalize(pose[:, 3] - points, dim=1)
+
+
+def geometry_views(
+    positions: Tensor, normals: Tensor, faces: Tensor, frame: Frame, size: int, rig: Rig
+) -> Iterator[tuple[Tensor, Tensor, Tensor]]:
+    """For each view: the pixels the model covers [S, S] and, at those, its world points and
+    unit normals [N, 3], in the rig's world. Normals seen from behind (through an opening) are
+    turned towards the camera: both painters were trained on closed meshes."""
     import torch
     import torch.nn.functional as F
 
     world = to_world(positions.float(), frame)
     directions = _z_up(_turn(normals.float(), frame.turn))
-    result = np.empty((len(_AXES), size, size, 4), dtype=np.uint8)
-    for view, pose in enumerate(poses().to(world)):
-        drawing = _draw(world, faces, pose, size)
-        mask = drawing.covered
-        pixels = torch.zeros((size, size, 4), dtype=torch.uint8, device=world.device)
-        normal = interpolate(directions, faces, drawing.face, drawing.weights)
-        normal = F.normalize(normal, dim=1)
+    for pose in poses(rig).to(world):
+        drawing = _draw(world, faces, pose, size, rig)
+        normal = F.normalize(interpolate(directions, faces, drawing.face, drawing.weights), dim=1)
         point = interpolate(world, faces, drawing.face, drawing.weights)
-        # Flip back-facing normals seen through openings. UltraTex was trained on closed meshes.
-        away = (normal * (pose[:, 3] - point)).sum(dim=1, keepdim=True) < 0
-        normal = torch.where(away, -normal, normal)
+        away = (normal * _towards_camera(point, pose, rig)).sum(dim=1, keepdim=True) < 0
+        yield drawing.covered, point, torch.where(away, -normal, normal)
+
+
+def render_normals(
+    positions: Tensor, normals: Tensor, faces: Tensor, frame: Frame, size: int = VIEW_SIZE
+) -> np.ndarray:
+    """Return UltraTex's [6, size, size, 4] uint8 views in the bump_normal_world convention."""
+    import torch
+
+    result = np.empty((len(_AXES), size, size, 4), dtype=np.uint8)
+    views = geometry_views(positions, normals, faces, frame, size, ULTRATEX_RIG)
+    for view, (mask, _, normal) in enumerate(views):
+        normal = normal.clone()
         normal[:, 2].neg_()
         rgb = ((normal + 1) * 127.5).round().clamp(0, 255).to(torch.uint8)
+        pixels = torch.zeros((size, size, 4), dtype=torch.uint8, device=normal.device)
         pixels[mask] = torch.cat((rgb, torch.full_like(rgb[:, :1], 255)), dim=1)
         result[view] = pixels.cpu().numpy()
     return result
@@ -245,21 +317,20 @@ def _accumulate(
     image: Tensor,
     pose: Tensor,
     size: int,
+    rig: Rig,
 ) -> None:
-    import torch.nn.functional as F
-
     mask = drawing.covered
-    depth = -drawing.depth.reciprocal()
+    depth = _depth_of(drawing, rig)
     ramp = _edge_ramp(mask, depth)
     for start in range(0, len(texels), TEXEL_CHUNK):
         part = slice(start, start + TEXEL_CHUNK)
         point, normal = texels[part].split(3, dim=1)
-        xy, z = _project(point, pose, size)
+        xy, z = _project(point, pose, size, rig)
         pixel = (xy * size).floor().long()
         inside = ((pixel >= 0) & (pixel < size)).all(dim=1)
         x, y = pixel.clamp_(0, size - 1).unbind(dim=1)
         visible = inside & mask[y, x] & ((depth[y, x] - z).abs() < DEPTH_TOLERANCE)
-        facing = (normal * F.normalize(pose[:, 3] - point, dim=1)).sum(dim=1)
+        facing = (normal * _towards_camera(point, pose, rig)).sum(dim=1)
         weights = visible * facing.clamp(0, 1).pow(ANGLE_POWER) * ramp[y, x]
         hit = weights > 0
         colours = result.colours[part]
@@ -276,12 +347,13 @@ def bake(
     views: np.ndarray,
     texture_size: int,
     depth_size: int = VIEW_SIZE,
+    rig: Rig = ULTRATEX_RIG,
 ) -> tuple[Bake, Tensor, Tensor]:
     """Bake [6, R, R, C] byte views and return the covered colours and the UV raster maps."""
     import torch
     import torch.nn.functional as F
 
-    if views.ndim != 4 or views.shape[0] != len(_AXES) or views.shape[1] != views.shape[2]:
+    if views.ndim != 4 or views.shape[0] != len(rig.axes) or views.shape[1] != views.shape[2]:
         raise ValueError("The bake needs six square painted views.")
     with torch.no_grad():
         world = to_world(positions.float(), frame)
@@ -297,11 +369,10 @@ def bake(
             start += len(chunk)
 
         result = Bake(world.new_zeros((count, views.shape[-1])), world.new_zeros(count))
-        for view, pose in enumerate(poses().to(world)):
+        for view, pose in enumerate(poses(rig).to(world)):
             image = _image_tensor(views[view], world.device)
-            _accumulate(
-                result, texels, _draw(world, faces, pose, depth_size), image, pose, depth_size
-            )
+            drawing = _draw(world, faces, pose, depth_size, rig)
+            _accumulate(result, texels, drawing, image, pose, depth_size, rig)
         denominator = result.weights.masked_fill(result.weights == 0, 1)
         result.colours.div_(denominator[:, None])
     return result, face_map, weight_map

@@ -633,16 +633,20 @@ const fr: Messages = {
     'Reconstruit le fichier à partir de la même génération, avec un autre réglage d’export.',
   exportAgain: 'Exporter à nouveau',
   noWorkerForExport: 'Aucun worker ne propose l’export de modèles 3D pour le moment.',
-  repaintTitle: 'Repeindre avec UltraTex',
+  repaintTitle: 'Repeindre le modèle',
   repaintHint: 'Peint de nouveau chaque face du modèle d’après son image et garde sa forme.',
   repaintMaterials: 'Métal et rugosité aussi',
+  repaintColoursOnly:
+    '{model} ne peint que les couleurs : le modèle garde son métal et sa rugosité.',
   repaintReproject: 'Projeter aussi l’image par-dessus',
   repaintReprojectHint:
-    'Éteint : la peinture d’UltraTex seule. Allumé : l’image la recouvre là où elle fait face au modèle.',
+    'Éteint : la peinture seule. Allumé : l’image la recouvre là où elle fait face au modèle.',
   repaintAsk: 'Repeindre',
   noWorkerForRepaint: 'Aucun worker ne propose la repeinture pour le moment.',
   repaintMissing:
     '{model} n’est pas encore sur cet ordinateur. Ce qu’il produit ne peut pas servir à un usage commercial : tu l’acceptes en le téléchargeant.',
+  repaintMissingAllowed:
+    '{model} n’est pas encore sur cet ordinateur : télécharge-le dans la fenêtre des modèles.',
   modelReady: 'Modèle 3D prêt',
   chainTitle: 'Ensuite',
   chainSummary: 'Ensuite : {steps}',

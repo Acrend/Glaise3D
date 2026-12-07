@@ -1,18 +1,20 @@
-"""What a `shape.repaint` job does: a finished model painted again from its picture (ADR 0049).
+"""What a `shape.repaint` job does: a finished model painted again from its picture.
 
 TRELLIS.2 colours a model from one picture: what the picture does not show (the back, the sides,
-under the arms) is guessed by its texture flow, and is often blurred or wrong. UltraTex paints
-the model from six sides at once, consistent with one another and with the picture. The steps:
+under the arms) is guessed by its texture flow, and is often blurred or wrong. A painter paints
+the model from six sides at once, consistent with one another and with the picture: UltraTex
+(ADR 0049, non-commercial) or MV-Adapter (ADR 0054, commercial use allowed). The steps:
 
 1. read the model (a GLB of `shape.generate`, `shape.export` or `assembly.merge`);
 2. find where the camera of the picture stood around the model (`camera.fit_camera`, as the
-   projection of an export does), so that UltraTex's front view is the picture's;
-3. draw the model's normals from the six sides (`repaint.render_normals`);
-4. paint the six views with UltraTex: the base colour, then the metalness and roughness;
+   projection of an export does), so that the painter's front view is the picture's;
+3. draw the model from the painter's six cameras (its `prepare`: normals for UltraTex,
+   positions and normals for MV-Adapter);
+4. paint the six views: the base colour, then, with UltraTex, the metalness and roughness;
 5. lay them onto the model's own UV layout (`repaint.bake`); what no view sees keeps the model's
    colour, brought to the tone of the painting (`repaint.combine`);
-6. project the picture itself where it sees the surface squarely (`reproject.py`), as an export
-   does: UltraTex paints at 1024 pixels a side, the picture is sharper where it looks;
+6. if asked, project the picture itself where it sees the surface squarely (`reproject.py`), as
+   an export does: the painters paint at 768 or 1024 pixels a side, the picture is sharper;
 7. write the GLB with the same mesh, UVs and normal map, and the usual board of views.
 
 The model, its UV layout and its normal map are kept: only the textures change.
@@ -22,17 +24,17 @@ from __future__ import annotations
 
 import io
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from glaise_worker import Licence, Model, ModelMissing
 from glaise_worker.weights import Repo
 
-from . import camera, glb, reproject, ultratex, views
+from . import camera, glb, mvadapter, reproject, ultratex, views
 from .rasterise import spread
-from .repaint import bake, combine, frame_for, reference, render_normals
+from .repaint import Frame, Rig, bake, combine, frame_for
 from .weights import cached_files
 
 ULTRATEX_ID = "ultratex"
@@ -64,6 +66,39 @@ ULTRATEX = Model(
     repos=(Repo(ultratex.REPO_ID, files=ultratex.FILES, revision=ultratex.REVISION),),
 )
 
+MV_ADAPTER_ID = "mv-adapter"
+MV_ADAPTER = Model(
+    id=MV_ADAPTER_ID,
+    title="MV-Adapter",
+    role="repaint",
+    summary=(
+        "Paints a finished model again from its picture, on every side, colours only. Built on "
+        "Stable Diffusion XL; commercial use is allowed within its licence's use restrictions."
+    ),
+    # The adapter and its code are Apache-2.0; SDXL is under the CreativeML Open RAIL++-M
+    # License, which allows commercial use but forbids a list of uses; the fp16 autoencoder is MIT.
+    licence=Licence(
+        "CreativeML Open RAIL++-M (SDXL), with MV-Adapter under Apache-2.0",
+        "conditional",
+        "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
+    ),
+    # Measured on an RTX 5090 on 2026-12-07 (ADR 0054): the fox repaints under a 14,000 MiB cap
+    # (peak 13,822) and not under 13,500; the process peaked at 15.7 GiB of RAM; parked, 8.9 GiB.
+    vram_mb=14000,
+    ram_mb=17000,
+    parked_ram_mb=9500,
+    download_mb=10215,
+    repos=(
+        Repo(mvadapter.SDXL_REPO, files=mvadapter.SDXL_FILES, revision=mvadapter.SDXL_REVISION),
+        Repo(mvadapter.VAE_REPO, files=mvadapter.VAE_FILES, revision=mvadapter.VAE_REVISION),
+        Repo(
+            mvadapter.ADAPTER_REPO,
+            files=(mvadapter.ADAPTER_FILE,),
+            revision=mvadapter.ADAPTER_REVISION,
+        ),
+    ),
+)
+
 # The metallic-roughness of a model that has none: rough, not metal (glTF packing, R unused).
 NO_MATERIAL = (1.0, 0.5, 0.0)
 
@@ -81,6 +116,39 @@ def ultratex_folder() -> Path:
     )
 
 
+def mvadapter_folders() -> mvadapter.Folders:
+    """The folders of MV-Adapter's three repositories, downloaded from the Models window."""
+    folders = [cached_files(repo) for repo in MV_ADAPTER.repos]
+    if any(folder is None for folder in folders):
+        raise ModelMissing("Download MV-Adapter in the Models window.")
+    sdxl, vae, adapter = folders
+    return mvadapter.Folders(sdxl=sdxl, vae=vae, adapter=adapter)
+
+
+class PaintPass(Protocol):
+    name: str
+    steps: int
+
+
+class Painter(Protocol):
+    """What the job needs of a painter: `ultratex.Painter` and `mvadapter.Painter` are two."""
+
+    rig: Rig
+    device: str
+
+    def passes(self, materials: bool) -> Sequence[PaintPass]: ...
+
+    def prepare(
+        self, positions: Any, normals: Any, faces: Any, frame: Frame, cut_out: Any
+    ) -> Any: ...
+
+    def paint(
+        self, views: Any, which: Any, seed: int, on_step: Callable[[int, int], None] | None
+    ) -> Any: ...
+
+    def canvas(self, painted: Any) -> Any: ...
+
+
 @dataclass(frozen=True)
 class Options:
     seed: int
@@ -92,14 +160,14 @@ class Options:
 class Repainted:
     glb: bytes
     views: bytes  # the board, PNG
-    painted: bytes  # what UltraTex painted: the six views in its 2 x 3 canvas, PNG
+    painted: bytes  # what the painter painted: the six views in a 2 x 3 canvas, PNG
     facts: dict[str, Any]
 
 
 def repaint_glb(
     source: bytes,
     cut_out: Any,
-    painter: ultratex.Painter,
+    painter: Painter,
     options: Options,
     report: Report,
     on_step: StepReport,
@@ -131,33 +199,29 @@ def repaint_glb(
     rgba = reproject.picture_tensor(cut_out, device)
     fit = camera.fit_camera(surface, rgba, simplify=simplify)
     azimuth = float(fit.settings[0])
-    frame = frame_for(positions, azimuth)
+    frame = frame_for(positions, azimuth, painter.rig)
 
     report("preparing", "Drawing the model from six sides", 0.08)
-    shown = ultratex.Views(
-        render_normals(positions, normals, faces, frame), reference(cut_out.convert("RGBA"))
-    )
+    shown = painter.prepare(positions, normals, faces, frame, cut_out)
     del surface, rgba
     torch.cuda.empty_cache()
 
-    albedo = painter.paint(
-        shown,
-        ultratex.ALBEDO,
-        options.seed,
-        lambda done, total: on_step(ultratex.ALBEDO.name, done, total),
-    )
-    material = None
-    if options.materials:
-        material = painter.paint(
-            shown,
-            ultratex.MATERIAL,
-            options.seed,
-            lambda done, total: on_step(ultratex.MATERIAL.name, done, total),
+    painted = []
+    for which in painter.passes(options.materials):
+        painted.append(
+            painter.paint(
+                shown,
+                which,
+                options.seed,
+                lambda done, total, name=which.name: on_step(name, done, total),
+            )
         )
+    albedo, material = painted[0], (painted[1] if len(painted) > 1 else None)
     torch.cuda.empty_cache()
 
     report("baking", "Laying the views onto the texture", 0.8)
-    baked, face_map, weight_map = bake(positions, normals, faces, uvs, frame, albedo, size)
+    rig = painter.rig
+    baked, face_map, weight_map = bake(positions, normals, faces, uvs, frame, albedo, size, rig=rig)
     covered = face_map >= 0
     colours = combine(own_colour[covered], baked, tone=True)
     facts: dict[str, Any] = {
@@ -201,7 +265,7 @@ def repaint_glb(
             if model.metallic_roughness is not None
             else torch.tensor(NO_MATERIAL, device=device).expand(size, size, 3)
         )
-        baked_material, _, _ = bake(positions, normals, faces, uvs, frame, material, size)
+        baked_material, _, _ = bake(positions, normals, faces, uvs, frame, material, size, rig=rig)
         packed = torch.zeros_like(own_colour)
         packed[covered] = combine(own_material[covered], baked_material, tone=False).clamp(0, 1)
         packed = spread(packed, covered, texels=spread_by)
@@ -232,7 +296,7 @@ def repaint_glb(
     return Repainted(
         glb=glb.encode(written),
         views=board,
-        painted=_canvas_png(albedo),
+        painted=_canvas_png(painter.canvas(albedo)),
         facts=facts,
     )
 
@@ -273,9 +337,9 @@ def _png(image: Any) -> bytes:
     return buffer.getvalue()
 
 
-def _canvas_png(painted: Any) -> bytes:
+def _canvas_png(canvas: Any) -> bytes:
     from PIL import Image
 
     buffer = io.BytesIO()
-    Image.fromarray(ultratex.canvas(list(painted)), "RGB").save(buffer, format="PNG")
+    Image.fromarray(canvas, "RGB").save(buffer, format="PNG")
     return buffer.getvalue()

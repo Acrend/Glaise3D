@@ -141,7 +141,9 @@ in the 3D worker, from files that need no account (12.1 GB instead of 35.5 GB as
 about 30 seconds of painting on an RTX 5090. Its model forbids commercial use, so it is downloaded
 only from the Models window, once the user accepts its licence ([ADR
 0049](../decisions/0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md), which brings it
-forward from after 1.0).
+forward from after 1.0). [MV-Adapter](https://github.com/huanngzh/MV-Adapter) on SDXL is the other
+choice: the colours only, in about 22 seconds of painting, and its results may be used commercially
+([ADR 0054](../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
 | Version | Outcome | Done when |
 | --- | --- | --- |

@@ -191,19 +191,23 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
             ("assembly", tasks, Vec::new())
         }
     };
-    let task_models: Vec<_> = models
-        .iter()
-        .filter(|model| model.role.as_deref() == Some(name))
-        .map(|model| model.id.clone())
-        .collect();
-    if task_models.len() > 1 {
-        // Only the tasks run by one of those models offer the choice: the shape worker's repaint
-        // runs with UltraTex, never with a shape engine.
-        let chooses = |task: &TaskDescriptor| {
-            task.model.as_ref().is_some_and(|model| task_models.contains(model))
+    for task in &mut tasks {
+        // The default model determines which role this task can run with.
+        let Some(role) = task
+            .model
+            .as_ref()
+            .and_then(|id| models.iter().find(|model| &model.id == id))
+            .and_then(|model| model.role.as_ref())
+        else {
+            continue;
         };
-        for task in tasks.iter_mut().filter(|task| chooses(task)) {
-            task.models = task_models.clone();
+        let choices: Vec<_> = models
+            .iter()
+            .filter(|model| model.role.as_ref() == Some(role))
+            .map(|model| model.id.clone())
+            .collect();
+        if choices.len() > 1 {
+            task.models = choices;
             task.params_schema["properties"]["model"] = json!({
                 "type": "string",
                 "enum": task.models,
@@ -384,6 +388,7 @@ fn shape_models() -> Vec<ModelDescriptor> {
             },
         ),
         repaint_model(),
+        mv_adapter_model(),
     ]
 }
 
@@ -523,6 +528,35 @@ fn repaint_model() -> ModelDescriptor {
     }
 }
 
+fn mv_adapter_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: repaint::MV_ADAPTER.into(),
+        title: "MV-Adapter (simulated)".into(),
+        role: Some("repaint".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some(
+            "Paints a finished model again from its picture, on every side, colours only. Built on \
+             Stable Diffusion XL; commercial use is allowed within its licence's use restrictions."
+                .into(),
+        ),
+        licence: Licence {
+            name: "CreativeML Open RAIL++-M (SDXL), with MV-Adapter under Apache-2.0".into(),
+            url: Some(
+                "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"
+                    .into(),
+            ),
+            commercial_use: CommercialUse::Conditional,
+        },
+        memory: MemoryNeed { vram_mb: 14_000, ram_mb: 17_000 },
+        parked_ram_mb: 9_500,
+        reduced_memory: None,
+        needs: Vec::new(),
+        download_mb: Some(10_215),
+        access_url: None,
+    }
+}
+
 fn animation_model() -> ModelDescriptor {
     ModelDescriptor {
         id: animation::MODEL.into(),
@@ -576,16 +610,30 @@ mod tests {
     }
 
     #[test]
-    fn the_repaint_offers_ultratex_only_and_the_shape_tasks_their_engines() {
+    fn the_repaint_offers_its_painters_and_the_shape_tasks_their_engines() {
         let manifest = Profile::new(ProfileKind::Shape).manifest;
         for task in &manifest.tasks {
-            if task.name == repaint::TASK {
-                assert!(task.models.is_empty(), "the repaint has one model");
-                assert!(task.params_schema["properties"].get("model").is_none());
+            let choices: &[_] = if task.name == repaint::TASK {
+                &[repaint::MODEL, repaint::MV_ADAPTER]
             } else {
-                assert!(task.models.contains(&shape::MODEL.to_string()), "{}", task.name);
-            }
+                &[shape::MODEL, "trellis-2-4b-int8", "pixal3d"]
+            };
+            assert_eq!(task.models, choices, "{}", task.name);
+            assert_eq!(task.model.as_deref(), Some(choices[0]));
+            let schema = &task.params_schema["properties"]["model"];
+            assert_eq!(schema["enum"], json!(choices));
+            assert_eq!(schema["default"], choices[0]);
         }
+        let painters: Vec<_> = manifest
+            .models
+            .iter()
+            .filter(|model| model.role.as_deref() == Some("repaint"))
+            .map(|model| model.id.as_str())
+            .collect();
+        assert_eq!(painters, [repaint::MODEL, repaint::MV_ADAPTER]);
+        let adapter = model(ProfileKind::Shape, repaint::MV_ADAPTER);
+        assert_eq!(adapter.licence.commercial_use, CommercialUse::Conditional);
+        assert_eq!(adapter.download_mb, Some(10_215));
     }
 
     #[test]

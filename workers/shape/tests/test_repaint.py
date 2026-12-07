@@ -76,6 +76,77 @@ def test_frame_turns_towards_the_picture_then_centres_and_scales():
     torch.testing.assert_close(world[0] - world[1], torch.tensor([0.0, -2 * frame.scale, 0.0]))
 
 
+def test_mv_adapter_poses_match_the_upstream_look_at_cameras():
+    azimuth = torch.deg2rad(torch.tensor([-90, 0, 90, 180, 90, 90], dtype=torch.float64))
+    elevation = torch.deg2rad(torch.tensor([0, 0, 0, 0, 89.99, -89.99], dtype=torch.float64))
+    eye = 1.8 * torch.stack(
+        (elevation.cos() * azimuth.cos(), elevation.cos() * azimuth.sin(), elevation.sin()), dim=1
+    )
+    look_at = -eye / eye.norm(dim=1, keepdim=True)
+    world_up = look_at.new_tensor([0, 0, 1]).expand_as(look_at)
+    right = torch.linalg.cross(look_at, world_up)
+    right /= right.norm(dim=1, keepdim=True)
+    up = torch.linalg.cross(right, look_at)
+    expected = torch.stack((right, up, -look_at, eye), dim=2)
+    rig = repaint.MV_ADAPTER_RIG
+    torch.testing.assert_close(repaint.poses(rig).double(), expected, rtol=0, atol=1e-3)
+
+
+def test_mv_adapter_orthographic_projection_keeps_the_same_xy_at_every_depth():
+    points = torch.tensor([[-0.55, -0.5, 0], [-0.55, 0.5, 0], [0.55, 0, 0], [0, 0, 0.55]])
+    xy, depth = repaint.project(points, 0, 64, rig=repaint.MV_ADAPTER_RIG)
+    torch.testing.assert_close(xy, torch.tensor([[0, 0.5], [0, 0.5], [1, 0.5], [0.5, 0]]))
+    torch.testing.assert_close(depth, torch.tensor([1.3, 2.3, 1.8, 1.8]))
+
+
+def test_mv_adapter_frame_fits_a_box_with_a_largest_half_side_of_point_five():
+    positions, _, _, _ = cube()
+    positions = positions * torch.tensor([3, 1, 2]) + torch.tensor([2, -3, 1])
+    rig = repaint.MV_ADAPTER_RIG
+    world = repaint.to_world(positions, repaint.frame_for(positions, 0.32, rig))
+    low, high = world.amin(dim=0), world.amax(dim=0)
+    torch.testing.assert_close(low, -high)
+    assert float((high - low).max() / 2) == pytest.approx(0.5)
+    assert float(world.norm(dim=1).max()) > 0.5
+
+
+def test_mv_adapter_geometry_matches_the_silhouette_and_faces_the_cameras():
+    size = 64
+    positions, normals, faces, _ = cube()
+    rig = repaint.MV_ADAPTER_RIG
+    frame = repaint.frame_for(positions, 0, rig)
+    world = repaint.to_world(positions, frame)
+    # Reverse the vertex normals to exercise the correction for visible back faces.
+    rendered = repaint.geometry_views(positions, -normals, faces, frame, size, rig)
+    for view, ((mask, points, directions), pose) in enumerate(
+        zip(rendered, repaint.poses(rig), strict=True)
+    ):
+        xy, _ = repaint.project(world, view, size, rig)
+        assert mask.shape == (size, size) and mask.dtype == torch.bool
+        torch.testing.assert_close(mask, rasterise_mask(xy, faces, size))
+        assert mask.any() and (~mask).any()
+        assert points.shape == directions.shape == (int(mask.sum()), 3)
+        torch.testing.assert_close(directions, pose[:, 2].expand_as(directions))
+        torch.testing.assert_close(points @ pose[:, 2], torch.full_like(points[:, 0], 0.5))
+
+
+def test_mv_adapter_bakes_each_view_onto_its_box_face():
+    positions, normals, faces, uv = cube()
+    rig = repaint.MV_ADAPTER_RIG
+    frame = repaint.frame_for(positions, 0, rig)
+    colours = np.array(
+        [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255]],
+        dtype=np.uint8,
+    )
+    views = np.broadcast_to(colours[:, None, None, :], (6, 64, 64, 3)).copy()
+    baked, face_map, _ = repaint.bake(positions, normals, faces, uv, frame, views, 64, 64, rig)
+    chart = face_map[face_map >= 0] // 2
+    expected = torch.from_numpy(colours[[1, 3, 4, 5, 0, 2]]).float() / 255
+    assert set(chart.tolist()) == set(range(6))
+    assert (baked.weights > 0).all()
+    torch.testing.assert_close(baked.colours, expected[chart])
+
+
 def test_normals_match_the_silhouette_and_face_the_camera():
     size = 96
     positions, normals, faces, _ = cube()

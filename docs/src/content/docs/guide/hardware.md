@@ -219,6 +219,20 @@ A card of 16 GB runs it, a card of 12 GB does not. Half of the time is painting;
 repaint after the 3D worker starts takes about 19 s more, while the attention kernels are
 compiled. RAM peaks at 15.1 GiB.
 
+### The MV-Adapter repaint, 7 December 2026
+
+The same fox, colours only, without the projection of the picture
+([ADR 0054](../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)):
+
+| VRAM budget | Result | Peak | Time |
+| --- | --- | --- | --- |
+| None | done | 13.7 GiB | 49 s |
+| 14,000 MiB | done | 13.5 GiB | 48 s |
+| 13,500 MiB | out of memory | | |
+
+A card of 16 GB runs it, a card of 12 GB does not. 22 s of the time is painting, 18 s finding the
+picture's camera; reading the model takes 12 s more. RAM peaks at 15.7 GiB.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are

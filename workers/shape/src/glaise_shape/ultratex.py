@@ -46,6 +46,8 @@ from typing import Any
 
 import numpy as np
 
+from . import repaint
+
 # ─── The files ──────────────────────────────────────────────────────────────────────────────────
 
 REPO_ID = "Comfy-Org/UltraTex"
@@ -127,6 +129,8 @@ class _Lora:
 class Painter:
     """UltraTex in memory: read once, moved between RAM and the GPU, used for any number of jobs."""
 
+    rig = repaint.ULTRATEX_RIG
+
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.model: Any = None
@@ -149,6 +153,25 @@ class Painter:
         for name in (ALBEDO_LORA_FILE, MATERIAL_LORA_FILE, DISTILL_LORA_FILE):
             self.loras[name] = _pinned(_read_lora(self.folder / name, self.model))
         _hook_loras(self.model)
+
+    # ─── What a repaint asks of a painter (see `repaint_job.py`) ────────────────────────────────
+
+    def passes(self, materials: bool) -> tuple[Pass, ...]:
+        """The base colour, then the metalness and roughness when asked."""
+        return (ALBEDO, MATERIAL) if materials else (ALBEDO,)
+
+    def prepare(
+        self, positions: Any, normals: Any, faces: Any, frame: repaint.Frame, cut_out: Any
+    ) -> Views:
+        """The model's normals from the six sides, and the picture centred in a square."""
+        return Views(
+            repaint.render_normals(positions, normals, faces, frame),
+            repaint.reference(cut_out.convert("RGBA")),
+        )
+
+    def canvas(self, painted: np.ndarray) -> np.ndarray:
+        """The six painted views as UltraTex lays them out."""
+        return canvas(list(painted))
 
     def to(self, device: str) -> None:
         """Move the model and the autoencoder. The LoRAs stay in RAM (see `_hook_loras`)."""
