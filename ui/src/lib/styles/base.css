@@ -17,7 +17,9 @@ body {
   -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* clip, not hidden: a hidden body can still be scrolled by focus or scrollIntoView, which
+     shifted the whole page sideways when a panel overflowed. */
+  overflow: clip;
 }
 h1,
 h2,
