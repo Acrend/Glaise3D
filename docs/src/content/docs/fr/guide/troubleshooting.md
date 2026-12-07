@@ -111,11 +111,25 @@ ouvrez ce port. L'application n'est publiée que sur `127.0.0.1`.
 
 ## La première construction est longue
 
-Construire depuis les sources compile les extensions CUDA de TRELLIS.2 et de llama.cpp : environ
-vingt minutes la première fois. La construction de la démo prend quelques minutes. Les
-suivantes réutilisent le cache de Docker. Les premières tâches téléchargent aussi des modèles,
-jusqu'à environ 44 Go ; voyez l'[installation](installing.md). Les images publiées évitent la
-construction.
+Construire depuis les sources compile les extensions CUDA de TRELLIS.2 et de llama.cpp. La durée
+dépend de la mémoire de la machine, qui fixe combien de fichiers sont compilés à la fois ; voyez
+l'[installation](installing.md). Sur une machine de 8 Go et quatre processeurs, comptez environ
+une heure ; moins avec davantage de l'un ou de l'autre. La construction de la démo prend quelques
+minutes. Les suivantes réutilisent le cache de Docker. Les premières tâches téléchargent aussi des
+modèles, jusqu'à environ 44 Go. Les images publiées évitent la construction.
+
+## La construction manque de mémoire
+
+**Ce que vous voyez :** `task up:gpu` s'arrête sur `Killed`, `signal: killed`, `exit code 137` ou
+`out of memory`, ou la machine ne répond plus pendant la construction.
+
+**Pourquoi :** un compilateur prend jusqu'à environ 4 Go, et autre chose occupe une partie de la
+mémoire : d'autres programmes, ou une limite fixée dans Docker Desktop.
+
+**Que faire :** construisez comme si la machine avait moins de mémoire, ce qui compile moins de
+fichiers à la fois : `GLAISE_BUILD_MEMORY=8 task up:gpu`. Avec Docker Desktop, donnez plus de
+mémoire à Docker dans ses réglages. Sous 8 Go, démarrez plutôt les images publiées :
+`task up:release:gpu`.
 
 ## La bibliothèque du prototype n'est pas proposée à l'import
 

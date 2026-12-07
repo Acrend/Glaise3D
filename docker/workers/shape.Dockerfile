@@ -50,7 +50,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # One kernel per GPU architecture in each binary: 8.6 is the RTX 30 series, 8.9 the RTX 40 series,
 # 12.0 the RTX 50 series. Nothing here may depend on the machine that builds (no `-march=native`).
+# BUILD_JOBS is how many files the compiler works on at once (MAX_JOBS, read by PyTorch's builder
+# of extensions); each takes up to about 4 GB. scripts/build-images.sh sets it from the memory of
+# the machine; without it, one at a time, which fits a machine of 8 GB.
+ARG BUILD_JOBS=1
 ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;12.0" \
+    MAX_JOBS=$BUILD_JOBS \
     CUDA_HOME=/usr/local/cuda \
     PATH=/opt/build-venv/bin:$PATH
 
