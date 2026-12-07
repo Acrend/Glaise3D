@@ -1,3 +1,4 @@
+import type { ModelDescriptor } from '../api/types';
 import { language, t } from '../state/language.svelte';
 
 export const fileLabels = {
@@ -21,10 +22,24 @@ const roleLabels = {
   judge: 'modelsStageJudge',
   rig: 'modelsStageRig',
   animation: 'modelsStageAnimation',
+  repaint: 'modelsStageRepaint',
   cutout: 'modelsStageCutout',
   rasteriser: 'modelsStageRasteriser',
   assembly: 'taskAssemblyMerge'
 } as const;
+
+/**
+ * Whether the Models window may ask for the user's agreement before downloading `model` (it does
+ * so when the licence forbids commercial use): when it is one choice among several for its role,
+ * or when it is the repaint model, which no job can ask to fetch, so the window is the only
+ * place to agree.
+ */
+export function consentBeforeDownload(
+  model: ModelDescriptor,
+  choices: ReadonlySet<string> | undefined
+): boolean {
+  return model.role === 'repaint' || (!!choices?.has(model.id) && choices.size > 1);
+}
 
 export function roleTitle(role: string) {
   return Object.hasOwn(roleLabels, role) ? t(roleLabels[role as keyof typeof roleLabels]) : role;

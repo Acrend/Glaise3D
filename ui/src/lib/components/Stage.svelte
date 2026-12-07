@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { EXPORT_TASK, REVIEW_TASKS } from '../jobs/params';
+  import { EXPORT_TASK, REPAINT_TASK, REVIEW_TASKS } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
@@ -140,7 +140,9 @@
       <span class="stage-title" {title}>{title}</span>
     </div>
     <div class="stage-state" aria-live="polite">
-      {#if reviewing || job.task === EXPORT_TASK}<span>{taskLabel(job.task)}</span>{/if}
+      {#if reviewing || job.task === EXPORT_TASK || job.task === REPAINT_TASK}<span>
+          {taskLabel(job.task)}
+        </span>{/if}
       <StateBadge {job} />
     </div>
   {/if}

@@ -13,7 +13,9 @@
 #   (last)       what runs: the environment, and the small C compiler Triton asks for
 #
 # Everything in the image is under a licence that allows commercial use and redistribution
-# (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel: MIT). TRELLIS.2's own export step needs
+# (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel, UltraTex's code: MIT). The weights UltraTex
+# runs on forbid commercial use: they are not in the image, and are downloaded only when the user
+# accepts their licence in the Models window (ADR 0049). TRELLIS.2's own export step needs
 # nvdiffrast, which does not; the worker bakes textures with its own rasteriser instead, and
 # o-voxel is installed without that step (ADR 0017).
 #
@@ -115,6 +117,14 @@ RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF;
       || exit 1; \
     done
 
+# UltraTex's code (MIT), for the repaint (ADR 0049): its FLUX.2 model, autoencoder, token layout
+# and sparse attention are imported from its package, which has no installer and is copied as it
+# is. Its training and inference scripts are left out: the worker has its own inference.
+ARG ULTRATEX_REF=a726678f3f3631fe2c5e3d1fb4597114784c7a8b
+RUN git init --quiet /ext/UltraTex && cd /ext/UltraTex \
+ && git fetch --quiet --depth 1 https://github.com/yiboz2001/UltraTex.git "$ULTRATEX_REF" \
+ && git checkout --quiet FETCH_HEAD \
+ && mkdir -p /code/ultratex && cp -r /ext/UltraTex/ultratex /ext/UltraTex/LICENSE /code/ultratex/
 # nvdiffrast, only when the person who builds asks for it (ADR 0039). Its wheel goes to a folder
 # of its own, empty otherwise, so that asking for it compiles nothing above again. The pinned
 # commit is release 0.4.0, the one the prototype ran: it compiles its CUDA code when the wheel
@@ -169,9 +179,11 @@ RUN --mount=type=bind,from=extensions,source=/wheels-optional,target=/wheels-opt
         uv pip install --python /opt/venv/bin/python --no-deps "$wheel" || exit 1; \
       fi; \
     done
-# The code of Pixal3D and NAF is imported from these folders (PYTHONPATH and NAF_DIR below).
+# The code of Pixal3D, NAF and UltraTex is imported from these folders (PYTHONPATH and NAF_DIR
+# below).
 RUN --mount=type=bind,from=extensions,source=/code,target=/code \
-    cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf
+    cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf \
+ && cp -r /code/ultratex /opt/ultratex
 
 # ── What runs ───────────────────────────────────────────────────────────────
 FROM python:3.12.16-slim-trixie
@@ -188,6 +200,7 @@ RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build /opt/pixal3d /opt/pixal3d
 COPY --from=build /opt/naf /opt/naf
+COPY --from=build /opt/ultratex /opt/ultratex
 # TRELLIS.2 reads its attention backend from the environment when it is imported: `sdpa` is
 # PyTorch's own attention, so neither xformers nor flash-attn is installed (see attention.py in
 # the worker). FlexGEMM and Triton keep small caches of tuned and compiled kernels: they go to
@@ -201,7 +214,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \
     ATTN_BACKEND=sdpa \
-    PYTHONPATH=/opt/pixal3d \
+    PYTHONPATH=/opt/pixal3d:/opt/ultratex \
     NAF_DIR=/opt/naf \
     TORCH_HOME=/models/torch \
     SPARSE_CONV_BACKEND=flex_gemm \

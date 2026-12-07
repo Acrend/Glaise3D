@@ -421,6 +421,7 @@ const fr: Messages = {
   modelsStageJudge: 'Contrôle qualité',
   modelsStageRig: 'Squelette',
   modelsStageAnimation: 'Animation',
+  modelsStageRepaint: 'Repeinture',
   modelsStageCutout: 'Détourage',
   modelsStageRasteriser: 'Rasteriseur',
   modelField: 'Modèle',
@@ -632,6 +633,13 @@ const fr: Messages = {
     'Reconstruit le fichier à partir de la même génération, avec un autre réglage d’export.',
   exportAgain: 'Exporter à nouveau',
   noWorkerForExport: 'Aucun worker ne propose l’export de modèles 3D pour le moment.',
+  repaintTitle: 'Repeindre avec UltraTex',
+  repaintHint: 'Peint de nouveau chaque face du modèle d’après son image et garde sa forme.',
+  repaintMaterials: 'Métal et rugosité aussi',
+  repaintAsk: 'Repeindre',
+  noWorkerForRepaint: 'Aucun worker ne propose la repeinture pour le moment.',
+  repaintMissing:
+    '{model} n’est pas encore sur cet ordinateur. Ce qu’il produit ne peut pas servir à un usage commercial : tu l’acceptes en le téléchargeant.',
   modelReady: 'Modèle 3D prêt',
   chainTitle: 'Ensuite',
   chainSummary: 'Ensuite : {steps}',
@@ -745,6 +753,10 @@ const fr: Messages = {
   metaTries: 'Essais',
   metaClipLength: 'Durée du clip',
   metaLoop: 'Boucle',
+  metaCoverage: 'Surface peinte',
+  metaPictureFit: 'Fidélité à l’image',
+  metaAzimuth: 'Angle de la caméra',
+  metaMaterials: 'Métal et rugosité peints',
   yes: 'Oui',
   no: 'Non',
 
@@ -827,6 +839,11 @@ const fr: Messages = {
   termsUnimateSharing:
     'Les poids peuvent être partagés à des fins non commerciales, en citant leurs auteurs et la licence ; le code est sous MIT.',
   termsUnimateLift: 'Animer le rig à la main ou avec un outil libre : le rig, lui, reste libre.',
+  termsUltratexRule:
+    'UltraTex repose sur FLUX.2 klein base 9B, dont la licence (FLUX Non-Commercial License) n’autorise que l’usage non commercial du modèle et de ce qu’il produit ; le code d’UltraTex est sous MIT.',
+  termsUltratexNoSale: 'Ne pas mettre cette peinture dans un produit vendu',
+  termsUltratexLift:
+    'Garder la version du modèle qui n’a pas été repeinte : seule la version repeinte porte cette restriction.',
   termsNvdiffrastRule:
     'Le logiciel ne peut servir que « pour la recherche ou l’évaluation, sans gain monétaire direct ou indirect » (art. 3.3). Le texte parle du logiciel, pas des fichiers produits : fabriquer avec lui un asset destiné à la vente sort du cadre.',
   termsNvdiffrastNoSale:
@@ -920,12 +937,15 @@ const fr: Messages = {
   historyNoFileName: 'Fichier sans nom',
   historyExported: 'Exporté à nouveau, réglage {preset}',
   historyExportedPlain: 'Exporté à nouveau',
+  historyRepainted: 'Repeint d’après son image',
+  variantRepainted: 'Repeint',
 
   // Tasks
   taskImageGenerate: 'Image',
   taskImageImport: 'Image importée',
   taskShapeGenerate: 'Modèle 3D',
   taskShapeExport: 'Export du modèle 3D',
+  taskShapeRepaint: 'Repeinture',
   taskImageReview: 'Relecture de l’image',
   taskModelReview: 'Relecture du modèle 3D',
   taskRigGenerate: 'Rig',

@@ -413,7 +413,7 @@ pub(super) fn write_vase(
     Ok((artefact, views, metadata))
 }
 
-const VIEWS_FILE: &str = "views.svg";
+pub(super) const VIEWS_FILE: &str = "views.svg";
 /// The views of the real board, in its order: six with the colours, then the same six in clay.
 const VIEW_NAMES: [&str; 6] =
     ["front", "side", "back", "other side", "front, from above", "back, from above"];
@@ -422,7 +422,7 @@ const VIEW_TILE: usize = 256;
 /// A stand-in for the board of views the real worker draws: the same layout (three columns,
 /// the coloured views then the clay ones, each with its name), with one drawn outline of a
 /// vase in every view. It is not a picture of the mesh.
-fn views_svg(colour: [f32; 3]) -> String {
+pub(super) fn views_svg(colour: [f32; 3]) -> String {
     let [r, g, b] = colour.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
     let coloured = format!("#{r:02x}{g:02x}{b:02x}");
     let (width, height) = (3 * VIEW_TILE, 4 * VIEW_TILE);
@@ -649,7 +649,7 @@ pub fn schema() -> Value {
 }
 
 /// A vase standing on `y = 0`, 12 to 16 sides, closed at the bottom and open at the top.
-fn vase(seed: u64) -> Mesh {
+pub(super) fn vase(seed: u64) -> Mesh {
     let mut rng = Rng::new(seed);
     let sides = 12 + rng.below(5);
     let belly = 0.55 + 0.2 * rng.unit();

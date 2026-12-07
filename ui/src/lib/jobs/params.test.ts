@@ -15,6 +15,7 @@ import {
   isOpenForRig,
   otherPreset,
   parseSeed,
+  repaintParams,
   reviewLanguage,
   rigParams,
   shapeParams
@@ -221,5 +222,19 @@ describe('isHeavyForRig', () => {
   it('is false when the count is unknown', () => {
     expect(isHeavyForRig(undefined)).toBe(false);
     expect(isHeavyForRig('many')).toBe(false);
+  });
+});
+
+describe('repaintParams', () => {
+  it('names the model before the picture, so the version descends from the model', () => {
+    const params = repaintParams('jobs/m/model.glb', 'jobs/p/image.png', false);
+    expect(params).toEqual({
+      source_model: 'jobs/m/model.glb',
+      source_picture: 'jobs/p/image.png',
+      materials: false
+    });
+    expect(Object.keys(params).indexOf('source_model')).toBeLessThan(
+      Object.keys(params).indexOf('source_picture')
+    );
   });
 });

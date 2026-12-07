@@ -22,6 +22,7 @@ import {
   EXPORT_TASK,
   IMPORT_TASK,
   MODEL_REVIEW_TASK,
+  REPAINT_TASK,
   REVIEW_TASKS,
   RIG_TASK,
   SHAPE_TASK,
@@ -51,6 +52,7 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'assembly.merge': 'taskAssemblyMerge',
   'shape.generate': 'taskShapeGenerate',
   'shape.export': 'taskShapeExport',
+  'shape.repaint': 'taskShapeRepaint',
   'image.review': 'taskImageReview',
   'model.review': 'taskModelReview',
   'rig.generate': 'taskRigGenerate',
@@ -169,6 +171,7 @@ export function variantLabel(job: Job): string | null {
   }
   const preset = presetName(job);
   if (job.task === EXPORT_TASK) return preset ? t('variantPreset', { preset }) : null;
+  if (job.task === REPAINT_TASK) return t('variantRepainted');
   if (job.task !== SHAPE_TASK) return null;
   const { resolution } = job.params as { resolution?: unknown };
   if (typeof resolution !== 'number') return preset ? t('variantPreset', { preset }) : null;
@@ -196,6 +199,7 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
     const preset = presetName(job);
     return preset ? t('historyExported', { preset }) : t('historyExportedPlain');
   }
+  if (job.task === REPAINT_TASK) return t('historyRepainted');
   if (job.task === RIG_TASK) {
     // Named like the model it was made from, when that model is among the loaded jobs.
     const model = modelJobAt(job.params.source_model ?? job.params.model, jobs);

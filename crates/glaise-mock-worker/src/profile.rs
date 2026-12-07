@@ -7,7 +7,7 @@ use glaise_protocol::worker::{
 };
 use serde_json::json;
 
-use crate::tasks::{animation, assembly, image, redraw, review, rig, shape};
+use crate::tasks::{animation, assembly, image, redraw, repaint, review, rig, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -119,6 +119,12 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     shape::MODEL,
                     shape::export_schema(),
                 ),
+                gpu_task(
+                    repaint::TASK,
+                    "Paint a 3D model again from its picture",
+                    repaint::MODEL,
+                    repaint::schema(),
+                ),
             ],
             shape_models(),
         ),
@@ -191,7 +197,12 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
         .map(|model| model.id.clone())
         .collect();
     if task_models.len() > 1 {
-        for task in &mut tasks {
+        // Only the tasks run by one of those models offer the choice: the shape worker's repaint
+        // runs with UltraTex, never with a shape engine.
+        let chooses = |task: &TaskDescriptor| {
+            task.model.as_ref().is_some_and(|model| task_models.contains(model))
+        };
+        for task in tasks.iter_mut().filter(|task| chooses(task)) {
             task.models = task_models.clone();
             task.params_schema["properties"]["model"] = json!({
                 "type": "string",
@@ -372,6 +383,7 @@ fn shape_models() -> Vec<ModelDescriptor> {
                 commercial_use: CommercialUse::Forbidden,
             },
         ),
+        repaint_model(),
     ]
 }
 
@@ -481,6 +493,36 @@ fn rig_models() -> Vec<ModelDescriptor> {
     ]
 }
 
+/// UltraTex, as the real shape worker declares it (ADR 0049): a pair of LoRAs on FLUX.2 klein
+/// base 9B, so the licence of FLUX.2 klein forbids commercial use.
+fn repaint_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: repaint::MODEL.into(),
+        title: "UltraTex (simulated)".into(),
+        role: Some("repaint".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some(
+            "Paints a finished model again from its picture, on every side. Built on FLUX.2 klein base 9B, whose licence forbids commercial use."
+                .into(),
+        ),
+        licence: Licence {
+            name: "FLUX Non-Commercial License, with UltraTex under MIT".into(),
+            url: Some(
+                "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B/blob/main/LICENSE.md"
+                    .into(),
+            ),
+            commercial_use: CommercialUse::Forbidden,
+        },
+        memory: MemoryNeed { vram_mb: 14_000, ram_mb: 16_000 },
+        parked_ram_mb: 14_000,
+        reduced_memory: None,
+        needs: Vec::new(),
+        download_mb: Some(12_124),
+        access_url: None,
+    }
+}
+
 fn animation_model() -> ModelDescriptor {
     ModelDescriptor {
         id: animation::MODEL.into(),
@@ -531,6 +573,19 @@ mod tests {
     #[test]
     fn flux2_klein_downloads_what_the_real_worker_declares() {
         assert_eq!(model(ProfileKind::Image, "flux-2-klein-4b").download_mb, Some(15_240));
+    }
+
+    #[test]
+    fn the_repaint_offers_ultratex_only_and_the_shape_tasks_their_engines() {
+        let manifest = Profile::new(ProfileKind::Shape).manifest;
+        for task in &manifest.tasks {
+            if task.name == repaint::TASK {
+                assert!(task.models.is_empty(), "the repaint has one model");
+                assert!(task.params_schema["properties"].get("model").is_none());
+            } else {
+                assert!(task.models.contains(&shape::MODEL.to_string()), "{}", task.name);
+            }
+        }
     }
 
     #[test]

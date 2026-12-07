@@ -141,6 +141,7 @@ def reproject(
     simplify: Simplify | None = None,
     size: int = PROJECTION_SIZE,
     fit_size: int = FIT_SIZE,
+    known: Fit | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     """The base colour of every covered texel after the projection, and the facts of it.
 
@@ -149,6 +150,8 @@ def reproject(
     baked colour of each covered texel ([N, 3]), and `picture` the cut-out source picture (a
     Pillow image). `simplify` makes the lighter copy a dense mesh is fitted on (see
     `camera.fit_camera`); the two sizes are those of the drawings, smaller only in the tests.
+    `known` is the camera of the picture when the caller has already found it (a repaint does,
+    on the same mesh): the search, which takes seconds on a dense mesh, is not run again.
     On any failure the baked colours come back unchanged.
     """
     try:
@@ -162,6 +165,7 @@ def reproject(
             simplify,
             size,
             fit_size,
+            known,
         )
     except Exception:  # a failed projection must not lose the export
         log.exception("the source picture could not be projected onto the texture")
@@ -183,6 +187,7 @@ def _reproject(
     simplify: Simplify | None,
     size: int,
     fit_size: int,
+    known: Fit | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     import torch
 
@@ -203,7 +208,10 @@ def _reproject(
     rgba = picture_tensor(picture, device)
 
     with torch.no_grad():
-        primary = fit_and_project(surface, rgba, texels, STARTS, simplify, size, fit_size)
+        if known is None:
+            primary = fit_and_project(surface, rgba, texels, STARTS, simplify, size, fit_size)
+        else:
+            primary = _view(surface, known, rgba, texels, size)
         facts: dict[str, Any] = {
             "accepted": False,
             "iou": primary.iou,
@@ -279,7 +287,11 @@ def fit_and_project(
     fit_size: int = FIT_SIZE,
 ) -> View:
     """Find the camera of one picture, then the colour and weight it gives each texel."""
-    fit = fit_camera(surface, rgba, starts, simplify, fit_size)
+    return _view(surface, fit_camera(surface, rgba, starts, simplify, fit_size), rgba, texels, size)
+
+
+def _view(surface: Surface, fit: Fit, rgba: Any, texels: Texels, size: int) -> View:
+    """What the picture gives the texels from a camera already found."""
     colours, weights = project(surface, fit, rgba, texels, size)
     return View(
         colours=colours,

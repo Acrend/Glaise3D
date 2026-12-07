@@ -139,7 +139,14 @@ Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** ope
 form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**
 builds the file again from the same generation with another export setting. While the 3D worker
 runs, the same settings give the same file, so two exports differ only by what the changed setting
-changes; after the worker restarts, the file and its triangle count may change. The viewer turns
+changes; after the worker restarts, the file and its triangle count may change. **Repaint with
+UltraTex** paints the model again from its picture, on every side: a new version with the same
+shape and new textures, the colours and, unless **Metal and roughness too** is off, the
+metalness and roughness. The back and the sides come out as sharp as the front, where the 3D
+model guessed them. UltraTex forbids commercial use: its card says so, and asks to download it
+from the **Models** window, where its licence is accepted first. The new version's **Facts** give
+how well the picture fitted the model and the share of the texture the six painted views cover.
+The viewer turns
 with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
 model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor
 grid and the skeleton.

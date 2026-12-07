@@ -228,3 +228,40 @@ describe('shapeCleaningFacts', () => {
     expect(factText('open_edge_count', 0, 'en')).toBe('0');
   });
 });
+
+describe('the facts of a repaint', () => {
+  const metadata = {
+    seed: 5,
+    source_model: 'jobs/m/model.glb',
+    source_picture: 'jobs/p/image.png',
+    materials: true,
+    azimuth_degrees: 12.5,
+    picture_iou: 0.934,
+    coverage: 0.97,
+    texture_size: 2048,
+    face_count: 60000,
+    reprojection: { accepted: true }
+  };
+
+  it('leaves out the paths and keeps the rest, each with a word', () => {
+    const keys = shownFacts(metadata, 'shape.repaint').map(([key]) => key);
+    expect(keys).toEqual([
+      'seed',
+      'materials',
+      'azimuth_degrees',
+      'picture_iou',
+      'coverage',
+      'texture_size',
+      'face_count',
+      'reprojection'
+    ]);
+    for (const key of keys) expect(FACT_LABELS[key], key).toBeDefined();
+  });
+
+  it('shows the shares as percentages and the angle in degrees', () => {
+    expect(factText('coverage', 0.97, 'en')).toBe('97%');
+    expect(factText('picture_iou', 0.934, 'en')).toBe('93%');
+    expect(factText('azimuth_degrees', 12.5, 'en')).toMatch(/^12\.5\s?°$/);
+    expect(factText('texture_size', 2048, 'en')).toBe('2,048');
+  });
+});

@@ -386,7 +386,7 @@ impl Shared {
             .ok_or_else(|| internal("loading job has no model".into()))?;
         let has_files =
             self.profile.model(Some(&model)).is_some_and(|model| model.download_mb.is_some());
-        if has_files && model != crate::tasks::animation::MODEL {
+        if has_files && !files::starts_absent(&model) {
             files::set_complete(&self.data_dir, &model, true)
                 .map_err(|error| internal(format!("cannot record model files: {error}")))?;
         }

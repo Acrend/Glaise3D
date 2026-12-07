@@ -12,6 +12,8 @@ export const SHAPE_TASK = 'shape.generate';
 /** Not started with parameters: the interface sends the file itself (see `api.importImage`). */
 export const IMPORT_TASK = 'image.import';
 export const EXPORT_TASK = 'shape.export';
+/** Paints a finished 3D model again from its picture: a new version of the model. */
+export const REPAINT_TASK = 'shape.repaint';
 /** A vision model looks at a picture and marks it, criterion by criterion. */
 export const REVIEW_TASK = 'image.review';
 export const MODEL_REVIEW_TASK = 'model.review';
@@ -31,7 +33,12 @@ export const IMAGE_TASKS: readonly string[] = [
   IMAGE_PIECE_TASK,
   IMAGE_VIEW_TASK
 ];
-export const MODEL_TASKS: readonly string[] = [SHAPE_TASK, EXPORT_TASK, ASSEMBLY_MERGE_TASK];
+export const MODEL_TASKS: readonly string[] = [
+  SHAPE_TASK,
+  EXPORT_TASK,
+  REPAINT_TASK,
+  ASSEMBLY_MERGE_TASK
+];
 
 /** Image sizes offered to the user, as width and height in pixels. */
 export const IMAGE_SIZES = {
@@ -147,6 +154,19 @@ export function otherPreset(used: unknown): Preset {
 /** `latent` is the `path` of the latent artefact a generation kept; see `latentOf`. */
 export function exportParams(latent: string, preset: Preset): Record<string, unknown> {
   return { latent, preset };
+}
+
+/**
+ * `model` is the `path` of the model artefact to paint again and `picture` the path of the
+ * picture it was made from. The model comes first among the files a job names: the new version
+ * descends from the model, not from the picture.
+ */
+export function repaintParams(
+  model: string,
+  picture: string,
+  materials: boolean
+): Record<string, unknown> {
+  return { source_model: model, source_picture: picture, materials };
 }
 
 /** Picture formats the control plane accepts, as media types and as file extensions. */

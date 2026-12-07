@@ -342,3 +342,29 @@ describe('freerModels', () => {
     expect(freerModels(model('plain', 'forbidden'), offered)).toEqual([]);
   });
 });
+
+describe('lineLicence of a repainted model', () => {
+  it('is forbidden through UltraTex, for the repaint and for the rig made from it', () => {
+    const shape = worker('shape', 'shape.generate', model('trellis', 'conditional'));
+    shape.manifest?.tasks.push({
+      name: 'shape.repaint',
+      title: 'shape.repaint',
+      lane: 'gpu',
+      model: 'ultratex',
+      params_schema: {}
+    });
+    shape.manifest?.models.push(model('ultratex', 'forbidden'));
+    const generated = job('generated', 'shape', 'shape.generate');
+    const repainted = job('repainted', 'shape', 'shape.repaint', 'generated');
+    const rigged = job('rigged', 'rig', 'rig.generate', 'repainted');
+    const chain = [generated, repainted, rigged];
+    const available = [shape, workers[1]];
+    expect(lineLicence(generated, chain, available)?.use).toBe('conditional');
+    for (const result of [repainted, rigged]) {
+      const answer = lineLicence(result, chain, available);
+      expect(answer?.use).toBe('forbidden');
+      expect(answer?.model.id).toBe('ultratex');
+      expect(answer?.from).toBe(repainted);
+    }
+  });
+});

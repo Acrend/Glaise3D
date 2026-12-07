@@ -203,6 +203,22 @@ another session than the one above: compare within a row.
 - Two runs of the same export differ by up to 5 s: the game export of the knight took 14.0 and
   19.0 s with the own rasteriser.
 
+### The UltraTex repaint, 7 December 2026
+
+A repaint of the fox of the night bench (496,165 triangles, 4096 textures), both passes and the
+projection of the picture, on the RTX 5090 with PyTorch capped as on a smaller card
+([ADR 0049](../decisions/0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md)):
+
+| VRAM budget | Result | Peak | Time |
+| --- | --- | --- | --- |
+| None | done | 13.4 GiB | 61 s |
+| 14,000 MiB | done | 13.4 GiB | 65 s |
+| 13,500 MiB | out of memory | | |
+
+A card of 16 GB runs it, a card of 12 GB does not. Half of the time is painting; the first
+repaint after the 3D worker starts takes about 19 s more, while the attention kernels are
+compiled. RAM peaks at 15.1 GiB.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are
