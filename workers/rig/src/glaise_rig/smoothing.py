@@ -104,6 +104,10 @@ def smooth_weights(
             start = binary_start + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
             stride = view.get("byteStride") or dtype.itemsize * columns
             block = values_of_accessor[:, :columns]
+            # A skeleton with fewer bones than the accessor has columns keeps fewer influences:
+            # the missing ones are zeros, or each vertex would run into the start of the next.
+            if block.shape[1] < columns:
+                block = np.pad(block, ((0, 0), (0, columns - block.shape[1])))
             if name == "WEIGHTS_0" and dtype.kind in "ui":
                 block = np.round(block * np.iinfo(dtype).max)
             raw = np.ascontiguousarray(block.astype(dtype)).tobytes()
