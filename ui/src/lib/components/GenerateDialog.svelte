@@ -208,7 +208,7 @@
     </button>
   </div>
 
-  <div class="gen-body">
+  <div class="gen-body" class:no-3d={!settings.model}>
     <div class="seg" id="source-seg" role="group" aria-label={t('sourceLabel')}>
       <button
         type="button"
