@@ -16,6 +16,7 @@
   import Icon from './Icon.svelte';
   import MakeModel from './MakeModel.svelte';
   import PiecesCard from './PiecesCard.svelte';
+  import RepaintCard from './RepaintCard.svelte';
   import PictureActions from './PictureActions.svelte';
   import ReviewAction from './ReviewAction.svelte';
   import RigCard from './RigCard.svelte';
@@ -84,6 +85,7 @@
       {#if tab === 'model' && line.model}
         {#key line.model.id}
           <ExportAgain job={line.model} />
+          {#if image}<RepaintCard job={line.model} picture={image.path} />{/if}
           <div class="edit-actions"><ReviewAction job={line.model} model /></div>
           <RigCard job={line.model} />
         {/key}

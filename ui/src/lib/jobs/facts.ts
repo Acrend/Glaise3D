@@ -13,7 +13,8 @@ const LINEAGE_FACTS: readonly string[] = [
   'source_image',
   'source_latent',
   'source_model',
-  'source_rig'
+  'source_rig',
+  'source_picture'
 ];
 
 /**
@@ -77,7 +78,11 @@ export const FACT_LABELS: Readonly<Record<string, MessageKey>> = {
   smoothing_passes: 'metaSmoothingPasses',
   tries: 'metaTries',
   duration_s: 'metaClipLength',
-  loop: 'metaLoop'
+  loop: 'metaLoop',
+  materials: 'metaMaterials',
+  coverage: 'metaCoverage',
+  picture_iou: 'metaPictureFit',
+  azimuth_degrees: 'metaAzimuth'
 };
 
 const LOCALIZED_NUMBER_FACTS: readonly string[] = [
@@ -95,10 +100,10 @@ const LOCALIZED_NUMBER_FACTS: readonly string[] = [
 ];
 
 /** Angles in degrees. */
-const DEGREE_FACTS: readonly string[] = ['yaw_degrees'];
+const DEGREE_FACTS: readonly string[] = ['yaw_degrees', 'azimuth_degrees'];
 
 /** Fractions from 0 to 1, shown as percentages. */
-const FRACTION_FACTS: readonly string[] = ['uv_coverage'];
+const FRACTION_FACTS: readonly string[] = ['uv_coverage', 'coverage', 'picture_iou'];
 
 const SHAPE_SETTING_KEYS = [
   'texture_size',

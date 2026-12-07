@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { SECONDARY_PARAMETERS, roleOptions, workerTasks } from '../models/choices';
   import { distinctDiskMb } from '../models/disk';
-  import { diskSize, roleTitle } from '../models/presentation';
+  import { consentBeforeDownload, diskSize, roleTitle } from '../models/presentation';
   import { catalogue, resolveWorkflows } from '../models/workflows';
   import { choices } from '../state/choices.svelte';
   import { language, t } from '../state/language.svelte';
@@ -17,6 +17,7 @@
     'image',
     'shape',
     ...SECONDARY_PARAMETERS.map(({ name }) => name),
+    'repaint',
     'judge',
     'rig',
     'animation'
@@ -109,7 +110,7 @@
                   worker={entry.worker}
                   chooseRole={ids?.has(entry.model.id) ? role : undefined}
                   active={current[role] === entry.model.id}
-                  consentOnDownload={!!ids?.has(entry.model.id) && ids.size > 1}
+                  consentOnDownload={consentBeforeDownload(entry.model, ids)}
                 >
                   {#if variants.length}
                     <details
@@ -134,7 +135,7 @@
                               compact
                               chooseRole={ids?.has(model.id) ? role : undefined}
                               active={current[role] === model.id}
-                              consentOnDownload={!!ids?.has(model.id) && ids.size > 1}
+                              consentOnDownload={consentBeforeDownload(model, ids)}
                             />
                           </li>
                         {/each}

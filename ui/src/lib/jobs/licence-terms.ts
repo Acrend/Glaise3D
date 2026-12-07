@@ -91,6 +91,12 @@ export const LICENCE_TERMS: Readonly<Record<string, LicenceTerms>> = {
     lift: 'termsUnimateLift',
     read: '2026-12-07'
   },
+  ultratex: {
+    rule: 'termsUltratexRule',
+    duties: ['termsUltratexNoSale'],
+    lift: 'termsUltratexLift',
+    read: '2026-12-07'
+  },
   // The judges were not read: what matters is that they write nothing into the files.
   'qwen3.5-9b': { rule: 'termsJudgeRule', duties: [], sharing: 'termsFreeSharing' },
   'qwen3.8-27b': { rule: 'termsJudgeRule', duties: [], sharing: 'termsFreeSharing' },

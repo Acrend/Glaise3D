@@ -9,6 +9,7 @@ import {
   IMAGE_TASK,
   IMPORT_TASK,
   MODEL_REVIEW_TASK,
+  REPAINT_TASK,
   REVIEW_TASK,
   RIG_TASK,
   SHAPE_TASK
@@ -123,4 +124,22 @@ it('keeps a character set and the assembled model on the correct tabs', () => {
   expect(stageLine(merged, creation).rigs).toEqual([skeleton]);
   expect(stageLine(front, creation).jobForTab('model')).toBe(merged);
   expect(tabOf(merged)).toBe('model');
+});
+
+it('lists a repaint among the versions of its model, and builds rigs on it', () => {
+  const picture = job('20', IMAGE_TASK, undefined, 'image');
+  const shape = job('21', SHAPE_TASK, picture, 'model');
+  const exported = job('22', EXPORT_TASK, shape, 'model');
+  const repainted = job('23', REPAINT_TASK, exported, 'model');
+  const skeleton = job('24', RIG_TASK, repainted, 'rig');
+  const creation = [picture, shape, exported, repainted, skeleton];
+  expect(tabOf(repainted)).toBe('model');
+  expect(stageLine(repainted, creation).model).toBe(repainted);
+  expect(stageLine(repainted, creation).versions).toEqual([shape, exported, repainted]);
+  expect(stageLine(exported, creation).versions).toEqual([shape, exported, repainted]);
+  expect(stageLine(repainted, creation).models).toEqual([shape, exported, repainted]);
+  expect(stageLine(skeleton, creation).rigs).toEqual([skeleton]);
+  expect(stageLine(skeleton, creation).jobForTab('model')).toBe(repainted);
+  // The newest model of a creation is its repaint.
+  expect(stageLine(picture, creation).jobForTab('model')).toBe(repainted);
 });

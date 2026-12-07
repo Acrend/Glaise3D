@@ -415,6 +415,7 @@ export const en = {
   modelsStageJudge: 'Quality control',
   modelsStageRig: 'Rig',
   modelsStageAnimation: 'Animation',
+  modelsStageRepaint: 'Repaint',
   modelsStageCutout: 'Background removal',
   modelsStageRasteriser: 'Rasteriser',
   modelField: 'Model',
@@ -623,6 +624,13 @@ export const en = {
   exportAgainHint: 'Builds the file again from the same generation, with another export setting.',
   exportAgain: 'Export again',
   noWorkerForExport: 'No worker offers the export of 3D models right now.',
+  repaintTitle: 'Repaint with UltraTex',
+  repaintHint: 'Paints every side of the model again from its picture and keeps its shape.',
+  repaintMaterials: 'Metal and roughness too',
+  repaintAsk: 'Repaint',
+  noWorkerForRepaint: 'No worker offers repainting right now.',
+  repaintMissing:
+    '{model} is not on this computer yet. What it makes cannot be used commercially: you accept that when you download it.',
   modelReady: '3D model ready',
   chainTitle: 'Then',
   chainSummary: 'Then: {steps}',
@@ -738,6 +746,10 @@ export const en = {
   metaTries: 'Tries',
   metaClipLength: 'Clip length',
   metaLoop: 'Loop',
+  metaCoverage: 'Surface painted',
+  metaPictureFit: 'Fit to the picture',
+  metaAzimuth: 'Camera angle',
+  metaMaterials: 'Metal and roughness painted',
   yes: 'Yes',
   no: 'No',
 
@@ -819,6 +831,11 @@ export const en = {
   termsUnimateSharing:
     'The weights may be shared for non-commercial purposes, crediting their authors and the licence; the code is MIT.',
   termsUnimateLift: 'Animate the rig by hand or with a free tool: the rig itself stays free.',
+  termsUltratexRule:
+    'UltraTex is built on FLUX.2 klein base 9B, whose licence (FLUX Non-Commercial License) allows non-commercial use of the model and of what it makes; the UltraTex code is MIT.',
+  termsUltratexNoSale: 'Do not put this painting in a product that is sold',
+  termsUltratexLift:
+    'Keep the version of the model that was not repainted: only the repainted one carries this restriction.',
   termsNvdiffrastRule:
     'The software may serve “for research or evaluation, without direct or indirect monetary gain” only (art. 3.3). The text speaks of the software, not of the files it makes: making with it an asset meant for sale is outside its scope.',
   termsNvdiffrastNoSale:
@@ -909,12 +926,15 @@ export const en = {
   historyNoFileName: 'Unnamed file',
   historyExported: 'Exported again, {preset} setting',
   historyExportedPlain: 'Exported again',
+  historyRepainted: 'Painted again from its picture',
+  variantRepainted: 'Repainted',
 
   // Tasks
   taskImageGenerate: 'Image',
   taskImageImport: 'Imported picture',
   taskShapeGenerate: '3D model',
   taskShapeExport: '3D model export',
+  taskShapeRepaint: 'Repaint',
   taskImageReview: 'Picture review',
   taskModelReview: '3D model review',
   taskRigGenerate: 'Rig',
