@@ -195,6 +195,9 @@ class TrellisInt8Backend(TrellisBackend):
     def read_networks(self, models: Any, folders: Folders, names: dict[str, str]) -> dict[str, Any]:
         if folders.int8_flows is None:
             raise RuntimeError("The INT8 version of TRELLIS.2 needs its INT8 file.")
+
+        from .decoder_memory import limit_decoder_activations, use_chunked_projection
+
         networks = {}
         for name, where in names.items():
             if name in INT8_FLOWS:
@@ -203,6 +206,9 @@ class TrellisInt8Backend(TrellisBackend):
                 )
             elif name not in FLOWS_LEFT_OUT:
                 networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
+                if name in ("shape_slat_decoder", "tex_slat_decoder"):
+                    limit_decoder_activations(networks[name])
+                    use_chunked_projection(networks[name])
         return networks
 
 
