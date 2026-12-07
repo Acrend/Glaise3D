@@ -74,12 +74,14 @@ def test_the_int8_version_reads_its_flows_from_the_int8_file(monkeypatch, tmp_pa
         "sparse_structure_flow_model": "structure_model",
         "shape_slat_flow_model_512": "img2shape_512",
         "shape_slat_flow_model_1024": "img2shape",
+        "tex_slat_flow_model_512": "shape2txt",
         "tex_slat_flow_model_1024": "shape2txt",
         "shape_slat_decoder": "read shape_dec",
         "tex_slat_decoder": "read tex_dec",
         "sparse_structure_decoder": "read ss_dec",
     }
     assert {file for _, file, _ in built} == {tmp_path / "f.st"}
+    assert [prefix for _, _, prefix in built].count("shape2txt") == 1  # read once, used twice
     assert decoders == ["read shape_dec", "read tex_dec"]
     assert projections == decoders
     # The INT8 version downloads the configurations of the flows, not their BF16 weights.
@@ -87,6 +89,30 @@ def test_the_int8_version_reads_its_flows_from_the_int8_file(monkeypatch, tmp_pa
     flows = [name for name in trellis.files if "_flow_" in name]
     assert flows and all(name.endswith(".json") for name in flows)
     assert weights.INT8_REPOS[-1].files == (weights.INT8_FLOW_FILE,)
+
+
+@pytest.mark.parametrize(("resolution", "painted_at"), [(512, 1024), (1024, 1024)])
+def test_the_int8_version_paints_with_the_picture_read_at_1024(monkeypatch, resolution, painted_at):
+    readings = []
+
+    class Pipe:
+        def get_cond(self, pictures, size):
+            readings.append(size)
+            return f"read at {size}"
+
+        def sample_tex_slat(self, cond, flow, *args):
+            return cond
+
+    pipe = Pipe()
+
+    def run(self, pipe, picture, resolution, seed, on_step, geometry=None):
+        return pipe.sample_tex_slat(f"read at {resolution}", "texture flow"), None
+
+    monkeypatch.setattr(backend.TrellisBackend, "generate", run)
+    painted, _ = backend.TrellisInt8Backend().generate(pipe, "picture", resolution, 1, None)
+
+    assert painted == f"read at {painted_at}"
+    assert "sample_tex_slat" not in vars(pipe)  # the pipeline's own method again
 
 
 @pytest.mark.parametrize("dtype", ["float16", "bfloat16"])

@@ -61,8 +61,8 @@ REPOS = (
 
 # The INT8 ConvRot flows that Comfy-Org repackaged from TRELLIS.2 (MIT), read without ComfyUI
 # (ADR 0035): four of the five flows in 5.3 GB instead of 13 GB. The texture flow of the 512 grid
-# is not there, so this version starts at 1024. The configurations, the decoders and the image
-# encoder still come from the repositories above.
+# is not there: the one of 1024 paints that grid too, as in ComfyUI (ADR 0052). The
+# configurations, the decoders and the image encoder still come from the repositories above.
 INT8_FLOW_FILE = "diffusion_models/trellis_2_int8_convrot.safetensors"
 INT8_REPOS = (
     replace(
