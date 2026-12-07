@@ -188,6 +188,12 @@ test('a 3D model shows its six sides and is reviewed on them', async ({ page }, 
   await result.getByRole('button', { name: 'Lire la relecture' }).click();
   await expect(result.getByText('Cohérence sous tous les angles')).toBeVisible();
   await screenshot(page, testInfo, '29-model-review-3-french');
+  // The longer French tabs of the library keep its tools inside the column, so the page is not
+  // pushed sideways.
+  const overflow = await page
+    .locator('aside.library')
+    .evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+  expect(overflow, 'the library column must hold its content').toBeLessThanOrEqual(0);
 
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);
