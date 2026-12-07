@@ -16,12 +16,16 @@ divided by the square root of the size). `H` is symmetric and orthogonal, so the
 is `(weight * weight_scale)` multiplied group by group by `H` again. Reference: the Apache-2.0
 `comfy-kitchen` package (`tensor/int8_utils.py`, `backends/eager/quantization.py`).
 
-The weights stay in INT8 in memory. A quantised layer keeps its class (an `nn.Linear`, or a
-subclass such as a sparse linear layer of TRELLIS.2) and gains a `weight` property that rebuilds
-the BF16 weight on the GPU at each use: one layer at a time, so the full model is never held in
-BF16. The INT8 tensors are buffers, so they follow `module.to(...)` and the usual offload hooks.
-`stream` takes a layer's INT8 tensors out of that, to keep them in RAM and copy them to the GPU at
-each use: slower, for a model that does not fit on the card.
+The weights stay in INT8 in memory, and on a GPU they are computed in INT8 too, as ComfyUI does:
+since `H` is orthogonal, `x @ W.T` equals `(x H) @ (weight * weight_scale).T`, so each input row is
+rotated, quantised to INT8 with its own scale, multiplied by the INT8 weight on the integer tensor
+cores (`torch._int_mm`), and the INT32 result is scaled back (`linear`). The weight is never
+rebuilt. A quantised layer keeps its class (an `nn.Linear`, or a subclass such as a sparse linear
+layer of TRELLIS.2, whose `forward` reaches `nn.Linear.forward` through `super()`): only that
+`nn.Linear.forward` is replaced. Its `weight` property still rebuilds the BF16 weight, for code
+that reads it and for the CPU. The INT8 tensors are buffers, so they follow `module.to(...)` and
+the usual offload hooks. `stream` takes a layer's INT8 tensors out of that, to keep them in RAM
+and copy them to the GPU at each use: slower, for a model that does not fit on the card.
 
 Like `torch_memory`, this module never imports torch at its top: the functions that need it
 import it themselves, and the pure helpers below are tested without it.
@@ -30,8 +34,11 @@ import it themselves, and the pure helpers below are tested without it.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 QUANT_SUFFIX = ".comfy_quant"
 SCALE_SUFFIX = ".weight_scale"
@@ -176,26 +183,136 @@ def dequantise(q: Any, scale: Any, group: int, dtype: Any, device: Any = None) -
     return weight.view(out, columns)
 
 
+# Rows of one INT8 product: its INT32 and FP32 results stay under 64 MiB each, whatever the
+# number of tokens (a TRELLIS.2 grid of 1024 has hundreds of thousands).
+CHUNK_BYTES = 64 * 1024 * 1024
+
+
+def linear(x: Any, q: Any, scale: Any, group: int, bias: Any = None) -> Any:
+    """`x @ W.T + bias` for the ConvRot weight `W`, computed in INT8 on a CUDA device.
+
+    The activations are rotated group by group, quantised per row (dynamic, symmetric), and
+    multiplied by the INT8 weight; the INT32 result is scaled by the row scales of both sides.
+    This is comfy-kitchen's `int8_linear`, done in bounded chunks of rows.
+    """
+    import torch
+
+    columns = x.shape[-1]
+    rows_out = q.shape[0]
+    flat = x.reshape(-1, columns)
+    total = flat.shape[0]
+    out = torch.empty((total, rows_out), dtype=x.dtype, device=x.device)
+    rotation = hadamard(group, x.device, x.dtype)
+    weight_t = q.t()  # [in, out], column-major: the layout cuBLASLt wants for INT8
+    weight_scale = scale.reshape(1, rows_out).to(torch.float32)
+    quantise, rescale = _kernels()
+    step = max(32, CHUNK_BYTES // (rows_out * 4) // 32 * 32)
+    for start in range(0, total, step):
+        part = flat[start : start + step]
+        count = part.shape[0]
+        quantised, row_scale = quantise(part, rotation)
+        # cuBLASLt multiplies INT8 matrices of at least 32 rows (comfy-kitchen pads to 32 too).
+        padded = max(32, -(-count // 32) * 32)
+        if padded != count:
+            quantised = torch.nn.functional.pad(quantised, (0, 0, 0, padded - count))
+        product = torch._int_mm(quantised, weight_t)[:count]
+        out[start : start + count] = rescale(product, row_scale, weight_scale, x.dtype)
+    if bias is not None:
+        out += bias.to(out.dtype)
+    return out.reshape(*x.shape[:-1], rows_out)
+
+
+def rotate_and_quantise(x: Any, rotation: Any) -> tuple[Any, Any]:
+    """Rows of `x` rotated by groups, then in INT8 with one FP32 scale per row."""
+    import torch
+
+    rows, columns = x.shape
+    group = rotation.shape[0]
+    rotated = (x.reshape(rows, columns // group, group) @ rotation).reshape(rows, columns).float()
+    row_scale = rotated.abs().amax(dim=1, keepdim=True).div(127.0).clamp(min=1e-30)
+    return (rotated / row_scale).round().clamp(-128.0, 127.0).to(torch.int8), row_scale
+
+
+def rescale(product: Any, row_scale: Any, weight_scale: Any, dtype: Any) -> Any:
+    """The INT32 product back to real values, in the type of the activations."""
+    import torch
+
+    return (product.to(torch.float32) * (row_scale * weight_scale)).to(dtype)
+
+
+_KERNELS: list[tuple[Any, Any]] = []
+
+
+def _kernels() -> tuple[Any, Any]:
+    """The two element-wise steps, fused by `torch.compile` where it works, as they are elsewhere.
+
+    Unfused, each step reads and writes the activations several times, and the INT8 product
+    ends up slower than a BF16 one; fused, it is two to three times faster (RTX 5060 Laptop).
+    Shapes change with every prompt and grid, so the kernels are compiled for dynamic shapes.
+    """
+    if not _KERNELS:
+        import torch
+
+        try:
+            fused = (
+                torch.compile(rotate_and_quantise, dynamic=True),
+                torch.compile(rescale, dynamic=True),
+            )
+            # Compile now, on a small input, so that a machine without a compiler falls back
+            # here rather than in the middle of a job.
+            probe = torch.zeros((32, 256), dtype=torch.bfloat16, device="cuda")
+            quantised, row_scale = fused[0](probe, hadamard(256, probe.device, probe.dtype))
+            fused[1](quantised[:, :32].to(torch.int32), row_scale, row_scale.t(), probe.dtype)
+            _KERNELS.append(fused)
+        except Exception as error:
+            log.warning("INT8 layers run unfused: torch.compile failed (%s)", error)
+            _KERNELS.append((rotate_and_quantise, rescale))
+    return _KERNELS[0]
+
+
 class Int8Layer:
-    """Mixed into the class of a quantised layer: `weight` is rebuilt from INT8 at each use."""
+    """Mixed into the class of a quantised layer: `weight` is rebuilt from INT8 when read."""
 
     _int8_group: int
     _int8_dtype: Any
     _int8_ram: tuple[Any, Any] | None  # the INT8 tensors when they are streamed from RAM
     _int8_device: Any  # where a streamed layer computes
 
-    @property
-    def weight(self) -> Any:
+    def int8_tensors(self) -> tuple[Any, Any, Any]:
+        """The INT8 weight, its row scales and the device to compute on."""
         if self._int8_ram is not None:
             q, scale = self._int8_ram
-            device = self._int8_device
-        else:
-            q, scale = self.weight_int8, self.weight_int8_scale
-            device = q.device
+            return q, scale, self._int8_device
+        return self.weight_int8, self.weight_int8_scale, self.weight_int8.device
+
+    @property
+    def weight(self) -> Any:
+        q, scale, device = self.int8_tensors()
         # A bias follows `module.to(dtype)`; the weight is rebuilt in the same type.
         bias = getattr(self, "bias", None)
         dtype = self._int8_dtype if bias is None else bias.dtype
         return dequantise(q, scale, self._int8_group, dtype, device)
+
+
+_LINEAR: list[type] = []
+
+
+def _int8_linear_class() -> type:
+    """`nn.Linear` with its `forward` computed in INT8: built once, when torch is first needed."""
+    if not _LINEAR:
+        import torch
+
+        class Int8Linear(Int8Layer, torch.nn.Linear):
+            def forward(self, input: Any) -> Any:
+                q, scale, device = self.int8_tensors()
+                if not input.is_cuda or not input.is_floating_point():
+                    return torch.nn.functional.linear(input, self.weight, self.bias)
+                q = q.to(device, non_blocking=True)
+                scale = scale.to(device, non_blocking=True)
+                return linear(input, q, scale, self._int8_group, self.bias)
+
+        _LINEAR.append(Int8Linear)
+    return _LINEAR[0]
 
 
 _CLASSES: dict[type, type] = {}
@@ -207,9 +324,18 @@ def attach(module: Any, weight: QuantisedWeight, dtype: Any) -> None:
         raise ValueError(
             f"INT8 weight {tuple(weight.q.shape)} for a layer of {tuple(module.weight.shape)}"
         )
+    import torch
+
     original = type(module)
     if original not in _CLASSES:
-        _CLASSES[original] = type(f"Int8{original.__name__}", (Int8Layer, original), {})
+        base = _int8_linear_class()
+        # A subclass keeps its own `forward`; its `super().forward` now reaches the INT8 one,
+        # which sits between it and `nn.Linear` in the method resolution order.
+        _CLASSES[original] = (
+            base
+            if original is torch.nn.Linear
+            else type(f"Int8{original.__name__}", (original, base), {})
+        )
     del module._parameters["weight"]
     module.__class__ = _CLASSES[original]
     module.register_buffer("weight_int8", weight.q)

@@ -64,8 +64,12 @@ tasks:
     cmds: ["{{.DEMO_SRC}} up --build --detach"]
 
   up:gpu:
-    desc: Build and start the application with the real workers (NVIDIA GPU; the first jobs download about 44 GB)
-    cmds: ["{{.GPU_SRC}} up --build --detach"]
+    desc: Build and start the application with the real workers (NVIDIA GPU, 8 GB of memory or more; the first jobs download about 44 GB)
+    cmds:
+      # Compiling CUDA code takes a few GB per compiler process: how many images build at once and
+      # how many files each compiles at once follow the memory of the machine.
+      - scripts/build-images.sh {{.GPU_SRC}}
+      - "{{.GPU_SRC}} up --detach"
 
   up:release:
     desc: Pull and start the released images in demo mode, without building (GLAISE_VERSION=1.0.0-rc.1 for a pre-release)
@@ -175,12 +179,14 @@ tasks:
     cmds: ["{{.RUN}} markdownlint"]
 
   lint:workflows:
-    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security) and test the release script
+    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security) and test the release and build scripts
     cmds:
       - "{{.RUN}} actionlint -color"
       - "{{.RUN}} zizmor --offline --pedantic .github/"
       # The release step only runs on a tag: its script is tried here against a stub of `gh`.
       - "{{.RUN}} node sh scripts/test-publish-release.sh"
+      # `task up:gpu` needs a GPU machine: how it sizes the build is tried against a stub of `docker`.
+      - "{{.RUN}} node sh scripts/test-build-images.sh"
 
   lint:links:
     desc: Check that relative links in the repository's Markdown point to existing files

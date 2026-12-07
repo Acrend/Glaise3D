@@ -45,6 +45,16 @@ reference implementation is the Apache-2.0 `comfy-kitchen` package.
 - **TRELLIS.2 INT8** (`trellis-2-4b-int8`) builds each flow from TRELLIS.2's configuration and fills
   it from Comfy-Org's file, whose names are TRELLIS.2's. That file has no texture flow for the 512
   grid, and an 8 GB card runs out of VRAM on a 1536 grid, so this version **works at 1024**.
+  The shape and texture decoders use PyTorch layer normalization on the input tensor's dtype
+  after each sparse subdivision. PyTorch accumulates the statistics in FP32 while avoiding the
+  full FP32 activation tensors that can exhaust VRAM at this stage. The decoders also evaluate
+  their feed-forward layers in batches of voxels, since those layers operate on each voxel
+  independently. Final normalization and projection run in batches at the original precision.
+  The subdivision blocks broadcast the skip channels into the convolution output in place.
+  Freezing the decoder weights keeps FlexGEMM from allocating indices for backpropagation.
+  These bounds apply during generation and when decoding a saved latent for export.
+  The INT8 exports cap surface reconstruction at 384, keeping the 1024 sampling and material
+  volume for colour and texture.
 - **The 8 GB card workflow picks these two versions.** It used FLUX.2 klein 4B in NF4 for the image
   and the BF16 TRELLIS.2.
 

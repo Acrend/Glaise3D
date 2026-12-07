@@ -301,7 +301,8 @@ Ce qui tient sur quelle carte est sur la [page matériel](../../guide/hardware.m
 En haut de la fenêtre Modèles, **Workflows** regroupe les modèles d'une chaîne entière : la chaîne
 par défaut, une chaîne calée sur l'image avec Pixal3D, une chaîne ouverte de modèles qui autorisent
 l'usage commercial, une pour une carte de 8 Go (FLUX 3 Klein et TRELLIS.2 en INT8, pour 8 Go de VRAM
-et 32 Go de RAM : le prompt n'est pas réécrit et les modèles 3D sont faits en 1024), et d'autres.
+et 32 Go de RAM : le prompt n'est pas réécrit et les modèles 3D sont faits en 512 ou 1024), et
+d'autres.
 Chaque carte dit ce qui est installé et ce qui reste à télécharger, et **Utiliser ce workflow**
 règle d'un coup le modèle de chaque étape. Une étape peut encore recevoir un autre modèle là où elle
 est demandée : la liste **Modèle** se trouve à côté du bouton d'une image, d'un modèle 3D, d'une

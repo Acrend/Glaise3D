@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from glaise_worker import torch_memory
+from glaise_worker import offload, torch_memory
 
 # desc (TRELLIS.2's own name of the sampling stage), steps done, steps in all
 OnStep = Callable[[str, int, int], None]
@@ -111,6 +111,11 @@ class TrellisBackend(Backend):
         pipe.default_pipeline_type = args.get("default_pipeline_type", "1024_cascade")
         pipe.low_vram = True
         pipe._device = torch.device("cuda")  # where each network goes for its own step
+        # Each network visits the GPU from its copy in RAM, and is not copied back after its
+        # step: under WSL 2 that copy back ran at 0.9 GB/s (`glaise_worker.offload`).
+        unique = {id(network): network for network in networks.values()}
+        for network in (*unique.values(), pipe.image_cond_model.model):
+            offload.one_way(network)
 
         release_before_cumesh(pipe)
         return pipe
@@ -175,7 +180,9 @@ class TrellisBackend(Backend):
         return [*pipe.models.values(), pipe.image_cond_model]
 
 
-# Pipeline network name to its prefix in Comfy-Org's INT8 file. The 512 texture flow is not there.
+# Pipeline network name to its prefix in Comfy-Org's INT8 file. The 512 texture flow is not there:
+# ComfyUI paints a 512 grid with the texture flow of 1024, conditioned on the picture read at 1024,
+# and so does this version (`TEXTURE_FLOW_512`).
 INT8_FLOWS = {
     "sparse_structure_flow_model": "structure_model",
     "shape_slat_flow_model_512": "img2shape_512",
@@ -195,18 +202,54 @@ class TrellisInt8Backend(TrellisBackend):
     def read_networks(self, models: Any, folders: Folders, names: dict[str, str]) -> dict[str, Any]:
         if folders.int8_flows is None:
             raise RuntimeError("The INT8 version of TRELLIS.2 needs its INT8 file.")
+
+        from .decoder_memory import limit_decoder_activations, use_chunked_projection
+
         networks = {}
         for name, where in names.items():
             if name in INT8_FLOWS:
                 networks[name] = int8_flow(
                     models, checkpoint(folders, where), folders.int8_flows, INT8_FLOWS[name]
                 )
-            elif name not in FLOWS_LEFT_OUT:
+            elif name != TEXTURE_FLOW_512:
                 networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
+                if name in ("shape_slat_decoder", "tex_slat_decoder"):
+                    limit_decoder_activations(networks[name])
+                    use_chunked_projection(networks[name])
+        if TEXTURE_FLOW_512 in names and TEXTURE_FLOW_1024 in networks:
+            networks[TEXTURE_FLOW_512] = networks[TEXTURE_FLOW_1024]  # the same network, once
         return networks
 
+    def generate(
+        self,
+        pipe: Any,
+        picture: Any,
+        resolution: int,
+        seed: int,
+        on_step: OnStep,
+        geometry: dict[str, Any] | None = None,
+    ) -> tuple[Any, Any]:
+        """As TRELLIS.2 does, except that a 512 grid is painted with the picture read at 1024.
 
-FLOWS_LEFT_OUT = ("tex_slat_flow_model_512",)
+        The texture flow of 1024 was trained on that reading; TRELLIS.2's own 512 path hands its
+        texture flow the reading at 512, which the flow of 1024 would misread.
+        """
+        if resolution != 512:
+            return super().generate(pipe, picture, resolution, seed, on_step, geometry)
+        upstream = pipe.sample_tex_slat
+
+        def paint_with_the_1024_reading(_cond: Any, flow: Any, *args: Any, **kwargs: Any) -> Any:
+            return upstream(pipe.get_cond([picture], 1024), flow, *args, **kwargs)
+
+        pipe.sample_tex_slat = paint_with_the_1024_reading
+        try:
+            return super().generate(pipe, picture, resolution, seed, on_step, geometry)
+        finally:
+            del pipe.sample_tex_slat  # the method of the class again
+
+
+TEXTURE_FLOW_512 = "tex_slat_flow_model_512"
+TEXTURE_FLOW_1024 = "tex_slat_flow_model_1024"
 
 
 def int8_flow(models: Any, config: Path, file: Path, prefix: str) -> Any:

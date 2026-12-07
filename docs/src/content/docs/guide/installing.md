@@ -98,8 +98,26 @@ docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
 ```
 
 `task up:gpu` does the same, and `task up:release:gpu` starts the released images. The first
-build from the sources compiles the CUDA extensions of TRELLIS.2 and llama.cpp: it takes about
-twenty minutes.
+build from the sources compiles the CUDA extensions of TRELLIS.2 (in the 3D worker) and llama.cpp
+(in the judge). A compiler process takes memory, up to about 4 GB for the first and under 1 GB for
+the second, so `task up:gpu` sizes the build to the memory Docker has (on Docker Desktop, the
+memory its settings give it):
+
+| Memory | Images | Files compiled at once: 3D worker, judge |
+| --- | --- | --- |
+| Under 8 GB | not built: start the released images | |
+| 8 GB | one after another | 1, 4 |
+| 16 GB | one after another | 2, 8 |
+| 32 GB | one after another | 4, 16 |
+| 60 GB or more | all at once | as above, each of the two from half the memory |
+
+That is one file per 8 GB for the 3D worker and one per 2 GB for the judge, never more than the
+machine has processors. `GLAISE_BUILD_MEMORY=8 task up:gpu` builds as if the machine had 8 GB, to
+leave room for other programs. The `docker compose` command above builds every image at once, with
+the numbers of a machine of 8 GB. Measured cold on 8 GB and four processors, TRELLIS.2's
+extensions take 20 minutes and llama.cpp 29, the rest a few minutes, plus the downloads and the
+writing of the images; with 16 GB, the extensions take 12 minutes. Later builds reuse Docker's
+cache.
 
 ### nvdiffrast, for research and evaluation
 

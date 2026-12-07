@@ -116,15 +116,17 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
     assert defaults.seed is None
 
 
-@pytest.mark.parametrize("asked", [512, 1024, 1536])
-def test_the_int8_version_always_works_at_1024(worker, backend, tmp_path, fake_export, asked):
+@pytest.mark.parametrize(("asked", "used"), [(512, 512), (1024, 1024), (1536, 1024)])
+def test_the_int8_version_works_at_512_or_1024(worker, backend, tmp_path, fake_export, asked, used):
     job, _ = make_job(tmp_path)
     job.model = INT8
     worker._backends[INT8.id] = (backend, lambda job: None)
     worker.load(INT8, job)
     values = parse(GenerateParams, {"image": write_picture(tmp_path), "resolution": asked})
     worker.generate(values, job)
-    assert backend.generated[0]["resolution"] == 1024
+    assert backend.generated[0]["resolution"] == used
+    assert fake_export[0]["preset"].remesh_grid_limit == 384
+    assert fake_export[0]["grid_size"] == used
 
 
 def test_the_int8_version_fits_the_budget_measured_on_an_8_gb_laptop():

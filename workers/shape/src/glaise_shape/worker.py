@@ -69,6 +69,7 @@ log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
 INT8_ID = f"{MODEL_ID}-int8"
+INT8_REMESH_GRID_LIMIT = 384
 SHAPE_MODELS = (MODEL_ID, INT8_ID, pixal.PIXAL_ID)
 # What draws the textures and the views of an export (ADR 0039). They are declared like models
 # so that each comes with its licence, but there is nothing to download or to load: the worker's
@@ -333,7 +334,7 @@ class SamplingProgress:
 # (ADR 0035). Measured on an RTX 5060 Laptop with 8 GB (6 December 2026) with
 # scripts/gpu-memory-tiers.sh, under a VRAM budget of 5800 MiB and WSL 2 given 28 GB: 1024 grids
 # peak at 5106 MiB of VRAM and 20916 MiB of RAM with either preset. A 1536 grid ran out of VRAM
-# there, so this version always works at 1024. The full need keeps the BF16 version's figure:
+# there, so this version works at 512 or 1024 (ADR 0052). The full need keeps the BF16 figure:
 # on a large card PyTorch caches more, and nothing measured it.
 INT8 = Model(
     id=INT8_ID,
@@ -342,7 +343,7 @@ INT8 = Model(
     variant_of=MODEL_ID,
     variant="int8",
     download_mb=8260,
-    summary="INT8 flows at 1024, for machines with 8 GB of VRAM and 32 GB of RAM.",
+    summary="INT8 flows at 512 or 1024, for machines with 8 GB of VRAM and 32 GB of RAM.",
     licence=Licence(
         name="MIT, with DINOv3 under the DINOv3 License",
         commercial_use="conditional",
@@ -393,7 +394,7 @@ class ShapeWorker(Worker):
             # The reduced figure holds for grids of 512 and 1024 only. A 1536 grid is planned
             # with 9400 MiB, its measured 9364 rounded up (ADR 0040), so that it is refused at
             # once where it cannot run, and what else sits on the card is moved off first. The
-            # INT8 version needs no such entry: it always works at 1024.
+            # INT8 version needs no such entry: it never works above 1024.
             needs=(
                 Need(
                     "resolution",
@@ -521,11 +522,11 @@ class ShapeWorker(Worker):
         job.check()
 
         # Pixal3D starts at 512 internally and always refines it in a second pass. The INT8
-        # version of TRELLIS.2 has no texture flow for the 512 grid, and its 8 GB cards run out
-        # of VRAM on a 1536 grid: it always works at 1024.
+        # version of TRELLIS.2 runs out of VRAM on a 1536 grid on its 8 GB cards: it works at
+        # 512 or 1024.
         resolution = params.resolution
         if job.model is not None and job.model.id == INT8_ID:
-            resolution = 1024
+            resolution = min(1024, resolution)
         elif uses_pixal:
             resolution = max(1024, resolution)
         sampling = SamplingProgress(resolution)
@@ -671,6 +672,8 @@ class ShapeWorker(Worker):
             job.progress(stage, label, fraction=_within(span, fraction))
 
         preset = PRESETS[params.preset]
+        if job.model is not None and job.model.id == INT8_ID:
+            preset = replace(preset, remesh_grid_limit=INT8_REMESH_GRID_LIMIT)
         settings = replace(
             preset,
             faces=preset.faces if params.faces is None else params.faces,

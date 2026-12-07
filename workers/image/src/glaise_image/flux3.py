@@ -234,11 +234,10 @@ class ModularImagePipeline:
     def place(self, turn_vram_mb: int) -> None:
         """Give each stage its turn on the GPU, with `turn_vram_mb` for its weights.
 
-        The INT8 layers of a stage that does not fit stay in RAM beyond that budget and are
-        copied to the GPU as they run. Other stages have no INT8 layer and are not affected.
+        The weights stay in RAM (`glaise_worker.offload`): a stage's turn copies them to the GPU,
+        and the end of its turn drops that copy. The INT8 layers of a stage that does not
+        fit stay in RAM beyond that budget and are copied to the GPU as they run.
         """
-        from accelerate import cpu_offload_with_hook
-
         from glaise_worker import int8_convrot
 
         previous = None
@@ -246,14 +245,8 @@ class ModularImagePipeline:
             stage = getattr(self.pipe, name)
             plain = sum(p.numel() * p.element_size() for p in stage.parameters())
             int8_convrot.stream(stage, "cuda", turn_vram_mb * 1024 * 1024 - plain)
-            _, previous = cpu_offload_with_hook(stage, "cuda", prev_module_hook=previous)
+            previous = one_way_turns(stage, "cuda", previous)
             self.hooks.append(previous)
-
-    def park(self) -> None:
-        for hook in reversed(self.hooks):
-            hook.offload()
-            hook.remove()
-        self.hooks.clear()
 
     def unload(self) -> None:
         try:
@@ -278,3 +271,36 @@ class ModularImagePipeline:
             handle.remove()
             for hook in reversed(self.hooks):
                 hook.offload()
+
+
+def one_way_turns(stage: Any, device: str, previous: Any) -> Any:
+    """accelerate's `cpu_offload_with_hook`, without the copy back to RAM at the end of a turn.
+
+    The hook is accelerate's own, so that diffusers still finds where the pipeline runs. Leaving
+    the GPU only drops the GPU copy of the weights (`glaise_worker.offload.CpuHome`).
+    """
+    from accelerate.hooks import CpuOffload, UserCpuOffloadHook, add_hook_to_module
+    from accelerate.utils import send_to_device
+
+    from glaise_worker.offload import CpuHome
+
+    weights = CpuHome(stage)
+
+    class OneWayTurn(CpuOffload):
+        def init_hook(self, module: Any) -> Any:
+            weights.to_ram()
+            return module
+
+        def pre_forward(self, module: Any, *args: Any, **kwargs: Any) -> Any:
+            if self.prev_module_hook is not None:
+                self.prev_module_hook.offload()
+            if weights.device is None:
+                weights.to_device(self.execution_device)
+            return (
+                send_to_device(args, self.execution_device),
+                send_to_device(kwargs, self.execution_device),
+            )
+
+    hook = OneWayTurn(execution_device=device, prev_module_hook=previous)
+    add_hook_to_module(stage, hook, append=True)
+    return UserCpuOffloadHook(stage, hook)
