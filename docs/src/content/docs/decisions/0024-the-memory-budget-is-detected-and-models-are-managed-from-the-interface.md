@@ -6,7 +6,8 @@ sidebar:
 ---
 
 **Status:** Accepted · amended by
-[0040](0040-a-model-declares-its-memory-per-job-parameter.md) · **Date:** 2026-12-05
+[0040](0040-a-model-declares-its-memory-per-job-parameter.md) and
+[0042](0042-the-budget-is-detected-while-no-worker-is-busy.md) · **Date:** 2026-12-05
 
 ## Context
 

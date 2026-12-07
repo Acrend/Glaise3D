@@ -38,7 +38,7 @@ recommendations waiting for their review.
 | [0021](0021-rig-and-animation-workers.md) | Rig and animation are two workers around upstream tools; a non-commercial model is downloaded only when the user agrees | Accepted · amended by 0031 |
 | [0022](0022-a-chain-is-steps-carried-by-a-job.md) | One request asks for a picture, its model, its rig and its clips: each job carries the steps that follow its success | Accepted |
 | [0023](0023-derived-files-are-built-in-the-interface.md) | OBJ, STL and the one GLB with every clip are built in the browser from the files a worker already wrote | Accepted |
-| [0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md) | Without a setting the memory budget is detected from the machine; memory and model files are steered through the public API | Accepted · amended by 0040 |
+| [0024](0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md) | Without a setting the memory budget is detected from the machine; memory and model files are steered through the public API | Accepted · amended by 0040 and 0042 |
 | [0025](0025-a-creation-drawn-from-another-keeps-a-source.md) | A picture drawn from another is a creation of its own that keeps its source; pieces are placed and merged by a CPU worker without a model | Accepted |
 | [0026](0026-a-prototype-library-is-imported-as-finished-jobs.md) | The items of a prototype library become finished jobs with the names of the real tasks, their files copied | Accepted |
 | [0027](0027-one-token-opens-the-application-to-another-machine.md) | The control plane asks for one token when reached from another machine, limits wrong tries and refuses to start reachable without one | Accepted |

@@ -262,6 +262,9 @@ mod tests {
             last_used: Default::default(),
             sent_budget: None,
             sent_hugging_face: None,
+            settings_refused: None,
+            unavailable_since: None,
+            unanswered_run: None,
         }
     }
 
