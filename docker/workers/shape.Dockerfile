@@ -92,7 +92,7 @@ RUN git init --quiet /ext/TRELLIS.2 && cd /ext/TRELLIS.2 \
 # after the TRELLIS.2 ones so that moving a commit here compiles nothing before it. Same pinned
 # commits as the prototype's image (docker/trellis/Dockerfile). Pixal3D's code is copied as it is,
 # without its training dependencies; NAF (Apache-2.0) sharpens the image features and is loaded
-# from its folder; natten (MIT) is compiled for the three architectures; MoGe-2 (MIT) estimates
+# from its folder; natten (MIT) is the wheel its authors publish (stage below); MoGe-2 (MIT) estimates
 # the camera and needs utils3d (MIT), which is built here from the commit the prototype pinned.
 # Not yet built on a GPU machine: see the ADR.
 ARG PIXAL3D_REF=f7cf38429b0bd264f1995f0f8743a88b1c728b94
@@ -114,10 +114,6 @@ RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF;
       && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels . \
       || exit 1; \
     done
-# natten is on PyPI as source only: its CUDA kernels are compiled here, like the extensions above. CMake comes from PyPI for this one build.
-RUN uv pip install --python /opt/build-venv/bin/python pip cmake \
- && NATTEN_CUDA_ARCH="8.6;8.9;12.0" NATTEN_N_WORKERS=4 \
-    /opt/build-venv/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir /wheels natten==0.21.0
 
 # nvdiffrast, only when the person who builds asks for it (ADR 0039). Its wheel goes to a folder
 # of its own, empty otherwise, so that asking for it compiles nothing above again. The pinned
@@ -133,6 +129,18 @@ RUN mkdir /wheels-optional \
       && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python \
            --out-dir /wheels-optional . ; \
     fi
+
+# ── natten: the wheel of release v0.21.6, as its authors built it ─────────────
+# natten (MIT) is the neighbourhood attention of NAF, in Pixal3D. Its authors publish wheels for
+# each PyTorch and CUDA pair, built for sm_50 to sm_120: 8.6 is the RTX 30 series, 8.9 the RTX 40
+# series and 12.0 the RTX 50 series. Compiling it here took 95 minutes on a hosted runner, most of
+# the time of this image. The checksum is the one GitHub publishes for the file: the build fails
+# if it ever changes. The wheel is for PyTorch 2.11 and CUDA 12.8 (uv.lock): moving PyTorch needs
+# another wheel.
+FROM scratch AS natten
+ADD --checksum=sha256:b68ed41344b1f55e2b52fd54fc6a5849604f1ab929e221935051bce5351f24f4 \
+    https://github.com/SHI-Labs/NATTEN/releases/download/v0.21.6/natten-0.21.6%2Btorch2110cu128-cp312-cp312-linux_x86_64.whl \
+    /wheels/natten-0.21.6+torch2110cu128-cp312-cp312-linux_x86_64.whl
 
 # ── Build: the virtual environment, exactly as locked, plus the wheels ──────
 FROM python:3.12.16-slim-trixie AS build
@@ -150,8 +158,9 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,from=extensions,source=/wheels,target=/wheels \
     --mount=type=bind,from=extensions,source=/code,target=/code \
+    --mount=type=bind,from=natten,source=/wheels,target=/natten-wheels \
     uv sync --project workers/shape --frozen --no-dev --extra gpu --no-editable \
- && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl \
+ && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl /natten-wheels/*.whl \
  && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
 # What was asked for on top of the published set: nothing, unless WITH_NVDIFFRAST=1.
 RUN --mount=type=bind,from=extensions,source=/wheels-optional,target=/wheels-optional \

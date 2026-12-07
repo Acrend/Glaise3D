@@ -10,8 +10,8 @@ license = "Apache-2.0"
 # Blender as a Python module (bpy 4.2) exists for Python 3.11 only.
 requires-python = ">=3.11,<3.12"
 # What SkinTokens imports at the commit pinned in docker/workers/rig.Dockerfile. Versions are
-# pinned by uv.lock, not here. flash-attn is not listed: no published wheel covers the RTX 30, 40
-# and 50 series at once, so the image compiles it and adds it to this environment.
+# pinned by uv.lock, not here. flash-attn is not listed: the image adds the wheel its authors
+# publish for PyTorch 2.7 (docker/workers/rig.Dockerfile), which this version must stay on.
 dependencies = [
   # The version the prototype ran SkinTokens on. Moving it is a change to test on a GPU.
   "torch==2.7.1",

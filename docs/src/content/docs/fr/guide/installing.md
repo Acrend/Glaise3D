@@ -102,8 +102,8 @@ docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml \
 ```
 
 `task up:gpu` fait la même chose, et `task up:release:gpu` démarre les images publiées. La
-première construction depuis les sources compile les extensions CUDA de TRELLIS.2, llama.cpp et
-flash-attn : comptez environ vingt minutes.
+première construction depuis les sources compile les extensions CUDA de TRELLIS.2 et de
+llama.cpp : comptez environ vingt minutes.
 
 ### nvdiffrast, pour la recherche et l'évaluation
 

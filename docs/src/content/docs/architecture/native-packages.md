@@ -34,7 +34,7 @@ What is tied to Linux or to Docker today:
 | RAM detection of the control plane | reads `/proc/meminfo` | `crates/glaise-server/src/memory.rs` |
 | RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
 | Starting and stopping workers | done by Docker Compose, not by the control plane | `compose.gpu.yaml` |
-| Compiled extensions (flash-attn, the TRELLIS.2 extensions, llama.cpp) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50 | `docker/workers/` |
+| Compiled extensions (the TRELLIS.2 extensions, llama.cpp) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn and natten come as the Linux wheels their authors publish | `docker/workers/` |
 | Blender as a module (rig, animation) | unpacked inside the images | `docker/workers/blender-as-module.sh` |
 
 ## The Linux deliverable: one small package, engines fetched from the interface
@@ -118,7 +118,7 @@ version is stored once on disk, however many engines use it. So the more workers
 of Python, PyTorch and the CUDA libraries, the less is downloaded and stored.
 
 - Align the workers on one Python and one PyTorch where their models allow it. The rig is the hard
-  case: flash-attn is compiled against the PyTorch SkinTokens runs.
+  case: the flash-attn wheel is built for the PyTorch SkinTokens runs.
 - Leave out what no worker uses, such as NCCL (383 MB), which only serves several GPUs working
   together, after checking that nothing loads it.
 - Expected: from about 75 GB to perhaps 15 to 20 GB, to be measured.

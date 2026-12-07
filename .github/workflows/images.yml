@@ -68,7 +68,7 @@ jobs:
             dockerfile: docker/workers/rig.Dockerfile
             description: Glaise3D rig worker (SkinTokens or UniRig)
             large: true
-            timeout: 360
+            timeout: 240
           - name: worker-animation
             image: ghcr.io/acrend/glaise3d-worker-animation
             dockerfile: docker/workers/animation.Dockerfile

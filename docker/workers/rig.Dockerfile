@@ -11,56 +11,40 @@
 #   /opt/unirig-tool   UniRig's environment, with its CUDA skinning dependencies.
 # The worker starts the selected tool as a child process for the time of a job.
 #
-# Both tools need flash-attn, and no published wheel of it covers the RTX 30, 40 and 50 series
-# at once: it is compiled here, once. Three stages:
+# Both tools need flash-attn. Its authors publish wheels with each release, and the one for
+# PyTorch 2.7, Python 3.11 and the C++11 ABI is exactly what both tools run: it is downloaded,
+# not compiled (ADR 0010 takes upstream wheels where they exist). Three stages, plus that file:
 #
-#   flash    the CUDA toolkit and a compiler: builds the flash-attn wheel, fetches both tools
-#   build    a slim Python: the locked environments, plus the wheel
+#   code     the tools' code, fetched at pinned commits, and the CUDA headers spconv needs
+#   build    a slim Python: the locked environments, plus the flash-attn wheel
 #   (last)   the environments, the tools' code and the libraries Blender and UniRig need
 #
 # Everything in the image is under a licence that allows commercial use and redistribution
 # (PyTorch and flash-attn: BSD; SkinTokens and UniRig: MIT; Blender as a module: GPL, used as a separate
 # program, never linked into the worker).
 
-# ── flash-attn, compiled once for RTX 30, 40 and 50; both tools' code ─────────
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS flash
-COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+# ── flash-attn: the wheel of release v2.8.3, as its authors built it ──────────
+# Built with CUDA 12.9 for sm_80, sm_90, sm_100 and sm_120: the 8.0 code runs on the RTX 30 and 40
+# series (8.6 and 8.9), 12.0 is the RTX 50 series. Compiling it here took hours on a hosted
+# runner and more memory than a 16 GB machine has. The checksum is the one GitHub publishes for
+# the file: the build fails if it ever changes. The tools' PyTorch must stay 2.7 with the C++11
+# ABI (both lock files): another version needs another wheel.
+FROM scratch AS flash
+ADD --checksum=sha256:cd1a45ebfc1731a13e55ad68e0c9ad92390ddfffba306f9222be67c6d5a805af \
+    https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3%2Bcu12torch2.7cxx11abiTRUE-cp311-cp311-linux_x86_64.whl \
+    /wheels/flash_attn-2.8.3+cu12torch2.7cxx11abiTRUE-cp311-cp311-linux_x86_64.whl
+
+# ── Both tools' code ─────────────────────────────────────────────────────────
+# The CUDA development image, for its headers: spconv compiles kernels with NVRTC at run time.
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS code
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-# flash-attn links against PyTorch, so it is compiled against the very version SkinTokens runs:
-# the environment is the tool's own, from its lock file. Ubuntu has no Python 3.11 (the only
-# one Blender 4.2 exists for): uv brings one, for this stage only.
-WORKDIR /src
-COPY workers/rig/tool/pyproject.toml workers/rig/tool/uv.lock workers/rig/tool/
-ENV UV_PROJECT_ENVIRONMENT=/opt/build-venv \
-    UV_PYTHON=3.11 \
-    UV_PYTHON_INSTALL_DIR=/opt/python \
-    UV_LINK_MODE=copy
-# setuptools, wheel, ninja, packaging and psutil are what flash-attn's build script imports.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --project workers/rig/tool --frozen --no-dev \
- && uv pip install --python /opt/build-venv/bin/python setuptools wheel ninja packaging psutil
-
-# One kernel per GPU architecture: 8.0 code runs on the RTX 30 and 40 series (8.6 and 8.9), and
-# 12.0 is the RTX 50 series. Without FORCE_BUILD the build script downloads a wheel instead.
-ENV FLASH_ATTENTION_FORCE_BUILD=TRUE \
-    FLASH_ATTN_CUDA_ARCHS="80;120" \
-    CUDA_HOME=/usr/local/cuda \
-    PATH=/opt/build-venv/bin:$PATH
-
-# Pinned commits. flash-attn: the tag v2.8.3. Both tools use the commits the prototype ran.
-# Moving one is a change to test on a GPU.
-ARG FLASH_ATTN_REF=060c9188beec3a8b62b33a3bfa6d5d2d44975fab
+# Pinned commits: the ones the prototype ran. Moving one is a change to test on a GPU.
+# `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
 ARG SKINTOKENS_REF=273b691d35989d71cd17ff2895fdc735097b92d1
 ARG UNIRIG_REF=6793c6640ff01c8fb389f3993434124bb43d2933
-
-# `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
-RUN git init --quiet /ext/flash-attention && cd /ext/flash-attention \
- && git fetch --quiet --depth 1 https://github.com/Dao-AILab/flash-attention.git "$FLASH_ATTN_REF" \
- && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
- && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /wheels .
 
 # SkinTokens has no installer: its files are copied as they are. Its helper that talks to
 # Blender is a small HTTP server which listens on every network interface and reads Python
@@ -127,10 +111,10 @@ RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
 COPY --from=build /opt/tool /opt/tool
 COPY --from=build /opt/unirig-tool /opt/unirig-tool
 COPY --from=build /opt/venv /opt/venv
-COPY --from=flash /code /opt/skintokens
-COPY --from=flash /unirig-code /opt/unirig
+COPY --from=code /code /opt/skintokens
+COPY --from=code /unirig-code /opt/unirig
 # spconv uses NVRTC for GPUs outside its prebuilt kernels, including Blackwell.
-COPY --from=flash /usr/local/cuda-12.8/targets/x86_64-linux/include /usr/local/cuda/include
+COPY --from=code /usr/local/cuda-12.8/targets/x86_64-linux/include /usr/local/cuda/include
 # Blender and a few libraries keep settings and caches under the home folder: it is /tmp, the
 # only writable place besides the two volumes.
 ENV PATH=/opt/venv/bin:$PATH \
