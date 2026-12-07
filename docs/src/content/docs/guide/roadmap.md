@@ -170,14 +170,16 @@ Candidates looked at and not started, none of them decided:
   triangles, without textures. It would take the place of the relief refinement the prototype
   tried. Measured on an RTX 5090 at 1536, on two subjects: 65 and 130 seconds, 13 and 15 GB of
   VRAM. Its surface is smoother and a face comes out crisper, but small relief such as rivets or
-  fur is smoothed away: the proposal is to leave it out for now.
+  fur is smoothed away: it is left out for now
+  ([ADR 0045](../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **Textures painted again from every side** with [UltraTex](https://github.com/yiboz2001/UltraTex)
   (MIT code), which paints six views at 2048 from the source picture: an answer to textures that
   are soft on the sides and the back. It builds on FLUX models whose licences forbid commercial
   use, so it would be offered as the animation model is: downloaded only when the user agrees.
   Measured on an RTX 5090: 2 to 4 minutes per model and 14 to 15 GB of VRAM; its textures are
-  clean on every side but carry the base colour only, so metal loses its look. The proposal is an
-  optional repaint for cards of 16 GB and more, after 1.0.
+  clean on every side but carry the base colour only, so metal loses its look. It is to be offered
+  as an optional repaint for cards of 16 GB and more, after 1.0
+  ([ADR 0045](../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **WebP textures**, the last advanced option of the prototype that is not back.
 
 ## How versions move

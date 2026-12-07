@@ -186,7 +186,8 @@ Pistes regardées et pas commencées, aucune n'est décidée :
   textures. Il prendrait la place de l'affinage du relief essayé par le prototype. Mesuré sur
   une RTX 5090 en 1536, sur deux sujets : 65 et 130 secondes, 13 et 15 Go de VRAM. Sa surface
   est plus lisse et un visage sort plus net, mais le petit relief, rivets ou fourrure, est
-  lissé : la proposition est de le laisser de côté pour l'instant.
+  lissé : il est laissé de côté pour l'instant
+  ([ADR 0045](../../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **Des textures repeintes de tous les côtés** avec
   [UltraTex](https://github.com/yiboz2001/UltraTex) (code MIT), qui peint six vues en 2048 à
   partir de l'image source : une réponse aux textures molles sur les côtés et le dos. Il
@@ -194,7 +195,8 @@ Pistes regardées et pas commencées, aucune n'est décidée :
   donc proposé comme le modèle d'animation, téléchargé seulement si l'utilisateur l'accepte.
   Mesuré sur une RTX 5090 : 2 à 4 minutes par modèle et 14 à 15 Go de VRAM ; ses textures sont
   propres de tous les côtés mais ne portent que la couleur de base, et le métal perd son aspect.
-  La proposition est une option pour repeindre, sur les cartes de 16 Go et plus, après la 1.0.
+  Il sera proposé comme une option pour repeindre, sur les cartes de 16 Go et plus, après la 1.0
+  ([ADR 0045](../../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
 
 ## Comment les versions avancent
