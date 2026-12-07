@@ -118,10 +118,15 @@ construction.
 **Pourquoi :** le plan de contrôle n'a trouvé aucune bibliothèque. Il cherche, dans le dossier
 nommé par `GLAISE_PROTOTYPE_LIBRARY`, un dossier qui contient un dossier par élément, chacun avec
 un `meta.json` : le dossier lui-même, ou ses dossiers `items`, `outputs/items` ou
-`data/outputs/items`. Il n'affiche l'import que s'il en trouve un.
+`data/outputs/items`. Il n'affiche l'import que s'il en trouve un. Les liens symboliques de la
+bibliothèque ne sont jamais suivis : un dossier d'élément, un `meta.json` ou un fichier qui est un
+lien est laissé de côté, pour qu'une bibliothèque ne puisse pas faire entrer dans vos créations un
+fichier pris ailleurs sur la machine.
 
 **Que faire :** réglez `GLAISE_PROTOTYPE_LIBRARY` dans `.env` sur le dépôt, le dossier de données
-ou le dossier `items` du prototype, puis redémarrez. Sur un système avec SELinux en mode
+ou le dossier `items` du prototype, puis redémarrez. Si les éléments ou leurs fichiers sont des
+liens, remplacez chacun par le fichier qu'il désigne, après avoir vérifié que ce fichier fait
+partie de la bibliothèque. Sur un système avec SELinux en mode
 enforcing, le conteneur ne peut pas lire tel quel un dossier de votre répertoire personnel :
 étiquetez le dossier (`chcon -Rt container_file_t`) ou désactivez les étiquettes pour le plan de
 contrôle, comme décrit dans l'[installation](installing.md).
