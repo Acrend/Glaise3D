@@ -762,7 +762,7 @@ const fr: Messages = {
   librarySortOldest: 'Anciennes',
   librarySortMark: 'Mieux notées',
   libraryPictureLabel: 'Images',
-  libraryPictureAll: 'Toutes',
+  libraryPictureAll: 'Toute origine',
   libraryPictureGenerated: 'Générées',
   libraryPictureBrought: 'Apportées par vous',
   libraryModelsLabel: 'Modèles 3D',

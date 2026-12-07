@@ -199,8 +199,8 @@ later. Select a part, then drag the handles or enter its **Position**, **Rotatio
 The **Library** keeps every creation: a picture with the models, rigs and clips made from it.
 
 - **Search**: a word of the prompt or of the file name.
-- Two filters: **Pictures** (All, Generated, Brought by you) and **3D models** (With or without,
-  With a 3D model, Without a 3D model).
+- Two filters: **Pictures** (Any origin, Generated, Brought by you) and **3D models** (With or
+  without, With a 3D model, Without a 3D model).
 - **Order**: Latest activity first, Newest first, Oldest first, Best mark first.
 - **Show as grid** or **Show as list**, and **Expand library** or **Collapse library**.
 - **Review the pictures without a mark** reviews the pictures shown that have none yet (twelve

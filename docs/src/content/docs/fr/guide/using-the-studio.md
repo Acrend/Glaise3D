@@ -206,7 +206,7 @@ La **Bibliothèque** garde chaque création : une image avec les modèles, rigs 
 sont tirés.
 
 - **Rechercher** : un mot du prompt ou du nom du fichier.
-- Deux filtres : **Images** (Toutes, Générées, Apportées par vous) et **Modèles 3D** (Avec ou
+- Deux filtres : **Images** (Toute origine, Générées, Apportées par vous) et **Modèles 3D** (Avec ou
   sans, Avec un modèle 3D, Sans modèle 3D).
 - **Ordre** : Dernière activité d'abord, Plus récentes d'abord, Plus anciennes d'abord, Meilleure
   note d'abord.
