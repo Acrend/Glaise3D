@@ -89,6 +89,8 @@ def test_the_int8_version_always_works_at_1024(worker, backend, tmp_path, fake_e
     values = parse(GenerateParams, {"image": write_picture(tmp_path), "resolution": asked})
     worker.generate(values, job)
     assert backend.generated[0]["resolution"] == 1024
+    assert fake_export[0]["preset"].remesh_grid_limit == 384
+    assert fake_export[0]["grid_size"] == 1024
 
 
 def test_the_int8_version_fits_the_budget_measured_on_an_8_gb_laptop():

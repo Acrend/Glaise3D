@@ -66,6 +66,7 @@ log = logging.getLogger(__name__)
 
 MODEL_ID = "trellis-2-4b"
 INT8_ID = f"{MODEL_ID}-int8"
+INT8_REMESH_GRID_LIMIT = 384
 SHAPE_MODELS = (MODEL_ID, INT8_ID, pixal.PIXAL_ID)
 # What draws the textures and the views of an export (ADR 0039). They are declared like models
 # so that each comes with its licence, but there is nothing to download or to load: the worker's
@@ -551,6 +552,8 @@ class ShapeWorker(Worker):
             job.progress(stage, label, fraction=_within(span, fraction))
 
         preset = PRESETS[params.preset]
+        if job.model is not None and job.model.id == INT8_ID:
+            preset = replace(preset, remesh_grid_limit=INT8_REMESH_GRID_LIMIT)
         settings = replace(
             preset,
             faces=preset.faces if params.faces is None else params.faces,
