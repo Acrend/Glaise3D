@@ -145,7 +145,7 @@ test("two pieces can be modeled, placed, moved, and merged into an assembled ver
     split.getByRole("button", { name: /Body and head/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
-    split.getByRole("checkbox", { name: "Also make the 3D models" }),
+    split.getByRole("switch", { name: "Also make the 3D models" }),
   ).toBeChecked();
   await screenshot(page, testInfo, "37-pieces-1-dialog");
   await split.getByRole("button", { name: "Split", exact: true }).click();

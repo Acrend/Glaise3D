@@ -136,7 +136,12 @@
       </label>
       <div class="held-choice">
         <label class="chain-toggle">
-          <input type="checkbox" bind:checked={keepHeld} aria-describedby={`${id}-held-hint`} />
+          <input
+            type="checkbox"
+            role="switch"
+            bind:checked={keepHeld}
+            aria-describedby={`${id}-held-hint`}
+          />
           {t('keepHeld')}
         </label>
         <p class="hint" id={`${id}-held-hint`}>{t('keepHeldHint')}</p>

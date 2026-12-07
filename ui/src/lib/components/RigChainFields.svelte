@@ -14,7 +14,7 @@
 
 <div class="field chain-fields">
   <label class="chain-toggle">
-    <input type="checkbox" bind:checked={rig} />
+    <input type="checkbox" role="switch" bind:checked={rig} />
     {t('taskRigGenerate')}
   </label>
   {#if rig}

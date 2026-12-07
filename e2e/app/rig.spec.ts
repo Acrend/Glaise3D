@@ -72,7 +72,7 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
   await viewer.getByRole('button', { name: 'Skeleton' }).click();
   await showEdit(page);
   await edit.getByLabel('Movement').fill('walks forward, then waves');
-  await edit.getByRole('checkbox', { name: 'Loop' }).check();
+  await edit.getByRole('switch', { name: 'Loop' }).check();
   await edit.getByRole('button', { name: 'Animate', exact: true }).click();
 
   const consentHeading = stage.getByRole('heading', {
@@ -113,7 +113,7 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
   await expect(stage.getByRole('link', { name: 'Download FBX' })).toHaveAttribute('href', /animation\.fbx$/);
   await showEdit(page);
   await expect(edit.getByLabel('Movement')).toHaveValue('walks forward, then waves');
-  await expect(edit.getByRole('checkbox', { name: 'Loop' })).toBeChecked();
+  await expect(edit.getByRole('switch', { name: 'Loop' })).toBeChecked();
   await showSceneOnPhone(page);
   await screenshot(page, testInfo, '10-rig-4-animated');
 

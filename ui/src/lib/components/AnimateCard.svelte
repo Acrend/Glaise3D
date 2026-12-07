@@ -77,7 +77,7 @@
         </select>
       </div>
       <label class="check">
-        <input type="checkbox" bind:checked={loop} />
+        <input type="checkbox" role="switch" bind:checked={loop} />
         {t('animateLoop')}
       </label>
       <button

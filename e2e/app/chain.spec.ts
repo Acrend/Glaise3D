@@ -61,9 +61,9 @@ test('one image request makes a character and its clips, with browser exports', 
   await openGenerate(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Prompt').fill(prompt);
-  await dialog.getByRole('checkbox', { name: '3D model', exact: true }).check();
-  await dialog.getByRole('checkbox', { name: 'Rig', exact: true }).check();
-  await dialog.getByRole('checkbox', { name: 'Usual clips', exact: true }).check();
+  await dialog.getByRole('switch', { name: '3D model', exact: true }).check();
+  await dialog.getByRole('switch', { name: 'Rig', exact: true }).check();
+  await dialog.getByRole('switch', { name: 'Usual clips', exact: true }).check();
   await expect(dialog.getByLabel('Export', { exact: true })).toBeDisabled();
   await expect(dialog.getByLabel('Export', { exact: true })).toHaveValue('game');
   await expect(dialog.getByText('Then: 3D model, rig, 5 clips')).toBeVisible();
