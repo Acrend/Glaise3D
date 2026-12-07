@@ -5,7 +5,7 @@ sidebar:
   label: "0045 UltraTex and Direct3D-V3"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-07
+**Status:** Accepted · **Date:** 2026-12-07
 
 ## Context
 
@@ -135,7 +135,7 @@ Apache-2.0 klein 4B. **UltraTex is therefore non-commercial**, like UniMate
 ([ADR 0021](0021-rig-and-animation-workers.md)). Direct3D-V3 alone is usable commercially, with
 DINOv3's attribution and a manual access request.
 
-## Decision proposed
+## Decision
 
 1. **TRELLIS.2 stays the shape engine, and the default chain does not change.** Nothing here is
    for 1.0.
@@ -150,8 +150,7 @@ DINOv3's attribution and a manual access request.
    Non-Commercial License, and the result marked non-commercial in the licence of the creation.
    It would declare about 15 GiB of VRAM, so it is not part of the 8 GB card workflow.
 
-This record becomes Accepted once the owner has looked at the contact sheets and agreed. The
-worker itself is then a separate change, with its own pull request.
+The worker itself is a separate change, with its own pull request.
 
 ## Consequences
 

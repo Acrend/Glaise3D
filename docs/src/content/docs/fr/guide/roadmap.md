@@ -174,7 +174,7 @@ AppImage d'abord) dont les moteurs, PyTorch et les bibliothèques CUDA, s'instal
 l'interface comme les modèles, et les pistes ouvertes pour Windows (WSL 2 d'abord) et macOS (un
 client d'une machine à GPU d'abord, puis ce que Metal sait faire tourner).
 
-Pistes regardées et pas commencées, aucune n'est décidée :
+Pistes regardées et pas commencées :
 
 - **Des maillages plus denses sans dépliage UV.** Au-dessus de quatre millions de triangles,
   c'est le dépliage UV qui prend le temps (sept minutes d'un export de huit). Un maillage aussi

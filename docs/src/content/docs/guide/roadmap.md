@@ -159,7 +159,7 @@ page plans the rest: one small package (an AppImage first) whose engines, PyTorc
 libraries, are installed from the interface like the models, and the tracks open for Windows (WSL 2
 first) and macOS (a client of a GPU machine first, then what Metal can run).
 
-Candidates looked at and not started, none of them decided:
+Candidates looked at and not started:
 
 - **Denser meshes without a UV layout.** Above four million triangles the UV layout is what
   takes the time (seven minutes of an eight-minute export). A mesh that dense can carry its
