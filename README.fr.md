@@ -39,7 +39,7 @@ rigge et l'anime, sur votre propre carte graphique NVIDIA. Rien ne quitte votre 
 git clone https://github.com/Acrend/Glaise3D.git
 cd Glaise3D
 task up       # la démo, avec des workers simulés
-task up:gpu   # les vrais workers (première construction : jusqu'à environ une heure, 8 Go de mémoire ou plus)
+task up:gpu   # les vrais workers (première construction : environ une demi-heure, 8 Go de mémoire ou plus)
 ```
 
 Ouvrez ensuite <http://localhost:7900>. `task` liste toutes les autres tâches.

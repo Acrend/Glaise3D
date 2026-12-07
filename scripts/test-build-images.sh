@@ -11,8 +11,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # The stub: `docker info` answers from MEM (bytes) and CPUS, `compose config --services` lists
-# three services, and every call is appended to `calls` with the files each image may compile at
-# once.
+# three services, and every call is appended to `calls` with the files the shape image may compile
+# at once.
 mkdir "$work/bin"
 cat > "$work/bin/docker" << 'EOF'
 #!/bin/sh
@@ -20,8 +20,7 @@ case "$*" in
   "info --format {{.NCPU}}") echo "$CPUS" ;;
   "info --format {{.MemTotal}}") echo "$MEM" ;;
   *"config --services") printf 'glaise\nshape\njudge\n' ;;
-  *" build"*) printf '%s shape=%s judge=%s\n' "$*" "${GLAISE_SHAPE_BUILD_JOBS:-unset}" \
-    "${GLAISE_JUDGE_BUILD_JOBS:-unset}" >> "$STATE/calls" ;;
+  *" build"*) printf '%s shape=%s\n' "$*" "${GLAISE_SHAPE_BUILD_JOBS:-unset}" >> "$STATE/calls" ;;
   *) echo "stub docker: unexpected call: $*" >&2; exit 2 ;;
 esac
 EOF
@@ -58,20 +57,20 @@ called() { grep -q -- "$1" "$STATE/calls"; }
 run eight-gb 7800 8
 check "succeeds" '[ "$status" -eq 0 ]'
 check "builds the images one after another" '[ "$(builds)" -eq 3 ] && called "build shape shape="'
-check "compiles 1 file at once for shape, 4 for judge" '[ "$(grep -c "shape=1 judge=4$" "$STATE/calls")" -eq 3 ]'
+check "compiles 1 file at once for shape" '[ "$(grep -c "shape=1$" "$STATE/calls")" -eq 3 ]'
 
 run sixteen-gb 15700 16
-check "compiles 2 files at once for shape, 8 for judge" 'called "build judge shape=2 judge=8$"'
+check "compiles 2 files at once for shape" 'called "build shape shape=2$"'
 
 run thirty-two-gb-two-cpus 32000 2
-check "never more files than processors" 'called "build judge shape=2 judge=2$"'
+check "never more files than processors" 'called "build shape shape=2$"'
 
 run thirty-two-gb 32000 16
-check "compiles 4 files at once for shape, 16 for judge" 'called "build judge shape=4 judge=16$"'
+check "compiles 4 files at once for shape" 'called "build shape shape=4$"'
 
 run large 128000 28
 check "builds every image at once" '[ "$(builds)" -eq 1 ] && called "compose -f compose.yaml build shape="'
-check "gives each compiling image half the memory" 'called "build shape=7 judge=28$"'
+check "gives the shape image half the memory" 'called "build shape=7$"'
 
 run too-small 6000 4
 check "refuses" '[ "$status" -eq 1 ]'
@@ -79,7 +78,7 @@ check "says what to do instead" 'grep -q "task up:release:gpu" "$STATE/out"'
 check "builds nothing" '[ "$(builds)" -eq 0 ]'
 
 run as-small 128000 28 8
-check "builds as if the machine had 8 GB" '[ "$(builds)" -eq 3 ] && called "build judge shape=1 judge=4$"'
+check "builds as if the machine had 8 GB" '[ "$(builds)" -eq 3 ] && called "build shape shape=1$"'
 
 run not-a-number 128000 28 eight
 check "refuses a memory that is not a number" '[ "$status" -eq 2 ] && [ "$(builds)" -eq 0 ]'

@@ -2,19 +2,19 @@
 # Builds the images of the application as the memory of the machine allows, for `task up:gpu`.
 # Usage: scripts/build-images.sh docker compose -f compose.yaml -f ...   (the compose command)
 #
-# Two images compile CUDA code, and a compiler process takes memory: up to about 4 GB for
-# TRELLIS.2's extensions in the shape image, under 1 GB for llama.cpp in the judge image
-# (measured: docs/src/content/docs/architecture/images-and-builds.md). Left to themselves, the
-# builds start one process per core and `docker compose build` builds every image at once: a
-# 16 GB machine ran out of memory. This script decides both from the memory Docker has
-# (`docker info`: on Docker Desktop that is its virtual machine, not the whole computer):
+# One image compiles CUDA code: TRELLIS.2's extensions in the shape image, and a compiler process
+# takes up to about 4 GB (measured: docs/src/content/docs/architecture/images-and-builds.md).
+# Left to itself, the build starts two more processes than there are processors, and `docker
+# compose build` builds every image at once: a 16 GB machine ran out of memory. This script
+# decides both from the memory Docker has (`docker info`: on Docker Desktop that is its virtual
+# machine, not the whole computer):
 #
-#   memory        images              files compiled at once
+#   memory        images              files compiled at once in the shape image
 #   under 7 GB    refused (set GLAISE_BUILD_MEMORY to try anyway)
-#   7 to 59 GB    one after another   shape: one per 8 GB, judge: one per 2 GB
-#   60 GB, more   all at once         the same, from half the memory each
+#   7 to 59 GB    one after another   one per 8 GB
+#   60 GB, more   all at once         one per 8 GB of half the memory, the others install beside it
 #
-# so 1 and 4 on a machine of 8 GB, 2 and 8 on 16 GB, and never more than there are processors.
+# so 1 on a machine of 8 GB, 2 on 16 GB, and never more than there are processors.
 # A machine sold with 16 GB reports a little less, hence the rounding. GLAISE_BUILD_MEMORY=8
 # builds as if the machine had 8 GB (in GB, a whole number): the hosted runners of the release
 # use that small profile (.github/workflows/images.yml).
@@ -44,7 +44,8 @@ if [ "$mib" -lt 7168 ]; then
   exit 1
 fi
 
-# Built at once, the shape and judge images compile at the same time: each gets half.
+# Built at once, the other images install their environments while the shape image compiles: it
+# gets half.
 if [ "$mib" -lt 61440 ]; then
   together=no
   share=$mib
@@ -53,20 +54,15 @@ else
   share=$((mib / 2))
 fi
 
-# Files compiled at once for a share of memory and a cost per file, in MiB, between 1 and the
-# number of processors. +1 GB: what a machine of 8 or 16 GB reports is a little under that.
-jobs() {
-  n=$(((share + 1024) / $1))
-  if [ "$n" -lt 1 ]; then n=1; fi
-  if [ "$n" -gt "$cpus" ]; then n=$cpus; fi
-  echo "$n"
-}
-# compose.gpu.build.yaml hands these to the Dockerfiles as their BUILD_JOBS argument.
-GLAISE_SHAPE_BUILD_JOBS=$(jobs 8192)
-GLAISE_JUDGE_BUILD_JOBS=$(jobs 2048)
-export GLAISE_SHAPE_BUILD_JOBS GLAISE_JUDGE_BUILD_JOBS
+# One file per 8 GB, between 1 and the number of processors. +1 GB: what a machine of 8 or 16 GB
+# reports is a little under that. compose.gpu.build.yaml hands it to the shape image as its
+# BUILD_JOBS argument.
+GLAISE_SHAPE_BUILD_JOBS=$(((share + 1024) / 8192))
+if [ "$GLAISE_SHAPE_BUILD_JOBS" -lt 1 ]; then GLAISE_SHAPE_BUILD_JOBS=1; fi
+if [ "$GLAISE_SHAPE_BUILD_JOBS" -gt "$cpus" ]; then GLAISE_SHAPE_BUILD_JOBS=$cpus; fi
+export GLAISE_SHAPE_BUILD_JOBS
 
-files="$GLAISE_SHAPE_BUILD_JOBS file(s) at once for shape, $GLAISE_JUDGE_BUILD_JOBS for judge"
+files="$GLAISE_SHAPE_BUILD_JOBS file(s) compiled at once for shape"
 if [ "$together" = yes ]; then
   echo "Build: $seen, $cpus processors: every image at once, $files"
   "$@" build

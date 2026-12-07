@@ -92,19 +92,20 @@ Two constraints shape how this is done:
 ## Memory and time of a build from the sources
 
 What a build from the sources still compiles: TRELLIS.2's three extensions (FlexGEMM, CuMesh,
-o-voxel) in the shape image, llama.cpp in the judge image, and the application itself. flash-attn
-and natten come as the wheels their authors publish: compiling them took 3 h 17 and 1 h 35 on a
-hosted runner of the 1.0.1 release.
+o-voxel) in the shape image, and the application itself. flash-attn and natten come as the wheels
+their authors publish, llama.cpp as its published Linux build ([ADR
+0053](../decisions/0053-the-judge-runs-the-llama-cpp-build-its-authors-publish.md)). Compiling
+the first two took 3 h 17 and 1 h 35 on a hosted runner of the 1.0.1 release, llama.cpp 29
+minutes in the measure below.
 
-A compiler process for CUDA code takes memory: up to about 4 GB for TRELLIS.2's extensions, under
-1 GB for llama.cpp. Left to themselves, both builds start two more than the machine has
-processors, and `docker compose build` builds every image at once: a machine of 16 GB ran out of
-memory. `task up:gpu` therefore builds through `scripts/build-images.sh`, which reads the memory
-Docker has and chooses how many images build at once and how many files each compiles at once
-(the table is in [Installing](../guide/installing.md)). The release workflow uses the profile of a
-machine of 8 GB (one file at a time for the shape image, four for the judge) on hosted runners of
-16 GB and four cores, so that a published image never depends on how close its build came to
-running out of memory.
+A compiler process for TRELLIS.2's extensions takes up to about 4 GB. Left to itself, the build
+starts two more than the machine has processors, and `docker compose build` builds every image at
+once: a machine of 16 GB ran out of memory. `task up:gpu` therefore builds through
+`scripts/build-images.sh`, which reads the memory Docker has and chooses how many images build at
+once and how many files the shape image compiles at once (the table is in
+[Installing](../guide/installing.md)). The release workflow uses the profile of a machine of 8 GB,
+one file at a time, on hosted runners of 16 GB and four cores, so that a published image never
+depends on how close its build came to running out of memory.
 
 Measured cold (empty cache) in a build container capped at the memory below, with no swap and four
 processors, like a hosted runner; peak is the memory the compilers held, the time leaves out writing
@@ -113,13 +114,12 @@ the image:
 | Image, what it compiles | 8 GB | 16 GB |
 | --- | --- | --- |
 | shape: TRELLIS.2's three extensions | 1 file at once: 20 min, peak 3.9 GB | 2 at once: 12 min, peak 6.2 GB |
-| judge: llama.cpp | 4 at once: 29 min, peak 1.8 GB | 8 at once: 30 min, peak 2.8 GB |
+| judge: nothing (llama.cpp comes as its published build) | under 1 min, peak 0.2 GB | |
 | rig: nothing (flash-attn comes as a wheel) | 3 min, peak 0.2 GB | |
 | application: the control plane and the interface | 1 min, peak 0.9 GB | |
 
-No build ran out of memory. With four processors, eight files at once do not make llama.cpp
-faster; they do on a machine with more. One file at a time, llama.cpp had compiled 160 of its 336
-files after an hour: that is why the judge compiles one file per 2 GB and not per 8.
+No build ran out of memory. Compiling llama.cpp in the judge image took 29 minutes on 8 GB and
+four processors (four files at once, peak 1.8 GB), before ADR 0053.
 
 ## A change of code rebuilds a small layer
 
