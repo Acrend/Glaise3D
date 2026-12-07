@@ -15,7 +15,7 @@ use glaise_protocol::common::ErrorCode;
 use glaise_server::app::{App, serve};
 use glaise_server::config::ServeConfig;
 use reqwest::StatusCode;
-use reqwest::header::{COOKIE, ORIGIN, RETRY_AFTER, SET_COOKIE};
+use reqwest::header::{COOKIE, HOST, ORIGIN, RETRY_AFTER, SET_COOKIE};
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -39,6 +39,7 @@ fn config(data_dir: &Path, listen: SocketAddr, token: Option<&str>) -> ServeConf
         access_token: token.map(str::to_owned),
         hugging_face_token: None,
         published_address: Some(if token.is_some() { "0.0.0.0" } else { "127.0.0.1" }.into()),
+        allowed_hosts: vec!["glaise".into()],
     }
 }
 
@@ -292,6 +293,53 @@ async fn a_write_sent_by_another_site_is_refused_with_the_gate_open_or_closed() 
     assert_eq!(deleted.status(), StatusCode::FORBIDDEN, "a session does not let another site in");
     let own = post_access(&closed, closed.own_origin()).await.expect("request");
     assert_eq!(own.status(), StatusCode::NO_CONTENT);
+}
+
+/// DNS rebinding: a page of `attacker.example`, whose name now leads to 127.0.0.1, sends `Host`
+/// and `Origin` that agree with each other. With the gate open, only names of this machine are
+/// served, reads included; with the gate on, the session is what protects the API.
+#[tokio::test]
+async fn an_open_gate_serves_only_the_names_of_this_machine() {
+    let open = Plane::start(None).await;
+    let port = open.address.port();
+    let with_host = |plane: &Plane, method: reqwest::Method, path: &str, host: &str| {
+        plane
+            .http
+            .request(method, plane.url(path))
+            .header(HOST, host)
+            .header(ORIGIN, format!("http://{host}"))
+    };
+    let attacker = format!("attacker.example:{port}");
+    let budget = with_host(&open, reqwest::Method::PUT, "/api/v1/system/budget", &attacker)
+        .json(&json!({ "budget": { "vram_mb": 1, "ram_mb": 1 } }))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(budget.status(), StatusCode::FORBIDDEN, "a write under a foreign name");
+    assert_eq!(error_code(budget).await, ErrorCode::Forbidden);
+    for path in ["/api/v1/jobs", "/api/v1/system", "/api/v1/files/jobs/none/image.png"] {
+        let read = with_host(&open, reqwest::Method::GET, path, &attacker);
+        let status = read.send().await.expect("request").status();
+        assert_eq!(status, StatusCode::FORBIDDEN, "a read of {path} under a foreign name");
+    }
+    for host in [format!("localhost:{port}"), format!("127.0.0.1:{port}"), format!("glaise:{port}")]
+    {
+        let read = with_host(&open, reqwest::Method::GET, "/api/v1/jobs", &host);
+        let status = read.send().await.expect("request").status();
+        assert_eq!(status, StatusCode::OK, "{host} names this machine");
+    }
+    // The interface itself holds nothing private.
+    let page = with_host(&open, reqwest::Method::GET, "/", &attacker).send().await;
+    assert_eq!(page.expect("request").status(), StatusCode::OK);
+
+    let closed = Plane::start(Some(TOKEN)).await;
+    let session = closed.session().await;
+    let read = with_host(&closed, reqwest::Method::GET, "/api/v1/jobs", "my-machine.lan:7900")
+        .header(COOKIE, &session)
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(read.status(), StatusCode::OK, "with a token, any name of the machine works");
 }
 
 #[tokio::test]

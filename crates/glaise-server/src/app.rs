@@ -104,7 +104,7 @@ impl App {
             turn: Mutex::new(()),
             handoff: std::sync::Mutex::default(),
             moving_models: InFlight::default(),
-            access: Arc::new(Access::new(gate)),
+            access: Arc::new(Access::new(gate, config.allowed_hosts.clone())),
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
             importing: Arc::default(),
             stopping: watch::channel(false).0,

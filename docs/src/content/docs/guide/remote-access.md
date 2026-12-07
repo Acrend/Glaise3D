@@ -54,6 +54,16 @@ openssl rand -hex 24
   characters is refused too.
 - **Writes sent by another site are refused**, whether the gate is on or off: a request that is
   not a plain read and whose origin names another host than the one it was sent to is refused.
+- **Without a token, only the names of this machine are served.** A page of another site could
+  otherwise point its own name at 127.0.0.1 (DNS rebinding) and use the API from your browser.
+  So while the gate is open, the API answers only requests sent to `localhost`, `127.0.0.1` or
+  `[::1]`, on any port, and refuses the others, reads included. To open the application under
+  another name of this machine (a name from `/etc/hosts`, for example), add it to
+  `GLAISE_ALLOWED_HOSTS`, comma-separated. `compose.yaml` adds `glaise`, the name of the service
+  on the network of the stack, which the tests use. With a token this check is not needed: the
+  browser sends the session only to the name it was given for. A reverse proxy in front of an
+  application without a token must keep the browser's `Host`, or check the names itself (see
+  [ADR 0041](../decisions/0041-without-a-token-only-the-names-of-this-machine-are-served.md)).
 
 A program that uses the API uses the same routes and keeps the cookie.
 

@@ -123,6 +123,7 @@ impl Studio {
             worker_grace_s: 1,
             access_token: None,
             published_address: None,
+            allowed_hosts: Vec::new(),
             hugging_face_token: None,
         };
         let app = App::new(config).expect("start the control plane");
@@ -2054,6 +2055,7 @@ async fn managing_a_worker_that_does_not_answer_is_a_documented_503() {
         access_token: None,
         published_address: None,
         hugging_face_token: None,
+        allowed_hosts: Vec::new(),
     };
     let app = App::new(config).expect("start the control plane");
     let (_stop, stopped) = oneshot::channel::<()>();

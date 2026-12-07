@@ -38,6 +38,13 @@ describe('api.access', () => {
     answer(new TypeError('network down'));
     await expect(api.access(FAILURE)).rejects.toEqual(new ApiRequestError(FAILURE));
   });
+
+  it('keeps the status of a refusal, to tell a name of another host from a lost server', async () => {
+    answer(apiError(403, 'forbidden', 'this request names another host than this machine'));
+    const refusal = await api.access(FAILURE).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ApiRequestError);
+    expect((refusal as ApiRequestError).status).toBe(403);
+  });
 });
 
 describe('api.enter', () => {

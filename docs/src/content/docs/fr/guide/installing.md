@@ -150,6 +150,7 @@ Tous sont facultatifs.
 | `GLAISE_PORT` | `7900` | Le port de cette machine sur lequel l'application est publiée |
 | `GLAISE_BIND` | `127.0.0.1` | L'adresse sur laquelle elle est publiée : cette machine seulement par défaut. Voir [Accès à distance](remote-access.md) |
 | `GLAISE_ACCESS_TOKEN` | aucun | Le jeton demandé depuis une autre machine, 16 caractères au moins. Obligatoire quand `GLAISE_BIND` n'est pas une adresse de bouclage |
+| `GLAISE_ALLOWED_HOSTS` | aucun | D'autres noms de cette machine sous lesquels ouvrir l'application sans jeton, séparés par des virgules. `localhost` et `127.0.0.1` marchent toujours. Voir [Accès à distance](remote-access.md) |
 | `GLAISE_VRAM_BUDGET_MB` | détecté | Un budget de mémoire vidéo, en Mio. À donner avec `GLAISE_RAM_BUDGET_MB`, ou laisser les deux vides pour la détection |
 | `GLAISE_RAM_BUDGET_MB` | détecté | Un budget de mémoire système, en Mio. Même règle |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplie les durées simulées. Démo uniquement |

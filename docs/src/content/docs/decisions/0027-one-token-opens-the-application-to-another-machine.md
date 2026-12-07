@@ -5,7 +5,8 @@ sidebar:
   label: "0027 Access gate"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-05
+**Status:** Accepted · amended by
+[0041](0041-without-a-token-only-the-names-of-this-machine-are-served.md) · **Date:** 2026-12-05
 
 ## Context
 

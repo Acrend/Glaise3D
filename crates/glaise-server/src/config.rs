@@ -65,6 +65,13 @@ pub struct ServeConfig {
     /// Glaise refuses to start when other machines can reach it and no access token is set.
     #[arg(long, env = "GLAISE_PUBLISHED_ADDRESS")]
     pub published_address: Option<String>,
+
+    /// Host names, beside `localhost` and the loopback addresses, under which the API answers
+    /// while no access token is set (comma-separated): the name of the service in a Compose
+    /// network, or a local name of this machine. Any other name is refused, so that a page of
+    /// another site cannot reach the API through DNS rebinding.
+    #[arg(long, env = "GLAISE_ALLOWED_HOSTS", value_delimiter = ',')]
+    pub allowed_hosts: Vec<String>,
 }
 
 impl ServeConfig {
@@ -121,5 +128,21 @@ mod tests {
         assert!(parse_worker("http://image:8000").is_err());
         assert!(parse_worker("image=image:8000").is_err());
         assert!(parse_worker("=http://image:8000").is_err());
+    }
+
+    #[test]
+    fn allowed_hosts_are_separated_by_commas_and_may_end_with_one() {
+        #[derive(clap::Parser)]
+        struct Command {
+            #[command(flatten)]
+            serve: ServeConfig,
+        }
+        // `compose.yaml` writes `glaise,${GLAISE_ALLOWED_HOSTS:-}`: an empty last entry.
+        let parsed =
+            <Command as clap::Parser>::try_parse_from(["glaise", "--allowed-hosts=glaise,"])
+                .expect("the options are valid");
+        assert_eq!(parsed.serve.allowed_hosts, ["glaise", ""]);
+        let none = <Command as clap::Parser>::try_parse_from(["glaise"]).expect("no option");
+        assert!(none.serve.allowed_hosts.is_empty());
     }
 }

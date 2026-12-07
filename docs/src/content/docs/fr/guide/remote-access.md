@@ -58,6 +58,17 @@ openssl rand -hex 24
 - **Les écritures envoyées par un autre site sont refusées**, porte ouverte ou fermée : une
   requête qui n'est pas une simple lecture et dont l'origine nomme un autre hôte que celui auquel
   elle a été envoyée est refusée.
+- **Sans jeton, seuls les noms de cette machine sont servis.** Sinon, une page d'un autre site
+  pourrait faire pointer son propre nom vers 127.0.0.1 (DNS rebinding) et utiliser l'API depuis
+  votre navigateur. Tant que la porte est ouverte, l'API ne répond donc qu'aux requêtes envoyées à
+  `localhost`, `127.0.0.1` ou `[::1]`, sur n'importe quel port, et refuse les autres, lectures
+  comprises. Pour ouvrir l'application sous un autre nom de cette machine (un nom de
+  `/etc/hosts`, par exemple), ajoutez-le à `GLAISE_ALLOWED_HOSTS`, séparé des autres par des
+  virgules. `compose.yaml` ajoute `glaise`, le nom du service sur le réseau de la pile, dont les
+  tests se servent. Avec un jeton, cette vérification n'est pas nécessaire : le navigateur
+  n'envoie la session qu'au nom pour lequel il l'a reçue. Un proxy inverse devant une
+  application sans jeton doit garder le `Host` du navigateur, ou vérifier les noms lui-même (voir
+  l'[ADR 0041](../../decisions/0041-without-a-token-only-the-names-of-this-machine-are-served.md)).
 
 Un programme qui utilise l'API passe par les mêmes routes et garde le cookie.
 

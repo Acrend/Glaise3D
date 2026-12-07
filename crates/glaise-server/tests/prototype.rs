@@ -46,6 +46,7 @@ async fn start(data_dir: &Path, library: &Path) -> (SocketAddr, oneshot::Sender<
         access_token: None,
         hugging_face_token: None,
         published_address: None,
+        allowed_hosts: Vec::new(),
     };
     let app = App::new(config).expect("start");
     let (stop, stopped) = oneshot::channel::<()>();

@@ -65,7 +65,7 @@ const PAGE_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'
     info(
         title = "Glaise3D API",
         version = "1.0",
-        description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden)."
+        description = "Public API of the Glaise3D control plane. Generated from the Rust types in crates/glaise-protocol; do not edit by hand.\n\nWhen the control plane was started with an access token, every path but /api/v1/access answers 401 (unauthorized) without the session cookie that POST /api/v1/access gives. Gate on or off, a request that changes something and whose Origin names another host than its Host answers 403 (forbidden).\n\nWithout an access token, every path under /api answers 403 (forbidden), reads included, unless Host names localhost, a loopback address or a name listed in GLAISE_ALLOWED_HOSTS, on any port (DNS rebinding, ADR 0041). A client that reaches this machine under another name must add that name to GLAISE_ALLOWED_HOSTS."
     ),
     paths(
         crate::access::access_state,
@@ -154,7 +154,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route_layer(from_fn_with_state(app.clone(), access::require_session))
         .merge(access::routes())
         // Outside the session check: a write sent by another site is refused, gate on or off.
-        .route_layer(from_fn(access::refuse_other_sites));
+        .route_layer(from_fn(access::refuse_other_sites))
+        // Outermost: with the gate open, a host name that is not this machine's gets nothing.
+        .route_layer(from_fn_with_state(app.clone(), access::refuse_foreign_hosts));
 
     // The interface and the health check hold nothing private: the gate screen needs them.
     let router = Router::new().route("/healthz", get(|| async { "ok" })).merge(api);

@@ -523,6 +523,8 @@ const fr: Messages = {
   languageLabel: 'Langue',
   versionLabel: 'Version {version}',
   connectionLost: 'Connexion au serveur perdue. Nouvelle tentative…',
+  foreignHostName:
+    'Sans jeton d’accès, Glaise3D ne répond que sous les noms de cet ordinateur, et {name} n’en fait pas partie. Ouvrez-le à localhost ou 127.0.0.1, ou ajoutez {name} à GLAISE_ALLOWED_HOSTS et redémarrez-le.',
 
   // Access gate, when the studio is opened to another machine
   accessPrompt: 'Cet atelier demande le jeton choisi par son propriétaire.',

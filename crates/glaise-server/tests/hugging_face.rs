@@ -98,6 +98,7 @@ impl Plane {
             access_token: gate.map(str::to_owned),
             hugging_face_token: environment.map(Secret::new),
             published_address: Some(if gate.is_some() { "0.0.0.0" } else { "127.0.0.1" }.into()),
+            allowed_hosts: Vec::new(),
         };
         let app = App::new(config).unwrap();
         let (stop, stopped) = oneshot::channel::<()>();

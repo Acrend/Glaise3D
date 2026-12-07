@@ -143,6 +143,7 @@ one is optional.
 | `GLAISE_PORT` | `7900` | The port of this machine the application is published on |
 | `GLAISE_BIND` | `127.0.0.1` | The address it is published on: this machine only by default. See [Remote access](remote-access.md) |
 | `GLAISE_ACCESS_TOKEN` | none | The token asked from another machine, 16 characters at least. Required when `GLAISE_BIND` is not a loopback address |
+| `GLAISE_ALLOWED_HOSTS` | none | Other names of this machine to open the application under without a token, comma-separated. `localhost` and `127.0.0.1` always work. See [Remote access](remote-access.md) |
 | `GLAISE_VRAM_BUDGET_MB` | detected | A budget of video memory, in MiB. Set it with `GLAISE_RAM_BUDGET_MB`, or leave both unset for detection |
 | `GLAISE_RAM_BUDGET_MB` | detected | A budget of system memory, in MiB. Same rule |
 | `GLAISE_MOCK_SPEED` | `1` | Multiplies the simulated durations. Demo only |
