@@ -111,10 +111,14 @@ Docker's cache. The first jobs also download models, up to about 44 GB; see
 **Why:** the control plane found no library. It looks in the folder named by
 `GLAISE_PROTOTYPE_LIBRARY` for one that holds a folder per item, each with a `meta.json`: the
 folder itself, or its `items`, `outputs/items` or `data/outputs/items` folders. It shows the
-import only when it finds one.
+import only when it finds one. Symbolic links inside the library are never followed: an item
+folder, a `meta.json` or a file that is a link is left out, so that a library cannot bring a
+file from elsewhere on the machine into your creations.
 
 **What to do:** set `GLAISE_PROTOTYPE_LIBRARY` in `.env` to the checkout, the data directory or
-the `items` folder of the prototype, and start again. On a system with SELinux in enforcing
+the `items` folder of the prototype, and start again. If the items or their files are links,
+replace each one with the file it points to, once you have checked that the file belongs to the
+library. On a system with SELinux in enforcing
 mode, the container cannot read a folder of your home as it is: label the folder
 (`chcon -Rt container_file_t`) or turn labels off for the control plane, as described in
 [Installing](installing.md).

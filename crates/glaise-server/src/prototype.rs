@@ -41,9 +41,36 @@ pub fn items_dir(given: &Path) -> Option<PathBuf> {
 }
 
 fn has_items(folder: &Path) -> bool {
-    std::fs::read_dir(folder).is_ok_and(|entries| {
-        entries.flatten().any(|entry| entry.path().join(DESCRIPTION).is_file())
-    })
+    std::fs::read_dir(folder)
+        .is_ok_and(|entries| entries.flatten().any(|entry| is_item(&entry.path())))
+}
+
+/// Whether `path` is a file, and not a symbolic link to one.
+///
+/// A library may come from someone else. A link in it could point anywhere the control plane
+/// can read (its environment under /proc, the Hugging Face token), and the copy would then be
+/// served as a file of a job. Links are therefore never followed, to a file or to a folder.
+fn is_plain_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_file())
+}
+
+/// Opens `path` for reading if it is a plain file, and if it is still that file once open.
+///
+/// The second look catches a link put in place of the file between the first look and the
+/// opening: the file opened would then not be the one that was looked at.
+fn open_plain_file(path: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::MetadataExt;
+
+    let seen = std::fs::symlink_metadata(path).ok().filter(|seen| seen.file_type().is_file())?;
+    let file = std::fs::File::open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    (opened.dev() == seen.dev() && opened.ino() == seen.ino()).then_some(file)
+}
+
+/// Whether `path` is the folder of an item: a real folder that holds a description.
+fn is_item(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
+        && is_plain_file(&path.join(DESCRIPTION))
 }
 
 /// The items of a library, by the name of their folder, in order.
@@ -51,7 +78,7 @@ fn items_of(folder: &Path) -> std::io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
-        if entry.path().join(DESCRIPTION).is_file() {
+        if is_item(&entry.path()) {
             names.extend(entry.file_name().into_string().ok());
         }
     }
@@ -137,16 +164,17 @@ fn copy_files(
     for (index, file) in planned.files.iter().enumerate() {
         // A name from a description is a name, never a path out of the folder of its item.
         let plain = !file.from.contains(['/', '\\']) && file.from != ".." && file.from != ".";
-        let from = item_folder.join(&file.from);
-        if !plain || !from.is_file() {
+        let opened = plain.then(|| open_plain_file(&item_folder.join(&file.from))).flatten();
+        let Some(mut source) = opened else {
             if index == 0 {
                 return Ok(None);
             }
             continue;
-        }
+        };
         let folder = jobs_dir.join(id);
         let copied = std::fs::create_dir_all(&folder)
-            .and_then(|()| std::fs::copy(&from, folder.join(file.name)));
+            .and_then(|()| std::fs::File::create(folder.join(file.name)))
+            .and_then(|mut copy| std::io::copy(&mut source, &mut copy));
         let bytes = copied.map_err(|error| format!("could not copy {}: {error}", file.from))?;
         artefacts.push(Artefact {
             role: file.role.into(),
@@ -349,6 +377,50 @@ mod tests {
         assert_eq!(artefacts.len(), 1);
         assert_eq!(artefacts[0].bytes, 4);
         assert!(jobs_dir.join(&model.id).join("model.glb").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symbolic_links_are_never_followed_out_of_the_library() {
+        use std::os::unix::fs::symlink;
+
+        let dir = library();
+        let folder = items_dir(dir.path()).unwrap();
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret"), b"GLAISE_ACCESS_TOKEN=secret").unwrap();
+
+        // The model of the item is a link to a file outside the library: it is left out.
+        let item = folder.join("abc");
+        std::fs::remove_file(item.join("model.glb")).unwrap();
+        symlink(outside.join("secret"), item.join("model.glb")).unwrap();
+        let description = read_description(&folder, "abc").unwrap();
+        let jobs_dir = dir.path().join("jobs");
+        let jobs = import_item(&item, &description, &jobs_dir, &HashMap::new()).unwrap();
+        let tasks: Vec<&str> = jobs.iter().map(|job| job.task.as_str()).collect();
+        assert_eq!(tasks, ["image.import"]);
+
+        // A picture that is a link makes the whole item refused.
+        std::fs::remove_file(item.join("image.png")).unwrap();
+        symlink(outside.join("secret"), item.join("image.png")).unwrap();
+        let refused = import_item(&item, &description, &jobs_dir, &HashMap::new());
+        assert_eq!(refused.unwrap_err(), "its picture file is missing");
+
+        // An item whose folder is a link, or whose description is one, is not an item at all.
+        let linked = dir.path().join("linked");
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::write(linked.join(DESCRIPTION), r#"{"id": "linked", "image": "image.png"}"#)
+            .unwrap();
+        std::fs::write(linked.join("image.png"), b"png").unwrap();
+        symlink(&linked, folder.join("linked")).unwrap();
+        std::fs::create_dir_all(folder.join("described")).unwrap();
+        symlink(linked.join(DESCRIPTION), folder.join("described").join(DESCRIPTION)).unwrap();
+        assert_eq!(items_of(&folder).unwrap(), ["abc"]);
+        let files: Vec<_> = std::fs::read_dir(&jobs_dir).unwrap().flatten().collect();
+        let copied = files.iter().flat_map(|job| std::fs::read_dir(job.path()).unwrap().flatten());
+        for file in copied {
+            assert_ne!(std::fs::read(file.path()).unwrap(), b"GLAISE_ACCESS_TOKEN=secret");
+        }
     }
 
     #[test]
