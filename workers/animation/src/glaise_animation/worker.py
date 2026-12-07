@@ -141,8 +141,10 @@ class AnimationWorker(Worker):
             best = clips.best_of(drawn)
             if clips.is_stuck(params.prompt, best):
                 log.info("the movement stays on the spot: a second batch, with a stronger guidance")
+                # Another seed, within the range UniMate's seeding (numpy's among others) takes.
+                again = (seed + len(drawn)) % (MAX_SEED + 1)
                 drawn += self._draw(
-                    params, seed + len(drawn), clips.STRONG_GUIDANCE, files, asset, work,
+                    params, again, clips.STRONG_GUIDANCE, files, asset, work,
                     run_folder, job, 0.75, 0.90,
                 )  # fmt: skip
                 best = clips.best_of(drawn)
