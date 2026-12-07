@@ -59,11 +59,19 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import picture, pixal, rasterise, ultratex, weights
+from . import mvadapter, picture, pixal, rasterise, ultratex, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb, simplified
-from .repaint_job import ULTRATEX, Options, repaint_glb, ultratex_folder
+from .repaint_job import (
+    MV_ADAPTER,
+    ULTRATEX,
+    Options,
+    Painter,
+    mvadapter_folders,
+    repaint_glb,
+    ultratex_folder,
+)
 
 log = logging.getLogger(__name__)
 
@@ -185,7 +193,10 @@ DECODING = (0.60, 0.68)
 EXPORTING = (0.68, 1.0)
 # The same for a repaint. Painting is most of it: about 25 s for both passes on an RTX 5090,
 # where the rest takes a few seconds.
-PAINTING = {ultratex.ALBEDO.name: (0.10, 0.45), ultratex.MATERIAL.name: (0.45, 0.78)}
+# The share of a repaint each painting takes: the base colour alone, or then the materials.
+PAINTING_SPAN = (0.10, 0.78)
+PAINTING_LABELS = {"albedo": "Painting the colours", "material": "Painting the materials"}
+REPAINT_MODELS = (ULTRATEX.id, MV_ADAPTER.id)
 
 
 @dataclass
@@ -412,6 +423,7 @@ class ShapeWorker(Worker):
         BIREFNET,
         RMBG,
         ULTRATEX,
+        MV_ADAPTER,
         *(RASTERISERS[name] for name in INSTALLED_RASTERISERS),
     ]
 
@@ -426,9 +438,10 @@ class ShapeWorker(Worker):
             pixal.PIXAL_ID: (pixal.PixalBackend(), weights.ensure_pixal_weights),
         }
         self._pipe: Any | None = None  # in RAM once loaded; its networks visit the GPU in turn
-        # UltraTex, when it is the worker's model. The SDK keeps one model at a time, so it never
-        # shares the worker with TRELLIS.2 or Pixal3D: `unload` drops whichever is there.
-        self._painter: ultratex.Painter | None = None
+        # UltraTex or MV-Adapter, when one is the worker's model. The SDK keeps one model at a
+        # time, so a painter never shares the worker with TRELLIS.2, Pixal3D or the other painter:
+        # `unload` drops whichever is there.
+        self._painter: Painter | None = None
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
@@ -438,8 +451,8 @@ class ShapeWorker(Worker):
             return
         if model.role == "rasteriser":
             return  # code, not weights: there is nothing to bring into memory
-        if model.id == ULTRATEX.id:
-            self._load_painter(job)
+        if model.role == "repaint":
+            self._load_painter(model, job)
             return
         if model.id not in self._backends:
             raise InvalidParams(f"Unknown shape model {model.id!r}.")
@@ -456,10 +469,14 @@ class ShapeWorker(Worker):
         self.backend.to_gpu(self._pipe)
         job.progress("loading", "Model ready", fraction=1.0)
 
-    def _load_painter(self, job: Job) -> None:
+    def _load_painter(self, model: Model, job: Job) -> None:
         if self._painter is None:
             job.progress("loading", "Looking for the model on disk", fraction=0.0)
-            painter = ultratex.Painter(ultratex_folder())
+            painter: Painter
+            if model.id == MV_ADAPTER.id:
+                painter = mvadapter.Painter(mvadapter_folders())
+            else:
+                painter = ultratex.Painter(ultratex_folder())
             job.check()
             job.progress("loading", "Reading the model into memory", fraction=0.5)
             painter.open()
@@ -595,7 +612,7 @@ class ShapeWorker(Worker):
             },
         )
 
-    @task("shape.repaint", title="Paint a 3D model again from its picture", model=ULTRATEX.id)
+    @task("shape.repaint", title="Paint a 3D model again from its picture", models=REPAINT_MODELS)
     def repaint(self, params: RepaintParams, job: Job) -> Result:
         seed = params.seed if params.seed is not None else secrets.randbits(32)
         source = job.input_file(params.source_model, "source_model")
@@ -611,12 +628,15 @@ class ShapeWorker(Worker):
         def report(stage: str, label: str, fraction: float) -> None:
             job.progress(stage, label, fraction=fraction)
 
+        names = [which.name for which in self._painter.passes(params.materials)]
+        low, high = PAINTING_SPAN
+        share = (high - low) / len(names)
+
         def on_step(name: str, done: int, total: int) -> None:
             # Raises `Cancelled` when asked to: the painting stops between two steps.
-            label = (
-                "Painting the colours" if name == ultratex.ALBEDO.name else "Painting the materials"
-            )
-            fraction = _within(PAINTING[name], done / total)
+            start = low + share * names.index(name)
+            fraction = _within((start, start + share), done / total)
+            label = PAINTING_LABELS[name]
             job.progress("painting", label, step=done, total=total, fraction=fraction)
 
         options = Options(seed=seed, materials=params.materials, reproject=params.reproject)

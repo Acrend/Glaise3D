@@ -152,7 +152,7 @@ impl Shared {
         }
         let output_dir = safe_relative(&request.output_dir)
             .map_err(|e| ApiError::invalid_params(format!("`output_dir`: {e}")))?;
-        let params = TaskParams::parse(&request.task, &raw, &self.data_dir)
+        let params = TaskParams::parse(&request.task, &raw, &self.data_dir, model.as_deref())
             .map_err(ApiError::invalid_params)?;
         let refusal = params.refusal(&self.data_dir);
 
@@ -588,6 +588,52 @@ mod tests {
         shared.delete_files(DeleteFilesRequest { model: Some(base.clone()) }).unwrap();
         assert!(!files::complete(dir.path(), &base));
         assert_eq!(shared.status().model.id.as_deref(), Some(other));
+    }
+
+    #[tokio::test]
+    async fn repaint_uses_the_selected_model_from_either_run_field() {
+        use crate::glb::{Mesh, encode};
+        use crate::tasks::repaint::{MODEL, MV_ADAPTER, TASK};
+
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(&Config {
+            profile: ProfileKind::Shape,
+            data_dir: dir.path().to_path_buf(),
+            speed: 0.01,
+            vram_total_mb: DEFAULT_VRAM_MB,
+        });
+        let mesh = Mesh {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            indices: vec![0, 1, 2],
+        };
+        std::fs::write(dir.path().join("model.glb"), encode(&mesh, [0.5, 0.5, 0.5, 1.0])).unwrap();
+        std::fs::write(dir.path().join("picture.png"), b"x").unwrap();
+
+        for (job_id, model) in [("explicit", Some(MV_ADAPTER.into())), ("param", None)] {
+            let mut params = json!({
+                "source_model": "model.glb",
+                "source_picture": "picture.png",
+                "materials": true,
+            });
+            if model.is_none() {
+                params["model"] = json!(MV_ADAPTER);
+            }
+            shared
+                .start_run(RunRequest {
+                    job_id: job_id.into(),
+                    task: TASK.into(),
+                    model,
+                    params,
+                    output_dir: format!("jobs/{job_id}"),
+                })
+                .unwrap();
+            let finished = wait_until_idle(&shared).await.job.unwrap();
+            assert_eq!(finished.model.as_deref(), Some(MV_ADAPTER));
+            assert_eq!(finished.state, WorkerJobState::Succeeded, "{:?}", finished.error);
+            assert_eq!(finished.result.unwrap().metadata["materials"], false);
+        }
+        assert!(!files::complete(dir.path(), MODEL));
     }
 
     #[tokio::test]

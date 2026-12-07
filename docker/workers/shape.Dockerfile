@@ -18,9 +18,10 @@
 #                packages in a layer of their own
 #
 # Everything in the image is under a licence that allows commercial use and redistribution
-# (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel, UltraTex's code: MIT). The weights UltraTex
-# runs on forbid commercial use: they are not in the image, and are downloaded only when the user
-# accepts their licence in the Models window (ADR 0049). TRELLIS.2's own export step needs
+# (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel, UltraTex's code: MIT; MV-Adapter's code and
+# diffusers: Apache-2.0). The weights UltraTex runs on forbid commercial use: they are not in the
+# image, and are downloaded only when the user accepts their licence in the Models window (ADR
+# 0049). MV-Adapter's weights (SDXL, CreativeML Open RAIL++-M) are not in the image either. TRELLIS.2's own export step needs
 # nvdiffrast, which does not; the worker bakes textures with its own rasteriser instead, and
 # o-voxel is installed without that step (ADR 0017).
 #
@@ -135,6 +136,15 @@ RUN git init --quiet /ext/UltraTex && cd /ext/UltraTex \
  && git fetch --quiet --depth 1 https://github.com/yiboz2001/UltraTex.git "$ULTRATEX_REF" \
  && git checkout --quiet FETCH_HEAD \
  && mkdir -p /code/ultratex && cp -r /ext/UltraTex/ultratex /ext/UltraTex/LICENSE /code/ultratex/
+# MV-Adapter's code (Apache-2.0), for the other repaint model (ADR 0054): its SDXL pipeline,
+# adapter loader, multi-view attention and scheduler are imported from its package, copied as it
+# is like UltraTex's. Its scripts, training code and texture pipeline (nvdiffrast, CV-CUDA) are
+# left out of the import path: the worker draws and bakes the views itself.
+ARG MVADAPTER_REF=4277e0018232bac82bb2c103caf0893cedb711be
+RUN git init --quiet /ext/MV-Adapter && cd /ext/MV-Adapter \
+ && git fetch --quiet --depth 1 https://github.com/huanngzh/MV-Adapter.git "$MVADAPTER_REF" \
+ && git checkout --quiet FETCH_HEAD \
+ && mkdir -p /code/mvadapter && cp -r /ext/MV-Adapter/mvadapter /ext/MV-Adapter/LICENSE /code/mvadapter/
 # nvdiffrast, only when the person who builds asks for it (ADR 0039). Its wheel goes to a folder
 # of its own, empty otherwise, so that asking for it compiles nothing above again. The pinned
 # commit is release 0.4.0, the one the prototype ran: it compiles its CUDA code when the wheel
@@ -186,11 +196,11 @@ RUN --mount=type=bind,from=extensions,source=/wheels-optional,target=/wheels-opt
         uv pip install --python /opt/venv/bin/python --no-deps "$wheel" || exit 1; \
       fi; \
     done
-# The code of Pixal3D, NAF and UltraTex is imported from these folders (PYTHONPATH and NAF_DIR
-# below).
+# The code of Pixal3D, NAF, UltraTex and MV-Adapter is imported from these folders (PYTHONPATH
+# and NAF_DIR below).
 RUN --mount=type=bind,from=extensions,source=/code,target=/code \
     cp -r /code/pixal3d /opt/pixal3d && cp -r /code/naf /opt/naf \
- && cp -r /code/ultratex /opt/ultratex
+ && cp -r /code/ultratex /opt/ultratex && cp -r /code/mvadapter /opt/mvadapter
 
 # ── Ours: the worker and the SDK, its path dependency, as wheels ───────────
 FROM deps AS ours
@@ -217,6 +227,7 @@ COPY --from=deps /opt/venv /opt/venv
 COPY --from=deps /opt/pixal3d /opt/pixal3d
 COPY --from=deps /opt/naf /opt/naf
 COPY --from=deps /opt/ultratex /opt/ultratex
+COPY --from=deps /opt/mvadapter /opt/mvadapter
 # The lock file already holds their dependencies, hence `--no-deps`.
 RUN --mount=type=bind,from=deps,source=/usr/local/bin/uv,target=/usr/local/bin/uv \
     --mount=type=bind,from=ours,source=/wheels,target=/wheels \
@@ -234,7 +245,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \
     ATTN_BACKEND=sdpa \
-    PYTHONPATH=/opt/pixal3d:/opt/ultratex \
+    PYTHONPATH=/opt/pixal3d:/opt/ultratex:/opt/mvadapter \
     NAF_DIR=/opt/naf \
     TORCH_HOME=/models/torch \
     SPARSE_CONV_BACKEND=flex_gemm \

@@ -16,10 +16,10 @@ from conftest import make_job
 from PIL import Image
 
 import glaise_shape.worker as worker_module
-from glaise_shape import rasterise, ultratex
+from glaise_shape import mvadapter, rasterise, ultratex
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
-from glaise_shape.repaint_job import Options, Repainted
+from glaise_shape.repaint_job import MV_ADAPTER, Options, Repainted
 from glaise_shape.worker import (
     FACES,
     INT8,
@@ -85,6 +85,7 @@ def test_both_tasks_offer_the_engines(worker):
         "birefnet",
         "rmbg-2.0",
         "ultratex",
+        "mv-adapter",
         "glaise",
     ]
 
@@ -93,7 +94,7 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
     task = next(spec for spec in worker.tasks() if spec.name == "shape.repaint")
     assert task.title == "Paint a 3D model again from its picture"
     assert task.lane == "gpu" and not task.starts_creation
-    assert task.model == "ultratex" and task.model_ids == ("ultratex",)
+    assert task.model == "ultratex" and task.model_ids == ("ultratex", "mv-adapter")
     model = next(model for model in worker.models if model.id == task.model)
     assert model.role == "repaint" and model.licence.commercial_use == "forbidden"
     (repo,) = model.repos
@@ -104,7 +105,16 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
     schema = task.schema()
     assert schema["required"] == ["source_model", "source_picture"]
     properties = schema["properties"]
-    assert set(properties) == {"source_model", "source_picture", "materials", "reproject", "seed"}
+    assert set(properties) == {
+        "source_model",
+        "source_picture",
+        "materials",
+        "reproject",
+        "seed",
+        "model",
+    }
+    assert properties["model"]["enum"] == ["ultratex", "mv-adapter"]
+    assert properties["model"]["default"] == "ultratex"
     for source in schema["required"]:
         assert properties[source]["type"] == "string" and properties[source]["minLength"] == 1
     for option in ("materials", "reproject"):
@@ -114,6 +124,28 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
     assert (seed["minimum"], seed["maximum"]) == (0, 4294967295)
     defaults = parse(RepaintParams, {"source_model": "model.glb", "source_picture": "photo.png"})
     assert defaults.seed is None
+
+
+def test_mv_adapter_manifest_lists_the_three_pinned_repositories(worker):
+    model = next(model for model in worker.models if model.id == "mv-adapter")
+    assert model.role == "repaint" and model.licence.commercial_use == "conditional"
+    assert [(repo.id, repo.revision, repo.files) for repo in model.repos] == [
+        (
+            "stabilityai/stable-diffusion-xl-base-1.0",
+            "462165984030d82259a11f4367a4eed129e94a7b",
+            mvadapter.SDXL_FILES,
+        ),
+        (
+            "madebyollin/sdxl-vae-fp16-fix",
+            "207b116dae70ace3637169f1ddd2434b91b3a8cd",
+            mvadapter.VAE_FILES,
+        ),
+        (
+            "huanngzh/mv-adapter",
+            "6de4033df6b53366f3c009d22f5ec434bb55e59f",
+            (mvadapter.ADAPTER_FILE,),
+        ),
+    ]
 
 
 @pytest.mark.parametrize(("asked", "used"), [(512, 512), (1024, 1024), (1536, 1024)])
@@ -207,6 +239,36 @@ def test_the_weights_are_read_once_and_not_again_after_a_park(
 def test_park_before_any_load_does_nothing(worker, backend):
     worker.park()
     assert backend.moves == []
+
+
+def test_loading_mv_adapter_opens_the_painter_from_its_folders_and_moves_it_to_cuda(
+    worker, tmp_path, monkeypatch
+):
+    folders = mvadapter.Folders(*(tmp_path / name for name in ("sdxl", "vae", "adapter")))
+    calls = []
+
+    def find_folders():
+        calls.append("folders")
+        return folders
+
+    class FakePainter:
+        def __init__(self, found):
+            assert found == folders
+            calls.append("create")
+
+        def open(self):
+            calls.append("open")
+
+        def to(self, device):
+            calls.append(device)
+
+    monkeypatch.setattr(worker_module, "mvadapter_folders", find_folders)
+    monkeypatch.setattr(mvadapter, "Painter", FakePainter)
+    job, seen = make_job(tmp_path)
+    worker.load(MV_ADAPTER, job)
+    assert isinstance(worker._painter, FakePainter)
+    assert calls == ["folders", "create", "open", "cuda"]
+    assert [progress.fraction for progress in seen] == [0, 0.5, 1]
 
 
 def test_unload_drops_the_pipeline_and_the_next_load_reads_the_disk_again(
@@ -601,13 +663,18 @@ def test_export_refuses_a_path_outside_and_a_missing_file(worker, backend, tmp_p
     assert backend.decoded == [] and backend.released == 0
 
 
-def test_repaint_cuts_out_an_opaque_picture_and_writes_the_result(
-    worker, backend, tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    "passes",
+    [(mvadapter.PAINT,), (ultratex.ALBEDO, ultratex.MATERIAL)],
+    ids=["mv-adapter", "ultratex"],
+)
+def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pass(
+    worker, backend, tmp_path, monkeypatch, passes
 ):
     job, seen = make_job(tmp_path)
     (tmp_path / "source.glb").write_bytes(b"input mesh")
     source_picture = write_picture(tmp_path)
-    painter = SimpleNamespace(device="cpu")
+    painter = SimpleNamespace(device="cpu", passes=lambda materials: passes)
     worker._painter = painter
     monkeypatch.setattr(worker_module.secrets, "randbits", lambda bits: 42)
 
@@ -615,8 +682,8 @@ def test_repaint_cuts_out_an_opaque_picture_and_writes_the_result(
         assert source == b"input mesh" and cut_out.mode == "RGBA"
         assert used_painter is painter and options == Options(42, True, True)
         report("preparing", "Finding the camera", 0.02)
-        for which in (ultratex.ALBEDO, ultratex.MATERIAL):
-            for step in range(1, which.steps + 1):
+        for which in used_painter.passes(options.materials):
+            for step in range(which.steps + 1):
                 on_step(which.name, step, which.steps)
         report("writing", "Writing the file", 0.94)
         return Repainted(b"output mesh", b"view board", b"painted views", {"coverage": 0.9})
@@ -646,11 +713,17 @@ def test_repaint_cuts_out_an_opaque_picture_and_writes_the_result(
         "source_picture": source_picture,
         "coverage": 0.9,
     }
-    painting = [(p.label, p.step, p.total) for p in seen if p.stage == "painting"]
-    assert painting == [
-        *(("Painting the colours", step, 4) for step in range(1, 5)),
-        *(("Painting the materials", step, 8) for step in range(1, 9)),
+    painting = [p for p in seen if p.stage == "painting"]
+    labels = ["Painting the colours", "Painting the materials"]
+    assert [(p.label, p.step, p.total) for p in painting] == [
+        (labels[index], step, which.steps)
+        for index, which in enumerate(passes)
+        for step in range(which.steps + 1)
     ]
+    assert painting[0].fraction == pytest.approx(0.10)
+    assert painting[-1].fraction == pytest.approx(0.78)
+    if len(passes) == 2:
+        assert painting[4].fraction == painting[5].fraction == pytest.approx(0.44)
     fractions = [p.fraction for p in seen]
     assert fractions == sorted(fractions)
 
@@ -659,7 +732,7 @@ def test_repaint_reports_a_broken_glb_as_invalid_params(worker, backend, tmp_pat
     job, _ = make_job(tmp_path)
     (tmp_path / "broken.glb").write_bytes(b"broken")
     source_picture = write_picture(tmp_path, mode="RGBA", transparent=True)
-    worker._painter = SimpleNamespace(device="cpu")
+    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (ultratex.ALBEDO,))
     params = parse(RepaintParams, {"source_model": "broken.glb", "source_picture": source_picture})
     with pytest.raises(InvalidParams, match=r"`source_model`: The GLB"):
         worker.repaint(params, job)

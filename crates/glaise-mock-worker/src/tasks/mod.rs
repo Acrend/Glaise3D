@@ -70,7 +70,12 @@ pub enum TaskParams {
 
 impl TaskParams {
     /// Parse and check `params` for `task`. The error is a message for the caller.
-    pub fn parse(task: &str, params: &Value, data_dir: &Path) -> Result<Self, String> {
+    pub fn parse(
+        task: &str,
+        params: &Value,
+        data_dir: &Path,
+        model: Option<&str>,
+    ) -> Result<Self, String> {
         match task {
             image::TASK => image::Params::parse(params).map(Self::Image),
             redraw::EDIT_TASK | redraw::CHARACTER_TASK | redraw::VIEW_TASK | redraw::PIECE_TASK => {
@@ -80,7 +85,7 @@ impl TaskParams {
             shape::EXPORT_TASK => {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
             }
-            repaint::TASK => repaint::Params::parse(params, data_dir).map(Self::Repaint),
+            repaint::TASK => repaint::Params::parse(params, data_dir, model).map(Self::Repaint),
             review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
             review::MODEL_TASK => {
                 review::ModelParams::parse(params, data_dir).map(Self::ModelReview)

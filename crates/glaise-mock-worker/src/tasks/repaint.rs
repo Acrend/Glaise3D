@@ -1,12 +1,12 @@
 //! `shape.repaint`: paints a finished model again from the picture it was made from.
 //!
-//! The real worker has UltraTex paint six views and lays them on the UV layout of the model.
+//! The real worker has UltraTex or MV-Adapter paint six views and lays them on the UV layout.
 //! Here the mesh of the source GLB is kept and written again in a new colour that the seed
 //! picks, next to a board of views and a small canvas that stands for the six painted views.
 //!
-//! Like UniMate, the model forbids commercial use and is only downloaded from the Models window
-//! after the user agrees (ADR 0049). There is no `download` parameter: a job fails with
-//! `model_missing` until the fetch has written the marker that stands in for the files.
+//! Like UniMate, UltraTex requires accepting its non-commercial licence before downloading it
+//! from the Models window (ADR 0049). A repaint fails with `model_missing` if its painter's
+//! files are absent.
 
 use std::io;
 use std::path::Path;
@@ -22,6 +22,7 @@ use crate::{glb, rigged};
 
 pub const TASK: &str = "shape.repaint";
 pub const MODEL: &str = "ultratex";
+pub const MV_ADAPTER: &str = "mv-adapter";
 
 /// Steps of the painting stage: the base colour, then as many again for metalness and roughness.
 const COLOUR_STEPS: u32 = 8;
@@ -36,6 +37,8 @@ pub struct Params {
     source_model: String,
     /// Path of the picture the model was made from, relative to the data directory.
     source_picture: String,
+    #[serde(default = "default_model")]
+    model: String,
     #[serde(default = "yes")]
     materials: bool,
     #[serde(default = "yes")]
@@ -48,9 +51,19 @@ fn yes() -> bool {
     true
 }
 
+fn default_model() -> String {
+    MODEL.into()
+}
+
 impl Params {
-    pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
-        let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    pub fn parse(value: &Value, data_dir: &Path, model: Option<&str>) -> Result<Self, String> {
+        let mut params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if let Some(model) = model {
+            params.model = model.into();
+        }
+        if !matches!(params.model.as_str(), MODEL | MV_ADAPTER) {
+            return Err(format!("unknown repaint model {:?}", params.model));
+        }
         for (name, path) in
             [("source_model", &params.source_model), ("source_picture", &params.source_picture)]
         {
@@ -62,18 +75,24 @@ impl Params {
         Ok(params)
     }
 
-    /// The reason not to start at all: the files of UltraTex are not on the machine.
+    /// The reason not to start at all: the selected painter's files are missing.
     pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
-        (!crate::files::complete(data_dir, MODEL)).then(|| {
-            ErrorInfo::new(
-                ErrorCode::ModelMissing,
-                "Download UltraTex in the Models window after accepting its non-commercial licence.",
-            )
+        (!crate::files::complete(data_dir, &self.model)).then(|| {
+            let message = if self.model == MV_ADAPTER {
+                "Download MV-Adapter in the Models window."
+            } else {
+                "Download UltraTex in the Models window after accepting its non-commercial licence."
+            };
+            ErrorInfo::new(ErrorCode::ModelMissing, message)
         })
     }
 
+    fn paints_materials(&self) -> bool {
+        self.model == MODEL && self.materials
+    }
+
     pub fn stages(&self) -> Vec<Stage> {
-        let steps = if self.materials { 2 * COLOUR_STEPS } else { COLOUR_STEPS };
+        let steps = if self.paints_materials() { 2 * COLOUR_STEPS } else { COLOUR_STEPS };
         vec![
             Stage { name: "preparing", label: "Cutting out the picture", steps: 0, millis: 700 },
             Stage {
@@ -117,7 +136,7 @@ impl Params {
         metadata.insert("seed".into(), json!(seed));
         metadata.insert("source_model".into(), json!(self.source_model));
         metadata.insert("source_picture".into(), json!(self.source_picture));
-        metadata.insert("materials".into(), json!(self.materials));
+        metadata.insert("materials".into(), json!(self.paints_materials()));
         metadata.insert("azimuth_degrees".into(), json!(round(rng.unit() * 40.0 - 20.0, 10.0)));
         metadata.insert("picture_iou".into(), json!(round(0.9 + rng.unit() * 0.08, 1000.0)));
         metadata.insert("coverage".into(), json!(round(0.93 + rng.unit() * 0.06, 1000.0)));
@@ -274,18 +293,19 @@ mod tests {
     #[test]
     fn parse_refuses_a_missing_or_escaping_path() {
         let dir = data_dir();
-        assert!(Params::parse(&request(json!({})), dir.path()).is_ok());
+        assert!(Params::parse(&request(json!({})), dir.path(), None).is_ok());
         for (name, path) in [
             ("source_model", "../model.glb"),
             ("source_picture", "/etc/passwd"),
             ("source_model", "missing.glb"),
             ("source_picture", "missing.png"),
         ] {
-            let error = Params::parse(&request(json!({ name: path })), dir.path()).unwrap_err();
+            let error =
+                Params::parse(&request(json!({ name: path })), dir.path(), None).unwrap_err();
             assert!(error.contains(name), "{error}");
         }
-        assert!(Params::parse(&json!({"source_model": "model.glb"}), dir.path()).is_err());
-        assert!(Params::parse(&request(json!({"download": true})), dir.path()).is_err());
+        assert!(Params::parse(&json!({"source_model": "model.glb"}), dir.path(), None).is_err());
+        assert!(Params::parse(&request(json!({"download": true})), dir.path(), None).is_err());
     }
 
     #[test]
@@ -294,7 +314,7 @@ mod tests {
         let output_dir = Path::new("jobs/r");
         let output = dir.path().join(output_dir);
         std::fs::create_dir_all(&output).unwrap();
-        let params = Params::parse(&request(json!({"seed": 5})), dir.path()).unwrap();
+        let params = Params::parse(&request(json!({"seed": 5})), dir.path(), None).unwrap();
         let written = params.write(dir.path(), &output, output_dir).unwrap();
 
         let roles: Vec<_> = written.artefacts.iter().map(|a| a.role.as_str()).collect();
@@ -325,22 +345,51 @@ mod tests {
     #[test]
     fn the_materials_add_steps_and_reproject_off_is_reported() {
         let dir = data_dir();
-        let with = Params::parse(&request(json!({})), dir.path()).unwrap();
-        let without = Params::parse(&request(json!({"materials": false})), dir.path()).unwrap();
+        let with = Params::parse(&request(json!({})), dir.path(), None).unwrap();
+        let without =
+            Params::parse(&request(json!({"materials": false})), dir.path(), None).unwrap();
         assert_eq!(with.stages()[1].steps, without.stages()[1].steps + 8);
 
         let output_dir = Path::new("jobs/r");
         let output = dir.path().join(output_dir);
         std::fs::create_dir_all(&output).unwrap();
-        let params = Params::parse(&request(json!({"reproject": false})), dir.path()).unwrap();
+        let params =
+            Params::parse(&request(json!({"reproject": false})), dir.path(), None).unwrap();
         let metadata = params.write(dir.path(), &output, output_dir).unwrap().metadata;
         assert_eq!(metadata["reprojection"], json!({"accepted": false, "skipped": "turned_off"}));
     }
 
     #[test]
+    fn mv_adapter_paints_only_colours_and_checks_its_own_files() {
+        let dir = data_dir();
+        let output_dir = Path::new("jobs/r");
+        let output = dir.path().join(output_dir);
+        std::fs::create_dir_all(&output).unwrap();
+        for materials in [true, false] {
+            let params = Params::parse(
+                &request(json!({"model": MV_ADAPTER, "materials": materials})),
+                dir.path(),
+                None,
+            )
+            .unwrap();
+            assert!(params.refusal(dir.path()).is_none());
+            assert_eq!(params.stages()[1].steps, COLOUR_STEPS);
+            let result = params.write(dir.path(), &output, output_dir).unwrap();
+            assert_eq!(result.metadata["materials"], false);
+        }
+
+        assert!(!files::complete(dir.path(), MODEL));
+        files::set_complete(dir.path(), MV_ADAPTER, false).unwrap();
+        let params = Params::parse(&request(json!({})), dir.path(), Some(MV_ADAPTER)).unwrap();
+        let refusal = params.refusal(dir.path()).expect("MV-Adapter was deleted");
+        assert_eq!(refusal.code, ErrorCode::ModelMissing);
+        assert_eq!(refusal.message, "Download MV-Adapter in the Models window.");
+    }
+
+    #[test]
     fn the_job_fails_with_model_missing_until_the_model_is_fetched() {
         let dir = data_dir();
-        let params = Params::parse(&request(json!({})), dir.path()).unwrap();
+        let params = Params::parse(&request(json!({})), dir.path(), None).unwrap();
         let refusal = params.refusal(dir.path()).expect("the model is not on the machine");
         assert_eq!(refusal.code, ErrorCode::ModelMissing);
         assert!(refusal.message.contains("Models window"));

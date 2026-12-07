@@ -12,7 +12,7 @@ from PIL import Image
 from test_glb import image_bytes, pack, parse
 from test_repaint import cube
 
-from glaise_shape import camera, glb, repaint_job, reproject, ultratex
+from glaise_shape import camera, glb, mvadapter, repaint, repaint_job, reproject, ultratex
 from glaise_worker import ModelMissing
 
 SIDE = 64
@@ -25,19 +25,46 @@ MATERIAL = np.array([[255, 65 + 20 * view, 175 - 20 * view] for view in range(6)
 
 class FlatPainter:
     device = "cpu"
+    rig = repaint.ULTRATEX_RIG
+    passes = ultratex.Painter.passes
+    canvas = ultratex.Painter.canvas
 
     def __init__(self):
         self.calls = []
+
+    def prepare(self, positions, normals, faces, frame, cut_out):
+        return ultratex.Views(
+            repaint.render_normals(positions, normals, faces, frame, size=SIDE),
+            repaint.reference(cut_out),
+        )
 
     def paint(self, views, which, seed, on_step):
         assert views.normals.shape == (6, SIDE, SIDE, 4)
         assert (views.normals[:, SIDE // 2, SIDE // 2, 3] == 255).all()
         assert views.picture.mode == "RGBA" and views.picture.width == views.picture.height
+
+        return self.paint_flat(which, seed, on_step)
+
+    def paint_flat(self, which, seed, on_step):
         self.calls.append((which, seed))
         for step in range(1, which.steps + 1):
             on_step(step, which.steps)
-        colours = ALBEDO if which is ultratex.ALBEDO else MATERIAL
+        colours = MATERIAL if which is ultratex.MATERIAL else ALBEDO
         return np.broadcast_to(colours[:, None, None, :], (6, SIDE, SIDE, 3)).copy()
+
+
+class FlatMVAdapter(FlatPainter):
+    rig = repaint.MV_ADAPTER_RIG
+    passes = mvadapter.Painter.passes
+    canvas = mvadapter.Painter.canvas
+
+    def prepare(self, positions, normals, faces, frame, cut_out):
+        return mvadapter.Painter.prepare(self, positions, normals, faces, frame, cut_out)
+
+    def paint(self, views, which, seed, on_step):
+        assert views.control.shape == (6, 6, SIDE, SIDE)
+        assert views.picture.mode == "RGB"
+        return self.paint_flat(which, seed, on_step)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -50,9 +77,7 @@ def limit_threads():
 
 @pytest.fixture
 def small_drawings(monkeypatch):
-    monkeypatch.setattr(
-        repaint_job, "render_normals", partial(repaint_job.render_normals, size=SIDE)
-    )
+    monkeypatch.setattr(mvadapter, "SIDE", SIDE)
     monkeypatch.setattr(repaint_job, "bake", partial(repaint_job.bake, depth_size=SIDE))
     monkeypatch.setattr(
         camera, "fit_camera", partial(camera.fit_camera, starts=((0.0, 0.0),), size=SIDE)
@@ -111,12 +136,17 @@ def boxed_model():
     return glb.encode(model), picture, centres
 
 
-@pytest.mark.parametrize(("materials", "reprojection"), [(False, False), (True, True)])
+@pytest.mark.parametrize(
+    ("painter_type", "materials", "reprojection"),
+    [(FlatPainter, False, False), (FlatPainter, True, True), (FlatMVAdapter, True, False)],
+)
 def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
-    boxed_model, small_drawings, materials, reprojection, monkeypatch
+    boxed_model, small_drawings, painter_type, materials, reprojection, monkeypatch
 ):
     source, picture, centres = boxed_model
-    painter = FlatPainter()
+    painter = painter_type()
+    is_mv = painter_type is FlatMVAdapter
+    materials_painted = materials and not is_mv
     progress, steps = [], []
 
     def unexpected_fit(*args, **kwargs):
@@ -137,15 +167,15 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
     assert after.normal_png == before.normal_png and after.double_sided == before.double_sided
     assert not np.array_equal(after.base_colour, before.base_colour)
     # The charts belong to glTF +X, -X, +Y, -Y, +Z, -Z, in that order.
-    by_view = [3, 1, 4, 5, 0, 2]
+    by_view = [1, 3, 4, 5, 0, 2] if is_mv else [3, 1, 4, 5, 0, 2]
     x, y = centres.T
-    if not materials:
+    if not materials_painted:
         np.testing.assert_allclose(after.base_colour[y, x], ALBEDO[by_view], atol=1)
         np.testing.assert_array_equal(after.metallic_roughness, before.metallic_roughness)
     else:
         np.testing.assert_allclose(after.metallic_roughness[y, x], MATERIAL[by_view], atol=1)
 
-    assert result.facts["materials"] is materials
+    assert result.facts["materials"] is materials_painted
     assert type(result.facts["texture_size"]) is int and result.facts["texture_size"] == SIDE
     assert type(result.facts["face_count"]) is int and result.facts["face_count"] == 192
     for key in ("azimuth_degrees", "picture_iou", "coverage"):
@@ -159,7 +189,9 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
     else:
         assert result.facts["reprojection"] == {"accepted": False, "skipped": "turned_off"}
 
-    passes = (ultratex.ALBEDO, ultratex.MATERIAL) if materials else (ultratex.ALBEDO,)
+    passes = (mvadapter.PAINT,) if is_mv else (ultratex.ALBEDO,)
+    if materials_painted:
+        passes += (ultratex.MATERIAL,)
     assert painter.calls == [(which, 7) for which in passes]
     assert steps == [
         (which.name, step, which.steps) for which in passes for step in range(1, which.steps + 1)
@@ -170,7 +202,8 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
     with Image.open(io.BytesIO(result.painted)) as painted:
         assert painted.format == "PNG" and painted.size == (3 * SIDE, 2 * SIDE)
         pixels = np.asarray(painted)[SIDE // 2 :: SIDE, SIDE // 2 :: SIDE]
-        np.testing.assert_array_equal(pixels.reshape(6, 3), ALBEDO[[0, 1, 3, 2, 4, 5]])
+        order = [0, 1, 2, 3, 4, 5] if is_mv else [0, 1, 3, 2, 4, 5]
+        np.testing.assert_array_equal(pixels.reshape(6, 3), ALBEDO[order])
 
 
 def test_repaint_refuses_a_mesh_without_uvs(boxed_model):

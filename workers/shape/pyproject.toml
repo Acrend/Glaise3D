@@ -31,6 +31,9 @@ dependencies = [
   "trimesh",
   "plyfile",
   "zstandard",
+  # MV-Adapter's pipeline is a diffusers pipeline (ADR 0054). Later diffusers need
+  # huggingface_hub 1, which transformers 4 (above) does not accept.
+  "diffusers>=0.39,<0.40",
   # Imported by the code of the cut-out model (BiRefNet), which transformers loads from its files.
   "einops",
   "kornia",

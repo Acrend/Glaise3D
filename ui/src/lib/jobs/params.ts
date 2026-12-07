@@ -161,6 +161,17 @@ export function exportParams(latent: string, preset: Preset): Record<string, unk
  * picture it was made from. The model comes first among the files a job names: the new version
  * descends from the model, not from the picture.
  */
+/**
+ * The repaint models that paint the base colour only. MV-Adapter paints six colour views and no
+ * metal or roughness; the worker ignores `materials` for it, so the card does not offer it.
+ */
+const COLOUR_ONLY_REPAINTERS: ReadonlySet<string> = new Set(['mv-adapter']);
+
+/** Whether the repaint model `id` can paint metalness and roughness as well as colour. */
+export function repaintsMaterials(id: string | undefined): boolean {
+  return !id || !COLOUR_ONLY_REPAINTERS.has(id);
+}
+
 export function repaintParams(
   model: string,
   picture: string,

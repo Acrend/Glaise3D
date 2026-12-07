@@ -156,7 +156,10 @@ tourne dans le worker 3D, à partir de fichiers qui ne demandent aucun compte (1
 interdit l'usage commercial : il n'est téléchargé que depuis la fenêtre Modèles, une fois sa
 licence acceptée ([ADR
 0049](../../decisions/0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md), qui l'avance
-d'après la 1.0 à la 1.0).
+d'après la 1.0 à la 1.0). [MV-Adapter](https://github.com/huanngzh/MV-Adapter), sur SDXL, est l'autre
+choix : les couleurs seules, en une vingtaine de secondes de peinture, et ses résultats peuvent
+servir à un usage commercial ([ADR
+0054](../../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
