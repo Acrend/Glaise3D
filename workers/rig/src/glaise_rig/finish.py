@@ -75,16 +75,19 @@ def smoothing_passes(vertices: int) -> list[int]:
 
 def smoothed(
     raw: Measured,
-    work: Path,
     smooth: Callable[..., Any] = smooth_weights,
     measure: Callable[[Path], dict[str, Any]] = measure_rig,
 ) -> tuple[Measured, int]:
-    """The rig to keep and the number of smoothing passes it got (0: the rig as it was drawn)."""
+    """The rig to keep and the number of smoothing passes it got (0: the rig as it was drawn).
+
+    The candidates are written beside the raw rig: two tries may share a file name in different
+    folders (UniRig writes every try as `unirig-N/rig.glb`), and must not overwrite each other.
+    """
     if raw.measures is None:
         return raw, 0
     kept, kept_passes = raw, 0
     for passes in smoothing_passes(raw.measures["vertices"]):
-        candidate = work / f"{raw.path.stem}.smooth{passes}.glb"
+        candidate = raw.path.with_name(f"{raw.path.stem}.smooth{passes}.glb")
         try:
             smooth(raw.path, candidate, iterations=passes)
             measures = measure(candidate)

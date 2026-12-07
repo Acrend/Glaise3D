@@ -5,10 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import make_job
+from conftest import FakeTool, make_job, make_worker
 from rigs import write_rig
 
 from glaise_rig import unirig
+from glaise_rig.measures import measure_rig
 from glaise_worker import Cancelled
 from glaise_worker.child import ChildFailed
 from glaise_worker.engine import ApiError, Engine
@@ -164,3 +165,18 @@ def test_cancellation_between_stages_stops_all_tries(tmp_path, model, fake_uniri
     with pytest.raises(Cancelled):
         unirig.draw(tmp_path / model, 2, 0, files, tmp_path, job)
     assert len(tool.calls) == 1
+
+
+def test_the_rig_kept_among_the_tries_is_the_one_that_was_measured(tmp_path):
+    # UniRig writes every try as `unirig-N/rig.glb`: the smoothed copies of two tries must not
+    # overwrite one another, or the file kept is not the rig that was chosen.
+    work = tmp_path / "work"
+    first = write_rig(work / "unirig-1" / "rig.glb", bones=6, leak=0.05)
+    second = write_rig(work / "unirig-2" / "rig.glb", bones=6, leak=0.45)
+    worker = make_worker(tmp_path, FakeTool())
+    job, _ = make_job(tmp_path)
+
+    kept, _passes, scores = worker._choose([first, second], job)
+
+    assert kept.score == min(scores)
+    assert measure_rig(kept.path)["score"] == kept.score

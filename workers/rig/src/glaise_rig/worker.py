@@ -147,7 +147,7 @@ class RigWorker(Worker):
             else:
                 files = self._weights or self._find_weights(job)
                 drawn = self._draw(source, params.tries, seed, files, work, job)
-            kept, passes, scores = self._choose(drawn, work, job)
+            kept, passes, scores = self._choose(drawn, job)
 
             rig_file = job.output_dir / RIG_FILE
             shutil.copyfile(kept.path, rig_file)
@@ -219,7 +219,7 @@ class RigWorker(Worker):
         return drawn
 
     def _choose(
-        self, drawn: list[Path], work: Path, job: Job
+        self, drawn: list[Path], job: Job
     ) -> tuple[finish.Measured, int, list[float | None]]:
         """Retouch each rig, then keep the best: the rig, its smoothing passes, every score."""
         finished: list[tuple[finish.Measured, int]] = []
@@ -234,7 +234,7 @@ class RigWorker(Worker):
             if finish.bone_count(path) == 0:
                 log.warning("%s has no skeleton: left out", path.name)
                 continue
-            finished.append(finish.smoothed(finish.measured(path), work))
+            finished.append(finish.smoothed(finish.measured(path)))
         if not finished:
             title = job.model.title if job.model else "SkinTokens"
             raise RuntimeError(f"{title} wrote a model without a skeleton")
