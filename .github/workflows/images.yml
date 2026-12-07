@@ -45,42 +45,49 @@ jobs:
             description: Glaise3D control plane, interface and simulated workers
             large: false
             timeout: 60
+            build_jobs: 1
           - name: worker-image
             image: ghcr.io/acrend/glaise3d-worker-image
             dockerfile: docker/workers/image.Dockerfile
             description: Glaise3D image worker (FLUX.2 klein 4B, FLUX 3 Klein or Qwen-Image 2.1 Turbo)
             large: true
             timeout: 240
+            build_jobs: 1
           - name: worker-shape
             image: ghcr.io/acrend/glaise3d-worker-shape
             dockerfile: docker/workers/shape.Dockerfile
             description: Glaise3D shape worker (TRELLIS.2 4B or Pixal3D)
             large: true
             timeout: 360
+            build_jobs: 1
           - name: worker-judge
             image: ghcr.io/acrend/glaise3d-worker-judge
             dockerfile: docker/workers/judge.Dockerfile
             description: Glaise3D judge worker (a vision model in llama.cpp, Qwen3.5 9B by default)
             large: true
             timeout: 240
+            build_jobs: 4
           - name: worker-rig
             image: ghcr.io/acrend/glaise3d-worker-rig
             dockerfile: docker/workers/rig.Dockerfile
             description: Glaise3D rig worker (SkinTokens or UniRig)
             large: true
             timeout: 240
+            build_jobs: 1
           - name: worker-animation
             image: ghcr.io/acrend/glaise3d-worker-animation
             dockerfile: docker/workers/animation.Dockerfile
             description: Glaise3D animation worker (UniMate)
             large: true
             timeout: 240
+            build_jobs: 1
           - name: worker-assembly
             image: ghcr.io/acrend/glaise3d-worker-assembly
             dockerfile: docker/workers/assembly.Dockerfile
             description: Glaise3D assembly worker (pieces of a character, CPU only)
             large: false
             timeout: 60
+            build_jobs: 1
     steps:
       - name: Check the tag
         env:
@@ -133,6 +140,10 @@ jobs:
           # The checked out tag, not the Git context of the run (which would be the default branch).
           context: .
           file: ${{ matrix.dockerfile }}
+          # The small profile of scripts/build-images.sh, that of a machine of 8 GB: a hosted runner
+          # has 16 GB, and a published image must not depend on how close its build came to
+          # running out of memory. Only the shape and judge images read it.
+          build-args: BUILD_JOBS=${{ matrix.build_jobs }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

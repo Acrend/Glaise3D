@@ -37,6 +37,10 @@ RUN ln -s /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/lib64/libcuda.s
 
 # One kernel per GPU architecture: 86 is the RTX 30 series, 89 the RTX 40 series, 120 the RTX 50
 # series. Nothing may depend on the machine that builds (`GGML_NATIVE=OFF`: no `-march=native`).
+# BUILD_JOBS is how many files the compiler works on at once; each takes under 1 GB.
+# scripts/build-images.sh sets it from the memory of the machine; without it, four, which fits a
+# machine of 8 GB.
+ARG BUILD_JOBS=4
 RUN cmake -S /src -B /build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DBUILD_SHARED_LIBS=OFF \
@@ -44,7 +48,7 @@ RUN cmake -S /src -B /build -G Ninja \
       -DCMAKE_CUDA_ARCHITECTURES="86;89;120" \
       -DGGML_NATIVE=OFF \
       -DLLAMA_BUILD_TESTS=OFF \
- && cmake --build /build --parallel --target llama-server
+ && cmake --build /build --parallel "$BUILD_JOBS" --target llama-server
 
 # ── Build: the virtual environment, exactly as locked ───────────────────────
 # Same distribution as the run stage, so that the environment finds its Python there.

@@ -37,6 +37,12 @@ from .straighten import straighten_mesh
 # stage (a machine name), label (for people), fraction of the export done
 Report = Callable[[str, str, float], None]
 
+# On a 1536 grid the rebuilding alone needed 15.8 GB of VRAM, more than the model itself, for a
+# surface that is then reduced to 500,000 triangles at most; on a 1024 grid it needs 7.5 GB and
+# the result lies 0.0003 cube side further from the raw surface (measured on one model). The
+# colours are unaffected: they are read from the full volume.
+REMESH_GRID_LIMIT = 1024
+
 
 @dataclass(frozen=True)
 class Preset:
@@ -53,6 +59,7 @@ class Preset:
     remove_hidden_walls: bool = True  # drop the triangles no camera around the model can see
     loose_pieces: float = 0.001  # loose pieces below this share of the surface are removed
     close_openings: bool = False  # fill every opening the cleaning leaves, whatever its size
+    remesh_grid_limit: int = REMESH_GRID_LIMIT
 
 
 # The prototype compared the first two on screen and found them indistinguishable at normal
@@ -77,12 +84,6 @@ ANY_PERIMETER = math.inf
 # Filling a hole can leave an edge shared by more than two triangles, and repairing that edge
 # can open a smaller hole: the prototype went round three times.
 CLOSING_ROUNDS = 3
-# The surface is rebuilt on the grid of the generation, but never on a finer one than this. On
-# a 1536 grid the rebuilding alone needed 15.8 GB of VRAM, more than the model itself, for a
-# surface that is then reduced to 500,000 triangles at most; on a 1024 grid it needs 7.5 GB and
-# the result lies 0.0003 cube side further from the raw surface (measured on one model). The
-# colours are unaffected: they are read from the full volume.
-REMESH_GRID_LIMIT = 1024
 # The first reduction stops well above the target, so that the cleaning between the two
 # reductions works on a mesh that still has its detail.
 INTERMEDIATE_FACES = 1_500_000
@@ -169,10 +170,10 @@ def _export_glb(
     del raw
     raw_surface = cumesh.cuBVH(raw_vertices, raw_faces)  # answers "nearest point of the raw mesh"
 
-    # One closed skin, rebuilt on the grid of the generation: the raw mesh has open sheets and
-    # inner walls that neither a UV layout nor a renderer handle well.
+    # One closed skin, rebuilt at up to the generation resolution: the raw mesh has open sheets
+    # and inner walls that neither a UV layout nor a renderer handle well.
     centre = raw_vertices.new_zeros(3)
-    remesh_grid = min(grid_size, REMESH_GRID_LIMIT)
+    remesh_grid = min(grid_size, preset.remesh_grid_limit)
     work = cumesh.CuMesh()
     work.init(
         *cumesh.remeshing.remesh_narrow_band_dc(
