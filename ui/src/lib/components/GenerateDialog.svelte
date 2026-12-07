@@ -340,7 +340,7 @@
         <h2 id="chain-title">{t('chainTitle')}</h2>
       </div>
       <label class="chain-toggle">
-        <input type="checkbox" bind:checked={settings.model} />
+        <input type="checkbox" role="switch" bind:checked={settings.model} />
         {t('taskShapeGenerate')}
       </label>
       {#if settings.model}

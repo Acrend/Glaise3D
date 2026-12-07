@@ -203,7 +203,7 @@
       </fieldset>
       <section class="model-settings k-3d">
         <label class="chain-toggle">
-          <input type="checkbox" bind:checked={withModel} />
+          <input type="checkbox" role="switch" bind:checked={withModel} />
           {t('pieceMake3d')}
         </label>
         {#if withModel && needsBlock}<p class="hint">{t('pieceBlockHint')}</p>{/if}

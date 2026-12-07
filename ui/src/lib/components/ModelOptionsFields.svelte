@@ -121,7 +121,12 @@
     {/if}
     {#if fields.normalMap}
       <label class="chain-toggle">
-        <input type="checkbox" bind:checked={options.normalMap} aria-describedby={`${id}-normal`} />
+        <input
+          type="checkbox"
+          role="switch"
+          bind:checked={options.normalMap}
+          aria-describedby={`${id}-normal`}
+        />
         {t('normalMap')}
       </label>
       <p class="hint" id={`${id}-normal`}>{t('normalMapHint')}</p>
@@ -130,6 +135,7 @@
       <label class="chain-toggle">
         <input
           type="checkbox"
+          role="switch"
           bind:checked={options.straighten}
           aria-describedby={`${id}-straighten`}
         />
@@ -141,6 +147,7 @@
       <label class="chain-toggle">
         <input
           type="checkbox"
+          role="switch"
           bind:checked={options.reproject}
           aria-describedby={`${id}-reproject`}
         />
@@ -271,6 +278,7 @@
               <label class="chain-toggle">
                 <input
                   type="checkbox"
+                  role="switch"
                   bind:checked={options.crispMetal}
                   aria-describedby={`${id}-crisp-metal-hint`}
                 />

@@ -19,7 +19,7 @@
 
 <div class="field chain-fields">
   <label class="chain-toggle">
-    <input type="checkbox" bind:checked={enabled} />
+    <input type="checkbox" role="switch" bind:checked={enabled} />
     {t(immediate ? 'chainClipsAfterRig' : 'usualClips')}
   </label>
   {#if enabled}
