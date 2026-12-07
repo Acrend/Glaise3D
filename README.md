@@ -39,7 +39,7 @@ rigs and animates it, on your own NVIDIA GPU. Nothing leaves your machine.
 git clone https://github.com/Acrend/Glaise3D.git
 cd Glaise3D
 task up       # the demo, with simulated workers
-task up:gpu   # the real workers (first build: up to about an hour, 8 GB of memory or more)
+task up:gpu   # the real workers (first build: about half an hour, 8 GB of memory or more)
 ```
 
 Then open <http://localhost:7900>. `task` lists every other task.

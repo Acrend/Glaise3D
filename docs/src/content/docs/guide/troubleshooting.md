@@ -105,10 +105,10 @@ open that port. The application is published on `127.0.0.1` only.
 
 ## The first build is long
 
-Building from the sources compiles the CUDA extensions of TRELLIS.2 and llama.cpp. How long it
-takes depends on the memory of the machine, which sets how many files compile at once; see
-[Installing](installing.md). On a machine of 8 GB and four processors, count about an hour; less
-with more of either. The demo build takes a few minutes. Later builds reuse Docker's cache. The
+Building from the sources compiles the CUDA extensions of TRELLIS.2. How long it takes depends on
+the memory of the machine, which sets how many files compile at once; see
+[Installing](installing.md). On a machine of 8 GB and four processors, count about half an hour;
+less with more of either. The demo build takes a few minutes. Later builds reuse Docker's cache. The
 first jobs also download models, up to about 44 GB. The released images avoid the build.
 
 ## The build runs out of memory

@@ -34,7 +34,7 @@ What is tied to Linux or to Docker today:
 | RAM detection of the control plane | reads `/proc/meminfo` | `crates/glaise-server/src/memory.rs` |
 | RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
 | Starting and stopping workers | done by Docker Compose, not by the control plane | `compose.gpu.yaml` |
-| Compiled extensions (the TRELLIS.2 extensions, llama.cpp) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn and natten come as the Linux wheels their authors publish | `docker/workers/` |
+| Compiled extensions (the TRELLIS.2 extensions) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn, natten and llama.cpp come as the Linux builds their authors publish | `docker/workers/` |
 | Blender as a module (rig, animation) | unpacked inside the images | `docker/workers/blender-as-module.sh` |
 
 ## The Linux deliverable: one small package, engines fetched from the interface

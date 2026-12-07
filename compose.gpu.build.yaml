@@ -28,8 +28,6 @@ services:
     build:
       context: .
       dockerfile: docker/workers/judge.Dockerfile
-      args:
-        BUILD_JOBS: ${GLAISE_JUDGE_BUILD_JOBS:-4}
   rig:
     image: glaise3d-worker-rig:local
     build:
