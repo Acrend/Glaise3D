@@ -83,6 +83,10 @@ export class ModelViewer {
   private wireColour = CLAY_COLOUR;
   private clayMaterial: MeshStandardMaterial | null = null;
   private wireframeMaterial: MeshBasicMaterial | null = null;
+  /** The clay surface under the lines of the wireframe, pushed back a hair in depth. */
+  private wireSurfaceMaterial: MeshStandardMaterial | null = null;
+  /** The line layers of the wireframe mode, one child per mesh of the model. */
+  private readonly wireOverlays: Mesh[] = [];
 
   private model: Object3D | null = null;
   private source: { url: string; creation: string; content: ModelContent } | null = null;
@@ -294,6 +298,7 @@ export class ModelViewer {
     if (clay) this.clayColour = clay;
     if (wire) this.wireColour = wire;
     this.clayMaterial?.color.set(this.clayColour);
+    this.wireSurfaceMaterial?.color.set(this.clayColour);
     this.wireframeMaterial?.color.set(this.wireColour);
     this.requestRender();
   }
@@ -430,6 +435,7 @@ export class ModelViewer {
     for (const parsed of this.cache.values()) disposeObject(parsed.root, true);
     this.cache.clear();
     this.clayMaterial?.dispose();
+    this.wireSurfaceMaterial?.dispose();
     this.wireframeMaterial?.dispose();
     this.grid.dispose();
     this.environment.dispose();
@@ -451,6 +457,7 @@ export class ModelViewer {
     this.clipTime = 0;
     this.lastFrameMs = null;
 
+    this.removeWireOverlays();
     for (const [mesh, material] of this.originalMaterials) mesh.material = material;
     this.originalMaterials.clear();
     this.meshes.length = 0;
@@ -462,11 +469,44 @@ export class ModelViewer {
   }
 
   private applyMode(): void {
+    this.removeWireOverlays();
     for (const mesh of this.meshes) {
       const original = this.originalMaterials.get(mesh);
       if (!original) continue;
       mesh.material = this.materialFor(mesh, original);
+      if (this.mode === 'wireframe') this.addWireOverlay(mesh);
     }
+  }
+
+  /**
+   * The wireframe is drawn as in the prototype: its lines over the bare clay surface. Alone, the
+   * dark lines of most palettes could hardly be seen on the dark stage. A rigged mesh gets a
+   * rigged layer bound to the same skeleton, so that the lines follow the clip.
+   */
+  private addWireOverlay(mesh: Mesh): void {
+    const material = (this.wireframeMaterial ??= new MeshBasicMaterial({
+      color: this.wireColour,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.55
+    }));
+    let overlay: Mesh;
+    if (mesh instanceof SkinnedMesh) {
+      const rigged = new SkinnedMesh(mesh.geometry, material);
+      rigged.bind(mesh.skeleton, mesh.bindMatrix);
+      rigged.frustumCulled = false;
+      overlay = rigged;
+    } else {
+      overlay = new Mesh(mesh.geometry, material);
+    }
+    mesh.add(overlay);
+    this.wireOverlays.push(overlay);
+  }
+
+  /** The layers share the geometry and the material of the viewer: only taken off, not disposed. */
+  private removeWireOverlays(): void {
+    for (const overlay of this.wireOverlays) overlay.removeFromParent();
+    this.wireOverlays.length = 0;
   }
 
   private materialFor(mesh: Mesh, original: Material | Material[]): Material | Material[] {
@@ -484,9 +524,14 @@ export class ModelViewer {
           metalness: 0
         }));
       case 'wireframe':
-        return (this.wireframeMaterial ??= new MeshBasicMaterial({
-          color: this.wireColour,
-          wireframe: true
+        // Pushed back in depth: the lines, exactly on the surface, would otherwise come out broken.
+        return (this.wireSurfaceMaterial ??= new MeshStandardMaterial({
+          color: this.clayColour,
+          roughness: 0.85,
+          metalness: 0,
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 8
         }));
     }
   }
