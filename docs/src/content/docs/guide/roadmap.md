@@ -6,7 +6,7 @@ sidebar:
 ---
 
 > [!NOTE]
-> > The milestones up to 0.9.x are written. They were built in this order on one branch and none was
+> The milestones up to 0.9.x are written. They were built in this order on one branch and none was
 > released under its own number: the version of a release is chosen by the owner when they tag it
 > ([releases](../contributing/releases.md)).
 
@@ -121,6 +121,19 @@ worker built from the sources may also have nvdiffrast, chosen per request and c
 licence of what it makes ([ADR
 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
+A round of hardening and fixes followed on 7 December. A worker answers only the control plane: it
+listens on the loopback address unless told otherwise and refuses a request sent by a web page
+([ADR 0043](../decisions/0043-a-worker-answers-only-the-control-plane.md)), and the interface is
+served with a content security policy and headers that forbid framing it ([ADR
+0044](../decisions/0044-the-interface-is-served-with-a-content-security-policy.md)). The import of
+a prototype library no longer follows symbolic links, and the event stream ends with its session.
+Deleting a model removes its files one by one and keeps those another model still reads. A queued
+job fails when its worker stays unreachable instead of waiting for ever. The number of pictures of
+one prompt is chosen from 1 to 16, and the model of a stage is chosen from its chip in the header.
+The same night measured every image and 3D model on an RTX 5090. It found that the default judge
+gives 100 to most pictures, and that two exports of one latent were not the same file. Fixes for
+both wait for the owner's review.
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, releases cut by a tag | The site is live and a tag pushed by the owner publishes a release |
@@ -155,11 +168,16 @@ Candidates looked at and not started, none of them decided:
 - **A refinement of the geometry** with [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3)
   (MIT code), which takes a coarse mesh such as ours and answers a mesh of two to five million
   triangles, without textures. It would take the place of the relief refinement the prototype
-  tried. Its needs on a consumer card are not measured here.
+  tried. Measured on an RTX 5090 at 1536, on two subjects: 65 and 130 seconds, 13 and 15 GB of
+  VRAM. Its surface is smoother and a face comes out crisper, but small relief such as rivets or
+  fur is smoothed away: the proposal is to leave it out for now.
 - **Textures painted again from every side** with [UltraTex](https://github.com/yiboz2001/UltraTex)
   (MIT code), which paints six views at 2048 from the source picture: an answer to textures that
   are soft on the sides and the back. It builds on FLUX models whose licences forbid commercial
   use, so it would be offered as the animation model is: downloaded only when the user agrees.
+  Measured on an RTX 5090: 2 to 4 minutes per model and 14 to 15 GB of VRAM; its textures are
+  clean on every side but carry the base colour only, so metal loses its look. The proposal is an
+  optional repaint for cards of 16 GB and more, after 1.0.
 - **WebP textures**, the last advanced option of the prototype that is not back.
 
 ## How versions move

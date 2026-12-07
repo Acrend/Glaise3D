@@ -6,7 +6,7 @@ sidebar:
 ---
 
 > [!NOTE]
-> > Les jalons jusqu'à la 0.9.x sont écrits. Ils ont été construits dans cet ordre sur une seule
+> Les jalons jusqu'à la 0.9.x sont écrits. Ils ont été construits dans cet ordre sur une seule
 > branche et aucun n'a été publié sous son propre numéro : la version d'une release est choisie par
 > le propriétaire au moment du tag ([releases](../../contributing/releases.md)).
 
@@ -133,6 +133,21 @@ a ses ouvertures rebouchées. Un worker 3D construit depuis les sources peut aus
 nvdiffrast, choisi à chaque demande et compté dans la licence de ce qu'il produit ([ADR
 0039](../../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
+Une série de durcissements et de corrections a suivi le 7 décembre. Un worker ne répond plus qu'au
+plan de contrôle : il écoute sur l'adresse locale sauf indication contraire et refuse une requête
+envoyée par une page web ([ADR 0043](../../decisions/0043-a-worker-answers-only-the-control-plane.md)),
+et l'interface est servie avec une politique de sécurité du contenu et des en-têtes qui interdisent
+de l'afficher dans un cadre ([ADR
+0044](../../decisions/0044-the-interface-is-served-with-a-content-security-policy.md)). L'import
+d'une bibliothèque du prototype ne suit plus les liens symboliques, et le flux d'événements se
+termine avec sa session. Supprimer un modèle retire ses fichiers un par un et garde ceux qu'un autre
+modèle lit encore. Un travail en attente échoue quand son worker reste injoignable au lieu
+d'attendre sans fin. Le nombre d'images d'une invite se choisit de 1 à 16, et le modèle d'une étape
+se choisit depuis sa puce dans l'en-tête. La même nuit a mesuré chaque modèle d'image et de 3D sur
+une RTX 5090. Elle a trouvé que le juge par défaut donne 100
+à la plupart des images, et que deux exports d'un même latent ne donnaient pas le même fichier. Les
+corrections des deux attendent la relecture du propriétaire.
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases déclenchées par un tag | Le site est en ligne et un tag poussé par le propriétaire publie une release |
@@ -168,13 +183,18 @@ Pistes regardées et pas commencées, aucune n'est décidée :
 - **Un affinage de la géométrie** avec
   [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3) (code MIT), qui prend un maillage
   grossier comme le nôtre et rend un maillage de deux à cinq millions de triangles, sans
-  textures. Il prendrait la place de l'affinage du relief essayé par le prototype. Ses besoins
-  sur une carte grand public ne sont pas mesurés ici.
+  textures. Il prendrait la place de l'affinage du relief essayé par le prototype. Mesuré sur
+  une RTX 5090 en 1536, sur deux sujets : 65 et 130 secondes, 13 et 15 Go de VRAM. Sa surface
+  est plus lisse et un visage sort plus net, mais le petit relief, rivets ou fourrure, est
+  lissé : la proposition est de le laisser de côté pour l'instant.
 - **Des textures repeintes de tous les côtés** avec
   [UltraTex](https://github.com/yiboz2001/UltraTex) (code MIT), qui peint six vues en 2048 à
   partir de l'image source : une réponse aux textures molles sur les côtés et le dos. Il
   s'appuie sur des modèles FLUX dont les licences interdisent l'usage commercial : il serait
   donc proposé comme le modèle d'animation, téléchargé seulement si l'utilisateur l'accepte.
+  Mesuré sur une RTX 5090 : 2 à 4 minutes par modèle et 14 à 15 Go de VRAM ; ses textures sont
+  propres de tous les côtés mais ne portent que la couleur de base, et le métal perd son aspect.
+  La proposition est une option pour repeindre, sur les cartes de 16 Go et plus, après la 1.0.
 - **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
 
 ## Comment les versions avancent
