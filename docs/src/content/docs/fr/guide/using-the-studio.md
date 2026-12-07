@@ -150,6 +150,14 @@ La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence
 réponse compte chaque modèle et chaque outil de la lignée, détourage et rasteriseur compris, et
 nomme celui qui la restreint.
 
+Le bouton de licence au-dessus de la visionneuse donne le verdict de toute la chaîne (le modèle
+le plus contraignant parmi ceux qui ont fabriqué le résultat). Cliquez dessus pour savoir ce que
+vous pouvez faire ou non du résultat, ce que les licences vous imposent (un seuil de revenu, une
+redevance au-delà, une mention, des usages interdits), les moyens de lever la contrainte et, pour
+chaque modèle qui l'a fabriqué, ce que sa licence permet, si le modèle lui-même peut être
+redistribué, et le jour où son texte a été relu. Un clic ailleurs, ou
+Échap, le referme. C'est un rappel, pas un avis juridique : le texte de chaque licence fait foi.
+
 ## Faire relire un modèle 3D
 
 **Faire relire ce modèle 3D** travaille sur une planche : chaque export vient avec six vues du

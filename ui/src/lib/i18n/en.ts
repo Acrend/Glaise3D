@@ -750,6 +750,83 @@ export const en = {
   commercialForbidden: 'Commercial use: forbidden',
   commercialUnknown: 'Commercial use: not known',
   licenceLink: 'Read the licence',
+  licenceOpen: 'What you may do with this result',
+  licenceTitle: 'What you may do with it',
+  licenceBecause: 'Imposed by {model} ({licence}).',
+  licenceCan: 'You can',
+  licenceCannot: 'You cannot',
+  licenceMust: 'Before any commercial use',
+  licenceLift: 'To lift the restriction',
+  licenceLiftWith: 'Make the step of {model} again with {models}.',
+  licenceLiftNone: '{model} has no freer replacement: the restriction stays.',
+  licenceModels: 'Models that made it',
+  licenceLiftBy: '{model}: {route}',
+  licenceDuties: 'What it asks of you',
+  licenceRead: 'Licence read on {date}.',
+  termsFreeRule:
+    'Commercial use allowed: no revenue threshold, no fee, no notice for what it makes.',
+  termsFreeSharing: 'The model itself may be passed on, with its licence and its copyright notice.',
+  termsFluxRule:
+    'The pictures may be used commercially, royalty-free, while your annual revenue, affiliates included, stays under US$5 million (art. 1.e, 2.a). Black Forest Labs claims no ownership of them (art. 2.d).',
+  termsFluxAbove:
+    'From US$5 million of annual revenue (affiliates included): commercial use needs a licence from Black Forest Labs, which may cost a fee, a royalty or a share of revenue (art. 2.b, bfl.ai/licensing). Under it, nothing to pay.',
+  termsFluxFilter: 'Filter the pictures, or review them, before you publish them (art. 2.e)',
+  termsFluxDisclose: 'Say they were made by AI where the law requires it (art. 2.e)',
+  termsFluxNoTraining:
+    'Do not use the pictures to train or improve another model that does the same work (art. 4.b)',
+  termsFluxUses:
+    'No military use, surveillance, biometric processing or unlawful content (art. 4.a)',
+  termsFluxSharing:
+    'The model itself may be passed on for non-commercial purposes only, with a copy of the licence and its attribution notice (art. 3).',
+  termsFluxLift:
+    'Above the threshold: a commercial licence from Black Forest Labs (bfl.ai/licensing).',
+  termsQwenRule:
+    'Research and evaluation only (art. 1.i, 2.a): any commercial use needs a separate licence (art. 2.b). The text says nothing about who owns the pictures.',
+  termsQwenNoSale: 'Do not sell or exploit what this model makes without a commercial licence',
+  termsQwenBuiltWith:
+    'If what it makes trains a model you distribute, write “Built with Qwen” in its documentation (art. 4.b)',
+  termsQwenSharing:
+    'The model itself may be passed on for non-commercial purposes, with a copy of the licence, a Notice file and modified files marked (art. 3).',
+  termsQwenLift: 'A commercial licence from Qwen: model-business@notice.qwencloud.com.',
+  termsDinoRule:
+    'MIT for the shape model. DINOv3, which reads the picture, allows commercial use royalty-free, with no revenue threshold (art. 1.a), and says nothing about what is made.',
+  termsDinoUses: 'No military, nuclear, espionage or weapons use (art. 1.b.v)',
+  termsDinoSharing:
+    'DINOv3 may be passed on with a copy of its licence (art. 1.b.i); Meta’s web version of the text also asks for “Built with DINOv3” to be displayed.',
+  termsPixalEu:
+    'The card of the original Pixal3D weights carries an “EU not allowed” flag that no clause of the licence explains: clear it up before selling',
+  termsRmbgRule:
+    'Weights open for non-commercial use only (CC BY-NC 4.0): commercial use goes through an agreement with BRIA.',
+  termsRmbgNoSale:
+    'Do not use this background removal for a commercial production without an agreement with BRIA',
+  termsNcSharing:
+    'The model itself may be shared for non-commercial purposes, crediting its authors and the licence (CC BY-NC 4.0, art. 3.a).',
+  termsRmbgLift:
+    'An agreement with BRIA, or a picture already cut out (transparent background), which skips the background removal.',
+  termsUnimateRule:
+    'The weights forbid commercial use (CC BY-NC 4.0; the code is MIT). The authors do not guarantee that the movements are free of third-party rights (trained on Mixamo, Objaverse-XL, Truebones).',
+  termsUnimateNoSale: 'Do not put these clips in a product that is sold',
+  termsUnimateCredit: 'Credit UniMate when you share them (CC BY, art. 3.a)',
+  termsUnimateSharing:
+    'The weights may be shared for non-commercial purposes, crediting their authors and the licence; the code is MIT.',
+  termsUnimateLift: 'Animate the rig by hand or with a free tool: the rig itself stays free.',
+  termsNvdiffrastRule:
+    'The software may serve “for research or evaluation, without direct or indirect monetary gain” only (art. 3.3). The text speaks of the software, not of the files it makes: making with it an asset meant for sale is outside its scope.',
+  termsNvdiffrastNoSale:
+    'Do not use this export for a commercial production without a licence from NVIDIA',
+  termsNvdiffrastLift: 'A commercial licence from NVIDIA.',
+  termsJudgeRule: 'It only gives marks: nothing it says ends up in the files you download.',
+  licenceNotAdvice: 'A reminder, not legal advice: the text of each licence decides.',
+  licenceCanPersonal: 'Use it for yourself, to learn or for research',
+  licenceCanModify: 'Edit it, rework it, export it',
+  licenceCanSell:
+    'Use it commercially: sell it, put it in a game or a product that is sold, deliver it to a client',
+  licenceCanSellIf: 'Use it commercially, once you meet the conditions of the licences',
+  licenceCannotSell: 'Sell it, or put it in a game or a product that is sold',
+  licenceCannotClient: 'Use it for a client, an employer or an advertisement',
+  licenceCannotBlind: 'Use it commercially without checking those conditions',
+  licenceMustRead:
+    'Read the licence of each model marked “conditions apply” below: it says who may use the result commercially, and how.',
   modelImported: 'This picture was brought by you: no model made it.',
   modelFreeAssembly: 'Assembly uses no AI model.',
   modelUnknown: 'The model used for this job is not known.',

@@ -13,7 +13,7 @@
   import IdentityCard from './IdentityCard.svelte';
   import Icon from './Icon.svelte';
   import ImageResult from './ImageResult.svelte';
-  import LicenceBadge from './LicenceBadge.svelte';
+  import LicencePopover from './LicencePopover.svelte';
   import ModelSide from './ModelSide.svelte';
   import PictureLineage from './PictureLineage.svelte';
   import ModelViewer from './ModelViewer.svelte';
@@ -79,7 +79,6 @@
   );
   const reviewed = $derived(target && latestReview(jobs.list, target.path));
   const use = $derived(job && sources.useOf(job));
-  const licence = $derived(use?.licence);
   // The pieces of an assembled character were made in other creations: their jobs are fetched
   // so that the licence counts their models.
   $effect(() => {
@@ -124,32 +123,8 @@
           </button>
         {/each}
       </div>
-      {#if licence || use?.unsure}
-        <div class="lic-pop">
-          <details>
-            <summary class="lic-chip">
-              {#if licence}
-                <LicenceBadge use={licence.use} />
-              {:else}
-                <LicenceBadge use="conditional" label={t('commercialUnknown')} />
-              {/if}
-            </summary>
-            <div class="lic-body">
-              {#if licence}
-                <LicenceBadge use={licence.use} />
-                <p>{t('detailsUseFrom', { model: licence.model.title })}</p>
-                {#if licence.model.licence.url}
-                  <a href={licence.model.licence.url} target="_blank" rel="noopener noreferrer">
-                    {t('licenceLink')}
-                  </a>
-                {/if}
-              {/if}
-              {#if use?.unsure}
-                <p>{t('detailsUseUnsure')}</p>
-              {/if}
-            </div>
-          </details>
-        </div>
+      {#if use && (use.licence || use.unsure)}
+        <LicencePopover {use} />
       {/if}
       {#if reviewed && !reviewing}
         <button

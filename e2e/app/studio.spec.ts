@@ -48,6 +48,27 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await expect(stage.getByText('3D model ready')).toBeVisible();
   // TRELLIS.2 reads the picture through DINOv3, whose licence sets conditions.
   await expect(card.getByText('Commercial use: conditions apply')).toHaveCount(2);
+
+  // The licence chip is a button: it opens what the user may do with the result, and a click
+  // anywhere else, or Escape, closes it.
+  const licence = stage.getByRole('button', {
+    name: 'Commercial use: conditions apply. What you may do with this result',
+  });
+  await expect(licence).toHaveAttribute('aria-expanded', 'false');
+  await licence.click();
+  const rights = page.getByRole('region', { name: 'What you may do with it' });
+  await expect(rights.getByText('You cannot', { exact: true })).toBeVisible();
+  await expect(rights.getByText('Models that made it')).toBeVisible();
+  await screenshot(page, testInfo, '04-licence-open');
+  // On a phone the panel covers the stage: the header is outside it on every screen.
+  await page.getByRole('banner').click({ position: { x: 4, y: 4 } });
+  await expect(rights).toBeHidden();
+  await licence.click();
+  await expect(rights).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rights).toBeHidden();
+  await expect(licence).toBeFocused();
+
   const formats = stage.getByRole('button', { name: 'Download formats' });
   await formats.click();
   const download = stage.getByRole('link', { name: 'Download GLB' });

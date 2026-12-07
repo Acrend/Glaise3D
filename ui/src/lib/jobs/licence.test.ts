@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommercialUse, Job, ModelDescriptor, WorkerInfo } from '../api/types';
-import { assemblySources, lineLicence, resultUse } from './licence';
+import { assemblySources, freerModels, lineLicence, lineModels, resultUse } from './licence';
 
 function job(id: string, worker: string, task: string, parent?: string): Job {
   return { id, task, params: {}, state: 'succeeded', worker, created_at: 1, creation: 'p', parent };
@@ -285,5 +285,60 @@ describe('resultUse', () => {
     const answer = resultUse(merged, known, all, new Set(['block', 'sword-3d']));
     expect(answer.licence?.use).toBe('forbidden');
     expect(answer.unsure).toBe(false);
+  });
+});
+
+describe('lineModels', () => {
+  it('lists every model of the line once, strictest first', () => {
+    const titles = lineModels(clip, line, workers).map((one) => one.id);
+    expect(titles).toEqual(['unimate', 'flux', 'skin']);
+  });
+
+  it('lists the tools a shape job names beside its model', () => {
+    const trellis = model('trellis', 'conditional');
+    const shape = worker('shape', 'shape.generate', trellis);
+    shape.manifest?.models.push(model('rmbg-2.0', 'forbidden'), model('nvdiffrast', 'forbidden'));
+    const shaped = {
+      ...job('shaped', 'shape', 'shape.generate'),
+      params: { cutout: 'rmbg-2.0', rasteriser: 'nvdiffrast' }
+    };
+    expect(lineModels(shaped, [shaped], [shape]).map((one) => one.id)).toEqual([
+      'rmbg-2.0',
+      'nvdiffrast',
+      'trellis'
+    ]);
+  });
+
+  it('keeps the nearest first among equally strict models, and counts a model used twice once', () => {
+    const again = job('again', 'image', 'image.generate', 'clip');
+    expect(lineModels(again, [...line, again], workers).map((one) => one.id)).toEqual([
+      'unimate',
+      'flux',
+      'skin'
+    ]);
+  });
+});
+
+describe('freerModels', () => {
+  function withRole(id: string, use: CommercialUse, role: string): ModelDescriptor {
+    return { ...model(id, use), role };
+  }
+  const qwen = withRole('qwen', 'forbidden', 'image');
+  const klein = withRole('klein', 'allowed', 'image');
+  const flux3 = withRole('flux3', 'conditional', 'image');
+  const trellis = withRole('trellis', 'conditional', 'shape');
+  const images = worker('image', 'image.generate', qwen);
+  images.manifest?.models.push(klein, flux3);
+  const offered = [images, worker('shape', 'shape.generate', trellis)];
+
+  it('names the models of the same role under a licence that allows more', () => {
+    expect(freerModels(qwen, offered).map((one) => one.id)).toEqual(['klein', 'flux3']);
+    expect(freerModels(flux3, offered).map((one) => one.id)).toEqual(['klein']);
+  });
+
+  it('is empty when nothing freer does the same work', () => {
+    expect(freerModels(klein, offered)).toEqual([]);
+    expect(freerModels(trellis, offered)).toEqual([]);
+    expect(freerModels(model('plain', 'forbidden'), offered)).toEqual([]);
   });
 });
