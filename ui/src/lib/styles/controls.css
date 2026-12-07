@@ -255,3 +255,15 @@ input[type='range'][aria-disabled='true'] {
     min-height: 24px;
   }
 }
+
+/* Number fields: no browser spin arrows. The exact value is typed, and the steps come from the
+   slider or the − + buttons beside it, drawn in the palette. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

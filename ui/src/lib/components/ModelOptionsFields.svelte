@@ -240,14 +240,27 @@
           {/if}
           {#if fields.smoothing}
             <div class="field">
-              <label class="label" for={`${id}-smoothing`}>{t('modelSmoothing')}</label>
+              <div class="slider-head">
+                <label class="label" for={`${id}-smoothing`}>{t('modelSmoothing')}</label>
+                <input
+                  id={`${id}-smoothing`}
+                  class="exact"
+                  type="number"
+                  min={fields.smoothing.min}
+                  max={fields.smoothing.max}
+                  step="1"
+                  bind:value={() => smoothingInput, (value) => (options.smoothing = value)}
+                  aria-describedby={`${id}-smoothing-hint`}
+                />
+              </div>
               <input
-                id={`${id}-smoothing`}
-                type="number"
+                type="range"
+                aria-label={t('sliderOf', { name: t('modelSmoothing') })}
                 min={fields.smoothing.min}
                 max={fields.smoothing.max}
                 step="1"
-                bind:value={() => smoothingInput, (value) => (options.smoothing = value)}
+                value={smoothingInput ?? 0}
+                oninput={(event) => (options.smoothing = Number(event.currentTarget.value))}
                 aria-describedby={`${id}-smoothing-hint`}
               />
               <p class="hint" id={`${id}-smoothing-hint`}>{t('modelSmoothingHint')}</p>
@@ -255,15 +268,22 @@
           {/if}
           {#if fields.sharpness}
             <div class="field">
-              <div class="sharpness-label">
+              <div class="slider-head">
                 <label class="label" for={`${id}-sharpness`}>{t('modelSharpness')}</label>
-                <output class="num" for={`${id}-sharpness`}>
-                  {digits.format(options.sharpness)}
-                </output>
+                <input
+                  id={`${id}-sharpness`}
+                  class="exact"
+                  type="number"
+                  min={fields.sharpness.min}
+                  max={fields.sharpness.max}
+                  step="0.05"
+                  bind:value={() => options.sharpness, (value) => (options.sharpness = value ?? 0)}
+                  aria-describedby={`${id}-sharpness-hint`}
+                />
               </div>
               <input
-                id={`${id}-sharpness`}
                 type="range"
+                aria-label={t('sliderOf', { name: t('modelSharpness') })}
                 min={fields.sharpness.min}
                 max={fields.sharpness.max}
                 step="0.05"
@@ -371,11 +391,19 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .sharpness-label {
+  .slider-head {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-2);
+  }
+
+  /* The exact value beside its label, in sync with the slider under them. */
+  .exact {
+    width: 5.5rem;
+    flex: none;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   input[type='range'] {

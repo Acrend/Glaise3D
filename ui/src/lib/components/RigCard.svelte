@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceStepper from './ChoiceStepper.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a 3D model: asks a worker to give it a skeleton. The rig becomes the selected job.
   import type { Job } from '../api/types';
@@ -53,11 +54,7 @@
     <div class="row">
       <div>
         <label class="label" for="rig-tries">{t('triesLabel')}</label>
-        <select id="rig-tries" bind:value={tries}>
-          {#each RIG_TRIES as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
+        <ChoiceStepper id="rig-tries" options={RIG_TRIES} bind:value={tries} />
       </div>
       <button class="btn ghost" type="submit" disabled={overBudget || sending}>
         {t(overBudget ? 'modelDoesNotFit' : 'rigAsk')}
@@ -74,10 +71,5 @@
     flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--space-3);
-  }
-
-  select {
-    width: auto;
-    min-width: 5rem;
   }
 </style>

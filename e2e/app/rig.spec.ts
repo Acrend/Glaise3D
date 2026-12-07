@@ -51,7 +51,14 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
 
   const edit = await showEdit(page);
   await expect(edit.getByRole('button', { name: 'Rig this model' })).toBeVisible();
-  await expect(edit.getByLabel('Tries')).toBeVisible();
+  // Tries are counted with a − n + stepper over the allowed values.
+  const tries = edit.getByLabel('Tries');
+  await expect(tries).toHaveText('1');
+  await expect(edit.getByRole('button', { name: 'One try fewer' })).toBeDisabled();
+  await edit.getByRole('button', { name: 'One try more' }).click();
+  await expect(tries).toHaveText('2');
+  await edit.getByRole('button', { name: 'One try fewer' }).click();
+  await expect(tries).toHaveText('1');
   await screenshot(page, testInfo, '10-rig-1-offer');
 
   await edit.getByRole('button', { name: 'Rig this model' }).click();

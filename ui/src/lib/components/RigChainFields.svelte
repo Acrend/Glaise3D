@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceStepper from './ChoiceStepper.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   import { RIG_TASK, RIG_TRIES } from '../jobs/params';
   import { t } from '../state/language.svelte';
@@ -10,6 +11,7 @@
     clips = $bindable(false),
     clipTries = $bindable(1)
   }: { rig: boolean; rigTries: number; clips: boolean; clipTries: number } = $props();
+  const id = $props.id();
 </script>
 
 <div class="field chain-fields">
@@ -19,14 +21,10 @@
   </label>
   {#if rig}
     <TaskModelSelect task={RIG_TASK} />
-    <label class="field">
-      <span class="label">{t('rigTriesLabel')}</span>
-      <select bind:value={rigTries}>
-        {#each RIG_TRIES as option (option)}
-          <option value={option}>{option}</option>
-        {/each}
-      </select>
-    </label>
+    <div class="field">
+      <label class="label" for={`${id}-rig-tries`}>{t('rigTriesLabel')}</label>
+      <ChoiceStepper id={`${id}-rig-tries`} options={RIG_TRIES} bind:value={rigTries} />
+    </div>
     <ClipChainFields bind:enabled={clips} bind:tries={clipTries} />
   {/if}
 </div>
