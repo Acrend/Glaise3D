@@ -254,6 +254,7 @@ origine à côté (**Détecté**, **Configuré**, **Choisi**). Une valeur tapée
 enregistrée avec Entrée ou en quittant le champ ; traverser le champ sans rien taper ne change rien.
 **Automatique** revient au budget détecté. Le panneau liste aussi ce qui occupe la mémoire, avec
 **Garer en RAM** (le modèle d'un worker au repos attend en RAM) et **Décharger** pour chacun.
+Il indique aussi combien de VRAM les workers occupent quand ils ne signalent aucun modèle sur le GPU.
 
 La fenêtre **Modèles** liste chaque modèle avec sa licence, sa taille sur le disque, ses fichiers
 (Absent, Partiel, Complet, Téléchargement en cours) et s'il tient (« Tient en mémoire

@@ -10,11 +10,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import traceback
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import gpu, memory, params, weights
+from . import gpu, memory, params, torch_memory, weights
 from .errors import Cancelled, InvalidParams, error_info
 from .job import Job, Result
 from .model import Model
@@ -532,9 +533,17 @@ class Engine:
         state, info = "succeeded", None
         if error is not None:
             state, info = self._classify(error)
+            # A failed inference can leave tensors in traceback locals until this job exits.
+            if error.__traceback__ is not None:
+                traceback.clear_frames(error.__traceback__)
             if info is not None and info.code == "out_of_memory" and self._placement != "none":
                 self._lose_model()  # an out-of-memory leaves the GPU in an unknown state
         memory.release_memory()
+        if error is not None:
+            try:
+                torch_memory.empty_cache()
+            except Exception:
+                log.exception("could not empty the CUDA cache after a job failed")
         with self._lock:
             record.ended_at = _now_ms()
             record.state = state  # type: ignore[assignment]

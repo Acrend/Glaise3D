@@ -137,6 +137,11 @@
   {/if}
   <h4 id={`${kind}-memory-models`} class="memory-section-title">{listTitle}</h4>
   {@render children()}
+  {#if 'vramWithoutModel' in meter && meter.vramWithoutModel > 0}
+    <p>
+      {t('memoryVramWithoutModel', { size: size(meter.vramWithoutModel) })}
+    </p>
+  {/if}
 </section>
 
 <style>

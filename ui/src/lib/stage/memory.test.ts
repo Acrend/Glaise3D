@@ -2,14 +2,20 @@ import { describe, expect, it } from 'vitest';
 import type { ModelDescriptor, WorkerInfo } from '../api/types';
 import { fits, memoryMeters } from './memory';
 
-function worker(name: string, reachable: boolean, vram: number, ram: number): WorkerInfo {
+function worker(
+  name: string,
+  reachable: boolean,
+  vram: number,
+  ram: number,
+  placement: 'none' | 'gpu' = 'none'
+): WorkerInfo {
   return {
     name,
     reachable,
     status: {
       name,
       busy: false,
-      model: { placement: 'none' },
+      model: { placement },
       memory: { vram_used_mb: vram, ram_used_mb: ram }
     }
   };
@@ -18,7 +24,7 @@ function worker(name: string, reachable: boolean, vram: number, ram: number): Wo
 describe('memory meters', () => {
   const hardware = { gpu: 'GPU', vram_total_mb: 4096, ram_total_mb: 4096 };
   const workers = [
-    worker('image', true, 1024, 512),
+    worker('image', true, 1024, 512, 'gpu'),
     worker('shape', true, 512, 2048),
     worker('rig', false, 4096, 4096),
     { name: 'review', reachable: true }
@@ -40,6 +46,10 @@ describe('memory meters', () => {
     });
     expect(memoryMeters([], null, hardware, 'live').vram.used).toBeUndefined();
     expect(memoryMeters(workers, null, null, 'live').vram.usedPercent).toBe(0);
+  });
+
+  it('counts VRAM still reported by reachable workers without a GPU model', () => {
+    expect(memoryMeters(workers, null, hardware, 'live').vram.vramWithoutModel).toBe(512);
   });
 
   it('uses the live driver for other programs, excluding simulated or incomplete figures', () => {

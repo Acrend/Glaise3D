@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -218,12 +219,28 @@ def test_handler_exceptions_become_failed_jobs_without_a_traceback(start, task_n
     assert client.status()["busy"] is False
 
 
-def test_out_of_memory_calls_unload_defensively(start):
-    worker = Broken()
+def test_out_of_memory_releases_traceback_locals_before_emptying_cuda_cache(start, monkeypatch):
+    class Allocation:
+        pass
+
+    class WorkerWithAllocation(Broken):
+        @task("broken.cuda", title="Out of memory with a live allocation", model="m")
+        def cuda(self, params: Nothing, job: Job) -> Result:
+            allocation = Allocation()
+            self.allocation = weakref.ref(allocation)
+            return super().cuda(params, job)
+
+    worker = WorkerWithAllocation()
+    allocations_at_cache_release = []
+    monkeypatch.setattr(
+        "glaise_worker.engine.torch_memory.empty_cache",
+        lambda: allocations_at_cache_release.append(worker.allocation()),
+    )
     client = start(worker)
     client.run("j", task="broken.cuda", params={})
     client.wait()
     assert worker.unloads == 1
+    assert allocations_at_cache_release == [None]
 
 
 @pytest.mark.parametrize(

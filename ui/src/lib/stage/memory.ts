@@ -11,12 +11,14 @@ export function memoryMeters(
 ) {
   let vram: number | undefined;
   let ram: number | undefined;
+  let vramWithoutModel = 0;
   let gpu;
   for (const worker of workers) {
     const report = worker.status?.memory;
     if (!worker.reachable || !report) continue;
     vram = (vram ?? 0) + report.vram_used_mb;
     ram = (ram ?? 0) + report.ram_used_mb;
+    if (worker.status?.model.placement !== 'gpu') vramWithoutModel += report.vram_used_mb;
     if (report.gpu && (!hardware?.gpu || report.gpu.name === hardware.gpu)) gpu ??= report.gpu;
   }
   const capacity = hardware?.vram_total_mb ?? gpu?.vram_total_mb;
@@ -33,7 +35,7 @@ export function memoryMeters(
       ? cardUsed - vram
       : undefined;
   return {
-    vram: meter(vram, capacity, budget?.vram_mb, other),
+    vram: { ...meter(vram, capacity, budget?.vram_mb, other), vramWithoutModel },
     ram: meter(ram, hardware?.ram_total_mb ?? undefined, budget?.ram_mb)
   };
 }

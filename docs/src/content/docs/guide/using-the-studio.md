@@ -241,6 +241,7 @@ Glaise** is the budget: a slider and an exact value, in GB, with its origin besi
 left; moving through the field without typing changes nothing. **Automatic** goes back to the
 detected budget. The panel also lists what holds memory, with **Park in RAM** (the model of an idle
 worker waits in RAM) and **Unload** for each.
+It also shows how much VRAM workers use when they report no model on the GPU.
 
 The **Models** window lists every model with its licence, its size on disk, its files
 (Missing, Partial, Complete, Downloading) and whether it fits ("Fits at full memory", "Fits in
