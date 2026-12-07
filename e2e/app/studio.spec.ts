@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import {
   expectNoHorizontalScroll,
+  expectWholeChipNames,
   screenshot,
   watchForErrors,
   openGenerate,
@@ -32,6 +33,7 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await page.getByRole('button', { name: 'Generate image' }).click();
   await expect(stage.getByRole('progressbar')).toBeVisible();
   await screenshot(page, testInfo, '02-image-running');
+  await expectWholeChipNames(page);
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
 
   // The identity card says which model made it and what its licence allows.

@@ -583,8 +583,10 @@
 .sys .chip .chip-where {
   display: none;
 }
-/* The wide treatment fits when the extra room is outside the activity pill. */
-@container sys (min-width: 820px) {
+/* The wide treatment (kind above the model name) fits when the extra room is outside the
+   activity pill. Measured at 1440 to 1920 px in English and French: below 900 px the names of
+   the kinds were cut again ("Animat…"), so the chips stay on one line until then. */
+@container sys (min-width: 900px) {
   .sys .chip {
     display: grid;
     grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
@@ -638,10 +640,15 @@
     display: none;
   }
 }
-@container sys (max-width: 740px) {
+/* A chip shows its whole name or none: below the width that holds all five names, every chip
+   keeps only its icon and colour (the name stays in its title and label). Shrinking each name
+   instead gave "Im… / 3… / Ju…" and an empty 3D chip. */
+@container sys (max-width: 675px) {
   .sys .chip .chip-kind {
     display: none;
   }
+}
+@container sys (max-width: 740px) {
   .meter {
     min-width: 138px;
     padding-inline: 9px 11px;
@@ -678,10 +685,14 @@
     margin-bottom: 3px;
   }
 }
-@container sys (max-width: 819px) {
+@container sys (max-width: 899px) {
   .sys .chip {
     padding: 0 8px;
     gap: 5px;
+  }
+  /* The icon already takes the colour of the state and pulses while a worker works. */
+  .sys .chip .dot {
+    display: none;
   }
 }
 @container sys (max-width: 410px) {
@@ -700,17 +711,6 @@
 @media (min-width: 981px) and (max-width: 1439px) {
   .sys .chip .chip-kind {
     display: none;
-  }
-}
-/* From 1440 px the chips name their kind: the dot (the icon already pulses while a worker works)
-   and the theme name give the room. A chip may still shrink: one that could not would slide
-   over the buttons on its left. */
-@media (min-width: 1440px) and (max-width: 1679px) {
-  .sys .chip .dot {
-    display: none;
-  }
-  .sys .chip .chip-kind {
-    display: inline;
   }
 }
 @media (min-width: 981px) and (max-width: 1679px) {
