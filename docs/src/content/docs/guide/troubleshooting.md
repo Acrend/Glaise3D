@@ -105,10 +105,23 @@ open that port. The application is published on `127.0.0.1` only.
 
 ## The first build is long
 
-Building from the sources compiles the CUDA extensions of TRELLIS.2 and llama.cpp: about twenty
-minutes the first time. The demo build takes a few minutes. Later builds reuse
-Docker's cache. The first jobs also download models, up to about 44 GB; see
-[Installing](installing.md). The released images avoid the build.
+Building from the sources compiles the CUDA extensions of TRELLIS.2 and llama.cpp. How long it
+takes depends on the memory of the machine, which sets how many files compile at once; see
+[Installing](installing.md). On a machine of 8 GB and four processors, count about an hour; less
+with more of either. The demo build takes a few minutes. Later builds reuse Docker's cache. The
+first jobs also download models, up to about 44 GB. The released images avoid the build.
+
+## The build runs out of memory
+
+**What you see:** `task up:gpu` stops with `Killed`, `signal: killed`, `exit code 137` or `out of
+memory`, or the machine stops answering while it builds.
+
+**Why:** a compiler process takes up to about 4 GB, and something else holds part of the memory:
+other programs, or a limit set in Docker Desktop.
+
+**What to do:** build as if the machine had less memory, which compiles fewer files at once:
+`GLAISE_BUILD_MEMORY=8 task up:gpu`. On Docker Desktop, give Docker more memory in its settings.
+Under 8 GB, start the released images instead: `task up:release:gpu`.
 
 ## The library of the prototype is not offered for import
 

@@ -5,6 +5,8 @@
 #     -f compose.gpu.build.yaml up --build                    (or: task up:gpu)
 #
 # Nothing else lives here. Local names keep a build from taking the place of a released image.
+# By hand, every image builds at once, with the numbers of files compiled at once of a machine
+# of 8 GB; `task up:gpu` sizes both to the memory of the machine (scripts/build-images.sh).
 services:
   image:
     image: glaise3d-worker-image:local
@@ -19,11 +21,15 @@ services:
       args:
         # 1 adds nvdiffrast to the image built here (research and evaluation only, ADR 0039).
         WITH_NVDIFFRAST: ${GLAISE_NVDIFFRAST:-0}
+        # Files compiled at once: scripts/build-images.sh sets it from the memory (`task up:gpu`).
+        BUILD_JOBS: ${GLAISE_SHAPE_BUILD_JOBS:-1}
   judge:
     image: glaise3d-worker-judge:local
     build:
       context: .
       dockerfile: docker/workers/judge.Dockerfile
+      args:
+        BUILD_JOBS: ${GLAISE_JUDGE_BUILD_JOBS:-4}
   rig:
     image: glaise3d-worker-rig:local
     build:

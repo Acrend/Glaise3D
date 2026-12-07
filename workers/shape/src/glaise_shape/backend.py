@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from glaise_worker import torch_memory
+from glaise_worker import offload, torch_memory
 
 # desc (TRELLIS.2's own name of the sampling stage), steps done, steps in all
 OnStep = Callable[[str, int, int], None]
@@ -111,6 +111,11 @@ class TrellisBackend(Backend):
         pipe.default_pipeline_type = args.get("default_pipeline_type", "1024_cascade")
         pipe.low_vram = True
         pipe._device = torch.device("cuda")  # where each network goes for its own step
+        # Each network visits the GPU from its copy in RAM, and is not copied back after its
+        # step: under WSL 2 that copy back ran at 0.9 GB/s (`glaise_worker.offload`).
+        unique = {id(network): network for network in networks.values()}
+        for network in (*unique.values(), pipe.image_cond_model.model):
+            offload.one_way(network)
 
         release_before_cumesh(pipe)
         return pipe
@@ -197,6 +202,9 @@ class TrellisInt8Backend(TrellisBackend):
     def read_networks(self, models: Any, folders: Folders, names: dict[str, str]) -> dict[str, Any]:
         if folders.int8_flows is None:
             raise RuntimeError("The INT8 version of TRELLIS.2 needs its INT8 file.")
+
+        from .decoder_memory import limit_decoder_activations, use_chunked_projection
+
         networks = {}
         for name, where in names.items():
             if name in INT8_FLOWS:
@@ -205,6 +213,9 @@ class TrellisInt8Backend(TrellisBackend):
                 )
             elif name != TEXTURE_FLOW_512:
                 networks[name] = models.from_pretrained(str(checkpoint(folders, where)))
+                if name in ("shape_slat_decoder", "tex_slat_decoder"):
+                    limit_decoder_activations(networks[name])
+                    use_chunked_projection(networks[name])
         if TEXTURE_FLOW_512 in names and TEXTURE_FLOW_1024 in networks:
             networks[TEXTURE_FLOW_512] = networks[TEXTURE_FLOW_1024]  # the same network, once
         return networks
