@@ -55,6 +55,7 @@ recommendations waiting for their review.
 | [0039](0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) | nvdiffrast may be added by whoever builds the shape worker, and a request chooses it | Accepted |
 | [0043](0043-a-worker-answers-only-the-control-plane.md) | A worker refuses requests with an `Origin` header or a body that is not JSON, and listens on this machine only unless told otherwise | Accepted |
 | [0044](0044-the-interface-is-served-with-a-content-security-policy.md) | Every answer forbids framing and sniffing; the interface loads only what the control plane serves, its one inline script allowed by hash | Accepted |
+| [0045](0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md) | TRELLIS.2 stays; UltraTex may repaint a finished model's base colour after 1.0 (non-commercial, opt-in, 16 GB cards); Direct3D-V3 is not added for now | Accepted |
 
 ## The three choices that shape everything else
 
