@@ -19,6 +19,7 @@
     remove_hidden_walls: 'modelHiddenWallsKept',
     loose_pieces: 'modelLoosePieces',
     close_openings: 'modelOpeningsClosed',
+    rasteriser: 'modelsStageRasteriser',
     hidden_face_count: 'metaHiddenFaces',
     open_edge_count: 'metaOpenEdges'
   } satisfies Record<string, MessageKey>;
@@ -85,8 +86,7 @@
           <dd class="licence">
             {#if licence}
               <LicenceBadge use={licence.use} compact />
-              <!-- Named only when it is not the model of this very job, which is shown above. -->
-              {#if licence.from.id !== job.id}
+              {#if licence.from.id !== job.id || licence.model.id !== model?.id}
                 <span class="hint">{t('detailsUseFrom', { model: licence.model.title })}</span>
               {/if}
             {:else}

@@ -102,7 +102,11 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Export** : le réglage d'export du fichier, Polyvalent ou Jeu.
 - **Modèle** et **Détourage** : quel modèle fait la forme (TRELLIS.2 ou Pixal3D) et lequel détoure
   le sujet de l'image (BiRefNet ou RMBG-2.0). Un modèle dont les fichiers manquent est marqué
-  « À télécharger ».
+  « À télécharger ». Chaque choix montre sa licence.
+- **Rasteriseur**, seulement dans un worker 3D construit avec nvdiffrast
+  ([Installation](installing.md)) : ce qui dessine les textures, le rasteriseur du worker ou
+  nvdiffrast. nvdiffrast est réservé à la recherche et à l'évaluation : un modèle exporté avec lui
+  est marqué interdit à l'usage commercial.
 - **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
   **Nombre exact de faces**, jusqu'à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
   maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
@@ -139,7 +143,9 @@ zoomer, clic droit ou Maj et glisser pour déplacer) et montre le modèle **Text
 en **Argile** ou en **Fil de fer** ; elle peut aussi montrer la grille au sol et le squelette.
 
 La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence, le coût mesuré
-(durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé.
+(durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé. Cette dernière
+réponse compte chaque modèle et chaque outil de la lignée, détourage et rasteriseur compris, et
+nomme celui qui la restreint.
 
 ## Faire relire un modèle 3D
 

@@ -22,6 +22,7 @@ const roleLabels = {
   rig: 'modelsStageRig',
   animation: 'modelsStageAnimation',
   cutout: 'modelsStageCutout',
+  rasteriser: 'modelsStageRasteriser',
   assembly: 'taskAssemblyMerge'
 } as const;
 

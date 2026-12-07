@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 import threading
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,6 +15,7 @@ from conftest import make_job
 from PIL import Image
 
 import glaise_shape.worker as worker_module
+from glaise_shape import rasterise
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
 from glaise_shape.worker import (
@@ -71,7 +77,7 @@ def test_both_tasks_offer_the_engines(worker):
     assert {spec.model for spec in specs.values()} == {MODEL_ID}
     engines = (MODEL_ID, "trellis-2-4b-int8", "pixal3d")
     assert all(spec.model_ids == engines for spec in specs.values())
-    assert [model.id for model in worker.models] == [*engines, "birefnet", "rmbg-2.0"]
+    assert [model.id for model in worker.models] == [*engines, "birefnet", "rmbg-2.0", "glaise"]
 
 
 @pytest.mark.parametrize("asked", [512, 1024, 1536])
@@ -281,6 +287,7 @@ def test_the_task_runs_to_the_end_and_describes_its_files(worker, backend, tmp_p
         "source_image": "jobs/in/photo.png",
         "requested_face_count": 60_000,
         "face_count": 1,
+        "rasteriser": "glaise",
     }
     assert fake_export[0]["preset"] == PRESETS["game"] and fake_export[0]["grid_size"] == 512
     assert backend.generated[0]["resolution"] == 512
@@ -364,6 +371,71 @@ def test_generate_passes_the_cleaning_settings_on(worker, tmp_path, fake_export)
     settings = fake_export[1]["preset"]
     assert settings.remove_hidden_walls is False and settings.close_openings is True
     assert settings.loose_pieces == 0.005
+
+
+# ─── The rasteriser ─────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("params, source", [(GenerateParams, "image"), (ExportParams, "latent")])
+def test_a_worker_without_nvdiffrast_offers_its_own_rasteriser_only(params, source, worker):
+    field = json_schema(params)["properties"]["rasteriser"]
+    assert field["enum"] == ["glaise"] and field["default"] == "glaise"
+    assert parse(params, {source: "input"}).rasteriser == "glaise"
+    with pytest.raises(InvalidParams, match="rasteriser"):
+        parse(params, {source: "input", "rasteriser": "nvdiffrast"})
+    own = next(model for model in worker.models if model.role == "rasteriser")
+    assert own.id == "glaise" and own.licence.commercial_use == "allowed" and not own.repos
+
+
+def test_an_export_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_path, monkeypatch):
+    drawn_with = []
+
+    def export_glb(mesh, grid_size, preset, report, cut_out=None):
+        drawn_with.append(rasterise.engine())
+        return Exported(glb=b"glb", views=b"png", facts={"face_count": 1})
+
+    monkeypatch.setattr(worker_module, "export_glb", export_glb)
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: True)
+    result, _, _ = generate(worker, tmp_path)
+    assert result.metadata["rasteriser"] == "glaise"
+    # The parameters of this image refuse nvdiffrast, so the handler is given them directly.
+    job, _ = make_job(tmp_path)
+    values = replace(
+        parse(GenerateParams, {"image": write_picture(tmp_path)}), rasteriser="nvdiffrast"
+    )
+    result = worker.generate(values, job)
+    assert drawn_with == ["glaise", "nvdiffrast"]
+    assert result.metadata["rasteriser"] == "nvdiffrast"
+    assert rasterise.engine() == "glaise"
+
+
+def test_a_worker_built_with_nvdiffrast_offers_it_with_its_licence(tmp_path):
+    # What the worker offers is decided when it is imported: a fresh interpreter, with an empty
+    # package named nvdiffrast on its path, stands for an image built with it.
+    (tmp_path / "nvdiffrast").mkdir()
+    (tmp_path / "nvdiffrast" / "__init__.py").write_text("")
+    script = (
+        "import json\n"
+        "from glaise_worker.params import json_schema\n"
+        "from glaise_shape.worker import ExportParams, GenerateParams, ShapeWorker\n"
+        "print(json.dumps({\n"
+        "    'enums': [json_schema(p)['properties']['rasteriser']['enum']\n"
+        "              for p in (GenerateParams, ExportParams)],\n"
+        "    'models': {m.id: m.licence.commercial_use for m in ShapeWorker.models\n"
+        "               if m.role == 'rasteriser'},\n"
+        "}))\n"
+    )
+    path = os.pathsep.join([str(tmp_path), *sys.path])
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        env={**os.environ, "PYTHONPATH": path},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    offered = json.loads(done.stdout)
+    assert offered["enums"] == [["glaise", "nvdiffrast"]] * 2
+    assert offered["models"] == {"glaise": "allowed", "nvdiffrast": "forbidden"}
 
 
 def test_generate_applies_export_overrides_to_its_preset(worker, tmp_path, fake_export):
@@ -452,6 +524,7 @@ def test_export_again_decodes_the_saved_latent_with_the_new_preset(
         "source_latent": name,
         "requested_face_count": 60_000,
         "face_count": 1,
+        "rasteriser": "glaise",
     }
     assert backend.decoded[0].grid_size == 1536
     assert fake_export[0]["preset"] == PRESETS["game"] and fake_export[0]["grid_size"] == 1536

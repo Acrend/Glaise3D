@@ -3,6 +3,7 @@
 // character has more than one line: each of its pieces was drawn and shaped in a creation of its
 // own, and those models count as much as the ones above it.
 import type { CommercialUse, Job, ModelDescriptor, WorkerInfo } from '../api/types';
+import { SECONDARY_PARAMETERS } from '../models/choices';
 import { modelUsedBy } from './inspect';
 
 const SEVERITY: Record<CommercialUse, number> = { allowed: 0, conditional: 1, forbidden: 2 };
@@ -84,9 +85,8 @@ function madeFrom(job: Job, jobs: readonly Job[]): { known: Job[]; unknown: stri
 /**
  * The most restrictive `commercial_use` among the models of `job` and of every job it was made
  * from, found among `jobs`: its ancestors through `parent` and, under an assembly, the jobs that
- * made the pieces and the block. When two models are equally strict the one nearest to `job` is
- * named. A job whose model is unknown (an imported picture, a worker that left) adds no
- * restriction; null when no model is known at all.
+ * made the pieces and the block. Each job contributes its main model and any secondary models
+ * named in its parameters. Ties go to the nearest job, then to its main model.
  */
 export function lineLicence(
   job: Job,
@@ -95,10 +95,20 @@ export function lineLicence(
 ): LineLicence | null {
   let strictest: LineLicence | null = null;
   for (const current of madeFrom(job, jobs).known) {
-    const model = modelUsedBy(current, workers);
-    const use = model?.licence.commercial_use;
-    if (model && use && (!strictest || SEVERITY[use] > SEVERITY[strictest.use])) {
-      strictest = { use, model, from: current };
+    const models = workers.find(({ name }) => name === current.worker)?.manifest?.models;
+    const used = [
+      modelUsedBy(current, workers),
+      ...SECONDARY_PARAMETERS.map(({ name }) => {
+        const id = current.params[name];
+        return typeof id === 'string' ? models?.find((model) => model.id === id) : undefined;
+      })
+    ];
+    for (const model of used) {
+      if (!model) continue;
+      const use = model.licence.commercial_use;
+      if (!strictest || SEVERITY[use] > SEVERITY[strictest.use]) {
+        strictest = { use, model, from: current };
+      }
     }
   }
   return strictest;

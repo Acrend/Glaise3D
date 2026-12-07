@@ -99,7 +99,10 @@ alone, full-length and from the front, then from the back and in profile.
 - **Export**: the export setting of the file, All-round or Game.
 - **Model** and **Background removal**: which model makes the shape (TRELLIS.2 or Pixal3D) and which
   one cuts the subject out of the picture (BiRefNet or RMBG-2.0). A model whose files are missing is
-  marked "Not downloaded".
+  marked "Not downloaded". Each choice shows its licence.
+- **Rasteriser**, only in a 3D worker built with nvdiffrast ([Installing](installing.md)): what
+  draws the textures, the worker's own or nvdiffrast. nvdiffrast is for research and evaluation
+  only: a model exported with it is marked as not for commercial use.
 - **Number of faces**: one button per level (Rig, Game, All-round, High, Very high, Maximum), or
   **Exact number of faces**, up to 4,000,000. Above the 500,000 of the All-round setting the mesh
   keeps more of the real relief (useful for printing, sculpting or close views), the file grows
@@ -135,7 +138,9 @@ model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can als
 grid and the skeleton.
 
 The identity card of the result lists the model that made it, its licence, the measured cost
-(duration, GPU memory peak, RAM peak) and whether commercial use is allowed.
+(duration, GPU memory peak, RAM peak) and whether commercial use is allowed. That last answer
+counts every model and tool of the line, the background remover and the rasteriser included, and
+names the one that restricts it.
 
 ## Review a 3D model
 

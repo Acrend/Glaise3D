@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { roleOptions, workerTasks } from '../models/choices';
+  import { SECONDARY_PARAMETERS, roleOptions, workerTasks } from '../models/choices';
   import { distinctDiskMb } from '../models/disk';
   import { diskSize, roleTitle } from '../models/presentation';
   import { catalogue, resolveWorkflows } from '../models/workflows';
@@ -13,7 +13,14 @@
   import ModelUse from './ModelUse.svelte';
   import WorkflowCard from './WorkflowCard.svelte';
 
-  const stages = ['image', 'shape', 'cutout', 'judge', 'rig', 'animation'];
+  const stages = [
+    'image',
+    'shape',
+    ...SECONDARY_PARAMETERS.map(({ name }) => name),
+    'judge',
+    'rig',
+    'animation'
+  ];
   const models = $derived(catalogue(system.workers));
   const options = $derived(roleOptions(workerTasks(system.workers)));
   const current = $derived(choices.resolved(system.workers));
@@ -23,10 +30,11 @@
     )
   );
   const workflows = $derived(resolveWorkflows(system.workers));
-  const installed = $derived(models.filter(({ files }) => files?.state === 'complete').length);
-  const diskTotal = $derived(distinctDiskMb(models));
-  const hasDiskReport = $derived(models.some(({ files }) => files !== undefined));
-  const hasFullDiskReport = $derived(models.every(({ files }) => files !== undefined));
+  const managed = $derived(models.filter(({ hasFiles }) => hasFiles));
+  const installed = $derived(managed.filter(({ files }) => files?.state === 'complete').length);
+  const diskTotal = $derived(distinctDiskMb(managed));
+  const hasDiskReport = $derived(managed.some(({ files }) => files !== undefined));
+  const hasFullDiskReport = $derived(managed.every(({ files }) => files !== undefined));
   const digits = $derived(new Intl.NumberFormat(language.current));
   let content = $state<HTMLDivElement>();
 
@@ -151,12 +159,12 @@
   </div>
 
   {#snippet footer()}
-    {#if models.length && hasDiskReport}
+    {#if hasDiskReport}
       <div class="disk-summary">
         <span>
           {t('modelsDiskCount', {
             installed: digits.format(installed),
-            total: digits.format(models.length)
+            total: digits.format(managed.length)
           })}
         </span>
         <span class="num">

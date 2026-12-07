@@ -10,6 +10,7 @@ import {
   SHAPE_TASK
 } from '../jobs/params';
 import {
+  SECONDARY_PARAMETERS,
   modelRole,
   taskChoiceFields,
   workerTasks,
@@ -74,7 +75,8 @@ export function modelEntry(worker: WorkerInfo, model: ModelDescriptor) {
   const fetch = job?.kind === 'fetch' && job.model === model.id ? job : undefined;
   const state: FilesState | 'running' | 'unknown' =
     fetch?.state === 'running' ? 'running' : (files?.state ?? 'unknown');
-  return { worker, model, files, fetch, state };
+  const hasFiles = files !== undefined || model.download_mb != null;
+  return { worker, model, files, fetch, state, hasFiles };
 }
 
 export type ModelEntry = ReturnType<typeof modelEntry>;
@@ -154,7 +156,8 @@ function resolveChoices(id: WorkflowId, contexts: readonly TaskContext[]) {
   const schemaOnly: string[] = [];
   for (const context of contexts) {
     const { task, worker } = context;
-    const { model: field, cutout } = taskChoiceFields(context);
+    const fields = taskChoiceFields(context);
+    const field = fields.model;
     const model = preferredModel(id, context);
     if (
       !model &&
@@ -168,21 +171,23 @@ function resolveChoices(id: WorkflowId, contexts: readonly TaskContext[]) {
       models.set(model.id, modelEntry(worker, model));
     }
 
-    if (cutout) {
+    for (const { name, preferredAllowed } of SECONDARY_PARAMETERS) {
+      const option = fields[name];
+      if (!option) continue;
       const descriptors = (worker.manifest?.models ?? []).filter(({ id }) =>
-        cutout.ids.includes(id)
+        option.ids.includes(id)
       );
       const allowed = descriptors.filter(({ licence }) => licence.commercial_use === 'allowed');
-      const cutoutId =
+      const chosen =
         id === 'open' || id === 'light'
-          ? ((allowed.find(({ id }) => id === 'isnet') ?? allowed[0])?.id ??
-            (id === 'light' ? cutout.defaultId : undefined))
-          : cutout.defaultId;
-      if (cutoutId) {
-        selected.cutout = cutoutId;
-        const descriptor = descriptors.find(({ id }) => id === cutoutId);
-        if (descriptor) models.set(cutoutId, modelEntry(worker, descriptor));
-        else if (!schemaOnly.includes(cutoutId)) schemaOnly.push(cutoutId);
+          ? ((allowed.find(({ id }) => id === preferredAllowed) ?? allowed[0])?.id ??
+            (id === 'light' ? option.defaultId : undefined))
+          : option.defaultId;
+      if (chosen) {
+        selected[name] = chosen;
+        const descriptor = descriptors.find(({ id }) => id === chosen);
+        if (descriptor) models.set(chosen, modelEntry(worker, descriptor));
+        else if (!schemaOnly.includes(chosen)) schemaOnly.push(chosen);
       }
     }
   }

@@ -413,6 +413,7 @@ export const en = {
   modelsStageRig: 'Rig',
   modelsStageAnimation: 'Animation',
   modelsStageCutout: 'Background removal',
+  modelsStageRasteriser: 'Rasteriser',
   modelField: 'Model',
   modelVariants: 'Variants',
   modelInUse: 'In use',

@@ -9,6 +9,7 @@
     type ModelOptions
   } from '../jobs/model-settings';
   import { factText } from '../jobs/facts';
+  import { SECONDARY_PARAMETERS } from '../models/choices';
   import type { Preset, Resolution } from '../jobs/params';
   import { CARE_LEVELS, careOf, careSteps } from '../jobs/presets';
   import { language, t } from '../state/language.svelte';
@@ -95,7 +96,9 @@
   {onResolution}
 />
 <TaskModelSelect {task} />
-<TaskModelSelect {task} field="cutout" />
+{#each SECONDARY_PARAMETERS as { name } (name)}
+  <TaskModelSelect {task} field={name} />
+{/each}
 
 {#if fields.faces || fields.normalMap || fields.straighten || fields.reproject || hasAdvanced}
   <div class="model-options">

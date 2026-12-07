@@ -185,9 +185,14 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
             ("assembly", tasks, Vec::new())
         }
     };
-    if models.len() > 1 {
+    let task_models: Vec<_> = models
+        .iter()
+        .filter(|model| model.role.as_deref() == Some(name))
+        .map(|model| model.id.clone())
+        .collect();
+    if task_models.len() > 1 {
         for task in &mut tasks {
-            task.models = models.iter().map(|model| model.id.clone()).collect();
+            task.models = task_models.clone();
             task.params_schema["properties"]["model"] = json!({
                 "type": "string",
                 "enum": task.models,
@@ -338,7 +343,45 @@ fn shape_models() -> Vec<ModelDescriptor> {
             download_mb: Some(12_595),
             ..base
         },
+        rasteriser_model(
+            shape::GLAISE_RASTERISER,
+            "Glaise3D rasteriser",
+            "The worker's own, written with PyTorch. Nothing to install.",
+            Licence {
+                name: "Apache-2.0".into(),
+                url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
+                commercial_use: CommercialUse::Allowed,
+            },
+        ),
+        rasteriser_model(
+            shape::NVDIFFRAST,
+            "nvdiffrast",
+            "NVIDIA's rasteriser, the one TRELLIS.2 was written with. For research and \
+             evaluation only: what is exported with it may not be used commercially.",
+            Licence {
+                name: "NVIDIA Source Code License (non-commercial)".into(),
+                url: Some("https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt".into()),
+                commercial_use: CommercialUse::Forbidden,
+            },
+        ),
     ]
+}
+
+fn rasteriser_model(id: &str, title: &str, summary: &str, licence: Licence) -> ModelDescriptor {
+    ModelDescriptor {
+        id: id.into(),
+        title: title.into(),
+        role: Some("rasteriser".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some(summary.into()),
+        licence,
+        memory: MemoryNeed { vram_mb: 0, ram_mb: 0 },
+        parked_ram_mb: 0,
+        reduced_memory: None,
+        download_mb: None,
+        access_url: None,
+    }
 }
 
 fn judge_models() -> Vec<ModelDescriptor> {

@@ -169,6 +169,34 @@ The same generation exported with and without the removal of the hidden walls
 - Looked at side by side, the game export of the knight shows the features of the face and
   the rivets of the armour that the same budget blurred before, and no hole.
 
+### Two rasterisers, 6 December 2026
+
+The same two generations exported with the worker's own rasteriser and with nvdiffrast 0.4.0,
+in a shape image built with it
+([ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)), on the
+RTX 5090, a 1024 grid, hidden walls removed. This series ran in a container of its own and in
+another session than the one above: compare within a row.
+
+| Export | Own rasteriser | nvdiffrast |
+| --- | --- | --- |
+| Game, 60,000 triangles | 14 to 26 s | 11 to 19 s |
+| All-round, 500,000 triangles | 26 to 50 s | 26 to 47 s |
+| 2,000,000 triangles | 59 to 139 s | 52 to 106 s |
+
+- Most of the difference is the search of the hidden walls: 3.7 to 5.5 s with the own
+  rasteriser and 0.7 to 0.8 s with nvdiffrast on the 1.5 million triangles of the intermediate
+  mesh, 16 to 22 s and 4.3 to 4.5 s on the 6 million of an export of 2 million. Baking the
+  textures takes about the same time with both, 4 to 15 s.
+- The peak of VRAM is the same, 3.3 to 4.5 GB.
+- The files are the same: triangle counts within 2 %, sizes within 4 %, the projection of the
+  source picture accepted with the same overlap (0.94 and 0.96), and boards that cannot be told
+  apart.
+- Given 4,000 scattered triangles, the two rasterisers chose the same triangle for 99.5 % of
+  the pixels of a 512 picture and 99.9 % of a 2048 one, with weights within 0.0001 where they
+  agreed.
+- Two runs of the same export differ by up to 5 s: the game export of the knight took 14.0 and
+  19.0 s with the own rasteriser.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are

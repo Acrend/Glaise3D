@@ -117,17 +117,14 @@ impl Shared {
                 .manifest
                 .models
                 .iter()
-                .map(|model| {
-                    if files::complete(&self.data_dir, &model.id) {
-                        ModelFiles {
-                            model: model.id.clone(),
-                            state: FilesState::Complete,
-                            disk_mb: model.download_mb.unwrap_or_default(),
-                        }
+                .filter_map(|model| {
+                    let size = model.download_mb?;
+                    let (state, disk_mb) = if files::complete(&self.data_dir, &model.id) {
+                        (FilesState::Complete, size)
                     } else {
-                        let state = FilesState::Missing;
-                        ModelFiles { model: model.id.clone(), state, disk_mb: 0 }
-                    }
+                        (FilesState::Missing, 0)
+                    };
+                    Some(ModelFiles { model: model.id.clone(), state, disk_mb })
                 })
                 .collect(),
             // The simulated files share nothing: the total is left to the interface.
@@ -205,7 +202,7 @@ impl Shared {
     }
 
     pub fn start_fetch(self: &Arc<Self>, request: FetchRequest) -> Result<Accepted, ApiError> {
-        let model = self.known_model(request.model.as_deref())?.id.clone();
+        let model = self.managed_model(request.model.as_deref())?.id.clone();
         let stages = [Stage {
             name: "downloading",
             label: "Downloading the model",
@@ -232,7 +229,7 @@ impl Shared {
     }
 
     pub fn delete_files(&self, request: DeleteFilesRequest) -> Result<Ack, ApiError> {
-        let model = self.known_model(request.model.as_deref())?;
+        let model = self.managed_model(request.model.as_deref())?;
         let inner = self.lock();
         refuse_if_busy(&inner)?;
         if inner.model.id.as_deref() == Some(&model.id) {
@@ -241,6 +238,17 @@ impl Shared {
         files::set_complete(&self.data_dir, &model.id, false)
             .map_err(|error| ApiError::internal(format!("cannot delete model files: {error}")))?;
         Ok(Ack {})
+    }
+
+    fn managed_model(&self, id: Option<&str>) -> Result<&ModelDescriptor, ApiError> {
+        let model = self.known_model(id)?;
+        if model.download_mb.is_none() {
+            return Err(ApiError::invalid_params(format!(
+                "this worker does not manage files for `{}`",
+                model.id
+            )));
+        }
+        Ok(model)
     }
 
     /// The model named by `id`, or the worker's default.
@@ -376,7 +384,9 @@ impl Shared {
             .as_ref()
             .and_then(|job| job.model.clone())
             .ok_or_else(|| internal("loading job has no model".into()))?;
-        if model != crate::tasks::animation::MODEL {
+        let has_files =
+            self.profile.model(Some(&model)).is_some_and(|model| model.download_mb.is_some());
+        if has_files && model != crate::tasks::animation::MODEL {
             files::set_complete(&self.data_dir, &model, true)
                 .map_err(|error| internal(format!("cannot record model files: {error}")))?;
         }
@@ -495,6 +505,7 @@ fn loading_stage(placement: Placement) -> Option<Stage> {
 mod tests {
     use super::*;
     use crate::{DEFAULT_VRAM_MB, ProfileKind};
+    use glaise_protocol::worker::CommercialUse;
     use serde_json::json;
 
     async fn wait_until_idle(shared: &Shared) -> WorkerStatus {
@@ -509,6 +520,41 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    #[test]
+    fn rasterisers_have_licences_and_no_managed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(&Config {
+            profile: ProfileKind::Shape,
+            data_dir: dir.path().to_path_buf(),
+            speed: 0.01,
+            vram_total_mb: DEFAULT_VRAM_MB,
+        });
+        for (id, licence, commercial_use) in [
+            ("glaise", "Apache-2.0", CommercialUse::Allowed),
+            ("nvdiffrast", "NVIDIA Source Code License (non-commercial)", CommercialUse::Forbidden),
+        ] {
+            let model = shared.profile.model(Some(id)).unwrap();
+            assert_eq!(model.role.as_deref(), Some("rasteriser"));
+            assert_eq!(model.licence.name, licence);
+            assert_eq!(model.licence.commercial_use, commercial_use);
+            assert!(model.download_mb.is_none());
+            assert!(
+                shared
+                    .manifest()
+                    .tasks
+                    .iter()
+                    .all(|task| !task.models.iter().any(|model| model == id))
+            );
+            assert!(shared.status().files.iter().all(|files| files.model != id));
+            assert!(
+                shared
+                    .start_fetch(FetchRequest { job_id: "download".into(), model: Some(id.into()) })
+                    .is_err()
+            );
+            assert!(shared.delete_files(DeleteFilesRequest { model: Some(id.into()) }).is_err());
+        }
     }
 
     #[tokio::test]

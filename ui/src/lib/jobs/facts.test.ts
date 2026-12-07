@@ -67,11 +67,13 @@ describe('shapeSettingFacts', () => {
     crisp_metal: false,
     remove_hidden_walls: true,
     loose_pieces: 0.001,
-    close_openings: false
+    close_openings: false,
+    rasteriser: 'glaise'
   };
 
   it('omits neutral settings and tolerates older results', () => {
     expect(shapeSettingFacts('shape.export', neutral, {})).toEqual([]);
+    expect(shownFacts({ rasteriser: 'glaise' }, 'shape.export')).toEqual([]);
     expect(shapeSettingFacts('shape.generate', { preset: 'all_round' }, {})).toEqual([]);
     expect(shapeSettingFacts('shape.export', undefined, {})).toEqual([]);
   });
@@ -97,7 +99,8 @@ describe('shapeSettingFacts', () => {
       crisp_metal: true,
       remove_hidden_walls: false,
       loose_pieces: 0,
-      close_openings: true
+      close_openings: true,
+      rasteriser: 'nvdiffrast'
     };
     expect(shapeSettingFacts('shape.export', metadata, {})).toEqual([
       ['smoothing', 8],
@@ -105,7 +108,8 @@ describe('shapeSettingFacts', () => {
       ['crisp_metal', true],
       ['remove_hidden_walls', true],
       ['loose_pieces', 0],
-      ['close_openings', true]
+      ['close_openings', true],
+      ['rasteriser', 'nvdiffrast']
     ]);
     // Asked for, the closing that left open edges says no.
     expect(
@@ -146,7 +150,8 @@ const REPORTED: Record<string, Record<string, unknown>> = {
     close_openings: false,
     hidden_face_count: 700_000,
     open_edge_count: 84,
-    closing_face_count: 0
+    closing_face_count: 0,
+    rasteriser: 'glaise'
   },
   'assembly.place': { pieces: 4, method: 'head', seconds: 3.1 },
   'assembly.merge': {

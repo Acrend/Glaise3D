@@ -419,6 +419,7 @@ const fr: Messages = {
   modelsStageRig: 'Squelette',
   modelsStageAnimation: 'Animation',
   modelsStageCutout: 'Détourage',
+  modelsStageRasteriser: 'Rasteriseur',
   modelField: 'Modèle',
   modelVariants: 'Variantes',
   modelInUse: 'En service',

@@ -5,6 +5,7 @@ import {
   modelRole,
   roleDefaults,
   roleOptions,
+  selectableChoiceField,
   selectedId,
   withStepChoices,
   workerModelChoice,
@@ -81,15 +82,46 @@ describe('model choices', () => {
     expect(choiceParams(undefined, {})).toEqual({});
   });
 
-  it('treats the enum of a cutout parameter as a choice of role cutout', () => {
-    const cut = worker([model('a')], {
+  it('uses the schema of each secondary choice and omits the default rasteriser', () => {
+    const shape = worker([model('a'), model('nvdiffrast')], {
+      name: 'shape.generate',
       model: 'a',
-      params_schema: { properties: { cutout: { enum: ['x', 'y'], default: 'x' } } }
+      params_schema: {
+        properties: {
+          cutout: { enum: ['birefnet', 'rmbg-2.0'], default: 'birefnet' },
+          rasteriser: { enum: ['glaise', 'nvdiffrast'], default: 'glaise' }
+        }
+      }
     });
-    const contexts = workerTasks([cut]);
-    expect(choiceParams(contexts[0], { cutout: 'y' })).toEqual({ cutout: 'y' });
-    expect(roleDefaults(contexts).cutout).toBe('x');
-    expect([...(roleOptions(contexts).get('cutout') ?? [])]).toEqual(['x', 'y']);
+    const contexts = workerTasks([shape]);
+    const [context] = contexts;
+    expect(choiceParams(context, { cutout: 'rmbg-2.0', rasteriser: 'nvdiffrast' })).toEqual({
+      cutout: 'rmbg-2.0',
+      rasteriser: 'nvdiffrast'
+    });
+    expect(choiceParams(context, { rasteriser: 'glaise' })).toEqual({ cutout: 'birefnet' });
+    expect(roleDefaults(contexts)).toEqual({
+      shape: 'a',
+      cutout: 'birefnet',
+      rasteriser: 'glaise'
+    });
+    expect(roleOptions(contexts).get('cutout')).toEqual(new Set(['birefnet', 'rmbg-2.0']));
+    expect(roleOptions(contexts).get('rasteriser')).toEqual(new Set(['glaise', 'nvdiffrast']));
+    expect(selectableChoiceField(context, 'cutout')?.ids).toEqual(['birefnet', 'rmbg-2.0']);
+    expect(selectableChoiceField(context, 'rasteriser')?.ids).toEqual(['glaise', 'nvdiffrast']);
+    expect(modelRole(shape, model('nvdiffrast'))).toBe('rasteriser');
+  });
+
+  it('hides the rasteriser select and ignores an unavailable choice on a single-option worker', () => {
+    const [context] = workerTasks([
+      worker([model('a'), model('glaise', 'rasteriser')], {
+        name: 'shape.export',
+        model: 'a',
+        params_schema: { properties: { rasteriser: { enum: ['glaise'], default: 'glaise' } } }
+      })
+    ]);
+    expect(selectableChoiceField(context, 'rasteriser')).toBeUndefined();
+    expect(choiceParams(context, { rasteriser: 'nvdiffrast' })).toEqual({});
   });
 
   it('names the role of a model, falling back to the kind of its task', () => {

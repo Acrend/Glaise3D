@@ -1,22 +1,23 @@
 <script lang="ts">
   import type { ModelDescriptor } from '../api/types';
-  import { taskChoiceFields } from '../models/choices';
-  import { diskSize } from '../models/presentation';
+  import { selectableChoiceField, type ChoiceParameter } from '../models/choices';
+  import { diskSize, roleTitle } from '../models/presentation';
   import { leftToDownloadMb, modelFiles } from '../models/workflows';
   import { choices } from '../state/choices.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import LicenceBadge from './LicenceBadge.svelte';
 
   let {
     task,
     field = 'model',
-    label = field === 'cutout' ? 'modelsStageCutout' : 'modelField',
+    label,
     disabled = false,
     compact = false,
     secondaryTo
   }: {
     task: string;
-    field?: 'model' | 'cutout';
+    field?: ChoiceParameter;
     label?: Parameters<typeof t>[0];
     disabled?: boolean;
     /** Beside a button in a row of actions: as wide as a model name, not as the row. */
@@ -26,9 +27,9 @@
 
   const id = $props.id();
   const context = $derived(system.taskContext(task));
-  const options = $derived(context && taskChoiceFields(context)[field]);
+  const options = $derived(selectableChoiceField(context, field));
   const primary = $derived(secondaryTo && system.taskContext(secondaryTo));
-  const other = $derived(primary ? taskChoiceFields(primary)[field] : undefined);
+  const other = $derived(selectableChoiceField(primary || undefined, field));
   const redundant = $derived(
     options &&
       other &&
@@ -37,6 +38,7 @@
       options.ids.every((id) => other.ids.includes(id))
   );
   const selected = $derived(context && choices.forTask(context, field));
+  const model = $derived(context?.worker.manifest?.models.find(({ id }) => id === selected));
   const state = $derived(
     context && selected ? modelFiles(context.worker, selected)?.state : undefined
   );
@@ -56,12 +58,15 @@
   }
 </script>
 
-{#if options && options.ids.length > 1 && !redundant}
+{#if options && !redundant}
   <div class="model-choice" class:compact>
-    <label class="label" for={id}>{t(label)}</label>
+    <label class="label" for={id}>
+      {label ? t(label) : field === 'model' ? t('modelField') : roleTitle(field)}
+    </label>
     <select
       {id}
       value={selected ?? ''}
+      aria-describedby={model ? `${id}-licence` : undefined}
       {disabled}
       onchange={(event) => {
         if (options) choices.set({ [options.role]: event.currentTarget.value });
@@ -77,6 +82,11 @@
         </option>
       {/each}
     </select>
+    {#if model}
+      <div class="model-licence" id={`${id}-licence`}>
+        <LicenceBadge use={model.licence.commercial_use} compact />
+      </div>
+    {/if}
     {#if missing && selected}
       <button
         type="button"
@@ -116,8 +126,11 @@
   select:hover {
     border-color: var(--line-strong);
   }
+  .model-licence,
   .download-link {
     grid-column: 2;
+  }
+  .download-link {
     justify-self: start;
     color: var(--accent);
     background: none;
