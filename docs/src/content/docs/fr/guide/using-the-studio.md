@@ -21,13 +21,20 @@ avec des résultats simulés ; voyez [Installation](installing.md).
 La visionneuse 3D occupe le centre et reste pour toute la session. Un onglet par étape (image,
 modèle 3D, rig et animation) la surmonte, et la bibliothèque, avec ses vignettes, est à côté.
 L'en-tête contient le bouton **Générer**, les workers avec leur état (au repos, au travail,
-injoignable), les jauges de mémoire, la fenêtre Modèles, la palette de couleurs, la langue
-(English ou Français) et la version. La pastille d'un worker nomme le modèle choisi pour sa
-tâche principale : faire une image pour le worker d'image, un modèle 3D pour le worker 3D. Un
-clic dessus liste les modèles de cette tâche, avec leur licence et s'ils sont téléchargés, et en
-choisit un. Les autres tâches d'un worker, comme retoucher une image ou dessiner une pièce,
-gardent leur propre choix dans la fenêtre Modèles, où l'on choisit aussi sur un téléphone. Tant
-qu'aucune création n'est ouverte, la visionneuse dit « De l'idée à l'objet ».
+injoignable), les jauges de mémoire, la fenêtre Modèles, la palette de couleurs, le menu des
+langues et la version. La pastille d'un worker nomme le modèle choisi pour sa tâche principale :
+faire une image pour le worker d'image, un modèle 3D pour le worker 3D. Un clic dessus liste les
+modèles de cette tâche, avec leur licence et s'ils sont téléchargés, et en choisit un. Les autres
+tâches d'un worker, comme retoucher une image ou dessiner une pièce, gardent leur propre choix dans
+la fenêtre Modèles, où l'on choisit aussi sur un téléphone. Tant qu'aucune création n'est ouverte,
+la visionneuse dit « De l'idée à l'objet ».
+
+L'interface parle anglais, français, allemand, espagnol, italien, russe, arabe (de droite à
+gauche), chinois et japonais. L'anglais et le français sont toujours complets ; les autres langues
+sont traduites par passes, et un message qui leur manque s'affiche en anglais. Quand une langue en
+manque plus que quelques-uns, le menu la marque **partiel**. Un drapeau accompagne le nom de chaque
+langue, dans le menu et sur son bouton : on retrouve le menu même après avoir choisi une langue
+qu'on ne sait pas lire.
 
 ## Générer une image
 

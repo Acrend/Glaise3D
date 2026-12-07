@@ -103,7 +103,7 @@
     flex-direction: column;
     gap: 3px;
     min-width: 0;
-    text-align: left;
+    text-align: start;
     background: var(--surface-2);
     color: var(--text);
     border: 1px solid var(--line);
@@ -154,7 +154,7 @@
     content: '';
     position: absolute;
     top: 13px;
-    right: 13px;
+    inset-inline-end: 13px;
     width: 16px;
     height: 16px;
     border-radius: 50%;

@@ -65,7 +65,7 @@
     height: 34px;
   }
   .top-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
     gap: 8px;
   }
   #btn-theme {
@@ -82,8 +82,8 @@
     position: fixed;
     top: calc(var(--phone-menu-offset, 58px) + env(safe-area-inset-top));
     max-height: calc(100dvh - var(--phone-menu-offset, 58px) - env(safe-area-inset-top) - 8px);
-    left: 8px;
-    right: 8px;
+    inset-inline-start: 8px;
+    inset-inline-end: 8px;
     width: auto;
   }
   .screens a {
@@ -158,8 +158,8 @@
     content: '';
     position: absolute;
     top: -1px;
-    left: 28%;
-    right: 28%;
+    inset-inline-start: 28%;
+    inset-inline-end: 28%;
     height: 3px;
     border-radius: 0 0 3px 3px;
     background: var(--accent);
@@ -190,7 +190,7 @@
   }
   .gen-modal {
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     transform: none;
     width: 100vw;
     max-width: none;
@@ -322,7 +322,7 @@
   .stage-state {
     position: relative;
     top: auto;
-    left: auto;
+    inset-inline-start: auto;
     padding: 0 14px;
   }
   .score-badge {
@@ -355,8 +355,8 @@
     position: fixed;
     top: auto;
     bottom: calc(var(--mnav-h) + 10px);
-    left: 10px;
-    right: 10px;
+    inset-inline-start: 10px;
+    inset-inline-end: 10px;
     width: auto;
     max-height: 62dvh;
   }
@@ -390,8 +390,8 @@
   }
   .eval-panel {
     top: 84px;
-    left: 8px;
-    right: 8px;
+    inset-inline-start: 8px;
+    inset-inline-end: 8px;
     bottom: 8px;
     width: auto;
   }
@@ -416,7 +416,7 @@
   }
   .status-view > .pending {
     flex: none;
-    right: auto;
+    inset-inline-end: auto;
     min-height: min(320px, 58dvh);
   }
   .status-view > .stage-failure {
@@ -452,7 +452,7 @@
     order: 2;
     position: sticky;
     top: var(--cv-h);
-    left: auto;
+    inset-inline-start: auto;
     bottom: auto;
     z-index: 3;
     width: 100%;
@@ -569,10 +569,10 @@
   .topbar .top-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .topbar .screens {
-    margin-right: auto;
+    margin-inline-end: auto;
   }
 }
 @media (max-width: 520px) {

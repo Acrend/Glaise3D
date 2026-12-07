@@ -128,7 +128,8 @@ and the no-GPU demo use it; the control plane cannot tell the difference.
 
 A single-page application in Svelte 5 and TypeScript, built by SvelteKit as static files and
 served by the control plane. The viewer is built on three.js. Text goes through typed message
-catalogues, English and French.
+catalogues: English and French are kept complete, seven more languages are translated in passes and
+fall back on English ([ADR 0048](../decisions/0048-more-interface-languages-english-and-french-kept-complete.md)).
 
 ### The rule for what goes where
 

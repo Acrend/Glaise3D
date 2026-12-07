@@ -13,10 +13,10 @@
   min-height: 0;
 }
 .panel.create {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 .panel.library {
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
 .panel-scroll {
   flex: 1;
@@ -69,7 +69,7 @@
   }
   .layout[data-create='closed'] .panel.create {
     visibility: hidden;
-    border-right: 0;
+    border-inline-end: 0;
   }
 }
 #panel-edit[data-tab='rig'] {

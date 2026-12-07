@@ -1,8 +1,33 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { catalogues, LANGUAGES, type Language } from '../i18n';
+  import { catalogues, coverage, isPartial, LANGUAGES, type Language } from '../i18n';
+  import { formatPercent } from '../format';
   import { language, t } from '../state/language.svelte';
   import Icon from './Icon.svelte';
+  import flagGb from 'flag-icons/flags/4x3/gb.svg?url';
+  import flagFr from 'flag-icons/flags/4x3/fr.svg?url';
+  import flagDe from 'flag-icons/flags/4x3/de.svg?url';
+  import flagEs from 'flag-icons/flags/4x3/es.svg?url';
+  import flagIt from 'flag-icons/flags/4x3/it.svg?url';
+  import flagRu from 'flag-icons/flags/4x3/ru.svg?url';
+  import flagArab from 'flag-icons/flags/4x3/arab.svg?url';
+  import flagCn from 'flag-icons/flags/4x3/cn.svg?url';
+  import flagJp from 'flag-icons/flags/4x3/jp.svg?url';
+
+  // A flag beside each name, so that someone who switched to a language they cannot read still
+  // finds the menu to switch back. A language is not a country: the flag is only a landmark. Arabic
+  // takes the flag of the Arab League rather than the flag of one of the countries that speak it.
+  const FLAGS: Record<Language, string> = {
+    en: flagGb,
+    fr: flagFr,
+    de: flagDe,
+    es: flagEs,
+    it: flagIt,
+    ru: flagRu,
+    ar: flagArab,
+    zh: flagCn,
+    ja: flagJp
+  };
 
   const id = $props.id();
   let open = $state(false);
@@ -85,6 +110,7 @@
     aria-controls={id}
     onclick={() => (open ? close() : void show())}
   >
+    <img class="flag" src={FLAGS[language.current]} alt="" />
     <span>{t('languageName')}</span>
     <Icon name="chevron" />
   </button>
@@ -105,7 +131,19 @@
         tabindex="-1"
         onclick={() => choose(code)}
       >
-        <span>{catalogues[code].languageName}</span>
+        <img class="flag" src={FLAGS[code]} alt="" loading="lazy" />
+        <span class="name">{catalogues[code].languageName}</span>
+        {#if isPartial(code)}
+          <span
+            class="partial"
+            lang={language.current}
+            title={t('languagePartialHint', {
+              percent: formatPercent(coverage[code], language.current)
+            })}
+          >
+            {t('languagePartial')}
+          </span>
+        {/if}
         {#if language.current === code}<Icon name="check" />{/if}
       </button>
     {/each}
@@ -138,7 +176,7 @@
   .language-menu {
     position: absolute;
     top: calc(100% + 10px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 30;
     display: grid;
     gap: 4px;
@@ -163,7 +201,7 @@
     border-radius: calc(8px * var(--r));
     background: var(--surface-2);
     color: var(--text);
-    text-align: left;
+    text-align: start;
     font-size: 0.78125rem;
     font-weight: 600;
     overflow-wrap: anywhere;
@@ -177,6 +215,25 @@
   .language-menu button[aria-checked='true'] {
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+  .flag {
+    flex: none;
+    width: 20px;
+    height: 15px;
+    border-radius: 3px;
+    object-fit: cover;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .language-menu .name {
+    flex: 1;
+  }
+  .partial {
+    padding: 1px 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 500;
   }
   .language-menu button :global(svg) {
     width: 14px;

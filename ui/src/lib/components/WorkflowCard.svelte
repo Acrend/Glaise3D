@@ -245,7 +245,7 @@
     font-weight: 700;
   }
   .count {
-    margin-left: auto;
+    margin-inline-start: auto;
     color: var(--muted);
     font-size: 0.75rem;
   }
@@ -279,9 +279,9 @@
     overflow-wrap: anywhere;
   }
   .size {
-    margin-left: auto;
+    margin-inline-start: auto;
     color: var(--muted);
-    text-align: right;
+    text-align: end;
     font-size: 0.75rem;
   }
   .size.num {
@@ -333,7 +333,7 @@
     min-height: 30px;
     max-width: 100%;
     white-space: normal;
-    text-align: left;
+    text-align: start;
     gap: 6px;
   }
   .use[aria-pressed='true'] {

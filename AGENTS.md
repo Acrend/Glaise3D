@@ -107,7 +107,9 @@ CI calls the same tasks. If a check fails in CI, reproduce it locally with the t
 - A rule (which job may start, which model must leave memory) is a pure function in
   `crates/glaise-core`, with unit tests. The server gathers facts and carries decisions out.
 - If it needs a model, a GPU tensor or Blender, it lives in a worker, never in the control plane.
-- Every text shown in the interface comes from `ui/src/lib/i18n/`, in English and in French.
+- Every text shown in the interface comes from `ui/src/lib/i18n/`. Write each new or changed
+  message in `en.ts` and `fr.ts`; leave the other catalogues alone, they are translated in passes
+  and fall back on English meanwhile ([ADR 0048](docs/src/content/docs/decisions/0048-more-interface-languages-english-and-french-kept-complete.md)).
 
 ## Rules
 

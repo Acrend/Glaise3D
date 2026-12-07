@@ -67,7 +67,7 @@
     background: var(--surface-2);
     border: 1px solid var(--line);
     border-radius: var(--r-control);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 

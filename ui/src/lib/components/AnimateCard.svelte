@@ -121,7 +121,7 @@
 
   .warning {
     padding: var(--space-2) var(--space-3);
-    border-left: 3px solid var(--warn);
+    border-inline-start: 3px solid var(--warn);
     font-size: 0.875rem;
   }
 </style>

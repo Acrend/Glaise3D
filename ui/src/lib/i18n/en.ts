@@ -1,5 +1,6 @@
-// English catalogue: the source of truth. Other catalogues must have exactly the same keys,
-// so a missing translation fails the type check instead of showing up in front of a user.
+// English catalogue: the source of truth. The French catalogue must have exactly the same keys, so
+// a missing French message fails the type check. The other languages may lag behind: a message they
+// lack is shown in English, and the language menu marks a language that lacks too many (ADR 0048).
 // Texts with `{name}` placeholders are filled in by `translate`.
 export const en = {
   taskImageEdit: 'Edit picture',
@@ -295,6 +296,8 @@ export const en = {
   skinGaletTone: 'all rounded, soft shadows',
   languageName: 'English',
   languageMenuLabel: 'Language: {language}',
+  languagePartial: 'partial',
+  languagePartialHint: '{percent} translated, the rest shows in English',
   viewGrid: 'Floor grid',
   viewScrub: 'Position in the animation',
   downloadPicture: 'Download image',
