@@ -538,6 +538,7 @@ export const en = {
   stateRunning: 'Running',
   stateSucceeded: 'Done',
   stateFailed: 'Failed',
+  stateWaitingForModel: 'Waiting for the model',
   stateCancelled: 'Cancelled',
   stateInterrupted: 'Interrupted',
   queuedExplanation: 'This job is waiting for its turn: only one GPU job runs at a time.',

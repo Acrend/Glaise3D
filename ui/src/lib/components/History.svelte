@@ -50,7 +50,7 @@
             <span class="lib-meta">
               <span class="lib-title">{taskLabel(job.task)}</span>
               <span class="history-summary">{jobSummary(job, jobs.list)}</span>
-              <StateBadge state={job.state} />
+              <StateBadge {job} />
               <time class="lib-time" datetime={new Date(job.created_at).toISOString()}>
                 {formatRelativeTime(job.created_at, now, language.current)}
               </time>

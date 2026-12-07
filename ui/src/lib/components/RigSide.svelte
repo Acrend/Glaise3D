@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { usualClip } from '../jobs/chain';
+  import { answeredRefusals } from '../jobs/consent';
   import { animationDraftOf } from '../jobs/params';
   import { jobSummary, variantLabel } from '../labels';
   import type { stageLine } from '../stage/line';
@@ -15,6 +16,9 @@
 
   let { job, line, play }: { job: Job; line: ReturnType<typeof stageLine>; play: () => void } =
     $props();
+
+  const answered = $derived(answeredRefusals(jobs.list));
+  const clips = $derived(line.clips.filter((clip) => !answered.has(clip.id)));
 </script>
 
 {#snippet entries(list: Job[], current: string | undefined, empty: string, clips = false)}
@@ -36,7 +40,7 @@
         >
           <b><span>{index + 1} · {title}</span></b>
           {#if variantLabel(entry)}<span class="num">{variantLabel(entry)}</span>{/if}
-          {#if entry.state !== 'succeeded'}<StateBadge state={entry.state} />{/if}
+          {#if entry.state !== 'succeeded'}<StateBadge job={entry} />{/if}
         </button>
       {/each}
     </div>
@@ -59,9 +63,9 @@
     <div class="rig-head">
       <span class="step" aria-hidden="true">2</span>
       <h3 id="rig-animations-title">{t('animations')}</h3>
-      <span class="num">{line.clips.length}</span>
+      <span class="num">{clips.length}</span>
     </div>
-    {@render entries(line.clips, job.id, t('clipsEmpty'), true)}
+    {@render entries(clips, job.id, t('clipsEmpty'), true)}
     {#key line.rig?.id}<ClipDownload clips={line.clips} picture={line.picture} />{/key}
     <ResultDownloads {job} />
   </section>

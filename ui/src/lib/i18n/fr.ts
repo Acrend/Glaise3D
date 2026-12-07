@@ -546,6 +546,7 @@ const fr: Messages = {
   stateRunning: 'En cours',
   stateSucceeded: 'Terminé',
   stateFailed: 'Échec',
+  stateWaitingForModel: 'En attente du modèle',
   stateCancelled: 'Annulé',
   stateInterrupted: 'Interrompu',
   queuedExplanation: 'Ce travail attend son tour : un seul travail GPU s’exécute à la fois.',

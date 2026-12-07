@@ -47,3 +47,24 @@ export function refusedClipsOf(selected: Job, jobs: readonly Job[]): Job[] {
   const remaining = new Set([...pending.values()].flat());
   return attempts.filter((job) => remaining.has(job));
 }
+
+/**
+ * The missing-model refusals that an accepted retry with the download has answered. Once the
+ * clips run again, the old refusals are left out of the lists: they would read as failures above
+ * the clips that worked.
+ */
+export function answeredRefusals(jobs: readonly Job[]): Set<string> {
+  const answered = new Set<string>();
+  const rigs = new Set<unknown>();
+  for (const refusal of jobs.filter(asksForConsent)) {
+    const rig = (refusal.params as { rig?: unknown } | null)?.rig;
+    if (rigs.has(rig)) continue;
+    rigs.add(rig);
+    const open = new Set(refusedClipsOf(refusal, jobs).map((job) => job.id));
+    for (const job of jobs) {
+      const sameRig = (job.params as { rig?: unknown } | null)?.rig === rig;
+      if (sameRig && asksForConsent(job) && !open.has(job.id)) answered.add(job.id);
+    }
+  }
+  return answered;
+}

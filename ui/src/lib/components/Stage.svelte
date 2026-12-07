@@ -166,7 +166,7 @@
     </div>
     <div class="stage-state" aria-live="polite">
       {#if reviewing || job.task === EXPORT_TASK}<span>{taskLabel(job.task)}</span>{/if}
-      <StateBadge state={job.state} />
+      <StateBadge {job} />
     </div>
   {/if}
 
