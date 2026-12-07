@@ -5,7 +5,7 @@ sidebar:
   label: "0034 Release on a tag"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-06
+**Status:** Accepted · amended by [0047](0047-a-release-tag-has-no-v.md) · **Date:** 2026-12-06
 
 Supersedes the release mechanism of
 [ADR 0011](0011-conventional-commits-and-release-please.md). Conventional Commit titles and

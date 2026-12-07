@@ -1,21 +1,29 @@
-# A release is a tag: vX.Y.Z, pushed by the owner of the repository on a commit of main.
+# A release is a tag: X.Y.Z (no v), pushed by the owner of the repository on a commit of main.
 # This workflow checks the tag, builds and publishes the seven images, builds the Linux archives,
 # then creates the GitHub release with notes generated from the pull requests merged since the
 # previous tag, and the archives attached (or attaches them to a release made by hand).
 # Nothing here creates a tag: only a person does (.github/rulesets/tags.json).
+# Run by hand with the name of an existing tag, it builds the code of that tag with this workflow:
+# the way to publish a release whose tag was pushed before a fix of the workflow (ADR 0047).
 # Process: docs/src/content/docs/contributing/releases.md
 name: Release
 
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
-      - "v[0-9]+.[0-9]+.[0-9]+-*"
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish, for example 1.0.1
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -32,7 +40,7 @@ jobs:
           persist-credentials: false
       - name: Check who pushed the tag, its name and where it points
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           ACTOR: ${{ github.actor }}
           OWNER: ${{ github.repository_owner }}
         run: scripts/check-release-tag.sh "$TAG" "$ACTOR" "$OWNER" origin/main
@@ -45,7 +53,7 @@ jobs:
       packages: write # push the images to ghcr.io
     uses: ./.github/workflows/images.yml # zizmor: ignore[self-repository]
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
 
   # The control plane, the interface and the demo as one .tar.gz per architecture, built on a
   # runner of that architecture and tried before it is attached (docker/archive.Dockerfile).
@@ -66,6 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
@@ -73,8 +82,8 @@ jobs:
       # The sources say 0.0.0: a released archive is named after, and reports, the version of its tag.
       - name: Write the version of the tag
         env:
-          TAG: ${{ github.ref_name }}
-        run: printf '%s\n' "${TAG#v}" > version.txt
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: printf '%s\n' "$TAG" > version.txt
       - name: Build the archive
         run: task package:linux
       - name: Unpack it and run the demo from it
@@ -108,5 +117,5 @@ jobs:
       - name: Create or complete the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: scripts/publish-release.sh "$TAG" dist

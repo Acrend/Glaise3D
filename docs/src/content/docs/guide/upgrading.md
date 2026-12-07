@@ -86,7 +86,7 @@ upgrade is lost from the database; its files stay in the volume and are no longe
    ```
 
 4. Start the older version, here `1.2.0`. From the sources, check out its tag
-   (`git checkout v1.2.0`), then start it as in the upgrade above: `task up` or `task up:gpu`, or
+   (`git checkout 1.2.0`), then start it as in the upgrade above: `task up` or `task up:gpu`, or
    the `docker compose ... up --build -d` command. From the released images, follow the upgrade
    above with `GLAISE_VERSION=1.2.0`: its compose files, its images, and the same value in
    `.env`. A newer version still exported in the shell would win over `.env` and open the

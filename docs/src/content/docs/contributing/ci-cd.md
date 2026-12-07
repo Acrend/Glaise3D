@@ -34,7 +34,7 @@ flowchart TB
   subgraph main["On every push to main"]
     P["Pages<br/>build and deploy the site"]
   end
-  subgraph tag["When the owner pushes a tag vX.Y.Z"]
+  subgraph tag["When the owner pushes a tag X.Y.Z"]
     R["Release<br/>check the tag, publish the images,<br/>build the Linux archives, create the release"]
   end
   pr -- "squash-merge" --> main
@@ -48,7 +48,7 @@ flowchart TB
 | `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it | `task ci` |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
-| `release.yml` | A tag `vX.Y.Z` pushed by the owner | Checks the tag, publishes the images, builds and tries the Linux archives, creates the release with them | `scripts/check-release-tag.sh` for the check, `task package:linux test:archive` for an archive |
+| `release.yml` | A tag `X.Y.Z` pushed by the owner, or run by hand with the name of a tag | Checks the tag, publishes the images, builds and tries the Linux archives, creates the release with them | `scripts/check-release-tag.sh` for the check, `task package:linux test:archive` for an archive |
 | `images.yml` | Called by `release.yml`, or started by hand with a tag | Builds the seven images and publishes them to the GitHub Container Registry | none |
 | `security.yml` | Pull requests, pushes to `main`, weekly | Reports secrets in the history, known vulnerabilities and the bill of materials. Never fails, not a required status | `task security` |
 | `links.yml` | Weekly | Checks external links | `task lint:links:external` |
@@ -114,5 +114,5 @@ These are set once by the repository owner. They cannot be expressed in files.
 | Actions permissions | Settings → Actions → General → Workflow permissions | Read repository contents; GitHub Actions may not create or approve pull requests |
 | Secret scanning | Settings → Advanced Security | Secret scanning and push protection enabled; Dependabot alerts enabled, its security updates off (the locks of the model workers cannot be resolved by it) |
 | Private vulnerability reporting | Settings → Advanced Security | Enabled |
-| Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a `v*` tag, see [releases](releases.md) |
+| Release tags | Settings → Rules → Rulesets → import `.github/rulesets/tags.json` | Only the repository administrator creates, moves or deletes a tag, see [releases](releases.md) |
 | Package visibility | Profile → Packages → each `glaise3d*` package → Package settings → Change visibility, after the first release | Public, for the seven images; see [releases](releases.md#once-after-the-first-release-make-the-images-public) |

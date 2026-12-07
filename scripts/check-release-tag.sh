@@ -1,5 +1,5 @@
 #!/bin/sh
-# Refuses a release tag that is not vX.Y.Z (or vX.Y.Z-suffix), that was not pushed by the owner
+# Refuses a release tag that is not X.Y.Z (or X.Y.Z-suffix), that was not pushed by the owner
 # of the repository, or that points to a commit outside the main branch.
 # Usage: scripts/check-release-tag.sh <tag> <who pushed it> <owner> <main branch ref>
 set -eu
@@ -14,8 +14,8 @@ fail() {
   exit 1
 }
 
-if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-  fail "'$tag' is not a release tag such as v0.9.0 or v1.0.0-rc.1"
+if ! printf '%s\n' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+  fail "'$tag' is not a release tag such as 1.0.1 or 1.1.0-rc.1 (no v)"
 fi
 
 if [ "$actor" != "$owner" ]; then

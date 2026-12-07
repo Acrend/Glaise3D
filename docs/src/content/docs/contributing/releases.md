@@ -7,7 +7,8 @@ sidebar:
 
 Releases follow [Semantic Versioning](https://semver.org/). A release is a tag, and only the owner
 of the repository pushes it. The decision is recorded in
-[ADR 0034](../decisions/0034-a-release-is-a-tag-pushed-by-the-owner.md).
+[ADR 0034](../decisions/0034-a-release-is-a-tag-pushed-by-the-owner.md), amended by [ADR
+0047](../decisions/0047-a-release-tag-has-no-v.md): the tag is `X.Y.Z`, without a `v`.
 
 ## How a release happens
 
@@ -17,8 +18,8 @@ of the repository pushes it. The decision is recorded in
 
    ```sh
    git switch main && git pull
-   git tag v0.3.0
-   git push origin v0.3.0
+   git tag 1.0.1
+   git push origin 1.0.1
    ```
 
 3. The `Release` workflow checks the tag (its name, who pushed it, that it is on `main`), builds
@@ -38,6 +39,15 @@ published by hand by mistake, the workflow keeps its text and its draft state an
 archives it lacks; its notes are then not generated. An archive already attached with the same
 content is skipped, and one with other content stops the run: a published download is never
 replaced. `task lint:workflows` tries the script against a stub of `gh`.
+
+### Publishing the release of an existing tag
+
+A tag runs the workflow file of the commit it points to. A tag pushed before a fix of the
+workflow, or that the workflow did not listen to, publishes nothing. To publish it, the owner
+opens the Actions tab, chooses **Release**, then **Run workflow** from `main`, and gives the name
+of the tag, for example `1.0.1`. The run builds the code of that tag with the workflow of `main`
+and applies the same checks: the person who runs it must be the owner, and the tag must be on
+`main`. A release of that tag made by hand keeps its text and receives its archives.
 
 ### Once, after the first release: make the images public
 
@@ -63,7 +73,7 @@ and the same for the five other workers. The visibility stays: later releases ne
 ## Who may tag
 
 Only the owner. The ruleset in `.github/rulesets/tags.json` forbids creating, moving and deleting
-a `v*` tag to everyone but the repository administrator; it is imported once in
+any tag to everyone but the repository administrator; it is imported once in
 Settings → Rules → Rulesets. The workflow also refuses a tag pushed by anyone else.
 
 A tag that was pushed is not moved. A release that went wrong is followed by a new one.
@@ -80,7 +90,7 @@ last tag.
 | A breaking change (`!`) | minor: `0.2.1` → `0.3.0` | major |
 | Only `docs`, `refactor`, `test`, `build`, `ci`, `chore` | usually no release | usually no release |
 
-- A suffix marks a pre-release: `v1.0.0-rc.1`. Its images are tagged `1.0.0-rc.1` only, with no
+- A suffix marks a pre-release: `1.0.0-rc.1`. Its images are tagged `1.0.0-rc.1` only, with no
   `1.0` and no `latest`, so a plain `docker compose up` does not pull it: it is started with
   `GLAISE_VERSION=1.0.0-rc.1 docker compose up`. Until a first plain release exists, `latest`
   does not exist either.
