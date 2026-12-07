@@ -387,6 +387,7 @@ fn rasteriser_model(id: &str, title: &str, summary: &str, licence: Licence) -> M
         memory: MemoryNeed { vram_mb: 0, ram_mb: 0 },
         parked_ram_mb: 0,
         reduced_memory: None,
+        needs: Vec::new(),
         download_mb: None,
         access_url: None,
     }
