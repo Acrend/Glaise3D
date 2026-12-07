@@ -4,7 +4,7 @@
   import type { Job } from '../api/types';
   import { formatDuration } from '../format';
   import type { MessageKey } from '../i18n';
-  import { modelUsedBy } from '../jobs/inspect';
+  import { faceCountOf, modelUsedBy, vertexCountOf } from '../jobs/inspect';
   import { variantLabel, jobSummary } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { RIG_TASK } from '../jobs/params';
@@ -60,6 +60,8 @@
   const creation = $derived(job?.creation);
   const model = $derived(job && modelUsedBy(job, system.workers));
   const metadata = $derived(job?.result?.metadata);
+  const faces = $derived(faceCountOf(metadata));
+  const vertices = $derived(vertexCountOf(metadata));
   const duration = $derived(job?.result?.measure?.duration_ms);
   const preferSkeleton = $derived(job?.task === RIG_TASK);
   const showSkeleton = $derived(skeleton ?? false);
@@ -235,11 +237,11 @@
   <div class="viewer-controls">
     <div class="hud">
       {#if model}<b class="num hud-engine" title={model.title}>{model.title}</b>{/if}
-      {#if typeof metadata?.face_count === 'number'}
-        <span class="num">{t('hudFaces', { count: digits.format(metadata.face_count) })}</span>
+      {#if faces !== undefined}
+        <span class="num">{t('hudFaces', { count: digits.format(faces) })}</span>
       {/if}
-      {#if typeof metadata?.vertex_count === 'number'}
-        <span class="num">{t('hudVertices', { count: digits.format(metadata.vertex_count) })}</span>
+      {#if vertices !== undefined}
+        <span class="num">{t('hudVertices', { count: digits.format(vertices) })}</span>
       {/if}
       {#if duration !== undefined}
         <span class="num">

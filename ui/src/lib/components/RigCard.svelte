@@ -3,7 +3,7 @@
   // Offered under a 3D model: asks a worker to give it a skeleton. The rig becomes the selected job.
   import type { Job } from '../api/types';
   import { clipSteps } from '../jobs/chain';
-  import { modelOf } from '../jobs/inspect';
+  import { faceCountOf, latentOf, modelOf } from '../jobs/inspect';
   import { RIG_TASK, RIG_TRIES, isHeavyForRig, rigParams } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -19,7 +19,7 @@
 
   const model = $derived(modelOf(job));
   // A hint, not a block: a heavy model can still be rigged, it just works less well.
-  const heavy = $derived(isHeavyForRig(job.result?.metadata.face_count));
+  const heavy = $derived(isHeavyForRig(faceCountOf(job.result?.metadata)));
 
   const steps = $derived(clips ? clipSteps(clipTries) : []);
   const overBudget = $derived(system.overBudget(RIG_TASK, steps));
@@ -41,7 +41,8 @@
     <p class="hint">{t('rigExplain')}</p>
     <TaskModelSelect task={RIG_TASK} disabled={sending} />
     {#if heavy}
-      <p class="hint">{t('rigHeavyHint')}</p>
+      <!-- Exporting again needs the generation it came from: an assembled character has none. -->
+      <p class="hint">{t(latentOf(job) ? 'rigHeavyHint' : 'rigHeavyGeneralHint')}</p>
     {/if}
     <div class="row">
       <div>

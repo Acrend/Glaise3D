@@ -137,11 +137,12 @@ picture**, and lists defects, exactly as for a picture. It advises; it never dis
 
 ## Rig and clips
 
-A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can
-be posed and animated. **Rig this model** asks for one. A rig works best on a light model: the
-interface asks you to export the model again with the Game setting first, which limits it to
-60,000 faces. **Tries** says how many rigs are drawn; more tries take longer and the best is
-kept.
+A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can be
+posed and animated. **Rig this model** asks for one. A rig works best on a light model: the
+interface asks you to export the model again with the Game setting first, which limits it to 60,000
+faces. A model that cannot be exported again (an assembled character, an imported model) only gets
+the warning that it is heavy. **Tries** says how many rigs are drawn; more tries take longer and the
+best is kept.
 
 On a rig, **Animate** takes a **Movement** described in a sentence ("walks forward, then waves"),
 a **Loop** option and a number of tries, and makes a clip for that skeleton. **Usual clips**
