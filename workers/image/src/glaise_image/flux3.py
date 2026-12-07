@@ -13,6 +13,11 @@ from glaise_worker.weights import Repo
 from . import weights
 
 STEPS = 16
+# The INT8 version runs half as many steps, as the ComfyUI workflow that ran the same INT8 files
+# on an 8 GB laptop (ADR 0035) does. Black Forest Labs' pipeline defaults to 16; on an RTX 5060
+# Laptop 8 steps give a picture of the same subject and framing, with some details redrawn, in
+# half the time.
+INT8_STEPS = 8
 STAGES = ("prompt_upsampler", "text_encoder", "transformer", "vae")
 INT8_STAGES = STAGES[1:]  # the INT8 version encodes the prompt as written
 PUP_COMPONENTS = ("prompt_upsampler", "prompt_upsampler_processor")
@@ -135,7 +140,7 @@ INT8 = replace(
     repos=(INT8_CONFIG, COMFY),
     variant_of=BASE.id,
     variant="int8",
-    summary="INT8 transformer and encoder, without prompt rewriting: for 8 GB cards.",
+    summary="Eight-step INT8 transformer and encoder, without prompt rewriting: for 8 GB cards.",
 )
 
 
@@ -257,7 +262,7 @@ class ModularImagePipeline:
         def count_step(_module: Any, _args: Any) -> None:
             nonlocal step
             step += 1
-            on_step(min(step, STEPS))
+            on_step(min(step, inputs["num_inference_steps"]))
 
         handle = self.pipe.transformer.register_forward_pre_hook(count_step)
         try:

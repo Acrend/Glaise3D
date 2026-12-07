@@ -35,6 +35,7 @@ SAMPLING = {
     flux2.BASE.id: (STEPS, {"guidance_scale": flux2.GUIDANCE}),
     flux3.BASE.id: (flux3.STEPS, {}),
     qwen.BASE.id: (qwen.STEPS, {"true_cfg_scale": qwen.GUIDANCE}),
+    flux3.INT8.id: (flux3.INT8_STEPS, {}),
 }
 
 # What the activations (latents, the decoder of the image) need on top of the weights.
@@ -282,7 +283,8 @@ class ImageWorker(Worker):
         """Run the model once and write `image.png`. `reference` is the picture to start from."""
         seed = seed if seed is not None else secrets.randbits(32)
         model = job.model or flux2.BASE
-        steps, guidance = SAMPLING[model.variant_of or model.id]
+        # A version samples as its base model does, unless it has its own entry.
+        steps, guidance = SAMPLING.get(model.id) or SAMPLING[model.variant_of or model.id]
 
         def report_step(step: int, start: float = 0.1) -> None:
             job.progress(

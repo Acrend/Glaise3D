@@ -107,6 +107,7 @@ def test_every_model_has_its_steps_and_guidance():
     assert SAMPLING[flux2.BASE.id] == (4, {"guidance_scale": 1.0})
     assert SAMPLING[flux3.BASE.id] == (16, {})
     assert SAMPLING[qwen.BASE.id] == (8, {"true_cfg_scale": 1.0})
+    assert SAMPLING[flux3.INT8.id] == (8, {})  # half of the base model's 16, as in ComfyUI
 
 
 def test_qwen_only_generates_while_the_flux_models_do_every_task():
