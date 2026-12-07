@@ -142,6 +142,14 @@ The identity card of the result lists the model that made it, its licence, the m
 counts every model and tool of the line, the background remover and the rasteriser included, and
 names the one that restricts it.
 
+The licence button above the viewer gives the verdict for the whole line (the strictest model
+among those that made the result). Click it for what you may and may not do with the result,
+what the licences ask of you (a revenue threshold, a fee above it, a notice, uses that are
+banned), the ways to lift the restriction, and, for every model that made it, what its licence
+allows, whether the model itself may be passed on, and the day its text was read. A click
+anywhere else, or Escape, closes it. It is a reminder, not legal advice: the text of each licence
+decides.
+
 ## Review a 3D model
 
 **Review this 3D model** works on a board: every export comes with six views of the model

@@ -412,41 +412,190 @@
   position: relative;
   flex: none;
 }
-.lic-pop details {
-  display: block;
-}
-.lic-pop details[open] > summary {
-  margin-bottom: 0;
-}
-/* The badge inside is the chip: the summary only makes it clickable, so there is one outline. */
+/* A real button, built like the score badge beside it: pill, outline, frosted fill, a caret that
+   says it opens, and a hover, a pressed and an open state. The badge inside stays plain words. */
 .lic-chip {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 12px;
   border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 12%, transparent);
+  color: var(--text);
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.1s ease;
 }
-[open] > .lic-chip {
-  opacity: 0.85;
+.lic-chip:hover,
+.lic-chip.open {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.lic-chip:active {
+  transform: translateY(1px);
+}
+.lic-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lic-caret {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+.lic-caret svg {
+  width: 14px;
+  height: 14px;
+}
+.lic-chip:hover .lic-caret {
+  color: var(--text);
+}
+.lic-chip.open .lic-caret {
+  transform: rotate(180deg);
 }
 .lic-body {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
   z-index: 30;
-  width: 340px;
-  max-height: min(72vh, 600px);
+  width: 400px;
+  max-height: min(76vh, 680px);
   overflow-y: auto;
   scrollbar-width: thin;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 12px;
   border-radius: calc(14px * var(--r));
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: fade 0.14s ease;
 }
-.stage-top:has(.lic-pop details[open]) {
+.lic-body h4 {
+  margin: 8px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lic-body p {
+  margin: 0;
+}
+.lic-verdict {
+  --lic: var(--warn);
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: calc(9px * var(--r));
+  border: 1px solid color-mix(in srgb, var(--lic) 55%, transparent);
+  background: color-mix(in srgb, var(--lic) 10%, transparent);
+}
+.lic-verdict.allowed {
+  --lic: var(--ok);
+}
+.lic-verdict.forbidden {
+  --lic: var(--danger);
+}
+.lic-rights,
+.lic-lift,
+.lic-models {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.lic-rights li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.lic-rights svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  stroke-width: 2.2;
+}
+.lic-rights.can svg {
+  color: var(--ok);
+}
+.lic-rights.cannot svg {
+  color: var(--danger);
+}
+.lic-lift li,
+.lic-note {
+  color: var(--text);
+}
+.lic-models li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.lic-model-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.lic-model-head .licence-badge {
+  flex: none;
+  max-width: 45%;
+}
+.lic-models p {
+  font-size: 12.5px;
+}
+.lic-sharing,
+.lic-read {
+  color: var(--muted);
+}
+.lic-read {
+  font-size: 11.5px;
+}
+.lic-duties {
+  margin: 0;
+  padding-inline-start: 18px;
+  list-style: disc;
+  display: grid;
+  gap: 4px;
+}
+.lic-duties li::marker {
+  color: var(--muted);
+}
+.lic-models li:first-child {
+  border-top: 0;
+}
+.lic-model {
+  display: grid;
+  min-width: 0;
+}
+.lic-model a,
+.lic-model small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.lic-model a:hover {
+  color: var(--text);
+}
+.lic-body .lic-advice {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.stage-top:has(.lic-body) {
   z-index: 9;
 }
 .empty .btn {

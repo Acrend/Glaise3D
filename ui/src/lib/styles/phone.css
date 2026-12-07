@@ -335,29 +335,30 @@
     height: 24px;
   }
   .lic-chip {
-    width: 40px;
     height: 40px;
-    padding: 0;
-    justify-content: center;
+    padding: 0 8px 0 10px;
+    gap: 4px;
   }
   .lic-chip .licence-badge {
     display: grid;
-    width: 24px;
-    height: 24px;
-    overflow: hidden;
-    padding: 3px;
+    width: 18px;
+    height: 18px;
+    place-items: center;
   }
-  /* The chip is an icon on a phone: its words are in the panel it opens. */
+  /* The chip is an icon and its caret on a phone: its words are in the panel it opens. */
   .lic-chip .licence-text {
     display: none;
   }
+  /* On a phone the panel is a sheet above the bottom bar, so it never hides the chip that
+     opened it. */
   .lic-body {
     position: fixed;
-    top: calc(112px + env(safe-area-inset-top));
+    top: auto;
+    bottom: calc(var(--mnav-h) + 10px);
     left: 10px;
     right: 10px;
     width: auto;
-    max-height: 60dvh;
+    max-height: 62dvh;
   }
   .empty,
   .pending {

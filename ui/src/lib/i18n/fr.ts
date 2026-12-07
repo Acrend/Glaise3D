@@ -757,6 +757,86 @@ const fr: Messages = {
   commercialForbidden: 'Usage commercial : interdit',
   commercialUnknown: 'Usage commercial : inconnu',
   licenceLink: 'Lire la licence',
+  licenceOpen: 'Ce que tu as le droit de faire avec ce résultat',
+  licenceTitle: 'Ce que tu as le droit d’en faire',
+  licenceBecause: 'Imposé par {model} ({licence}).',
+  licenceCan: 'Tu peux',
+  licenceCannot: 'Tu ne peux pas',
+  licenceMust: 'Avant tout usage commercial',
+  licenceLift: 'Pour lever la contrainte',
+  licenceLiftWith: 'Refais l’étape de {model} avec {models}.',
+  licenceLiftNone: '{model} n’a pas de remplaçant plus libre : la contrainte reste.',
+  licenceModels: 'Modèles qui l’ont fabriqué',
+  licenceLiftBy: '{model} : {route}',
+  licenceDuties: 'Ce que ça t’impose',
+  licenceRead: 'Licence relue le {date}.',
+  termsFreeRule:
+    'Usage commercial permis : ni seuil de revenu, ni redevance, ni mention pour ce qu’il fabrique.',
+  termsFreeSharing:
+    'Le modèle lui-même peut être redistribué, avec sa licence et sa mention de copyright.',
+  termsFluxRule:
+    'Les images peuvent servir commercialement, sans redevance, tant que ton chiffre d’affaires annuel, sociétés liées comprises, reste sous 5 M$ (art. 1.e, 2.a). Black Forest Labs ne revendique aucun droit dessus (art. 2.d).',
+  termsFluxAbove:
+    'À partir de 5 M$ de chiffre d’affaires annuel (sociétés liées comprises) : l’usage commercial demande une licence de Black Forest Labs, qui peut coûter un forfait, une redevance ou une part du revenu (art. 2.b, bfl.ai/licensing). En dessous, rien à verser.',
+  termsFluxFilter: 'Filtrer les images, ou les relire, avant de les diffuser (art. 2.e)',
+  termsFluxDisclose: 'Signaler qu’elles viennent d’une IA là où la loi l’exige (art. 2.e)',
+  termsFluxNoTraining:
+    'Ne pas utiliser les images pour entraîner ou améliorer un autre modèle qui fait le même travail (art. 4.b)',
+  termsFluxUses:
+    'Pas d’usage militaire, de surveillance, de traitement biométrique ni de contenu illégal (art. 4.a)',
+  termsFluxSharing:
+    'Le modèle lui-même ne peut être redistribué qu’à des fins non commerciales, avec une copie de la licence et sa mention d’attribution (art. 3).',
+  termsFluxLift:
+    'Au-delà du seuil : une licence commerciale de Black Forest Labs (bfl.ai/licensing).',
+  termsQwenRule:
+    'Recherche et évaluation seulement (art. 1.i, 2.a) : tout usage commercial demande une licence à part (art. 2.b). Le texte ne dit rien de la propriété des images.',
+  termsQwenNoSale: 'Ne pas vendre ni exploiter ce qui sort de ce modèle sans licence commerciale',
+  termsQwenBuiltWith:
+    'Si ce qu’il fabrique entraîne un modèle que tu diffuses, écrire « Built with Qwen » dans sa documentation (art. 4.b)',
+  termsQwenSharing:
+    'Le modèle lui-même peut être redistribué à des fins non commerciales, avec une copie de la licence, un fichier Notice et les fichiers modifiés signalés (art. 3).',
+  termsQwenLift: 'Une licence commerciale Qwen : model-business@notice.qwencloud.com.',
+  termsDinoRule:
+    'MIT pour le modèle de forme. DINOv3, qui lit l’image, permet l’usage commercial sans redevance ni seuil de revenu (art. 1.a), et ne dit rien de ce qui est fabriqué.',
+  termsDinoUses: 'Pas d’usage militaire, nucléaire, d’espionnage ni d’armes (art. 1.b.v)',
+  termsDinoSharing:
+    'DINOv3 peut être redistribué avec une copie de sa licence (art. 1.b.i) ; la version du texte sur le site de Meta demande aussi d’afficher « Built with DINOv3 ».',
+  termsPixalEu:
+    'La fiche des poids d’origine de Pixal3D porte un drapeau « UE non autorisée » qu’aucune clause de la licence n’explique : à tirer au clair avant de vendre',
+  termsRmbgRule:
+    'Poids ouverts pour un usage non commercial seulement (CC BY-NC 4.0) : l’usage commercial passe par un accord avec BRIA.',
+  termsRmbgNoSale:
+    'Ne pas utiliser ce détourage pour une production commerciale sans accord avec BRIA',
+  termsNcSharing:
+    'Le modèle lui-même peut être partagé à des fins non commerciales, en citant ses auteurs et la licence (CC BY-NC 4.0, art. 3.a).',
+  termsRmbgLift:
+    'Un accord avec BRIA, ou une image déjà détourée (fond transparent), qui se passe du détourage.',
+  termsUnimateRule:
+    'Les poids interdisent l’usage commercial (CC BY-NC 4.0 ; le code est sous MIT). Les auteurs ne garantissent pas que les mouvements soient libres de droits de tiers (entraînés sur Mixamo, Objaverse-XL, Truebones).',
+  termsUnimateNoSale: 'Ne pas mettre ces animations dans un produit vendu',
+  termsUnimateCredit: 'Citer UniMate si tu les diffuses (CC BY, art. 3.a)',
+  termsUnimateSharing:
+    'Les poids peuvent être partagés à des fins non commerciales, en citant leurs auteurs et la licence ; le code est sous MIT.',
+  termsUnimateLift: 'Animer le rig à la main ou avec un outil libre : le rig, lui, reste libre.',
+  termsNvdiffrastRule:
+    'Le logiciel ne peut servir que « pour la recherche ou l’évaluation, sans gain monétaire direct ou indirect » (art. 3.3). Le texte parle du logiciel, pas des fichiers produits : fabriquer avec lui un asset destiné à la vente sort du cadre.',
+  termsNvdiffrastNoSale:
+    'Ne pas utiliser cet export pour une production commerciale sans licence NVIDIA',
+  termsNvdiffrastLift: 'Une licence commerciale NVIDIA.',
+  termsJudgeRule:
+    'Il ne fait que noter : rien de ce qu’il dit ne finit dans les fichiers que tu télécharges.',
+  licenceNotAdvice:
+    'Un rappel, pas un avis juridique : c’est le texte de chaque licence qui fait foi.',
+  licenceCanPersonal: 'L’utiliser pour toi, pour apprendre ou pour la recherche',
+  licenceCanModify: 'Le retoucher, le retravailler, l’exporter',
+  licenceCanSell:
+    'L’utiliser commercialement : le vendre, le mettre dans un jeu ou un produit vendu, le livrer à un client',
+  licenceCanSellIf: 'L’utiliser commercialement, une fois les conditions des licences remplies',
+  licenceCannotSell: 'Le vendre, ou le mettre dans un jeu ou un produit vendu',
+  licenceCannotClient: 'L’utiliser pour un client, un employeur ou une publicité',
+  licenceCannotBlind: 'L’utiliser commercialement sans vérifier ces conditions',
+  licenceMustRead:
+    'Lis la licence de chaque modèle marqué « sous conditions » ci-dessous : elle dit qui peut utiliser le résultat commercialement, et comment.',
   modelImported: 'Cette image a été apportée par vous : aucun modèle ne l’a créée.',
   modelFreeAssembly: 'L’assemblage n’utilise aucun modèle d’IA.',
   modelUnknown: 'Le modèle utilisé pour ce travail n’est pas connu.',

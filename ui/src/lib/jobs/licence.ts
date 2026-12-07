@@ -32,6 +32,8 @@ export interface ResultUse {
   unknown: string[];
   /** A job the result was made from cannot be had: a stricter model may be missing. */
   unsure: boolean;
+  /** Every known model the result was made from, once each: strictest first, then nearest. */
+  models: ModelDescriptor[];
 }
 
 function jobOfFile(path: unknown): string | undefined {
@@ -56,6 +58,23 @@ export function assemblySources(job: Job): string[] {
   }
   const ids = files.map(jobOfFile).filter((id): id is string => id !== undefined);
   return [...new Set(ids)];
+}
+
+/**
+ * The models one job ran: its own and the tools its parameters name (the background remover and
+ * the rasteriser of a shape job). A tool counts as much as the main model: RMBG-2.0 and
+ * nvdiffrast forbid commercial use.
+ */
+function modelsOf(job: Job, workers: readonly WorkerInfo[]): ModelDescriptor[] {
+  const offered = workers.find(({ name }) => name === job.worker)?.manifest?.models;
+  const used = [
+    modelUsedBy(job, workers),
+    ...SECONDARY_PARAMETERS.map(({ name }) => {
+      const id = job.params[name];
+      return typeof id === 'string' ? offered?.find((model) => model.id === id) : undefined;
+    })
+  ];
+  return used.filter((model): model is ModelDescriptor => model !== undefined);
 }
 
 /**
@@ -95,16 +114,7 @@ export function lineLicence(
 ): LineLicence | null {
   let strictest: LineLicence | null = null;
   for (const current of madeFrom(job, jobs).known) {
-    const models = workers.find(({ name }) => name === current.worker)?.manifest?.models;
-    const used = [
-      modelUsedBy(current, workers),
-      ...SECONDARY_PARAMETERS.map(({ name }) => {
-        const id = current.params[name];
-        return typeof id === 'string' ? models?.find((model) => model.id === id) : undefined;
-      })
-    ];
-    for (const model of used) {
-      if (!model) continue;
+    for (const model of modelsOf(current, workers)) {
       const use = model.licence.commercial_use;
       if (!strictest || SEVERITY[use] > SEVERITY[strictest.use]) {
         strictest = { use, model, from: current };
@@ -112,6 +122,49 @@ export function lineLicence(
     }
   }
   return strictest;
+}
+
+/**
+ * Every model of `job` and of the jobs it was made from that is known, once each, the strictest
+ * first and, among equally strict ones, the nearest to `job` first. They are what the licence of
+ * the result is read from, so the interface lists them under it.
+ */
+export function lineModels(
+  job: Job,
+  jobs: readonly Job[],
+  workers: readonly WorkerInfo[]
+): ModelDescriptor[] {
+  const found = new Map<string, ModelDescriptor>();
+  for (const current of madeFrom(job, jobs).known) {
+    for (const model of modelsOf(current, workers)) {
+      if (!found.has(model.id)) found.set(model.id, model);
+    }
+  }
+  // A stable sort: equally strict models keep the nearest-first order of the walk.
+  return [...found.values()].sort(
+    (a, b) => SEVERITY[b.licence.commercial_use] - SEVERITY[a.licence.commercial_use]
+  );
+}
+
+/**
+ * The models offered by `workers` that do the work of `model` (they share its role) under a
+ * licence that allows more: the way to lift the restriction it imposes is to make that step
+ * again with one of them. Empty when the model has no role or nothing freer exists.
+ */
+export function freerModels(
+  model: ModelDescriptor,
+  workers: readonly WorkerInfo[]
+): ModelDescriptor[] {
+  if (!model.role) return [];
+  const limit = SEVERITY[model.licence.commercial_use];
+  const found = new Map<string, ModelDescriptor>();
+  for (const { manifest } of workers) {
+    for (const candidate of manifest?.models ?? []) {
+      if (candidate.role !== model.role || found.has(candidate.id)) continue;
+      if (SEVERITY[candidate.licence.commercial_use] < limit) found.set(candidate.id, candidate);
+    }
+  }
+  return [...found.values()];
 }
 
 /**
@@ -132,6 +185,7 @@ export function resultUse(
   return {
     licence: open && licence?.use === 'allowed' ? null : licence,
     unknown,
-    unsure: open && unknown.some((id) => lost.has(id))
+    unsure: open && unknown.some((id) => lost.has(id)),
+    models: lineModels(job, jobs, workers)
   };
 }
