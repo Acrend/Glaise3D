@@ -135,6 +135,7 @@ COPY --from=flash /usr/local/cuda-12.8/targets/x86_64-linux/include /usr/local/c
 # only writable place besides the two volumes.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
+    GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
     GLAISE_DATA_DIR=/data \
     HF_HOME=/models/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \

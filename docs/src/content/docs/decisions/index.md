@@ -51,6 +51,7 @@ recommendations waiting for their review.
 | [0034](0034-a-release-is-a-tag-pushed-by-the-owner.md) | GitHub flow; a release is a tag pushed by the owner, which publishes the images and the release | Accepted |
 | [0035](0035-int8-convrot-weights-without-comfyui.md) | INT8 ConvRot weights of FLUX 3 Klein and TRELLIS.2 are read by the workers, without ComfyUI, for the 8 GB card workflow | Accepted · measured on an 8 GB card |
 | [0037](0037-linux-packages-come-first-and-stay-small.md) | Native packages start with Linux: static binaries in a small package; engines and models are fetched, never bundled | Accepted |
+| [0043](0043-a-worker-answers-only-the-control-plane.md) | A worker refuses requests with an `Origin` header or a body that is not JSON, and listens on this machine only unless told otherwise | Accepted |
 
 ## The three choices that shape everything else
 

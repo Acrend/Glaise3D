@@ -37,6 +37,7 @@ RUN useradd --system --uid 10001 --user-group --no-create-home glaise \
 COPY --from=build /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
+    GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
     GLAISE_DATA_DIR=/data
 USER glaise
 VOLUME ["/data"]

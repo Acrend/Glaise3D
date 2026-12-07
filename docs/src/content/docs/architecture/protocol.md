@@ -58,6 +58,14 @@ Version 1.3 lets a task run with one of several models
 - **Memory figures travel with the manifest.** The control plane plans with the full need when it
   fits the budget and tries the reduced need when declared. It sends the effective budget through
   `/v1/config`. Working workers, including workers fetching files, keep their models in place.
+- **Only the control plane calls a worker.** A worker has no access control, so it refuses what a
+  web page could send: any request with an `Origin` header (403, `forbidden`), which browsers add
+  and the control plane never sends, and a POST with a body or a `Content-Type` that is not
+  `application/json` (415, `invalid_params`). A page of another site can send a plain-text body
+  or a body-less POST without asking first; it cannot do either without `Origin`. A worker listens
+  on `127.0.0.1:8000` unless `GLAISE_WORKER_LISTEN` says otherwise; Compose sets `0.0.0.0:8000`
+  on its own network, and publishes no worker port
+  ([ADR 0043](../decisions/0043-a-worker-answers-only-the-control-plane.md)).
 
 ### Several models for one task
 

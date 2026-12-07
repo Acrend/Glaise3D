@@ -8,6 +8,7 @@ import os
 import signal
 import threading
 from dataclasses import asdict
+from email.message import Message
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,7 +19,9 @@ from .worker import Worker
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LISTEN = "0.0.0.0:8000"
+# This machine only: a worker has no access control. The worker images set
+# GLAISE_WORKER_LISTEN=0.0.0.0:8000, since the control plane reaches them over the Compose network.
+DEFAULT_LISTEN = "127.0.0.1:8000"
 # A request is a few lines of JSON: files travel through the shared data directory, not over HTTP.
 MAX_BODY_BYTES = 8 * 1024 * 1024
 
@@ -37,6 +40,26 @@ class WorkerHTTPServer(ThreadingHTTPServer):
         self.server_close()
 
 
+def refuse_web_pages(method: str, headers: Message, body: bytes) -> None:
+    """Raise unless the request could only come from the control plane, never from a web page.
+
+    A browser adds `Origin` to every write a page sends to another site, and the control plane
+    never sends one. A page may also send a body without asking first only as `text/plain`, a form
+    or a file upload, so a body must say `application/json`: a page that tries that is stopped by
+    the browser's own preflight check, which a worker never answers. A body sent in chunks counts
+    as a body, even though the worker does not read it.
+    """
+    if headers.get("Origin") is not None:
+        raise ApiError(403, "forbidden", "a worker answers the control plane, not a web page")
+    if method != "POST":
+        return
+    content_type = headers.get("Content-Type")
+    media_type = (content_type or "").split(";", 1)[0].strip().lower()
+    has_body = bool(body) or headers.get("Transfer-Encoding") is not None
+    if (content_type is not None or has_body) and media_type != "application/json":
+        raise ApiError(415, "invalid_params", "the body of a request must be application/json")
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: WorkerHTTPServer
 
@@ -51,6 +74,7 @@ class _Handler(BaseHTTPRequestHandler):
         # start of another request on a connection that is reused.
         raw = self._read_body()
         try:
+            refuse_web_pages(method, self.headers, raw)
             engine = self.server.engine
             routes = {
                 ("GET", "/v1/manifest"): lambda: engine.manifest(),
@@ -69,6 +93,10 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ApiError(404, "not_found", f"no operation {method} {self.path}")
             self._send(HTTPStatus.OK, asdict(route()))
         except ApiError as error:
+            if error.status in (403, 415):
+                # A refused request may have left a body unread (sent in chunks): the connection
+                # must not be read again.
+                self.close_connection = True
             self._send(error.status, asdict(error.info))
         except Exception:
             # The traceback stays in the log: a client has no use for it.
@@ -119,7 +147,7 @@ def create_server(
 def serve(worker: Worker, listen: str | None = None, data_dir: str | Path | None = None) -> None:
     """Run the worker until SIGTERM or SIGINT.
 
-    `listen` defaults to `GLAISE_WORKER_LISTEN` (else `0.0.0.0:8000`), `data_dir` to
+    `listen` defaults to `GLAISE_WORKER_LISTEN` (else `127.0.0.1:8000`), `data_dir` to
     `GLAISE_DATA_DIR` (else `data`).
     """
     logging.basicConfig(

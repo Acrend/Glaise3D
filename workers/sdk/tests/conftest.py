@@ -55,10 +55,19 @@ class Client:
         self.base = base
         self.data_dir = data_dir
 
-    def call(self, method: str, path: str, body: Any = None, raw: bytes | None = None):
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        raw: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ):
+        """Send a request as the control plane does, or with other `headers` in place."""
         data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
         request = urllib.request.Request(self.base + path, data=data, method=method)
-        request.add_header("Content-Type", "application/json")
+        for name, value in ({"Content-Type": "application/json"} | (headers or {})).items():
+            request.add_header(name, value)
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 status, payload = response.status, response.read()
