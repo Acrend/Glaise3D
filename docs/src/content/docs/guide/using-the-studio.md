@@ -143,7 +143,9 @@ changes; after the worker restarts, the file and its triangle count may change. 
 UltraTex** paints the model again from its picture, on every side: a new version with the same
 shape and new textures, the colours and, unless **Metal and roughness too** is off, the
 metalness and roughness. The back and the sides come out as sharp as the front, where the 3D
-model guessed them. UltraTex forbids commercial use: its card says so, and asks to download it
+model guessed them. By default the result is UltraTex's painting alone; **Project the picture on
+top** covers it with the picture where the picture faces the model, as the projection of an
+export does. UltraTex forbids commercial use: its card says so, and asks to download it
 from the **Models** window, where its licence is accepted first. The new version's **Facts** give
 how well the picture fitted the model and the share of the texture the six painted views cover.
 The viewer turns

@@ -164,9 +164,10 @@ export function exportParams(latent: string, preset: Preset): Record<string, unk
 export function repaintParams(
   model: string,
   picture: string,
-  materials: boolean
+  materials: boolean,
+  reproject: boolean
 ): Record<string, unknown> {
-  return { source_model: model, source_picture: picture, materials };
+  return { source_model: model, source_picture: picture, materials, reproject };
 }
 
 /** Picture formats the control plane accepts, as media types and as file extensions. */

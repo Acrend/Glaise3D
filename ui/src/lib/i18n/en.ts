@@ -627,6 +627,9 @@ export const en = {
   repaintTitle: 'Repaint with UltraTex',
   repaintHint: 'Paints every side of the model again from its picture and keeps its shape.',
   repaintMaterials: 'Metal and roughness too',
+  repaintReproject: 'Project the picture on top',
+  repaintReprojectHint:
+    'Off: UltraTex’s painting only. On: the picture covers it where it faces the model.',
   repaintAsk: 'Repaint',
   noWorkerForRepaint: 'No worker offers repainting right now.',
   repaintMissing:

@@ -636,6 +636,9 @@ const fr: Messages = {
   repaintTitle: 'Repeindre avec UltraTex',
   repaintHint: 'Peint de nouveau chaque face du modèle d’après son image et garde sa forme.',
   repaintMaterials: 'Métal et rugosité aussi',
+  repaintReproject: 'Projeter aussi l’image par-dessus',
+  repaintReprojectHint:
+    'Éteint : la peinture d’UltraTex seule. Allumé : l’image la recouvre là où elle fait face au modèle.',
   repaintAsk: 'Repeindre',
   noWorkerForRepaint: 'Aucun worker ne propose la repeinture pour le moment.',
   repaintMissing:

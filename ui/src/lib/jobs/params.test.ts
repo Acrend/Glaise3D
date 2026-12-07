@@ -227,14 +227,19 @@ describe('isHeavyForRig', () => {
 
 describe('repaintParams', () => {
   it('names the model before the picture, so the version descends from the model', () => {
-    const params = repaintParams('jobs/m/model.glb', 'jobs/p/image.png', false);
+    const params = repaintParams('jobs/m/model.glb', 'jobs/p/image.png', false, false);
     expect(params).toEqual({
       source_model: 'jobs/m/model.glb',
       source_picture: 'jobs/p/image.png',
-      materials: false
+      materials: false,
+      reproject: false
     });
     expect(Object.keys(params).indexOf('source_model')).toBeLessThan(
       Object.keys(params).indexOf('source_picture')
     );
+  });
+
+  it('asks for the picture on top only when the switch says so', () => {
+    expect(repaintParams('m.glb', 'p.png', true, true)).toMatchObject({ reproject: true });
   });
 });
