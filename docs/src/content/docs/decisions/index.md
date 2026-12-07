@@ -62,6 +62,7 @@ recommendations waiting for their review.
 | [0046](0046-an-export-gives-the-same-file-twice.md) | An export gives the same file twice: CuMesh patched to sort its adjacency lists, PyTorch's deterministic kernels during the export | Accepted |
 | [0047](0047-a-release-tag-has-no-v.md) | A release tag is `X.Y.Z` without a `v`; the tag rules cover every tag; a release can be published again by hand | Accepted |
 | [0048](0048-more-interface-languages-english-and-french-kept-complete.md) | The interface ships in nine languages; English and French are written with every change, the others in passes, a lagging one marked partial | Accepted |
+| [0049](0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md) | UltraTex repaints a finished model in 1.0, as a task of the shape worker in its own process, from Comfy-Org's files (12.1 GB, no gate, no text encoder) | Proposed · amends 0045 |
 
 ## The three choices that shape everything else
 
