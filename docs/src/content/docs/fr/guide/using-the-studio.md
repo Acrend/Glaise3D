@@ -50,7 +50,7 @@ neutre, sous une lumière douce. Choisissez **Auto** (selon prompt), **Objet** (
 prompt montre un objet tenu, la fenêtre avertit qu'il se soude à la main en 3D et gêne le rig :
 mieux vaut un personnage aux mains vides et l'objet généré à part, avec le cadrage Objet.
 
-Avec **Depuis une image** (« Ou apportez votre propre image »), choisissez un fichier PNG, JPEG
+Avec **Depuis une image** (le bloc **Votre image**), choisissez un fichier PNG, JPEG
 ou WebP de 64 Mo au maximum, ou déposez-le sur le panneau.
 
 Le résultat apparaît dans la visionneuse, avec sa progression, et dans la bibliothèque. Un seul

@@ -48,7 +48,7 @@ prompt shows a held object, the window warns that it fuses to the hand in 3D and
 of the rig: better a character with empty hands and the object generated separately, with the
 Object framing.
 
-With **From an image** ("Or bring your own picture"), pick a PNG, JPEG or WebP file of 64 MB at
+With **From an image** (the **Your picture** block), pick a PNG, JPEG or WebP file of 64 MB at
 most, or drop it on the panel.
 
 The result appears in the viewer, with its progress, and in the library. Only one GPU job runs

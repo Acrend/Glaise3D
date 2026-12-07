@@ -23,16 +23,18 @@ test('a picture brought by the user becomes a 3D model', async ({ page }, testIn
   await page.goto('/');
   await openGenerate(page);
   await page.getByRole('button', { name: 'From an image' }).click();
-  await expect(page.getByText('Or bring your own picture')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your picture' })).toBeVisible();
   await screenshot(page, testInfo, '08-import-1-panel');
 
-  // A file that is not a picture is refused with the server's message.
+  // A file that is not a picture is refused, in the language of the interface.
   await page.getByLabel('Choose a picture').setInputFiles({
     name: 'notes.png',
     mimeType: 'image/png',
     buffer: Buffer.from('this is plain text, not a picture'),
   });
-  await expect(page.getByRole('alert')).toContainText(/PNG|JPEG|WebP/);
+  await expect(page.getByRole('alert')).toHaveText(
+    'This file is not a PNG, JPEG or WebP picture of 64 MB at most.',
+  );
   await screenshot(page, testInfo, '08-import-2-refused');
 
   // A real picture is shown as the result, with the form that makes a 3D model of it.

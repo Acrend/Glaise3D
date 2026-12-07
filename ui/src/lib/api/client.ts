@@ -142,7 +142,15 @@ export function fileUrl(path: string): string {
  * This is a plain `fetch` rather than the typed client: the generated type of the body is
  * `number[]`, which cannot hold a `File`, and a `File` sent as it is streams from the disk.
  */
-async function importImage(file: File, fallbackMessage: string): Promise<Job> {
+/**
+ * Sends a picture of the user. A refusal of the file itself (400: not a picture, 413: too large)
+ * gets `refusedMessage`, in the language of the interface: the server's reason is in English.
+ */
+async function importImage(
+  file: File,
+  fallbackMessage: string,
+  refusedMessage = fallbackMessage
+): Promise<Job> {
   let response: Response;
   try {
     response = await fetch(`/api/v1/imports/image?name=${encodeURIComponent(file.name)}`, {
@@ -157,6 +165,11 @@ async function importImage(file: File, fallbackMessage: string): Promise<Job> {
   const body = await bodyOf(response);
   if (!response.ok) {
     noticeLostSession(response.status, body);
+    if (
+      (response.status === 400 || response.status === 413) &&
+      errorCode(body) === 'invalid_params'
+    )
+      throw new ApiRequestError(refusedMessage);
     throw new ApiRequestError(errorMessage(body) ?? fallbackMessage);
   }
   return body as Job;
