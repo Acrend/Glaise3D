@@ -35,11 +35,13 @@ input[type='checkbox'] {
 input[type='radio'] {
   border-radius: 50%;
 }
+/* The mark has its own size: the input is a grid whose track fits its content, so a size in %
+   resolved to 0 and a checked box showed a plain filled square with no tick. */
 input[type='checkbox']::before,
 input[type='radio']::before {
   content: '';
-  width: 100%;
-  height: 100%;
+  width: 0.75rem;
+  height: 0.75rem;
   background: var(--accent-ink);
   transform: scale(0);
   transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -48,8 +50,8 @@ input[type='checkbox']::before {
   clip-path: polygon(14% 54%, 27% 41%, 42% 56%, 73% 21%, 87% 34%, 42% 82%);
 }
 input[type='radio']::before {
-  width: 44%;
-  height: 44%;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
 }
 input[type='checkbox']:hover:not(:disabled),
