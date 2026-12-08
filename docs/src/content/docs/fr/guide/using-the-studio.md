@@ -192,7 +192,9 @@ l'image**, et liste des défauts, comme pour une image. Il conseille ; il n'éca
 ## Rig et animations
 
 Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse
-être mis en pose et animé. **Rigger ce modèle** en demande un. Un rig donne de meilleurs
+être mis en pose et animé. Un modèle se rigue depuis l'onglet **Rig et animation**, qui s'ouvre
+sur le modèle dès qu'il existe : **Rigger ce modèle**, dans le panneau d'édition de cet onglet, en
+demande un. Un rig donne de meilleurs
 résultats sur un modèle léger et fermé : quand le modèle est plus lourd ou a des ouvertures, par
 lesquelles les poids de peau débordent, l'interface vous demande d'exporter d'abord le modèle à
 nouveau avec le préréglage **Rig**, qui le limite à 50 000 faces et rebouche ses ouvertures. Un

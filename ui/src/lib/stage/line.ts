@@ -86,14 +86,19 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
 
   function jobForTab(tab: StageTab): Job | undefined {
     if (tab === 'image' && selected.task !== IMAGE_VIEW_TASK && picture) return picture;
+    if (tab === 'rig') return rigTabJob();
     // Reviews open from the score badge. The tab itself returns to its source result.
     return related((job) =>
-      tab === 'image'
-        ? IMAGE_TASKS.includes(job.task)
-        : tab === 'model'
-          ? MODEL_TASKS.includes(job.task)
-          : job.task === RIG_TASK || job.task === ANIMATION_TASK
+      tab === 'image' ? IMAGE_TASKS.includes(job.task) : MODEL_TASKS.includes(job.task)
     );
+  }
+
+  // The rig tab shows a rig or a clip. A model that has none of its own opens the tab on itself,
+  // since that tab is where a model is rigged; so does any model of a creation with no rig yet.
+  function rigTabJob(): Job | undefined {
+    const found = related((job) => job.task === RIG_TASK || job.task === ANIMATION_TASK);
+    if (!model || (found && descends(found, model))) return found;
+    return MODEL_TASKS.includes(selected.task) ? model : (found ?? model);
   }
 
   return { picture, model, variant, variants, versions, models, rig, rigs, clips, jobForTab };

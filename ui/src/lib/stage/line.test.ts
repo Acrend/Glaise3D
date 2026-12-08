@@ -93,8 +93,19 @@ describe('stage tabs and creation lines', () => {
   it('uses the latest descendant first, with a creation-wide fallback and empty tabs', () => {
     expect(stageLine(image, all).jobForTab('model')).toBe(otherVersion);
     expect(stageLine(version, all).jobForTab('rig')).toBe(otherClip);
-    expect(stageLine(chainedVersion, all).jobForTab('rig')).toBe(otherRig);
+    expect(stageLine(pictureReview, all).jobForTab('rig')).toBe(otherRig);
     expect(stageLine(unrelated, all).jobForTab('model')).toBeUndefined();
+    expect(stageLine(unrelated, all).jobForTab('rig')).toBeUndefined();
+  });
+
+  it('opens the rig tab on a model that has no rig of its own, to rig it there', () => {
+    expect(stageLine(chainedVersion, all).jobForTab('rig')).toBe(chainedVersion);
+    expect(stageLine(rig, all).jobForTab('rig')).toBe(rig);
+    const picture = job('30', IMAGE_TASK, undefined, 'image');
+    const model = job('31', SHAPE_TASK, picture, 'model');
+    expect(stageLine(picture, [picture, model]).jobForTab('rig')).toBe(model);
+    expect(stageLine(model, [picture, model]).jobForTab('rig')).toBe(model);
+    expect(stageLine(picture, [picture]).jobForTab('rig')).toBeUndefined();
   });
 
   it('groups revisions of a variant, rigs for the exact version, and clips for the chosen rig', () => {

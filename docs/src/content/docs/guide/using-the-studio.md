@@ -184,7 +184,9 @@ picture**, and lists defects, exactly as for a picture. It advises; it never dis
 ## Rig and clips
 
 A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can
-be posed and animated. **Rig this model** asks for one. A rig works best on a light, closed model:
+be posed and animated. A model is rigged from the **Rig & animation** tab, which opens on the
+model as soon as it exists: **Rig this model**, in the edit panel of that tab, asks for one. A rig
+works best on a light, closed model:
 when the model is heavier or has openings, through which the skin weights leak, the interface
 asks you to export it again with the **Rig** preset first, which limits it to 50,000 faces and
 closes its openings. A model that cannot be exported again (an assembled character, an imported
