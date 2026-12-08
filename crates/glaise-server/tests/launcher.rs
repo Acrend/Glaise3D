@@ -12,7 +12,7 @@
 use std::future::Future;
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use glaise_protocol::api::SystemInfo;
@@ -90,6 +90,18 @@ impl Demo {
         })
         .await;
         children_of(self.pid())
+    }
+
+    /// Waits, for up to twenty seconds, until the control plane has ended, and gives its status.
+    async fn ended(&mut self) -> ExitStatus {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(status) = self.glaise.try_wait().expect("the state of glaise") {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "glaise did not end\n{}", self.log());
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     /// Polls `reached` for up to twenty seconds; fails with the log of the control plane.
@@ -187,9 +199,11 @@ async fn the_demo_launch_starts_its_workers_restarts_one_that_dies_and_stops_the
     // Asked to stop, the control plane stops its workers first and ends well.
     let workers = children_of(demo.pid());
     send(Signal::TERM, demo.pid());
-    let status = demo.glaise.wait().expect("glaise ended");
+    let status = demo.ended().await;
     assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
-    let left: Vec<u32> = workers.into_iter().filter(|pid| runs(*pid)).collect();
+    // Stopped by their parent, they were collected by it too: not even a zombie is left.
+    let left: Vec<u32> =
+        workers.into_iter().filter(|pid| state_and_parent(*pid).is_some()).collect();
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }
 
@@ -200,7 +214,7 @@ async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
 
     // SIGKILL: the control plane gets no chance to stop anything itself.
     demo.glaise.kill().expect("kill glaise");
-    demo.glaise.wait().expect("glaise ended");
+    demo.ended().await;
     demo.wait("the workers to end with the control plane", async || {
         !workers.iter().any(|pid| runs(*pid))
     })

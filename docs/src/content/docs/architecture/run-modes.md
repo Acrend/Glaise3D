@@ -169,10 +169,12 @@ A worker the control plane started is its own to look after:
 
 - **Restarted when it stops.** After 1 second the first time, then 2, 4, 8 and 16 seconds. A
   worker that stops six times in a row just after its start is left stopped: the interface shows
-  it as unreachable and its log says why. One that ran for a minute before stopping starts the
-  count again. The rule is a pure function, `glaise_core::restart`.
-- **Stopped with the control plane.** On Ctrl-C or SIGTERM each worker is asked to stop, then
-  killed if it has not within five seconds; the control plane ends when none is left.
+  it as unreachable, the log of the control plane says how each attempt ended, and the worker's
+  own log usually says why. One that ran for a minute before stopping starts the count again. The
+  rule is a pure function, `glaise_core::restart`.
+- **Stopped with the control plane.** On Ctrl-C or SIGTERM each worker is asked to stop at once,
+  while the server lets its requests end, then killed if it has not stopped within five seconds;
+  the control plane ends when none is left.
 - **Never left behind.** On Linux a worker is killed by the kernel when the control plane dies
   without having stopped it (killed, crashed). Other systems do not have this yet.
 - **Logged.** What a worker prints goes to `logs/<worker>.log` in the data directory. A log that

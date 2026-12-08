@@ -27,18 +27,22 @@ pub async fn watch(
     let log = logs::path(logs_dir, name);
     let mut failures = 0;
     loop {
-        let started = Instant::now();
-        let ended = match start(worker, lifeline, logs_dir) {
+        let (ended, ran_for) = match start(worker, lifeline, logs_dir) {
             Ok(mut child) => {
+                let started = Instant::now();
                 tracing::info!(worker = name, pid = child.id(), log = %log.display(), "worker started");
+                // `biased`: when the worker ends just as a stop is asked (a service manager
+                // signals every process at once), the stop is seen first and nothing restarts.
                 tokio::select! {
-                    status = child.wait() => how_it_ended(status),
+                    biased;
                     () = asked_to_stop(&mut stopping) => return stop(name, child).await,
+                    status = child.wait() => (how_it_ended(status), started.elapsed()),
                 }
             }
-            Err(error) => format!("could not be started: {error}"),
+            // It never ran: that is a life of no time, however long the attempt took.
+            Err(error) => (format!("could not be started: {error}"), Duration::ZERO),
         };
-        match restart::after_exit(&policy, failures, started.elapsed()) {
+        match restart::after_exit(&policy, failures, ran_for) {
             Next::Restart { after, failures: counted } => {
                 failures = counted;
                 tracing::warn!(
@@ -46,8 +50,9 @@ pub async fn watch(
                     "worker ended by itself: it will be started again"
                 );
                 tokio::select! {
-                    () = tokio::time::sleep(after) => {}
+                    biased;
                     () = asked_to_stop(&mut stopping) => return,
+                    () = tokio::time::sleep(after) => {}
                 }
             }
             Next::GiveUp => {
@@ -81,11 +86,23 @@ async fn asked_to_stop(stopping: &mut watch::Receiver<bool>) {
 
 async fn stop(name: &str, mut child: Child) {
     lifeline::ask_to_stop(&mut child);
-    if tokio::time::timeout(STOP_GRACE, child.wait()).await.is_ok() {
-        tracing::info!(worker = name, "worker stopped");
-    } else {
-        tracing::warn!(worker = name, "worker did not stop when asked: killed");
-        let _ = child.kill().await;
+    match tokio::time::timeout(STOP_GRACE, child.wait()).await {
+        Ok(Ok(status)) => tracing::info!(worker = name, %status, "worker stopped"),
+        Ok(Err(error)) => {
+            tracing::warn!(worker = name, %error, "the end of the worker could not be read");
+        }
+        Err(_) => {
+            tracing::warn!(worker = name, "worker did not stop when asked: killing it");
+            // Bounded too: a process stuck in the kernel may take long to die, and the control
+            // plane must still end. Linux kills what is left when it does (see `lifeline`).
+            match tokio::time::timeout(STOP_GRACE, child.kill()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    tracing::error!(worker = name, %error, "worker could not be killed");
+                }
+                Err(_) => tracing::error!(worker = name, "worker is still there after a kill"),
+            }
+        }
     }
 }
 

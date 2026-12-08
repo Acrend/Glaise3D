@@ -10,11 +10,13 @@
 //! relay, `glaise run-worker`, which asks the kernel for that signal and then *becomes* the
 //! worker (`exec`): same process, same identifier, no process left in between.
 //!
-//! Two details of that signal matter:
+//! Three details of that signal matter:
 //!
 //! - it is sent when the *thread* that created the process ends, so the launcher creates every
 //!   worker from one thread that lives as long as they do;
-//! - it covers the worker, not the processes the worker starts itself.
+//! - it covers the worker, not the processes the worker starts itself;
+//! - the kernel forgets it when the program run changes user or has file capabilities, which no
+//!   worker does.
 //!
 //! On other systems nothing ties the workers yet: a control plane that is killed there leaves
 //! them running. (Windows has its own means, a job object, which belongs here when the

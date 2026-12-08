@@ -74,8 +74,20 @@ async fn main() -> anyhow::Result<()> {
             let launcher = Launcher::start(plan.processes, &logs_dir)?;
             let gate = if app.access.required() { "token" } else { "open" };
             tracing::info!(version = glaise_server::VERSION, listen = %listener.local_addr()?, ?workers, ?launch, gate, "glaise is starting");
-            let served = app::serve(app, listener, shutdown_signal()).await;
-            launcher.stop().await;
+            // The workers are stopped as soon as a stop is asked, while the server lets its
+            // requests end: a request that never ends must not keep them running. They are
+            // stopped too when the server ends by itself: the sender is then dropped.
+            let (ask_stop, stop_asked) = tokio::sync::oneshot::channel::<()>();
+            let workers_stopped = tokio::spawn(async move {
+                let _ = stop_asked.await;
+                launcher.stop().await;
+            });
+            let shutdown = async move {
+                shutdown_signal().await;
+                let _ = ask_stop.send(());
+            };
+            let served = app::serve(app, listener, shutdown).await;
+            workers_stopped.await?;
             served
         }
     }

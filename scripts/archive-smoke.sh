@@ -49,6 +49,17 @@ running() {
     done
 }
 
+# Up to 15 seconds for the control plane to end; a test that waited for ever would hide the
+# very failure it is here to catch.
+wait_for_its_end() {
+    tries=0
+    while [ -d "/proc/$demo" ] && ! grep -q '^[0-9]* ([^)]*) Z' "/proc/$demo/stat" 2>/dev/null; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 30 ] || fail "the control plane did not end"
+        sleep 0.5
+    done
+}
+
 # Up to 5 seconds for every process of the demo to be gone.
 wait_until_none_runs() {
     tries=0
@@ -73,6 +84,7 @@ echo "archive smoke test: six workers reached, interface served, a log per worke
 # background commands with SIGINT ignored, so the demo started here never sees it. Ctrl-C in a
 # terminal reaches it, as a foreground command.) Nothing may be left behind.
 kill -TERM "$demo"
+wait_for_its_end
 wait "$demo" || fail "the control plane did not end well when asked to stop"
 wait_until_none_runs "processes are left after the demo stopped"
 echo "archive smoke test: stopped cleanly"
@@ -82,6 +94,7 @@ echo "archive smoke test: stopped cleanly"
 demo=$!
 wait_for_six_workers
 kill -KILL "$demo"
+wait_for_its_end
 wait "$demo" || true
 wait_until_none_runs "workers outlived a control plane that was killed"
 echo "archive smoke test: no worker outlives a killed control plane"
