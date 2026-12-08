@@ -11,15 +11,17 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # The stub: `docker info` answers from MEM (bytes) and CPUS, `compose config --services` lists
-# three services, and every call is appended to `calls` with the files the shape image may compile
-# at once.
+# three services (or fails, when COMPOSE_FAILS is set), and every build is appended to `calls`
+# with the files the shape image may compile at once.
 mkdir "$work/bin"
 cat > "$work/bin/docker" << 'EOF'
 #!/bin/sh
 case "$*" in
   "info --format {{.NCPU}}") echo "$CPUS" ;;
   "info --format {{.MemTotal}}") echo "$MEM" ;;
-  *"config --services") printf 'glaise\nshape\njudge\n' ;;
+  *"config --services")
+    if [ -n "${COMPOSE_FAILS:-}" ]; then echo "stub docker: no such compose file" >&2; exit 1; fi
+    printf 'glaise\nshape\njudge\n' ;;
   *" build"*) printf '%s shape=%s\n' "$*" "${GLAISE_SHAPE_BUILD_JOBS:-unset}" >> "$STATE/calls" ;;
   *) echo "stub docker: unexpected call: $*" >&2; exit 2 ;;
 esac
@@ -82,6 +84,14 @@ check "builds as if the machine had 8 GB" '[ "$(builds)" -eq 3 ] && called "buil
 
 run not-a-number 128000 28 eight
 check "refuses a memory that is not a number" '[ "$status" -eq 2 ] && [ "$(builds)" -eq 0 ]'
+
+# A compose command that cannot list the services (a missing file, a mistake in one) fails the
+# build: it must not end as a success with nothing built.
+export COMPOSE_FAILS=1
+run compose-fails 15700 16
+unset COMPOSE_FAILS
+check "fails when compose cannot list the services" '[ "$status" -ne 0 ]'
+check "builds nothing" '[ "$(builds)" -eq 0 ]'
 
 # `--shape-jobs` prints the number alone and builds nothing (`task build:nvdiffrast-wheel`).
 name=shape-jobs

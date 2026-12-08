@@ -74,7 +74,11 @@ if [ "$together" = yes ]; then
   "$@" build
 else
   echo "Build: $seen, $cpus processors: one image after another, $files"
-  for service in $("$@" config --services); do
+  # Listed before the loop: a compose command that fails stops the script here. Written in the
+  # `for` itself, its failure went unseen: the loop ran on whatever was printed, often nothing,
+  # and the script ended as a success.
+  services=$("$@" config --services)
+  for service in $services; do
     echo "Build: $service"
     "$@" build "$service"
   done
