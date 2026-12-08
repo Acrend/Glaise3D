@@ -55,6 +55,32 @@ class EditParams:
 
 
 @dataclass
+class HeadParams:
+    head: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the `head.json` bundle of `shape.head_cut`, relative to the data "
+                "directory: it names the drawing of the head to draw again."
+            ),
+        }
+    )
+    seed: int | None = field(default=None, metadata=SEED)
+    strength: float = field(
+        default=prompts.HEAD_STRENGTH,
+        metadata={
+            "minimum": 0.5,
+            "maximum": 1.0,
+            "description": (
+                "How much of the drawing of the head is drawn again, from 0.5 (its layout and "
+                "outline kept, only the detail redrawn) to 1 (drawn from noise, the pictures as "
+                "references only). FLUX 3 only; FLUX 2 always draws from noise."
+            ),
+        },
+    )
+
+
+@dataclass
 class CharacterParams:
     image: str = field(metadata=SOURCE)
     subject: str = field(

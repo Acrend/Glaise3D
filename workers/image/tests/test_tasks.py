@@ -1,8 +1,9 @@
-"""The five tasks with a fake pipeline: what each sends to the model, at what size, from which
+"""The six tasks with a fake pipeline: what each sends to the model, at what size, from which
 picture, and what it reports. The texts themselves are checked in `test_prompts.py`."""
 
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -14,6 +15,7 @@ from glaise_image.params import (
     CharacterParams,
     EditParams,
     GenerateParams,
+    HeadParams,
     PieceParams,
     ViewParams,
 )
@@ -27,6 +29,7 @@ TASKS = {
     "character": CharacterParams,
     "view": ViewParams,
     "piece": PieceParams,
+    "head": HeadParams,
 }
 
 
@@ -59,6 +62,7 @@ def test_every_task_is_declared_with_its_parameters(worker):
     assert json_schema(CharacterParams)["required"] == ["image"]
     assert json_schema(ViewParams)["required"] == ["image", "view"]
     assert json_schema(PieceParams)["required"] == ["image", "role"]
+    assert json_schema(HeadParams)["required"] == ["head"]
 
 
 # ─── image.generate ─────────────────────────────────────────────────────────────────────────────
@@ -120,6 +124,94 @@ def test_edit_sends_the_instruction_and_the_source_at_its_own_shape(worker, back
     [artefact] = result.artefacts
     with Image.open(tmp_path / artefact.path) as image:
         assert (artefact.role, image.mode, image.size) == ("image", "RGB", (1792, 896))
+
+
+# ─── image.head ─────────────────────────────────────────────────────────────────────────────────
+
+
+def put_head(tmp_path, **changes):
+    """The bundle of `shape.head_cut` and its drawing of the head, a transparent RGBA picture."""
+    folder = tmp_path / "jobs" / "cut"
+    folder.mkdir(parents=True, exist_ok=True)
+    render = Image.new("RGBA", (768, 768), (0, 0, 0, 0))
+    render.paste((200, 150, 120, 255), (200, 100, 568, 700))
+    render.save(folder / "head.png")
+    bundle = {
+        "format": "glaise3d.head/1",
+        "model": "jobs/gen/model.glb",
+        "cut": "jobs/cut/head_cut.npz",
+        "render": "jobs/cut/head.png",
+        "camera": [0, 0, 0, 0.5, 0.1, -0.2],
+        "neck_y": 0.8,
+        **changes,
+    }
+    (folder / "head.json").write_text(json.dumps(bundle))
+    return "jobs/cut/head.json", bundle
+
+
+def test_head_draws_the_render_again_and_passes_the_bundle_on(worker, backend, tmp_path):
+    path, bundle = put_head(tmp_path)
+    result, _ = run(worker, tmp_path, "head", head=path, seed=4)
+    call = sent(backend)
+    assert call["prompt"] == prompts.HEAD_PROMPT
+    assert (call["width"], call["height"]) == prompts.HEAD_SIZE == (768, 768)
+    [reference] = call["image"]
+    assert (reference.mode, reference.size) == ("RGB", (768, 768))
+    assert reference.getpixel((0, 0)) == (255, 255, 255)  # laid on a plain background
+    head, picture = result.artefacts
+    assert (head.role, picture.role) == ("head", "head_picture")  # not the creation's picture
+    written = json.loads((tmp_path / head.path).read_text())
+    assert written == {**bundle, "picture": picture.path}
+    assert result.metadata["seed"] == 4
+
+
+def test_the_head_is_drawn_again_from_its_render_at_the_set_strength():
+    from glaise_image import flux3
+
+    # FLUX 3 INT8: 8 steps, shift 6.93. 0.985 keeps the last 7, from a level of 0.98.
+    sigmas, level = flux3.start_schedule(8, 6.93, prompts.HEAD_STRENGTH)
+    assert len(sigmas) == 7 and sigmas[0] == pytest.approx(0.875)
+    assert level == pytest.approx(0.980, abs=1e-3) and level <= prompts.HEAD_STRENGTH
+    assert len(flux3.start_schedule(8, 6.93, 0.96)[0]) == 6
+    assert len(flux3.start_schedule(8, 6.93, 1.0)[0]) == 8  # 1: from noise, every step
+    assert len(flux3.start_schedule(8, 6.93, 0.01)[0]) == 1  # always at least the last step
+
+
+def test_head_records_its_strength(worker, backend, tmp_path):
+    path, _ = put_head(tmp_path)
+    result, _ = run(worker, tmp_path, "head", head=path, seed=4, strength=0.9)
+    assert result.metadata["strength"] == 0.9
+
+
+def test_head_takes_the_source_picture_as_a_second_reference(worker, backend, tmp_path):
+    folder = tmp_path / "jobs" / "cut"
+    folder.mkdir(parents=True)
+    Image.new("RGBA", (768, 768), (40, 90, 30, 255)).save(folder / "head_source.png")
+    path, bundle = put_head(tmp_path, source="jobs/cut/head_source.png")
+    result, _ = run(worker, tmp_path, "head", head=path, seed=4)
+    call = sent(backend)
+    assert call["prompt"] == prompts.HEAD_WITH_SOURCE_PROMPT
+    render, source = call["image"]  # in the order the prompt names them
+    assert render.getpixel((0, 0)) == (255, 255, 255)
+    assert source.getpixel((0, 0)) == (40, 90, 30)
+    head, picture = result.artefacts
+    assert json.loads((tmp_path / head.path).read_text()) == {**bundle, "picture": picture.path}
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "not json",
+        json.dumps({"format": "other/1", "render": "a.png"}),
+        json.dumps({"format": "glaise3d.head/1"}),
+    ],
+)
+def test_head_refuses_anything_but_a_bundle(worker, backend, tmp_path, contents):
+    (tmp_path / "jobs").mkdir()
+    (tmp_path / "jobs" / "head.json").write_text(contents)
+    with pytest.raises(InvalidParams, match="`head`"):
+        run(worker, tmp_path, "head", head="jobs/head.json")
+    assert not backend.pipeline.calls
 
 
 @pytest.mark.parametrize("instruction", ["", "...", " . "])

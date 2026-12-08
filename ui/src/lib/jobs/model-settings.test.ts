@@ -220,3 +220,18 @@ describe('an emptied number field', () => {
     expect(applied('geometryGuidance')).not.toHaveProperty('geometry_guidance');
   });
 });
+
+describe('the projection onto the head only', () => {
+  it('is off by default, never on with the projection onto the texture, never a parameter', () => {
+    expect(DEFAULT_MODEL_OPTIONS.headProject).toBe(false);
+    expect(DEFAULT_MODEL_OPTIONS.headStrength).toBe(0.985);
+    expect(modelOptionsOf({ headStrength: 0.95 }).headStrength).toBe(0.95);
+    expect(modelOptionsOf({ headStrength: 3 }).headStrength).toBe(0.985);
+    const stored = modelOptionsOf({ reproject: true, headProject: true });
+    expect(stored).toMatchObject({ reproject: false, headProject: true });
+    const fields = modelFields({ properties: { reproject: {} } });
+    expect(modelOptionsParams(stored, fields)).toEqual({ reproject: false });
+    const preset = { preset: 'game', faces: 60000, textureSize: 2048, reproject: true } as const;
+    expect(applyModelPreset(preset, stored)).toMatchObject({ reproject: true, headProject: false });
+  });
+});

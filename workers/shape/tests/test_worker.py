@@ -22,10 +22,13 @@ from glaise_shape.export import PRESETS, Exported
 from glaise_shape.repaint_job import MV_ADAPTER, Options, Repainted
 from glaise_shape.worker import (
     FACES,
+    HEAD,
     INT8,
     MODEL_ID,
     ExportParams,
     GenerateParams,
+    HeadCutParams,
+    HeadProjectParams,
     RepaintParams,
     SamplingProgress,
     geometry_sampling,
@@ -76,7 +79,13 @@ def generate(worker, tmp_path, cancel=None, **params):
 
 def test_both_tasks_offer_the_engines(worker):
     specs = {spec.name: spec for spec in worker.tasks()}
-    assert set(specs) == {"shape.generate", "shape.export", "shape.repaint"}
+    assert set(specs) == {
+        "shape.generate",
+        "shape.export",
+        "shape.repaint",
+        "shape.head_cut",
+        "shape.head_project",
+    }
     engines = (MODEL_ID, "trellis-2-4b-int8", "pixal3d")
     for task in ("shape.generate", "shape.export"):
         assert specs[task].model == MODEL_ID and specs[task].model_ids == engines
@@ -86,6 +95,7 @@ def test_both_tasks_offer_the_engines(worker):
         "rmbg-2.0",
         "ultratex",
         "mv-adapter",
+        "glaise-head",
         "glaise",
     ]
 
@@ -847,3 +857,113 @@ def test_the_facts_of_the_projection_reach_the_result(worker, tmp_path, monkeypa
     monkeypatch.setattr(worker_module, "export_glb", export_glb)
     result, _, _ = generate(worker, tmp_path)
     assert result.metadata["reprojection"] == facts
+
+
+# ─── The head of a character (ADR 0055) ─────────────────────────────────────────────────────────
+
+
+def test_the_head_tasks_plan_their_memory_with_a_model_that_is_code(worker, tmp_path):
+    specs = {spec.name: spec for spec in worker.tasks()}
+    for name in ("shape.head_cut", "shape.head_project"):
+        assert specs[name].model == HEAD.id and specs[name].model_ids == (HEAD.id,)
+    assert HEAD.role == "head" and HEAD.vram_mb > 0 and not HEAD.repos
+    assert HEAD.licence.commercial_use == "allowed"
+    job, _ = make_job(tmp_path)
+    worker.load(HEAD, job)  # nothing to read: no weights, no backend
+    assert worker._pipe is None and worker._painter is None
+
+
+def write_character(tmp_path):
+    """The lathe character of `test_head.py` in a generation's folder, with its cut-out."""
+    from test_head import PROFILE, lathe, refined, textured
+
+    from glaise_shape import glb
+
+    positions, triangles = lathe(refined(PROFILE))
+    model = textured(positions, triangles)
+    folder = tmp_path / "jobs" / "gen"
+    folder.mkdir(parents=True, exist_ok=True)
+    written = glb.Model(
+        positions=model.positions,
+        normals=model.normals,
+        uvs=model.uvs,
+        triangles=model.triangles,
+        base_colour_png=_png(Image.new("RGB", (512, 512), (128, 128, 128))),
+        metallic_roughness_png=_png(Image.new("RGB", (8, 8), (255, 128, 0))),
+    )
+    (folder / "model.glb").write_bytes(glb.encode(written))
+    # The cut-out: the silhouette of a thin upright figure in the middle of the frame.
+    cut_out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    cut_out.paste((128, 128, 128, 255), (110, 20, 146, 236))
+    cut_out.save(folder / worker_module.CUT_OUT_FILE)
+    return "jobs/gen/model.glb", len(model.triangles)
+
+
+def _png(image):
+    import io
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path, monkeypatch):
+    from glaise_shape import glb, head
+
+    monkeypatch.setattr(worker_module, "HEAD_DEVICE", "cpu")
+    monkeypatch.setattr(worker_module, "simplified", None)
+    source, face_count = write_character(tmp_path)
+
+    job, seen = make_job(tmp_path)
+    result = worker.head_cut(parse(HeadCutParams, {"source_model": source}), job)
+    roles = [artefact.role for artefact in result.artefacts]
+    assert roles == ["head", "head_render", "head_source", "head_cut"]
+    bundle = head.Bundle.loads((tmp_path / result.artefacts[0].path).read_text())
+    assert bundle.model == source and bundle.picture is None
+    assert bundle.render == result.artefacts[1].path and bundle.cut == result.artefacts[3].path
+    assert bundle.source == result.artefacts[2].path
+    render = Image.open(tmp_path / bundle.render)
+    assert render.mode == "RGBA" and render.size == (head.DRAW_SIZE, head.DRAW_SIZE)
+    source_head = Image.open(tmp_path / bundle.source)
+    assert source_head.size == render.size
+    assert 0.79 <= result.metadata["neck_share"] <= 0.85
+    assert result.metadata["face_count"] == face_count
+    assert [p.stage for p in seen] == ["cutting", "drawing"]
+
+    # What `image.head` does: a picture of the same size, and the bundle that names it.
+    redrawn = tmp_path / "jobs" / "img" / "head_picture.png"
+    redrawn.parent.mkdir(parents=True)
+    Image.new("RGB", render.size, (230, 20, 20)).save(redrawn)
+    bundle.picture = "jobs/img/head_picture.png"
+    (redrawn.parent / "head.json").write_text(bundle.dumps())
+
+    job, _ = make_job(tmp_path)
+    projected = worker.head_project(parse(HeadProjectParams, {"head": "jobs/img/head.json"}), job)
+    assert [artefact.role for artefact in projected.artefacts] == ["model", "views"]
+    after = glb.decode((tmp_path / projected.artefacts[0].path).read_bytes())
+    assert len(after.triangles) == face_count
+    texture = after.base_colour[..., :3].astype(int)
+    assert ((texture[..., 0] - texture[..., 2]) > 40).any()
+    assert projected.metadata["source_model"] == source
+    assert projected.metadata["head_picture"] == "jobs/img/head_picture.png"
+
+
+def test_a_model_without_its_cut_out_cannot_be_cut(worker, tmp_path):
+    source, _ = write_character(tmp_path)
+    (tmp_path / "jobs" / "gen" / worker_module.CUT_OUT_FILE).unlink()
+    job, _ = make_job(tmp_path)
+    with pytest.raises(InvalidParams, match=r"cut_out.png"):
+        worker.head_cut(parse(HeadCutParams, {"source_model": source}), job)
+
+
+def test_a_head_that_was_not_redrawn_is_refused(worker, tmp_path):
+    from glaise_shape import head
+
+    job, _ = make_job(tmp_path)
+    bundle = head.Bundle("m.glb", "c.npz", "r.png", [0.0] * 6, 0.5)
+    (tmp_path / "head.json").write_text(bundle.dumps())
+    with pytest.raises(InvalidParams, match="not redrawn"):
+        worker.head_project(parse(HeadProjectParams, {"head": "head.json"}), job)
+    (tmp_path / "other.json").write_text('{"format": "other"}')
+    with pytest.raises(InvalidParams, match="`head`"):
+        worker.head_project(parse(HeadProjectParams, {"head": "other.json"}), job)

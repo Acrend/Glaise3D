@@ -7,7 +7,7 @@ use glaise_protocol::worker::{
 };
 use serde_json::json;
 
-use crate::tasks::{animation, assembly, image, redraw, repaint, review, rig, shape};
+use crate::tasks::{animation, assembly, head, image, redraw, repaint, review, rig, shape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -101,6 +101,12 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                         redraw::schema(redraw::PIECE_TASK),
                     )
                 },
+                gpu_task(
+                    head::IMAGE_TASK,
+                    "Draw the head of a 3D character again",
+                    image::MODEL,
+                    head::bundle_schema(true),
+                ),
             ],
             image_models(),
         ),
@@ -124,6 +130,18 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     "Paint a 3D model again from its picture",
                     repaint::MODEL,
                     repaint::schema(),
+                ),
+                gpu_task(
+                    head::CUT_TASK,
+                    "Cut the head of a character",
+                    head::MODEL,
+                    head::cut_schema(),
+                ),
+                gpu_task(
+                    head::PROJECT_TASK,
+                    "Lay the redrawn head onto the model",
+                    head::MODEL,
+                    head::bundle_schema(false),
                 ),
             ],
             shape_models(),
@@ -389,7 +407,35 @@ fn shape_models() -> Vec<ModelDescriptor> {
         ),
         repaint_model(),
         mv_adapter_model(),
+        head_model(),
     ]
+}
+
+/// The cut of a head and the projection of its redrawn picture, as the real shape worker
+/// declares them (ADR 0055): code, with the memory it was measured to use, nothing to download.
+fn head_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: head::MODEL.into(),
+        title: "Glaise3D head projection".into(),
+        role: Some("head".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some(
+            "Cuts the head of a character, draws it alone, and lays its redrawn picture back              onto it. Nothing to install."
+                .into(),
+        ),
+        licence: Licence {
+            name: "Apache-2.0".into(),
+            url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
+            commercial_use: CommercialUse::Allowed,
+        },
+        memory: MemoryNeed { vram_mb: 1_024, ram_mb: 6_000 },
+        parked_ram_mb: 0,
+        reduced_memory: None,
+        needs: Vec::new(),
+        download_mb: None,
+        access_url: None,
+    }
 }
 
 fn rasteriser_model(id: &str, title: &str, summary: &str, licence: Licence) -> ModelDescriptor {
@@ -613,6 +659,9 @@ mod tests {
     fn the_repaint_offers_its_painters_and_the_shape_tasks_their_engines() {
         let manifest = Profile::new(ProfileKind::Shape).manifest;
         for task in &manifest.tasks {
+            if task.model.as_deref() == Some(head::MODEL) {
+                continue; // one model, nothing to choose
+            }
             let choices: &[_] = if task.name == repaint::TASK {
                 &[repaint::MODEL, repaint::MV_ADAPTER]
             } else {

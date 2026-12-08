@@ -1,12 +1,13 @@
 <script lang="ts">
   import TaskModelSelect from './TaskModelSelect.svelte';
-  import { rigStep, shapeStep } from '../jobs/chain';
+  import { headSteps, rigStep, shapeStep } from '../jobs/chain';
   import { imageOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
     MAX_BATCH,
     batchCount,
+    HEAD_TASKS,
     IMAGE_TASK,
     PICTURE_ACCEPT,
     SHAPE_TASK,
@@ -70,8 +71,14 @@
   let dragging = $state(false);
 
   let settings = $state(readChainSettings());
-  const afterShape = $derived(
+  const afterModel = $derived(
     settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
+  );
+  const onHead = $derived(
+    settings.options.headProject && HEAD_TASKS.every((name) => system.offers(name))
+  );
+  const afterShape = $derived(
+    onHead ? headSteps(afterModel, settings.options.headStrength) : afterModel
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
@@ -353,6 +360,7 @@
         <ModelOptionsFields
           task={SHAPE_TASK}
           forRig={settings.rig}
+          head
           preset={settings.rig ? 'game' : settings.preset}
           resolution={settings.resolution}
           bind:options={settings.options}

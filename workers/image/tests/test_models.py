@@ -118,6 +118,7 @@ def test_qwen_only_generates_while_the_flux_models_do_every_task():
         "image.character",
         "image.view",
         "image.piece",
+        "image.head",
     }
     assert tasks["image.generate"][0] == "flux-2-klein-4b"
     assert {m.id for m in qwen.MODELS} <= set(tasks["image.generate"])

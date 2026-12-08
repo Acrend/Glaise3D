@@ -262,7 +262,18 @@ class ModularImagePipeline:
             loaded = [n for n in PRETRAINED_COMPONENTS if getattr(self.pipe, n, None) is not None]
             self.pipe.unload_components(loaded)
 
-    def draw(self, on_step: Callable[[int], None], **inputs: Any) -> Any:
+    def draw(
+        self,
+        on_step: Callable[[int], None],
+        start: Any | None = None,
+        strength: float = 1.0,
+        **inputs: Any,
+    ) -> Any:
+        """Draw a picture. With `start`, begin from that picture noised to `strength` rather than
+        from noise: below 1, its layout survives, and less of it is redrawn the lower it is.
+        """
+        if start is not None and strength < 1:
+            inputs.update(self._start_from(start, strength, inputs))
         # Modular blocks do not take a DiffusionPipeline step callback.
         step = 0
 
@@ -278,6 +289,53 @@ class ModularImagePipeline:
             handle.remove()
             for hook in reversed(self.hooks):
                 hook.offload()
+
+    def _start_from(self, start: Any, strength: float, inputs: dict[str, Any]) -> dict[str, Any]:
+        """The latents and the noise levels of a drawing that begins from `start`.
+
+        The schedule is the usual one (constant shift, as `Flux3SetTimestepsStep` makes it); its
+        first steps, those noisier than `strength`, are skipped, and `start` is encoded as the
+        reference pictures are (`Flux3VaeEncoderStep`) and noised to the first level kept.
+        """
+        import numpy as np
+        import torch
+
+        vae = self.pipe.vae
+        shift = float(self.pipe.scheduler.config.get("shift", 1.0))
+        sigmas, level = start_schedule(int(inputs["num_inference_steps"]), shift, strength)
+        picture = start.convert("RGB").resize((inputs["width"], inputs["height"]))
+        pixels = torch.from_numpy(np.asarray(picture, dtype=np.float32) / 127.5 - 1)
+        pixels = pixels.permute(2, 0, 1).unsqueeze(0)
+        with torch.no_grad():
+            latents = vae.encode(pixels.to("cuda", vae.dtype)).latent_dist.mode()
+            b, c, h, w = latents.shape
+            latents = latents.view(b, c, h // 2, 2, w // 2, 2).permute(0, 1, 3, 5, 2, 4)
+            latents = latents.reshape(b, c * 4, h // 2, w // 2)
+            mean = vae.bn.running_mean.view(1, -1, 1, 1).to(latents)
+            std = torch.sqrt(vae.bn.running_var.view(1, -1, 1, 1) + vae.config.batch_norm_eps)
+            latents = (latents - mean) / std.to(latents)
+            noise = torch.randn(
+                latents.shape, generator=inputs.get("generator"), device="cpu", dtype=torch.float32
+            ).to(latents)
+            latents = (1 - level) * latents + level * noise
+        for hook in reversed(self.hooks):
+            hook.offload()
+        return {"latents": latents, "sigmas": sigmas, "num_inference_steps": len(sigmas)}
+
+
+def start_schedule(steps: int, shift: float, strength: float) -> tuple[list[float], float]:
+    """The noise levels left to run when a drawing starts at `strength`, and the level its start
+    is noised to.
+
+    The levels are those `Flux3SetTimestepsStep` gives the scheduler, before its shift; the shift
+    is applied here only to choose the first one kept, the noisiest not above `strength`. At
+    least the last step is always run. Plain Python, so that the unit tests need no numpy.
+    """
+    gap = (1.0 - 1 / steps) / (steps - 1) if steps > 1 else 0.0
+    sigmas = [1.0 - index * gap for index in range(steps)]  # numpy's linspace(1, 1/steps)
+    shifted = [shift * sigma / (1 + (shift - 1) * sigma) for sigma in sigmas]
+    first = next((i for i, level in enumerate(shifted) if level <= strength), steps - 1)
+    return sigmas[first:], shifted[first]
 
 
 def one_way_turns(stage: Any, device: str, previous: Any) -> Any:

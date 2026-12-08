@@ -192,7 +192,7 @@ fact and not a tie: deleting the source leaves it
 cannot be deleted while a job that reads one of its files is queued or running: the answer is
 409, as for a job of its own line.
 
-The image worker offers five tasks. `image.generate` takes a prompt and a `framing` (`auto`,
+The image worker offers six tasks. `image.generate` takes a prompt and a `framing` (`auto`,
 `object`, `character`, `creature` or `none`) that completes the prompt and decides the format
 when no size is given. `image.edit` redraws a picture after an instruction. `image.character`
 draws the front view of one person of a photograph, in an A pose, a T pose or the pose of the
@@ -200,7 +200,15 @@ photograph; `image.view` draws the back or a side of that front view and stays i
 `image.piece` draws one piece of a character alone (a body, a head, hair, a limb, a garment or
 an object), and says in its metadata whether the piece exists twice (`mirror`) and, for hair,
 the plain colour (`key`: `green`, `magenta` or `blue`) the head under it was painted with; the
-assembly tasks take that name as it is.
+assembly tasks take that name as it is. `image.head` draws the head of a 3D character again,
+sharp; it is the middle one of the three jobs that lay the picture onto the head only.
+
+Those three jobs pass each other a bundle, `head.json` (format `glaise3d.head/1`), that names
+their other files: `shape.head_cut` takes a model (`source_model`) and writes the bundle with the
+cut (`head_cut`) and the drawing of the head (`head_render`); `image.head` and
+`shape.head_project` take the bundle (`head`). The first adds the redrawn picture
+(`head_picture`), the second writes the model again, with the same mesh
+([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and

@@ -362,6 +362,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("image", "image.character"),
             ("image", "image.edit"),
             ("image", "image.generate"),
+            ("image", "image.head"),
             ("image", "image.piece"),
             ("image", "image.view"),
             ("judge", "image.review"),
@@ -369,6 +370,8 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("rig", "rig.generate"),
             ("shape", "shape.export"),
             ("shape", "shape.generate"),
+            ("shape", "shape.head_cut"),
+            ("shape", "shape.head_project"),
             ("shape", "shape.repaint")
         ]
     );
