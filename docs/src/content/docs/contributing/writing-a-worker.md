@@ -159,7 +159,7 @@ downloads, reports and deletes it as it does a repository.
 
 A model that a person must agree to before it is fetched (one that forbids commercial use, see
 [ADR 0021](../decisions/0021-rig-and-animation-workers.md)) gives its task a boolean parameter
-`download`, false by default, and passes it on: `ensure(job, REPOS, download=params["download"])`.
+`download`, false by default, and passes it on: `ensure(job, REPOS, download=params.download)`.
 With `download` false nothing is fetched: when files are missing, `ensure` raises `ModelMissing`
 before it touches the network, the job fails with `model_missing`, and the interface asks.
 

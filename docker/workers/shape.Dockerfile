@@ -118,7 +118,7 @@ RUN git init --quiet /ext/TRELLIS.2 && cd /ext/TRELLIS.2 \
 # without its training dependencies; NAF (Apache-2.0) sharpens the image features and is loaded
 # from its folder; natten (MIT) is the wheel its authors publish (stage below); MoGe-2 (MIT) estimates
 # the camera and needs utils3d (MIT), which is built here from the commit the prototype pinned.
-# Not yet built on a GPU machine: see the ADR.
+# Built and run on the reference machine since the ADR was written: see its note of 2026-12-06.
 ARG PIXAL3D_REF=f7cf38429b0bd264f1995f0f8743a88b1c728b94
 ARG NAF_REF=37f2dfc180f2de53d98bd601109c0da0dd6b0f43
 ARG MOGE_REF=74fbce054ebed49800de42d0ad0e83495065719a
@@ -185,7 +185,10 @@ RUN mkdir /wheels-optional \
 # ── The nvdiffrast wheel alone, for its download (ADR 0057) ─────────────────
 # Never part of an image: `task build:nvdiffrast-wheel` writes it to data/dist/nvdiffrast/, with
 #   docker build -f docker/workers/shape.Dockerfile --target nvdiffrast-wheel \
-#     --build-arg WITH_NVDIFFRAST=1 --output type=local,dest=data/dist/nvdiffrast .
+#     --build-arg WITH_NVDIFFRAST=1 --build-arg "BUILD_JOBS=$(scripts/build-images.sh --shape-jobs)" \
+#     --output type=local,dest=data/dist/nvdiffrast .
+# BUILD_JOBS is the number `task up:gpu` built the image with: with another one, the layers of
+# the extensions above are not found in the cache and they are compiled again.
 # It is compiled against the PyTorch of the lock file above, for Python 3.12: a worker can load it
 # only if its own PyTorch is that one (workers/shape/src/glaise_shape/nvdiff.py says which).
 FROM scratch AS nvdiffrast-wheel
