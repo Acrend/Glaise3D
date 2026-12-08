@@ -140,11 +140,12 @@ tasks:
 
   # ─── Linters ─────────────────────────────────────────────────────────────
   lint:
-    desc: Run every linter (Markdown, workflows, shell scripts, repository links, Rust, interface, protocol, Python)
+    desc: Run every linter (Markdown, workflows, shell scripts, Dockerfiles, repository links, Rust, interface, protocol, Python)
     cmds:
       - task: lint:md
       - task: lint:workflows
       - task: lint:shell
+      - task: lint:docker
       - task: lint:links
       - task: lint:rust
       - task: lint:ui
@@ -210,6 +211,13 @@ tasks:
       # Every shell script of the repository: add a path here when one is written elsewhere. The
       # shell written inside the workflows is checked by actionlint (lint:workflows).
       - "{{.RUN}} shellcheck scripts/*.sh packaging/linux/glaise-demo docker/workers/*.sh"
+
+  lint:docker:
+    desc: Check the Dockerfiles (hadolint)
+    cmds:
+      # No rule is switched off for the whole repository. Where one does not fit, the line above
+      # the instruction says so and why: `# hadolint ignore=DL3008`.
+      - "{{.RUN}} hadolint docker/*.Dockerfile docker/dev/*.Dockerfile docker/workers/*.Dockerfile"
 
   lint:links:
     desc: Check that relative links in the repository's Markdown point to existing files

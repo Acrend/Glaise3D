@@ -31,6 +31,8 @@ FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04 AS llama
 ADD --checksum=sha256:98bd142911d8efa1da39819e74bc9443d99c8e0d7125fde435b75e26c253fee3 \
     https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz \
     /tmp/llama.tar.gz
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN mkdir /tmp/llama /opt/llama \
  && tar -xzf /tmp/llama.tar.gz -C /tmp/llama --strip-components=1 \
  && cd /tmp/llama && cp -a llama-server lib*.so* LICENSE /opt/llama/
@@ -40,6 +42,8 @@ RUN mkdir /tmp/llama /opt/llama \
 FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04 AS deps
 ARG DEBIAN_FRONTEND=noninteractive
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends python3.12 ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -66,6 +70,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # The CUDA runtime image brings the libraries `llama-server` links against (cuBLAS, the runtime).
 FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
 ARG DEBIAN_FRONTEND=noninteractive
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
       python3.12 ca-certificates libgomp1 libssl3t64 \

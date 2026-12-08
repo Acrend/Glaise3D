@@ -35,8 +35,8 @@ jobs:
         with:
           version: ${{ env.TASK_VERSION }}
       # The Rust, interface and Python linters run in their own jobs below, next to their tests.
-      - name: Lint Markdown, workflows, shell scripts and repository links
-        run: task lint:md lint:workflows lint:shell lint:links
+      - name: Lint Markdown, workflows, shell scripts, Dockerfiles and repository links
+        run: task lint:md lint:workflows lint:shell lint:docker lint:links
 
   rust:
     name: rust

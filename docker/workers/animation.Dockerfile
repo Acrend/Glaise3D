@@ -54,6 +54,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.11.18-slim-trixie
 # What Blender as a module loads even without a screen (OpenGL, X11 and their friends), and
 # OpenMP. PyTorch's wheels bring every CUDA library they need.
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
       libgl1 libegl1 libgles2 libglib2.0-0t64 libgomp1 libsm6 libice6 libx11-6 libxext6 \

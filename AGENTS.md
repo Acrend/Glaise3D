@@ -78,7 +78,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
 | `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers; `GLAISE_VERSION=1.0.0-rc.1` for a pre-release) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
-| `task lint` | All linters: Markdown, workflows, shell scripts, links, Rust, interface, generated protocol files, Python |
+| `task lint` | All linters: Markdown, workflows, shell scripts, Dockerfiles, links, Rust, interface, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:windows` | The Rust checks on a Windows machine with Rust installed, outside containers, as the `windows` job of CI. Not in `task ci` |
 | `task test:ui` | Unit tests of the interface |
