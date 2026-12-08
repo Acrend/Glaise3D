@@ -18,7 +18,7 @@ flowchart TB
     L["CI / lint<br/>Markdown, workflows, links"]
     RS["CI / rust<br/>clippy, tests, generated protocol files"]
     U["CI / ui<br/>types, formatting, unit tests"]
-    PY["CI / python<br/>ruff, generated types, tests on two Pythons"]
+    PY["CI / python<br/>ruff, generated types, lock files of the tools, tests on two Pythons"]
     A["CI / app<br/>image build, browser tests of the demo"]
     D["CI / docs<br/>build, browser checks, screenshots"]
     AR["CI / archive<br/>Linux archive on x86_64 and aarch64, demo run from it"]
