@@ -53,11 +53,11 @@ struct ServeArgs {
     #[arg(long, env = "GLAISE_STOP_WHEN_STDIN_CLOSES")]
     stop_when_stdin_closes: bool,
 
-    /// Write, once the address is bound, a file that says where the control plane listens and
-    /// which process it is: one line of JSON, `{"listen":"127.0.0.1:7900","pid":4242}`, removed
-    /// when the control plane ends. For a program that starts glaise and must know when the
-    /// interface can be loaded, and from where: with `--listen 127.0.0.1:0` the port is one the
-    /// system chose.
+    /// Write, once the control plane listens, a file that says where and which process it is:
+    /// one line of JSON, `{"listen":"127.0.0.1:7900","pid":4242}`, removed when a stop is asked
+    /// for. For a program that starts glaise and must know when the interface can be loaded,
+    /// and from where: with `--listen 127.0.0.1:0` the port is one the system chose. The path
+    /// must be a new one for each start.
     #[arg(long, env = "GLAISE_READY_FILE", value_name = "PATH")]
     ready_file: Option<PathBuf>,
 }
@@ -95,12 +95,18 @@ async fn main() -> anyhow::Result<()> {
             let app = App::new(config)?;
             let listener = TcpListener::bind(listen).await?;
             let listens_on = listener.local_addr()?;
-            // Kept until the end, which removes the file. Written before the workers start: a
-            // control plane that cannot say where it listens is of no use to who waits for it.
-            let _ready_file =
-                ready_file.as_deref().map(|path| ReadyFile::write(path, listens_on)).transpose()?;
             // Last, so that no worker is started by a control plane that cannot run.
             let launcher = Launcher::start(plan.processes, &logs_dir)?;
+            // Said only now that nothing can stop the start any more: who reads the file may
+            // connect at once. A control plane that cannot say it is of no use to who waits.
+            let written = ready_file.as_deref().map(|path| ReadyFile::write(path, listens_on));
+            let ready = match written.transpose() {
+                Ok(ready) => ready,
+                Err(error) => {
+                    launcher.stop().await;
+                    return Err(error);
+                }
+            };
             let gate = if app.access.required() { "token" } else { "open" };
             tracing::info!(version = glaise_server::VERSION, listen = %listens_on, ?workers, ?launch, gate, "glaise is starting");
             // The workers are stopped as soon as a stop is asked, while the server lets its
@@ -113,6 +119,8 @@ async fn main() -> anyhow::Result<()> {
             });
             let shutdown = async move {
                 stop_asked_for(stop_when_stdin_closes).await;
+                // No longer ready: the file goes before the server stops listening.
+                drop(ready);
                 let _ = ask_stop.send(());
             };
             let served = app::serve(app, listener, shutdown).await;

@@ -106,7 +106,7 @@ impl Demo {
     /// How many of its workers the control plane reaches right now.
     async fn workers_reached(&self) -> usize {
         let url = format!("http://{}/api/v1/system", self.ready.listen);
-        let Ok(response) = reqwest::get(url).await else { return 0 };
+        let Ok(response) = client().get(url).send().await else { return 0 };
         let Ok(system) = response.json::<SystemInfo>().await else { return 0 };
         system.workers.iter().filter(|worker| worker.reachable).count()
     }
@@ -154,6 +154,11 @@ impl Drop for Demo {
         let _ = self.glaise.kill();
         let _ = self.glaise.wait();
     }
+}
+
+/// A client that does not wait for ever on a control plane that listens and never answers.
+fn client() -> reqwest::Client {
+    reqwest::Client::builder().timeout(Duration::from_secs(5)).build().expect("an HTTP client")
 }
 
 /// Waits, for up to twenty seconds, for the file in which `glaise` says where it listens.
@@ -337,6 +342,10 @@ async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_
     let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
     // The ready file names the process that was started, and not another one.
     assert_eq!(demo.ready.pid, demo.pid());
+    // Said ready, it answers: the first request is not tried again.
+    let health = format!("http://{}/healthz", demo.ready.listen);
+    let answer = client().get(health).send().await.expect("an answer to the first request");
+    assert!(answer.status().is_success(), "{}", answer.status());
     let workers = demo.six_workers().await;
     assert!(demo.glaise.try_wait().expect("the state of glaise").is_none(), "still running");
 
@@ -364,6 +373,28 @@ async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
         !workers.iter().any(|pid| processes::runs(*pid))
     })
     .await;
+}
+
+#[test]
+fn a_control_plane_that_cannot_start_its_workers_never_says_it_is_ready() {
+    let data_dir = TempDir::new().expect("temporary data directory");
+    // A file stands where the launcher keeps the logs of its workers: it cannot start them.
+    std::fs::write(data_dir.path().join("logs"), "").expect("a file in the way");
+    let ready_file = data_dir.path().join(READY_FILE);
+    let output = Command::new(GLAISE)
+        .args(["serve", "--launch", "demo", "--listen", "127.0.0.1:0"])
+        .arg("--ready-file")
+        .arg(&ready_file)
+        .arg("--data-dir")
+        .arg(data_dir.path())
+        .env_remove("GLAISE_WORKERS")
+        .env_remove("GLAISE_ACCESS_TOKEN")
+        .output()
+        .expect("run glaise");
+    assert!(!output.status.success());
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("cannot create the log directory"), "{said}");
+    assert!(!ready_file.exists(), "said ready, and never served");
 }
 
 #[test]
