@@ -47,6 +47,8 @@ pub struct BundleParams {
     /// Path of the `head.json` of the job before, relative to the data directory.
     head: String,
     seed: Option<u32>,
+    /// `image.head` only: how much of the drawing is drawn again (ADR 0055).
+    strength: Option<f64>,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -162,6 +164,7 @@ impl BundleParams {
         )?;
         let mut metadata = Map::new();
         metadata.insert("seed".into(), json!(seed));
+        metadata.insert("strength".into(), json!(self.strength.unwrap_or(0.985)));
         metadata.insert("width".into(), json!(SIDE));
         metadata.insert("height".into(), json!(SIDE));
         metadata.insert("prompt_sent".into(), json!("Turn this blurry 3D render into a sharp one"));
@@ -259,6 +262,13 @@ pub fn bundle_schema(with_seed: bool) -> Value {
     if with_seed {
         schema["properties"]["seed"] =
             json!({"type": "integer", "minimum": 0, "maximum": u32::MAX});
+        schema["properties"]["strength"] = json!({
+            "description": "How much of the drawing of the head is drawn again, from 0.5 to 1.",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 1.0,
+            "default": 0.985
+        });
     }
     schema
 }

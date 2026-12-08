@@ -50,7 +50,7 @@ export function rigStep(tries: number, withClips: boolean, clipTries: number): S
  * they end with. Each passes the next its `head.json` bundle; the redrawing of the head takes the
  * image model the user chose, like any picture.
  */
-export function headSteps(after: Step[] = []): Step[] {
+export function headSteps(after: Step[] = [], strength?: number): Step[] {
   const project: Step = {
     task: HEAD_PROJECT_TASK,
     params: {},
@@ -60,7 +60,7 @@ export function headSteps(after: Step[] = []): Step[] {
   };
   const redraw: Step = {
     task: HEAD_IMAGE_TASK,
-    params: {},
+    params: strength === undefined ? {} : { strength },
     param: 'head',
     role: 'head',
     then: [project]

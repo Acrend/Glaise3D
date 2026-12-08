@@ -77,7 +77,9 @@
   const onHead = $derived(
     settings.options.headProject && HEAD_TASKS.every((name) => system.offers(name))
   );
-  const afterShape = $derived(onHead ? headSteps(afterModel) : afterModel);
+  const afterShape = $derived(
+    onHead ? headSteps(afterModel, settings.options.headStrength) : afterModel
+  );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
   const afterImage = $derived(

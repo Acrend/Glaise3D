@@ -207,6 +207,9 @@ const fr: Messages = {
   reprojectHead: 'Projeter l’image sur la tête uniquement',
   reprojectHeadHint:
     'Pour un personnage : la tête est découpée, redessinée nette puis replaquée. Visage plus net, trois étapes de plus',
+  headStrength: 'Force du redessin de la tête',
+  headStrengthHint:
+    'Plus haut, suit davantage l’image d’origine (les yeux cachés par le modèle réapparaissent) ; plus bas, garde mieux la forme du modèle. À 1, la forme du modèle est ignorée',
   modelAdvanced: 'Avancé',
   modelAdvancedModified: 'modifié',
   modelAdvancedReset: 'Réinitialiser',

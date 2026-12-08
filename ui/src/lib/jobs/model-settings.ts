@@ -24,7 +24,11 @@ export interface ModelOptions extends AdvancedModelOptions {
    * `reproject`: the two are never on together.
    */
   headProject: boolean;
+  /** How much of the drawing of the head the image model draws again, 0.5 to 1 (ADR 0055). */
+  headStrength: number;
 }
+
+export const HEAD_STRENGTH = { min: 0.9, max: 1, step: 0.005, default: 0.985 };
 
 export const DEFAULT_ADVANCED_MODEL_OPTIONS: AdvancedModelOptions = {
   textureSize: undefined,
@@ -45,6 +49,7 @@ export const DEFAULT_MODEL_OPTIONS: ModelOptions = {
   straighten: true,
   reproject: true,
   headProject: false,
+  headStrength: HEAD_STRENGTH.default,
   ...DEFAULT_ADVANCED_MODEL_OPTIONS
 };
 
@@ -57,6 +62,12 @@ export function modelOptionsOf(value: unknown): ModelOptions {
     straighten: options?.straighten !== false,
     reproject: options?.reproject !== false && options?.headProject !== true,
     headProject: options?.headProject === true,
+    headStrength:
+      typeof options?.headStrength === 'number' &&
+      options.headStrength >= HEAD_STRENGTH.min &&
+      options.headStrength <= HEAD_STRENGTH.max
+        ? options.headStrength
+        : HEAD_STRENGTH.default,
     textureSize: typeof options?.textureSize === 'number' ? options.textureSize : undefined,
     smoothing:
       typeof options?.smoothing === 'number'

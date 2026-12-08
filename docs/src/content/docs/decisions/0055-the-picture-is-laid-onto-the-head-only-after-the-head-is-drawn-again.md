@@ -39,10 +39,12 @@ seam, eyes and mouth where they were.
     with the image model the person chose, given both pictures: the drawing for the outline and
     the places of the features, the head of the source picture for the face, the colours and the
     detail that the texture of the model lost. With FLUX 3 the drawing does not start from
-    noise but from the render itself, noised to 0.96 (the last 6 of its 8 steps): given as a
-    reference only, the source picture took over the layout, and the projection no longer
-    followed the shape of the model. From 0.98 the source still wins; at 0.92 the render barely
-    changes;
+    noise but from the render itself, noised to a strength the person sets under the option
+    (0.985 by default: the last 7 of its 8 steps). Given as a reference only, the source picture
+    took over the layout, and the projection no longer followed the shape of the model. The right
+    strength depends on the character: on one, 0.96 kept a lock over the eye and sharpened it;
+    on another, whose fringe hid the eyes on the model, only 0.985 drew them; at 0.92 the render
+    barely changes;
   - `shape.head_project` (shape worker): the redrawn picture, cut out with the drawing's own
     silhouette, is laid with the known camera onto the head's texels only, fading in over 1.2 % of
     the model's height above the seam. The result is a new version of the model, which the rig

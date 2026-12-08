@@ -204,6 +204,9 @@ export const en = {
   reprojectHead: 'Project the picture onto the head only',
   reprojectHeadHint:
     'For a character: the head is cut off, drawn again sharp, then laid back onto it. A sharper face, three more steps',
+  headStrength: 'Head redrawing strength',
+  headStrengthHint:
+    'Higher follows the source picture more (eyes hidden by the model show again); lower keeps the shape of the model more. 1 ignores the shape of the model',
   modelAdvanced: 'Advanced',
   modelAdvancedModified: 'modified',
   modelAdvancedReset: 'Reset',

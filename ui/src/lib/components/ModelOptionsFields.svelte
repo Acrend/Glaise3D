@@ -2,6 +2,7 @@
   import TaskModelSelect from './TaskModelSelect.svelte';
   import {
     DEFAULT_ADVANCED_MODEL_OPTIONS,
+    HEAD_STRENGTH,
     advancedModelOptionsParams,
     modelFields,
     presetFaces,
@@ -178,6 +179,36 @@
         {t('reprojectHead')}
       </label>
       <p class="hint" id={`${id}-reproject-head`}>{t('reprojectHeadHint')}</p>
+      {#if options.headProject}
+        <div class="field">
+          <div class="slider-head">
+            <label class="label" for={`${id}-head-strength`}>{t('headStrength')}</label>
+            <input
+              id={`${id}-head-strength`}
+              class="exact"
+              type="number"
+              min={HEAD_STRENGTH.min}
+              max={HEAD_STRENGTH.max}
+              step={HEAD_STRENGTH.step}
+              bind:value={
+                () => options.headStrength,
+                (value) => (options.headStrength = value ?? HEAD_STRENGTH.default)
+              }
+              aria-describedby={`${id}-head-strength-hint`}
+            />
+          </div>
+          <input
+            type="range"
+            aria-label={t('sliderOf', { name: t('headStrength') })}
+            min={HEAD_STRENGTH.min}
+            max={HEAD_STRENGTH.max}
+            step={HEAD_STRENGTH.step}
+            bind:value={options.headStrength}
+            aria-describedby={`${id}-head-strength-hint`}
+          />
+          <p class="hint" id={`${id}-head-strength-hint`}>{t('headStrengthHint')}</p>
+        </div>
+      {/if}
     {/if}
     {#if hasAdvanced}
       <details class="fiche-card advanced">

@@ -42,7 +42,7 @@
 
   const afterModel = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
   const onHead = $derived(options.headProject && HEAD_TASKS.every((name) => system.offers(name)));
-  const steps = $derived(onHead ? headSteps(afterModel) : afterModel);
+  const steps = $derived(onHead ? headSteps(afterModel, options.headStrength) : afterModel);
   const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
 
   $effect(() => {

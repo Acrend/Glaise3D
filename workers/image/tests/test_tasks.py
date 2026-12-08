@@ -168,10 +168,11 @@ def test_head_draws_the_render_again_and_passes_the_bundle_on(worker, backend, t
 def test_the_head_is_drawn_again_from_its_render_at_the_set_strength():
     from glaise_image import flux3
 
-    # FLUX 3 INT8: 8 steps, shift 6.93. 0.96 keeps the last 6, from a level of 0.954.
+    # FLUX 3 INT8: 8 steps, shift 6.93. 0.985 keeps the last 7, from a level of 0.98.
     sigmas, level = flux3.start_schedule(8, 6.93, prompts.HEAD_STRENGTH)
-    assert len(sigmas) == 6 and sigmas[0] == pytest.approx(0.75)
-    assert level == pytest.approx(0.954, abs=1e-3) and level <= prompts.HEAD_STRENGTH
+    assert len(sigmas) == 7 and sigmas[0] == pytest.approx(0.875)
+    assert level == pytest.approx(0.980, abs=1e-3) and level <= prompts.HEAD_STRENGTH
+    assert len(flux3.start_schedule(8, 6.93, 0.96)[0]) == 6
     assert len(flux3.start_schedule(8, 6.93, 1.0)[0]) == 8  # 1: from noise, every step
     assert len(flux3.start_schedule(8, 6.93, 0.01)[0]) == 1  # always at least the last step
 

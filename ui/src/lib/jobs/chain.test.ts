@@ -86,6 +86,7 @@ describe('the projection onto the head only', () => {
       }
     ]);
     expect(JSON.stringify(headSteps())).not.toContain('rig.generate');
+    expect(headSteps([], 0.96)[0]?.then?.[0]?.params).toEqual({ strength: 0.96 });
     expect(planSummary(shapeStep(1024, 'all_round', headSteps(rig)))).toEqual({
       models: 1,
       rigs: 1,
