@@ -7,10 +7,11 @@
     animationDraftOf
   } from '../jobs/params';
   import { jobSummary } from '../labels';
-  import { stageLine, tabOf } from '../stage/line';
+  import { stageLine } from '../stage/line';
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { stageTab } from '../state/stage-tab.svelte';
   import AnimateCard from './AnimateCard.svelte';
   import ExportAgain from './ExportAgain.svelte';
   import Icon from './Icon.svelte';
@@ -28,7 +29,7 @@
   }: { close: () => void; generate: () => void; shapeBudgetBlocked: boolean } = $props();
 
   const job = $derived(jobs.selected);
-  const tab = $derived(job && tabOf(job));
+  const tab = $derived(job && stageTab.of(job));
   const line = $derived(job && stageLine(job, jobs.list));
   const image = $derived(line?.picture && imageOf(line.picture));
   const rig = $derived(line?.rig && rigOf(line.rig));
@@ -91,7 +92,6 @@
             <RepaintCard job={line.model} picture={image.path} />
           {/if}
           <div class="edit-actions"><ReviewAction job={line.model} model /></div>
-          <RigCard job={line.model} />
         {/key}
       {/if}
 

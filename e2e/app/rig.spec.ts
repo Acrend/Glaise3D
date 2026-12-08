@@ -49,7 +49,13 @@ test('a 3D model is rigged, then animated from a sentence', async ({ page }, tes
     timeout: 15_000,
   });
 
-  const edit = await showEdit(page);
+  // A model is rigged from the Rig and animation tab, not from the edits of the model.
+  let edit = await showEdit(page);
+  await expect(edit.getByRole('button', { name: 'Rig this model' })).toHaveCount(0);
+  await showSceneOnPhone(page);
+  await stage.getByRole('button', { name: 'Rig & animation' }).click();
+  await expect(stage.getByText('No skeleton for this version yet.')).toBeVisible();
+  edit = await showEdit(page);
   await expect(edit.getByRole('button', { name: 'Rig this model' })).toBeVisible();
   // Tries are counted with a − n + stepper over the allowed values.
   const tries = edit.getByLabel('Tries');

@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { EXPORT_TASK, REPAINT_TASK, REVIEW_TASKS } from '../jobs/params';
+  import { EXPORT_TASK, REPAINT_TASK, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { sources } from '../state/sources.svelte';
+  import { stageTab } from '../state/stage-tab.svelte';
+  import { system } from '../state/system.svelte';
   import CreationLine from './CreationLine.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
@@ -38,7 +40,7 @@
   } as const;
   const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig' } as const;
   const job = $derived(jobs.selected);
-  const tab = $derived(job ? tabOf(job) : 'image');
+  const tab = $derived(job ? stageTab.of(job) : 'image');
   const line = $derived(job && stageLine(job, jobs.list));
   const reviewing = $derived(!!job && REVIEW_TASKS.includes(job.task) && job.state === 'succeeded');
   const preview = $derived(
@@ -88,9 +90,20 @@
   const title = $derived(job && jobSummary(origin ?? line?.picture ?? job, jobs.list));
   const pending = $derived(job?.state === 'queued' || job?.state === 'running');
 
-  function selectTab(next: StageTab) {
+  $effect(() => stageTab.follow(job));
+
+  // The rig tab opens on a model without a rig only where a worker can rig it.
+  function tabTarget(next: StageTab) {
     const target = line?.jobForTab(next);
-    if (target) jobs.select(target.id);
+    if (next === 'rig' && target && tabOf(target) !== 'rig' && !system.offers(RIG_TASK)) return;
+    return target;
+  }
+
+  function selectTab(next: StageTab) {
+    const target = tabTarget(next);
+    if (!target) return;
+    jobs.select(target.id);
+    stageTab.open(next, target);
   }
 </script>
 
@@ -111,7 +124,7 @@
             class:on={tab === option}
             aria-pressed={tab === option}
             aria-label={t(labels[option])}
-            disabled={!line?.jobForTab(option)}
+            disabled={!tabTarget(option)}
             onclick={() => selectTab(option)}
           >
             <Icon name={option} />
