@@ -74,7 +74,7 @@ async function finish(id, timeoutMs, onRunning) {
 await waitFor("the workers", 120000, async () => {
   const { body } = await api("/api/v1/system");
   const reachable = body.workers.filter((w) => w.reachable && w.manifest);
-  return { done: reachable.length >= 3, value: body, note: `${reachable.length} of ${body.workers.length} workers reachable` };
+  return { done: body.workers.length > 0 && reachable.length === body.workers.length, value: body, note: `${reachable.length} of ${body.workers.length} workers reachable` };
 });
 const { body: system } = await api("/api/v1/system");
 const image = system.workers.find((w) => w.name === "image");
@@ -241,6 +241,7 @@ if (seventh.job.state !== "succeeded") {
   check(seventh.job.error?.code === "model_missing", `without an agreement the job does not download the model (${seventh.job.error?.code}: ${seventh.job.error?.message})`);
   if (process.env.SMOKE_UNIMATE_DOWNLOAD === "1") {
     const agreed = await post("/api/v1/jobs", { task: "animation.generate", params: { ...movement, rig: rig.path, download: true } });
+    check(agreed.response.ok, `clip job created with the agreement to download the model (HTTP ${agreed.response.status})`);
     seventh = await finish(agreed.body.id, 40 * 60000);
     line.push(seventh.job.id);
   } else {
