@@ -80,6 +80,35 @@ def test_what_the_picture_shows_squarely_takes_its_colour_and_what_is_hidden_doe
     assert weights[2:].tolist() == [0.0, 0.0, 0.0, 0.0]
 
 
+def test_a_strand_close_before_the_skin_hides_it():
+    # A model of size 1.4, and a thin plate (a strand of hair) 2 % of it before its middle: about
+    # 3 cm on a character. The skin behind must not take the strand's colour.
+    strand = square(0.3, depth=0.03, colour=(0.05, 0.05, 0.05))
+    surface = scene(square(1.4), strand)
+    picture = picture_of(surface, front().settings)
+    texels = texels_at([[0.0, 0.0, 0.0], [0.0, 0.0, 0.03], [0.5, 0.0, 0.0]], [0.0, 0.0, 1.0])
+    _, weights = project(surface, front(), picture, texels, SIZE)
+    assert float(weights[0]) == 0.0  # the skin behind the strand
+    assert float(weights[1]) > 0.95  # the strand itself
+    assert float(weights[2]) > 0.95  # the skin beside it
+
+
+def test_the_depth_jump_is_judged_on_the_size_of_the_part_drawn():
+    # A strand 0.03 before the skin: 2 % of a whole model of size 1.4, not a jump there; 11 % of a
+    # head drawn alone, of size 0.28, where its edge must not take the picture.
+    whole = scene(square(1.4), square(0.3, depth=0.03))
+    head = scene(square(0.28), square(0.06, depth=0.03))
+    whole_edge = texels_at([[0.148, 0.0, 0.03]], [0.0, 0.0, 1.0])
+    head_edge = texels_at([[0.0295, 0.0, 0.03]], [0.0, 0.0, 1.0])
+    _, on_whole = project(whole, front(), picture_of(whole, front().settings), whole_edge, SIZE)
+    zoomed = Fit(settings=start(0.0, 0.0) + torch.tensor([0, 0, 0, math.log(4.0), 0, 0]), iou=1.0)
+    _, on_head = project(head, zoomed, picture_of(head, zoomed.settings), head_edge, SIZE)
+    assert float(on_whole[0]) > 0.5
+    assert float(on_head[0]) == 0.0
+    assert reproject._extent(head) == pytest.approx(0.28)
+    assert reproject._extent(whole) == pytest.approx(1.4)
+
+
 def test_the_edge_of_the_picture_s_silhouette_gives_nothing():
     surface = scene(square(1.4))
     picture = picture_of(surface, front().settings)
