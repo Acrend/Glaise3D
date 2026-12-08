@@ -17,9 +17,9 @@ REPO = Repo(
     files=("model_index.json",),
 )
 
-# No prototype RAM or VRAM measurement. Estimate from VARIANTS' 14.2 GB transformer,
-# 17.5 GB encoder, the cached VAE, and the prototype's 5 GiB activation margin.
-# Under model offload the encoder is the largest component for all three versions.
+# No prototype RAM or VRAM measurement. Estimate from the 14.2 GB transformer, the 17.5 GB
+# encoder, the cached VAE, and the prototype's 5 GiB activation margin.
+# Under model offload the encoder is the largest component.
 BASE = Model(
     id="qwen-image-2.1-turbo",
     title="Qwen-Image 2.1 Turbo",

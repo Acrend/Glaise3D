@@ -10,7 +10,7 @@ each island would be smoothed on its own and the seam would open up.
 
 The file keeps exactly its structure: the mesh, the skeleton and the textures
 are left untouched, only the two weight accessors (JOINTS_0 and WEIGHTS_0) of
-every rigged primitive are rewritten in place.
+the rigged primitives of the first rigged mesh are rewritten in place.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def smooth_weights(
     top = np.where(values > 0, top, 0)
     new_joints, new_weights = top[inverse], values[inverse]
 
-    # In-place rewrite of the two weight accessors of every rigged primitive.
+    # In-place rewrite of the two weight accessors, in the rigged primitives of that mesh.
     with open(source, "rb") as handle:
         data = bytearray(handle.read())
     size = struct.unpack_from("<I", data, 12)[0]
