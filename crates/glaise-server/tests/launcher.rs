@@ -304,6 +304,9 @@ async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_
     let status = demo.ended().await;
     assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
     assert!(demo.log().contains("the standard input was closed"), "{}", demo.log());
+    // Each worker was stopped by its supervisor: the system ending them once the control plane
+    // is gone would not leave that line.
+    assert_eq!(demo.log().matches("worker stopped").count(), ROLES.len(), "{}", demo.log());
     let left: Vec<u32> = workers.into_iter().filter(|pid| processes::runs(*pid)).collect();
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }

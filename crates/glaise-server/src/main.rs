@@ -108,9 +108,7 @@ async fn main() -> anyhow::Result<()> {
 async fn stop_asked_for(watch_stdin: bool) {
     tokio::select! {
         () = stop_signal() => tracing::info!("shutting down"),
-        () = stdin_closed(), if watch_stdin => {
-            tracing::info!("the standard input was closed: shutting down");
-        }
+        () = stdin_closed(), if watch_stdin => {}
     }
 }
 
@@ -134,32 +132,84 @@ async fn stop_signal() {
     drop(interrupt.await);
 }
 
-/// Completes when the standard input is closed, or cannot be read any more. What is written
-/// to it meanwhile is ignored. Nothing is read before the first poll.
+/// Completes when the standard input is closed, or cannot be read any more, and says which in
+/// the log. What is written to it meanwhile is ignored. Nothing is read before the first poll.
 ///
 /// The reading is done on a thread of its own and not through tokio: a read of tokio's standard
 /// input that is still waiting keeps the runtime, and so the process, from ending.
 async fn stdin_closed() {
-    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
+    let (ended, wait) = tokio::sync::oneshot::channel::<std::io::Result<()>>();
     let reader = std::thread::Builder::new().name("glaise-stdin".into()).spawn(move || {
-        let mut stdin = std::io::stdin().lock();
-        let mut ignored = [0_u8; 256];
-        loop {
-            match stdin.read(&mut ignored) {
-                Ok(0) => break,
-                Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                // An input that cannot be read will never say that it closed.
-                Err(_) => break,
-            }
-        }
-        let _ = closed.send(());
+        let _ = ended.send(read_to_the_end(&mut std::io::stdin().lock()));
     });
-    match reader {
-        Ok(_) => drop(wait.await),
-        Err(error) => {
-            tracing::warn!(%error, "the standard input cannot be watched");
-            std::future::pending::<()>().await;
+    if let Err(error) = reader {
+        tracing::warn!(%error, "the standard input cannot be watched");
+        return std::future::pending().await;
+    }
+    match wait.await {
+        Ok(Err(error)) => {
+            // It will never say that it closed: the program at the other end cannot be heard.
+            tracing::warn!(%error, "the standard input cannot be read: shutting down");
         }
+        _ => tracing::info!("the standard input was closed: shutting down"),
+    }
+}
+
+/// Reads `input` until it ends, and forgets what it read.
+fn read_to_the_end(input: &mut impl Read) -> std::io::Result<()> {
+    let mut ignored = [0_u8; 256];
+    loop {
+        match input.read(&mut ignored) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            // A pipe that was given in non-blocking mode has nothing to read yet: that is not
+            // its end. Look again in a moment.
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::*;
+
+    /// An input that answers what the test lists, one answer per read, then ends.
+    struct Scripted(Vec<std::io::Result<usize>>);
+
+    impl Read for Scripted {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() { Ok(0) } else { self.0.remove(0) }
+        }
+    }
+
+    #[test]
+    fn an_input_is_read_to_its_end_whatever_is_written_to_it() {
+        let mut input = Scripted(vec![Ok(12), Ok(1)]);
+        assert!(read_to_the_end(&mut input).is_ok());
+        assert!(input.0.is_empty());
+    }
+
+    #[test]
+    fn a_read_that_would_block_or_was_interrupted_is_not_the_end() {
+        let mut input = Scripted(vec![
+            Err(Error::from(ErrorKind::WouldBlock)),
+            Err(Error::from(ErrorKind::Interrupted)),
+            Ok(3),
+        ]);
+        assert!(read_to_the_end(&mut input).is_ok());
+        assert!(input.0.is_empty(), "every answer was read before the end");
+    }
+
+    #[test]
+    fn an_input_that_cannot_be_read_is_an_error_and_not_an_end() {
+        let mut input = Scripted(vec![Err(Error::from(ErrorKind::BrokenPipe))]);
+        let error = read_to_the_end(&mut input).expect_err("an error");
+        assert_eq!(error.kind(), ErrorKind::BrokenPipe);
     }
 }
