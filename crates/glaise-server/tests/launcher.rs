@@ -34,6 +34,11 @@ struct Demo {
 
 impl Demo {
     fn start() -> Self {
+        Self::start_with(&[], Stdio::null())
+    }
+
+    /// A demo started with more options of `glaise serve`, and with that standard input.
+    fn start_with(options: &[&str], stdin: Stdio) -> Self {
         let mock = Path::new(GLAISE).with_file_name(format!("{MOCK_WORKER}{EXE_SUFFIX}"));
         assert!(
             mock.is_file(),
@@ -46,6 +51,7 @@ impl Demo {
         let log = std::fs::File::create(data_dir.path().join("glaise.log")).expect("a log file");
         let glaise = Command::new(GLAISE)
             .args(["serve", "--launch", "demo", "--poll-ms", "50"])
+            .args(options)
             .arg("--listen")
             .arg(address.to_string())
             .arg("--data-dir")
@@ -55,7 +61,8 @@ impl Demo {
             .env_remove("GLAISE_LAUNCH")
             .env_remove("GLAISE_ACCESS_TOKEN")
             .env_remove("GLAISE_UI_DIR")
-            .stdin(Stdio::null())
+            .env_remove("GLAISE_STOP_WHEN_STDIN_CLOSES")
+            .stdin(stdin)
             .stdout(log.try_clone().expect("a second handle on the log"))
             .stderr(log)
             .spawn()
@@ -264,7 +271,9 @@ async fn the_demo_launch_starts_its_workers_and_restarts_one_that_dies() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_control_plane_asked_to_stop_stops_its_workers_and_ends_well() {
-    let mut demo = Demo::start();
+    // Its standard input is watched too, and stays open: the wait on it must not keep a
+    // control plane stopped by a signal from ending.
+    let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
     let workers = demo.six_workers().await;
 
     processes::send(rustix::process::Signal::TERM, demo.pid());
@@ -280,6 +289,25 @@ async fn a_control_plane_asked_to_stop_stops_its_workers_and_ends_well() {
     // Stopped by their parent, they were collected by it too: not even a zombie is left.
     let left: Vec<u32> =
         workers.into_iter().filter(|pid| processes::state_and_parent(*pid).is_some()).collect();
+    assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
+}
+
+/// The clean stop every system has: the program that started the control plane closes the pipe
+/// it gave it as standard input. It is how the desktop application stops it.
+#[tokio::test]
+async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_well() {
+    let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
+    let workers = demo.six_workers().await;
+    assert!(demo.glaise.try_wait().expect("the state of glaise").is_none(), "still running");
+
+    drop(demo.glaise.stdin.take().expect("the pipe to glaise"));
+    let status = demo.ended().await;
+    assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
+    assert!(demo.log().contains("the standard input was closed"), "{}", demo.log());
+    // Each worker was stopped by its supervisor: the system ending them once the control plane
+    // is gone would not leave that line.
+    assert_eq!(demo.log().matches("worker stopped").count(), ROLES.len(), "{}", demo.log());
+    let left: Vec<u32> = workers.into_iter().filter(|pid| processes::runs(*pid)).collect();
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }
 

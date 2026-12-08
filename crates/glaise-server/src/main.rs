@@ -1,6 +1,7 @@
 //! `glaise`: the command line of the control plane.
 
 use std::ffi::OsString;
+use std::io::Read;
 
 use clap::{Args, Parser, Subcommand};
 use glaise_server::app::{self, App};
@@ -41,6 +42,14 @@ struct ServeArgs {
     config: ServeConfig,
     #[command(flatten)]
     launch: LaunchConfig,
+
+    /// Stop, as on Ctrl-C, when the standard input is closed. For a program that starts glaise
+    /// and keeps the other end of a pipe, as the desktop application does: closing the pipe
+    /// asks for a clean stop on every system (Windows has no SIGTERM), and the pipe closes by
+    /// itself when that program dies. Not for a terminal, a container or a service: there the
+    /// standard input is often closed from the start.
+    #[arg(long, env = "GLAISE_STOP_WHEN_STDIN_CLOSES")]
+    stop_when_stdin_closes: bool,
 }
 
 #[tokio::main]
@@ -53,7 +62,8 @@ async fn main() -> anyhow::Result<()> {
         // Returns only when the worker could not be run.
         Command::RunWorker { parent, command } => Err(launcher::run_worker(parent, &command)),
         Command::Serve(args) => {
-            let ServeArgs { mut config, launch: LaunchConfig { launch } } = *args;
+            let ServeArgs { mut config, launch: LaunchConfig { launch }, stop_when_stdin_closes } =
+                *args;
             // Colours only when a person is watching: container logs stay plain text.
             let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
             tracing_subscriber::fmt()
@@ -83,7 +93,7 @@ async fn main() -> anyhow::Result<()> {
                 launcher.stop().await;
             });
             let shutdown = async move {
-                shutdown_signal().await;
+                stop_asked_for(stop_when_stdin_closes).await;
                 let _ = ask_stop.send(());
             };
             let served = app::serve(app, listener, shutdown).await;
@@ -93,8 +103,17 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// Completes when the control plane is asked to stop: by a signal, or by its standard input
+/// closing when `watch_stdin` says to watch it.
+async fn stop_asked_for(watch_stdin: bool) {
+    tokio::select! {
+        () = stop_signal() => tracing::info!("shutting down"),
+        () = stdin_closed(), if watch_stdin => {}
+    }
+}
+
 /// Completes on Ctrl-C or, in a container, on the SIGTERM that `docker stop` sends.
-async fn shutdown_signal() {
+async fn stop_signal() {
     let interrupt = tokio::signal::ctrl_c();
     #[cfg(unix)]
     {
@@ -111,5 +130,86 @@ async fn shutdown_signal() {
     }
     #[cfg(not(unix))]
     drop(interrupt.await);
-    tracing::info!("shutting down");
+}
+
+/// Completes when the standard input is closed, or cannot be read any more, and says which in
+/// the log. What is written to it meanwhile is ignored. Nothing is read before the first poll.
+///
+/// The reading is done on a thread of its own and not through tokio: a read of tokio's standard
+/// input that is still waiting keeps the runtime, and so the process, from ending.
+async fn stdin_closed() {
+    let (ended, wait) = tokio::sync::oneshot::channel::<std::io::Result<()>>();
+    let reader = std::thread::Builder::new().name("glaise-stdin".into()).spawn(move || {
+        let _ = ended.send(read_to_the_end(&mut std::io::stdin().lock()));
+    });
+    if let Err(error) = reader {
+        tracing::warn!(%error, "the standard input cannot be watched");
+        return std::future::pending().await;
+    }
+    match wait.await {
+        Ok(Err(error)) => {
+            // It will never say that it closed: the program at the other end cannot be heard.
+            tracing::warn!(%error, "the standard input cannot be read: shutting down");
+        }
+        _ => tracing::info!("the standard input was closed: shutting down"),
+    }
+}
+
+/// Reads `input` until it ends, and forgets what it read.
+fn read_to_the_end(input: &mut impl Read) -> std::io::Result<()> {
+    let mut ignored = [0_u8; 256];
+    loop {
+        match input.read(&mut ignored) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            // A pipe that was given in non-blocking mode has nothing to read yet: that is not
+            // its end. Look again in a moment.
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::*;
+
+    /// An input that answers what the test lists, one answer per read, then ends.
+    struct Scripted(Vec<std::io::Result<usize>>);
+
+    impl Read for Scripted {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() { Ok(0) } else { self.0.remove(0) }
+        }
+    }
+
+    #[test]
+    fn an_input_is_read_to_its_end_whatever_is_written_to_it() {
+        let mut input = Scripted(vec![Ok(12), Ok(1)]);
+        assert!(read_to_the_end(&mut input).is_ok());
+        assert!(input.0.is_empty());
+    }
+
+    #[test]
+    fn a_read_that_would_block_or_was_interrupted_is_not_the_end() {
+        let mut input = Scripted(vec![
+            Err(Error::from(ErrorKind::WouldBlock)),
+            Err(Error::from(ErrorKind::Interrupted)),
+            Ok(3),
+        ]);
+        assert!(read_to_the_end(&mut input).is_ok());
+        assert!(input.0.is_empty(), "every answer was read before the end");
+    }
+
+    #[test]
+    fn an_input_that_cannot_be_read_is_an_error_and_not_an_end() {
+        let mut input = Scripted(vec![Err(Error::from(ErrorKind::BrokenPipe))]);
+        let error = read_to_the_end(&mut input).expect_err("an error");
+        assert_eq!(error.kind(), ErrorKind::BrokenPipe);
+    }
 }

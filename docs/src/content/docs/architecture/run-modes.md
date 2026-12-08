@@ -176,6 +176,11 @@ A worker the control plane started is its own to look after:
   while the server lets its requests end, then killed if it has not stopped within five seconds;
   the control plane ends when none is left. Windows has no signal that asks a process to stop:
   a worker is ended at once there.
+- **Stopped by closing a pipe, too.** With `--stop-when-stdin-closes`, the control plane stops
+  in the same order when its standard input is closed. A program that started it and kept the
+  other end of a pipe, as the desktop application will, asks for a clean stop that way on every
+  system, and the pipe closes by itself if that program dies. The option is not for a terminal,
+  a container or a service, whose standard input is often closed from the start.
 - **Never left behind.** A worker ends with a control plane that died without having stopped it
   (killed, crashed): on Linux the kernel kills it, on Windows the workers are in a job object
   that the system closes with the control plane. macOS has no such tie.
