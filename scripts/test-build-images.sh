@@ -83,6 +83,17 @@ check "builds as if the machine had 8 GB" '[ "$(builds)" -eq 3 ] && called "buil
 run not-a-number 128000 28 eight
 check "refuses a memory that is not a number" '[ "$status" -eq 2 ] && [ "$(builds)" -eq 0 ]'
 
+# `--shape-jobs` prints the number alone and builds nothing (`task build:nvdiffrast-wheel`).
+name=shape-jobs
+export STATE="$work/$name"
+mkdir "$STATE"
+: > "$STATE/calls"
+status=0
+PATH="$work/bin:$PATH" MEM=$((128000 * 1048576)) CPUS=28 GLAISE_BUILD_MEMORY="" \
+  sh "$here/build-images.sh" --shape-jobs > "$STATE/out" 2>&1 || status=$?
+check "prints the files compiled at once, alone" '[ "$status" -eq 0 ] && [ "$(cat "$STATE/out")" = 7 ]'
+check "builds nothing" '[ "$(builds)" -eq 0 ]'
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) of build-images.sh failed"
   exit 1

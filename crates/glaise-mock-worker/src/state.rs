@@ -523,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn rasterisers_have_licences_and_no_managed_files() {
+    fn rasterisers_have_licences_and_only_nvdiffrast_is_downloaded() {
         let dir = tempfile::tempdir().unwrap();
         let shared = Shared::new(&Config {
             profile: ProfileKind::Shape,
@@ -539,7 +539,6 @@ mod tests {
             assert_eq!(model.role.as_deref(), Some("rasteriser"));
             assert_eq!(model.licence.name, licence);
             assert_eq!(model.licence.commercial_use, commercial_use);
-            assert!(model.download_mb.is_none());
             assert!(
                 shared
                     .manifest()
@@ -547,14 +546,57 @@ mod tests {
                     .iter()
                     .all(|task| !task.models.iter().any(|model| model == id))
             );
-            assert!(shared.status().files.iter().all(|files| files.model != id));
-            assert!(
-                shared
-                    .start_fetch(FetchRequest { job_id: "download".into(), model: Some(id.into()) })
-                    .is_err()
-            );
-            assert!(shared.delete_files(DeleteFilesRequest { model: Some(id.into()) }).is_err());
         }
+        // The worker's own is code: nothing to download or delete.
+        assert!(shared.profile.model(Some("glaise")).unwrap().download_mb.is_none());
+        assert!(shared.status().files.iter().all(|files| files.model != "glaise"));
+        let fetch = |id: &str| FetchRequest { job_id: "download".into(), model: Some(id.into()) };
+        assert!(shared.start_fetch(fetch("glaise")).is_err());
+        assert!(shared.delete_files(DeleteFilesRequest { model: Some("glaise".into()) }).is_err());
+        // nvdiffrast is a download that waits for the user's agreement (ADR 0057).
+        assert_eq!(shared.profile.model(Some("nvdiffrast")).unwrap().download_mb, Some(17));
+        let files = |status: WorkerStatus| {
+            status.files.into_iter().find(|files| files.model == "nvdiffrast").unwrap().state
+        };
+        assert_eq!(files(shared.status()), FilesState::Missing);
+    }
+
+    #[tokio::test]
+    async fn nvdiffrast_is_refused_until_it_is_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("inputs")).unwrap();
+        std::fs::write(dir.path().join("inputs/picture.png"), b"png").unwrap();
+        let shared = Shared::new(&Config {
+            profile: ProfileKind::Shape,
+            data_dir: dir.path().to_path_buf(),
+            speed: 0.01,
+            vram_total_mb: DEFAULT_VRAM_MB,
+        });
+        let generate = |job_id: &str| RunRequest {
+            job_id: job_id.into(),
+            task: "shape.generate".into(),
+            model: None,
+            params: json!({"image": "inputs/picture.png", "rasteriser": "nvdiffrast"}),
+            output_dir: format!("jobs/{job_id}"),
+        };
+
+        shared.start_run(generate("refused")).unwrap();
+        let job = wait_until_idle(&shared).await.job.unwrap();
+        assert_eq!(job.state, WorkerJobState::Failed);
+        assert_eq!(job.error.unwrap().code, ErrorCode::ModelMissing);
+
+        shared
+            .start_fetch(FetchRequest {
+                job_id: "download".into(),
+                model: Some("nvdiffrast".into()),
+            })
+            .unwrap();
+        wait_until_idle(&shared).await;
+        assert!(files::complete(dir.path(), "nvdiffrast"));
+        shared.start_run(generate("drawn")).unwrap();
+        let job = wait_until_idle(&shared).await.job.unwrap();
+        assert_eq!(job.state, WorkerJobState::Succeeded);
+        assert_eq!(job.result.unwrap().metadata["rasteriser"], "nvdiffrast");
     }
 
     #[tokio::test]

@@ -19,6 +19,13 @@ describe('consentBeforeDownload', () => {
     expect(consentBeforeDownload(model('ultratex', 'repaint'), new Set(['ultratex']))).toBe(true);
   });
 
+  it('always asks for a rasteriser: it is fetched from the Models window only', () => {
+    expect(consentBeforeDownload(model('nvdiffrast', 'rasteriser'), undefined)).toBe(true);
+    expect(consentBeforeDownload(model('nvdiffrast', 'rasteriser'), new Set(['glaise']))).toBe(
+      true
+    );
+  });
+
   it('asks for a model that is one choice among several of its role', () => {
     const choices = new Set(['a', 'b']);
     expect(consentBeforeDownload(model('a', 'cutout'), choices)).toBe(true);

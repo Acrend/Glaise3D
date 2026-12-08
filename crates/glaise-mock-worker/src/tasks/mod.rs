@@ -128,6 +128,8 @@ impl TaskParams {
         match self {
             Self::Animation(p) => p.refusal(data_dir),
             Self::Repaint(p) => p.refusal(data_dir),
+            Self::Shape(p) => p.refusal(data_dir),
+            Self::ShapeExport(p) => p.refusal(data_dir),
             _ => None,
         }
     }

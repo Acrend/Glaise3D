@@ -161,6 +161,10 @@ choix : les couleurs seules, en une vingtaine de secondes de peinture, et ses r�
 servir à un usage commercial ([ADR
 0054](../../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
+nvdiffrast arrive de la même façon dans les images publiées : son wheel, compilé une fois pour le
+worker 3D, se télécharge depuis la fenêtre Modèles quand l'utilisateur accepte sa licence, et les
+images restent sans lui ([ADR 0057](../../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)).
+
 | Version | Résultat | Terminé quand |
 | --- | --- | --- |
 | **0.0.1** | Fondations : site de documentation, fiches de décision, rapport des origines, CI/CD, releases déclenchées par un tag | Le site est en ligne et un tag poussé par le propriétaire publie une release |

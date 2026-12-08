@@ -23,8 +23,10 @@ report `requested_face_count`, the achieved `face_count`, the applied `yaw_degre
 settings used, what the cleaning removed (`hidden_face_count`) and left (`open_edge_count`), and
 what the projection of the source picture did (`reprojection`).
 
-`rasteriser` chooses what draws the textures and the views: the worker's own, or nvdiffrast in
-a worker that was built with it (ADR 0039). The result reports the one used.
+`rasteriser` chooses what draws the textures and the views: the worker's own, or nvdiffrast,
+compiled into the image (ADR 0039) or downloaded from the Models window (ADR 0057). A job that
+asks for nvdiffrast before it is there fails at once with `model_missing`. The result reports
+the one used.
 
 The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
 beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 import gc
 import logging
+import math
 import secrets
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -55,6 +58,7 @@ from glaise_worker import (
     Job,
     Licence,
     Model,
+    ModelMissing,
     Need,
     Result,
     Worker,
@@ -62,7 +66,7 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import glb, head, mvadapter, picture, pixal, rasterise, ultratex, weights
+from . import glb, head, mvadapter, nvdiff, picture, pixal, rasterise, ultratex, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb, simplified
@@ -83,8 +87,9 @@ INT8_ID = f"{MODEL_ID}-int8"
 INT8_REMESH_GRID_LIMIT = 384
 SHAPE_MODELS = (MODEL_ID, INT8_ID, pixal.PIXAL_ID)
 # What draws the textures and the views of an export (ADR 0039). They are declared like models
-# so that each comes with its licence, but there is nothing to download or to load: the worker's
-# own is this code, and nvdiffrast is in the image or is not.
+# so that each comes with its licence. There is nothing to load: the worker's own is this code.
+# nvdiffrast is downloaded like a model's files, from the Models window once the user accepts its
+# licence (ADR 0057), unless it was compiled into the image.
 RASTERISERS = {
     rasterise.OWN: Model(
         id=rasterise.OWN,
@@ -110,16 +115,17 @@ RASTERISERS = {
         vram_mb=0,
         ram_mb=0,
         parked_ram_mb=0,
+        download_mb=None if nvdiff.WHEEL.size is None else math.ceil(nvdiff.WHEEL.size / 1024**2),
+        archives=() if nvdiff.BUILT_IN else (nvdiff.WHEEL,),
     ),
 }
-# Only what this image holds is offered: the schema of the tasks lists the same values, so a
-# worker built without nvdiffrast refuses it like any unknown value.
-INSTALLED_RASTERISERS = rasterise.installed()
-RasteriserId = Literal[INSTALLED_RASTERISERS]  # type: ignore[valid-type]
+# Both are always offered: nvdiffrast can arrive while the worker runs, and the schema of the
+# tasks is written once, at start. A job that asks for it before then fails with `model_missing`.
+RasteriserId = Literal[rasterise.OFFERED]  # type: ignore[valid-type]
 RASTERISER = {
     "description": "What draws the textures and the views of the export. `glaise` is the "
-    "worker's own rasteriser; `nvdiffrast` exists only in a worker built with it, and forbids "
-    "commercial use of the result."
+    "worker's own rasteriser; `nvdiffrast` must first be downloaded from the Models window, "
+    "and forbids commercial use of the result."
 }
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
@@ -471,7 +477,7 @@ class ShapeWorker(Worker):
         ULTRATEX,
         MV_ADAPTER,
         HEAD,
-        *(RASTERISERS[name] for name in INSTALLED_RASTERISERS),
+        *RASTERISERS.values(),
     ]
 
     def __init__(
@@ -571,6 +577,7 @@ class ShapeWorker(Worker):
     def generate(self, params: GenerateParams, job: Job) -> Result:
         seed = params.seed if params.seed is not None else secrets.randbits(32)
         source = job.input_file(params.image, "image")
+        require_rasteriser(params.rasteriser)
 
         job.progress("preparing", "Cutting out the subject", fraction=PREPARING[0])
         image = picture.open_picture(source)
@@ -637,6 +644,7 @@ class ShapeWorker(Worker):
     @task("shape.export", title="Export a 3D model again", models=SHAPE_MODELS)
     def export(self, params: ExportParams, job: Job) -> Result:
         source = job.input_file(params.latent, "latent")
+        require_rasteriser(params.rasteriser)
         kept = _cut_out_beside(source)
         cut_out = kept if params.reproject else None
         try:
@@ -868,6 +876,15 @@ class ShapeWorker(Worker):
             job.artefact("views", views_path, "image/png"),
         ]
         return files, exported.facts
+
+
+def require_rasteriser(name: str) -> None:
+    """Refuse, before any long work, a rasteriser that is not on this machine yet."""
+    if name not in rasterise.installed():
+        raise ModelMissing(
+            "Download nvdiffrast in the Models window after accepting its licence (research and "
+            "evaluation only), or choose the Glaise3D rasteriser."
+        )
 
 
 def geometry_sampling(steps: int | None, guidance: float | None) -> dict[str, Any]:

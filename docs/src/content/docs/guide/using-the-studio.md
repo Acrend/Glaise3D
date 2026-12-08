@@ -105,9 +105,10 @@ alone, full-length and from the front, then from the back and in profile.
 - **Model** and **Background removal**: which model makes the shape (TRELLIS.2 or Pixal3D) and which
   one cuts the subject out of the picture (BiRefNet or RMBG-2.0). A model whose files are missing is
   marked "Not downloaded". Each choice shows its licence.
-- **Rasteriser**, only in a 3D worker built with nvdiffrast ([Installing](installing.md)): what
-  draws the textures, the worker's own or nvdiffrast. nvdiffrast is for research and evaluation
-  only: a model exported with it is marked as not for commercial use.
+- **Rasteriser**: what draws the textures, the worker's own or nvdiffrast. nvdiffrast is for
+  research and evaluation only: it is downloaded from the Models window once you accept its
+  licence ([Installing](installing.md)), and a model exported with it is marked as not for
+  commercial use.
 - **Number of faces**: one button per level (Rig, Game, All-round, High, Very high, Maximum), or
   **Exact number of faces**, up to 4,000,000. Above the 500,000 of the All-round setting the mesh
   keeps more of the real relief (useful for printing, sculpting or close views), the file grows

@@ -27,6 +27,9 @@
 #                          DINOv3, which TRELLIS.2 reads pictures with, FLUX 3 Klein and
 #                          RMBG-2.0 (the documentation says how). It can also be entered in
 #                          the Models window.
+#   GLAISE_NVDIFFRAST_URL, GLAISE_NVDIFFRAST_SHA256
+#                          optional: the nvdiffrast wheel the 3D worker downloads, in place of the
+#                          published one (a copy, or one built with `task build:nvdiffrast-wheel`)
 #   GLAISE_VRAM_BUDGET_MB  optional VRAM budget in MiB
 #   GLAISE_RAM_BUDGET_MB   optional RAM budget in MiB (set both or leave both unset for detection)
 x-real-worker: &real-worker
@@ -82,6 +85,10 @@ services:
       GLAISE_DATA_DIR: /data
       # Passed through when set on the host; nothing otherwise.
       HF_TOKEN:
+      # Another nvdiffrast wheel than the published one, with its SHA-256: an address, or a path
+      # inside the container (ADR 0057). Passed through when set on the host.
+      GLAISE_NVDIFFRAST_URL:
+      GLAISE_NVDIFFRAST_SHA256:
 
   judge:
     <<: *real-worker

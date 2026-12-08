@@ -126,20 +126,27 @@ constructions suivantes réutilisent le cache de Docker.
 
 ### nvdiffrast, pour la recherche et l'évaluation
 
-Le worker 3D dessine ses textures avec son propre rasteriseur. Un worker construit depuis les
-sources peut aussi recevoir nvdiffrast, celui de NVIDIA, avec lequel TRELLIS.2 a été écrit :
+Le worker 3D dessine ses textures avec son propre rasteriseur. Il peut aussi les dessiner avec
+nvdiffrast, celui de NVIDIA, avec lequel TRELLIS.2 a été écrit. **Sa licence n'autorise que la
+recherche et l'évaluation** : les images publiées ne le contiennent donc jamais. La fenêtre
+Modèles le présente sous **Rasteriseur**, avec sa licence, et le télécharge (17 Mio) une fois
+cette licence acceptée. Il sert aussitôt, sans rien redémarrer. Un modèle exporté avec
+nvdiffrast, comme tout ce qui en est tiré, est marqué interdit à l'usage commercial. Les raisons
+sont dans l'[ADR 0039](../../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)
+et l'[ADR 0057](../../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md) (pages en anglais).
+
+Un worker construit depuis les sources peut plutôt le recevoir compilé, en quelques minutes de
+construction de plus ; le construire, c'est accepter la licence pour cet ordinateur, et il n'y a
+alors rien à télécharger :
 
 ```sh
 GLAISE_NVDIFFRAST=1 task up:gpu
 ```
 
-La construction le compile alors, en quelques minutes de plus. **Sa licence n'autorise que la
-recherche et l'évaluation.** Le construire, c'est accepter cette licence pour cet ordinateur ; les
-images publiées ne le contiennent jamais. Le formulaire du modèle 3D propose alors un choix
-**Rasteriseur**, et un modèle exporté avec nvdiffrast, comme tout ce qui en est tiré, est marqué
-interdit à l'usage commercial. Les raisons sont dans
-l'[ADR 0039](../../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) (page en
-anglais).
+Sur une machine sans internet, ou pour utiliser une copie du wheel, placez le fichier dans le
+dossier des modèles et donnez son chemin dans le conteneur et son SHA-256 avec
+`GLAISE_NVDIFFRAST_URL` et `GLAISE_NVDIFFRAST_SHA256` ; `task build:nvdiffrast-wheel` construit
+le wheel depuis les sources.
 
 Si un worker ne démarre pas parce que le GPU n'est pas accessible à Docker, voyez le
 [dépannage](troubleshooting.md).

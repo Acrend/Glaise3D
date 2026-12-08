@@ -110,10 +110,10 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Modèle** et **Détourage** : quel modèle fait la forme (TRELLIS.2 ou Pixal3D) et lequel détoure
   le sujet de l'image (BiRefNet ou RMBG-2.0). Un modèle dont les fichiers manquent est marqué
   « À télécharger ». Chaque choix montre sa licence.
-- **Rasteriseur**, seulement dans un worker 3D construit avec nvdiffrast
-  ([Installation](installing.md)) : ce qui dessine les textures, le rasteriseur du worker ou
-  nvdiffrast. nvdiffrast est réservé à la recherche et à l'évaluation : un modèle exporté avec lui
-  est marqué interdit à l'usage commercial.
+- **Rasteriseur** : ce qui dessine les textures, le rasteriseur du worker ou nvdiffrast.
+  nvdiffrast est réservé à la recherche et à l'évaluation : il se télécharge depuis la fenêtre
+  Modèles une fois sa licence acceptée ([Installation](installing.md)), et un modèle exporté avec
+  lui est marqué interdit à l'usage commercial.
 - **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
   **Nombre exact de faces**, jusqu'à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
   maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues

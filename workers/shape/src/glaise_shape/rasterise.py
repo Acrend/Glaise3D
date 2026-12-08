@@ -12,9 +12,9 @@ Conventions: `uv` is in [0, 1]; texel (row, column) has its centre at
 u = (column + 0.5) / size, v = (row + 0.5) / size. Row 0 is v = 0, which is also where glTF puts
 the first row of an image, so no flip is needed anywhere.
 
-A shape worker built with nvdiffrast (ADR 0039) can hand the three drawings to it for one job:
-`drawing_with` chooses, and everything that draws goes through this module, so nothing else
-knows which rasteriser answered.
+A shape worker that has nvdiffrast, compiled in (ADR 0039) or downloaded (ADR 0057), can hand
+the three drawings to it for one job: `drawing_with` chooses, and everything that draws goes
+through this module, so nothing else knows which rasteriser answered.
 """
 
 from __future__ import annotations
@@ -26,9 +26,11 @@ from typing import Any
 
 from . import nvdiff
 
-# The rasterisers a job may ask for. The worker's own is always there.
+# The rasterisers a job may ask for. The worker's own is always there; nvdiffrast once it is
+# compiled in or downloaded, which can happen while the worker runs.
 OWN = "glaise"
 NVDIFFRAST = "nvdiffrast"
+OFFERED = (OWN, NVDIFFRAST)
 
 _engine: ContextVar[str] = ContextVar("rasteriser", default=OWN)
 
@@ -38,7 +40,7 @@ class NotInstalled(Exception):
 
 
 def installed() -> tuple[str, ...]:
-    """The rasterisers this image can draw with, the default first."""
+    """The rasterisers this worker can draw with now, the default first."""
     return (OWN, NVDIFFRAST) if nvdiff.installed() else (OWN,)
 
 
@@ -51,7 +53,7 @@ def engine() -> str:
 def drawing_with(name: str) -> Iterator[None]:
     """Draw with the rasteriser `name` inside the block, then with the one before it."""
     if name not in installed():
-        raise NotInstalled(f"The rasteriser {name!r} is not installed in this worker.")
+        raise NotInstalled(f"The rasteriser {name!r} is not on this machine.")
     token = _engine.set(name)
     try:
         yield

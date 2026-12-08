@@ -9,13 +9,21 @@ these tests check is the translation.
 
 from __future__ import annotations
 
+import hashlib
+import importlib.metadata
+import io
 import sys
 import types
+import zipfile
+from pathlib import Path
 
 import pytest
+import tomllib
 import torch
+from conftest import make_job
 
 from glaise_shape import nvdiff, rasterise
+from glaise_worker import Archive, archives
 
 
 class StandIn(types.ModuleType):
@@ -119,3 +127,85 @@ def test_an_engine_that_is_not_installed_is_refused(monkeypatch):
     monkeypatch.setattr(nvdiff, "installed", lambda: False)
     with pytest.raises(rasterise.NotInstalled), rasterise.drawing_with(rasterise.NVDIFFRAST):
         pass
+
+
+# ─── The downloaded wheel (ADR 0057) ────────────────────────────────────────────────────────────
+
+
+def wheel_file(tmp_path: Path) -> Archive:
+    """A wheel shaped like nvdiffrast's, with no compiled code, as an archive at a local path."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as wheel:
+        wheel.writestr("nvdiffrast/__init__.py", "FROM_THE_DOWNLOAD = True\n")
+        wheel.writestr(
+            "nvdiffrast-0.4.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: nvdiffrast\nVersion: 0.4.0\n",
+        )
+        wheel.writestr("nvdiffrast-0.4.0.dist-info/licenses/LICENSE.txt", "The licence")
+    path = tmp_path / "nvdiffrast.whl"
+    path.write_bytes(buffer.getvalue())
+    return Archive("nvdiffrast", str(path), hashlib.sha256(buffer.getvalue()).hexdigest())
+
+
+def test_a_downloaded_wheel_is_put_on_the_path_and_imported_from_its_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "models" / "huggingface"))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(nvdiff, "BUILT_IN", False)
+    archive = wheel_file(tmp_path)
+    monkeypatch.setattr(nvdiff, "WHEEL", archive)
+    assert not nvdiff.installed()
+    assert rasterise.installed() == (rasterise.OWN,)
+
+    job, _ = make_job(tmp_path)
+    (folder,) = archives.ensure(job, [archive])
+    try:
+        # Offered as soon as it is there: the worker does not start again.
+        assert rasterise.installed() == (rasterise.OWN, rasterise.NVDIFFRAST)
+        assert nvdiff.installed()
+        assert sys.path.count(str(folder)) == 1
+        import nvdiffrast
+
+        assert nvdiffrast.FROM_THE_DOWNLOAD
+        assert Path(nvdiffrast.__file__).is_relative_to(folder)
+        assert importlib.metadata.version("nvdiffrast") == "0.4.0"  # its own __init__ asks this
+
+        archives.delete([archive])
+        assert not nvdiff.installed()
+        with pytest.raises(rasterise.NotInstalled), rasterise.drawing_with(rasterise.NVDIFFRAST):
+            pass
+    finally:
+        sys.modules.pop("nvdiffrast", None)
+
+
+def test_the_published_wheel_is_the_default_and_another_one_comes_with_its_sha256():
+    url, sha256 = nvdiff.URL_VARIABLE, nvdiff.SHA256_VARIABLE
+    assert nvdiff.wheel_from({}) is nvdiff.PUBLISHED
+    given = nvdiff.wheel_from({url: " /models/nvdiffrast.whl ", sha256: "AB" * 32})
+    assert given == Archive("nvdiffrast", "/models/nvdiffrast.whl", "ab" * 32)
+    for environ in (
+        {url: "/models/nvdiffrast.whl"},
+        {sha256: "ab" * 32},
+        {url: "/models/nvdiffrast.whl", sha256: "ab" * 31},
+        {url: "/models/nvdiffrast.whl", sha256: "zz" * 32},
+    ):
+        with pytest.raises(ValueError, match="go together"):
+            nvdiff.wheel_from(environ)
+
+
+def test_the_published_wheel_was_built_for_the_pytorch_of_the_lock_file():
+    # The wheel's compiled code links against one PyTorch. When workers/shape/uv.lock moves it,
+    # build the wheel again (`task build:nvdiffrast-wheel`), publish it and pin it in nvdiff.py:
+    # docs/src/content/docs/contributing/releases.md says how.
+    lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
+    image_torch = {
+        package["version"]
+        for package in lock["package"]
+        if package["name"] == "torch"
+        and package["source"].get("registry") == "https://download.pytorch.org/whl/cu128"
+    }
+    assert image_torch == {nvdiff.BUILT_FOR_TORCH}
+    torch_version, cuda = nvdiff.BUILT_FOR_TORCH.split("+")
+    assert f"nvdiffrast-0.4.0-torch{torch_version}-{cuda}" == nvdiff.RELEASE
+    assert f"/download/{nvdiff.RELEASE}/" in nvdiff.PUBLISHED.url
+    assert nvdiff.PUBLISHED.url.endswith("-cp312-cp312-linux_x86_64.whl")
+    assert len(nvdiff.PUBLISHED.sha256) == 64 and nvdiff.PUBLISHED.size

@@ -9,7 +9,7 @@ use std::f32::consts::TAU;
 use std::io;
 use std::path::Path;
 
-use glaise_protocol::common::Artefact;
+use glaise_protocol::common::{Artefact, ErrorCode, ErrorInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -98,7 +98,19 @@ fn rasteriser_schema() -> Value {
         "type": "string",
         "enum": RASTERISERS,
         "default": GLAISE_RASTERISER,
-        "description": "What draws the textures and the views of the export. `glaise` is the worker's own rasteriser; `nvdiffrast` exists only in a worker built with it, and forbids commercial use of the result."
+        "description": "What draws the textures and the views of the export. `glaise` is the worker's own rasteriser; `nvdiffrast` must first be downloaded from the Models window, and forbids commercial use of the result."
+    })
+}
+
+/// As in the real worker (ADR 0057): a job that asks for nvdiffrast before it is downloaded
+/// fails at once with `model_missing`.
+pub(crate) fn rasteriser_refusal(data_dir: &Path, rasteriser: &str) -> Option<ErrorInfo> {
+    (rasteriser == NVDIFFRAST && !crate::files::complete(data_dir, NVDIFFRAST)).then(|| {
+        ErrorInfo::new(
+            ErrorCode::ModelMissing,
+            "Download nvdiffrast in the Models window after accepting its licence (research and \
+             evaluation only), or choose the Glaise3D rasteriser.",
+        )
     })
 }
 
@@ -257,6 +269,10 @@ impl Params {
         Ok(params)
     }
 
+    pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
+        rasteriser_refusal(data_dir, &self.rasteriser)
+    }
+
     pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         let seed = self.seed.unwrap_or_else(|| default_seed(&self.image));
         let (model, views, mut metadata) = write_vase(seed, dir, output_dir)?;
@@ -393,6 +409,10 @@ impl ExportParams {
             return Err(format!("`latent`: no file `{}` in the data directory", params.latent));
         }
         Ok(params)
+    }
+
+    pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
+        rasteriser_refusal(data_dir, &self.rasteriser)
     }
 
     pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {

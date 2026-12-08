@@ -7,7 +7,6 @@ import os
 import subprocess
 import sys
 import threading
-from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,7 +15,7 @@ from conftest import make_job
 from PIL import Image
 
 import glaise_shape.worker as worker_module
-from glaise_shape import mvadapter, rasterise, ultratex
+from glaise_shape import mvadapter, nvdiff, rasterise, ultratex
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
 from glaise_shape.repaint_job import MV_ADAPTER, Options, Repainted
@@ -33,7 +32,7 @@ from glaise_shape.worker import (
     SamplingProgress,
     geometry_sampling,
 )
-from glaise_worker import Cancelled, InvalidParams
+from glaise_worker import Cancelled, InvalidParams, ModelMissing
 from glaise_worker.params import json_schema, parse
 
 
@@ -97,6 +96,7 @@ def test_both_tasks_offer_the_engines(worker):
         "mv-adapter",
         "glaise-head",
         "glaise",
+        "nvdiffrast",
     ]
 
 
@@ -487,14 +487,44 @@ def test_generate_passes_the_cleaning_settings_on(worker, tmp_path, fake_export)
 
 
 @pytest.mark.parametrize("params, source", [(GenerateParams, "image"), (ExportParams, "latent")])
-def test_a_worker_without_nvdiffrast_offers_its_own_rasteriser_only(params, source, worker):
+def test_both_rasterisers_are_offered_and_nvdiffrast_is_downloaded_like_a_model(
+    params, source, worker
+):
     field = json_schema(params)["properties"]["rasteriser"]
-    assert field["enum"] == ["glaise"] and field["default"] == "glaise"
+    assert field["enum"] == ["glaise", "nvdiffrast"] and field["default"] == "glaise"
     assert parse(params, {source: "input"}).rasteriser == "glaise"
+    assert parse(params, {source: "input", "rasteriser": "nvdiffrast"}).rasteriser == "nvdiffrast"
     with pytest.raises(InvalidParams, match="rasteriser"):
-        parse(params, {source: "input", "rasteriser": "nvdiffrast"})
-    own = next(model for model in worker.models if model.role == "rasteriser")
-    assert own.id == "glaise" and own.licence.commercial_use == "allowed" and not own.repos
+        parse(params, {source: "input", "rasteriser": "opengl"})
+    own, nvdiffrast = (model for model in worker.models if model.role == "rasteriser")
+    assert own.id == "glaise" and own.licence.commercial_use == "allowed"
+    assert not own.repos and not own.archives and own.download_mb is None
+    # The test environment has no nvdiffrast compiled in: it is a download, with its licence.
+    assert nvdiffrast.id == "nvdiffrast" and nvdiffrast.licence.commercial_use == "forbidden"
+    assert nvdiffrast.archives == (nvdiff.WHEEL,) and not nvdiffrast.repos
+    assert nvdiffrast.download_mb == 17
+
+
+@pytest.mark.parametrize("task", ["generate", "export"])
+def test_a_job_asking_for_nvdiffrast_before_its_download_fails_at_once(
+    task, worker, tmp_path, backend, monkeypatch
+):
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: False)
+    job, _ = make_job(tmp_path)
+    if task == "generate":
+        values = parse(
+            GenerateParams, {"image": write_picture(tmp_path), "rasteriser": "nvdiffrast"}
+        )
+    else:
+        latent = tmp_path / "jobs" / "earlier" / "latent.npz"
+        latent.parent.mkdir(parents=True)
+        latent.write_bytes(b"not read")
+        values = parse(
+            ExportParams, {"latent": "jobs/earlier/latent.npz", "rasteriser": "nvdiffrast"}
+        )
+    with pytest.raises(ModelMissing, match="Models window"):
+        getattr(worker, task)(values, job)
+    assert backend.generated == []
 
 
 def test_an_export_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_path, monkeypatch):
@@ -508,20 +538,15 @@ def test_an_export_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_p
     monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: True)
     result, _, _ = generate(worker, tmp_path)
     assert result.metadata["rasteriser"] == "glaise"
-    # The parameters of this image refuse nvdiffrast, so the handler is given them directly.
-    job, _ = make_job(tmp_path)
-    values = replace(
-        parse(GenerateParams, {"image": write_picture(tmp_path)}), rasteriser="nvdiffrast"
-    )
-    result = worker.generate(values, job)
+    result, _, _ = generate(worker, tmp_path, rasteriser="nvdiffrast")
     assert drawn_with == ["glaise", "nvdiffrast"]
     assert result.metadata["rasteriser"] == "nvdiffrast"
     assert rasterise.engine() == "glaise"
 
 
-def test_a_worker_built_with_nvdiffrast_offers_it_with_its_licence(tmp_path):
-    # What the worker offers is decided when it is imported: a fresh interpreter, with an empty
-    # package named nvdiffrast on its path, stands for an image built with it.
+def test_a_worker_built_with_nvdiffrast_offers_it_with_nothing_to_download(tmp_path):
+    # Whether it is compiled in is decided when the worker is imported: a fresh interpreter, with
+    # an empty package named nvdiffrast on its path, stands for an image built with it.
     (tmp_path / "nvdiffrast").mkdir()
     (tmp_path / "nvdiffrast" / "__init__.py").write_text("")
     script = (
@@ -531,8 +556,8 @@ def test_a_worker_built_with_nvdiffrast_offers_it_with_its_licence(tmp_path):
         "print(json.dumps({\n"
         "    'enums': [json_schema(p)['properties']['rasteriser']['enum']\n"
         "              for p in (GenerateParams, ExportParams)],\n"
-        "    'models': {m.id: m.licence.commercial_use for m in ShapeWorker.models\n"
-        "               if m.role == 'rasteriser'},\n"
+        "    'models': {m.id: [m.licence.commercial_use, len(m.archives)]\n"
+        "               for m in ShapeWorker.models if m.role == 'rasteriser'},\n"
         "}))\n"
     )
     path = os.pathsep.join([str(tmp_path), *sys.path])
@@ -545,7 +570,7 @@ def test_a_worker_built_with_nvdiffrast_offers_it_with_its_licence(tmp_path):
     )
     offered = json.loads(done.stdout)
     assert offered["enums"] == [["glaise", "nvdiffrast"]] * 2
-    assert offered["models"] == {"glaise": "allowed", "nvdiffrast": "forbidden"}
+    assert offered["models"] == {"glaise": ["allowed", 0], "nvdiffrast": ["forbidden", 0]}
 
 
 def test_generate_applies_export_overrides_to_its_preset(worker, tmp_path, fake_export):

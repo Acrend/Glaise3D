@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from .archives import Archive
 from .weights import Repo
 
 
@@ -55,3 +56,6 @@ class Model:
     # Jobs whose parameters need more than the figures above. Last, so that a model declared
     # with positional arguments keeps its meaning.
     needs: tuple[Need, ...] = ()
+    # Files that come from an address of their own instead of the Hub (`archives.py`). A model
+    # has repositories or archives, not both.
+    archives: tuple[Archive, ...] = ()
