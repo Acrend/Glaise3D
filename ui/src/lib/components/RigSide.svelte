@@ -2,6 +2,7 @@
   import type { Job } from '../api/types';
   import { usualClip } from '../jobs/chain';
   import { answeredRefusals } from '../jobs/consent';
+  import { rigOf } from '../jobs/inspect';
   import { animationDraftOf } from '../jobs/params';
   import { jobSummary, variantLabel } from '../labels';
   import type { stageLine } from '../stage/line';
@@ -11,6 +12,7 @@
   import CreationLine from './CreationLine.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
+  import MoreClipsForm from './MoreClipsForm.svelte';
   import ResultDownloads from './ResultDownloads.svelte';
   import StateBadge from './StateBadge.svelte';
 
@@ -19,6 +21,7 @@
 
   const answered = $derived(answeredRefusals(jobs.list));
   const clips = $derived(line.clips.filter((clip) => !answered.has(clip.id)));
+  const rig = $derived(line.rig && rigOf(line.rig));
 </script>
 
 {#snippet entries(list: Job[], current: string | undefined, empty: string, clips = false)}
@@ -66,6 +69,7 @@
       <span class="num">{clips.length}</span>
     </div>
     {@render entries(clips, job.id, t('clipsEmpty'), true)}
+    {#if rig}{#key rig.path}<MoreClipsForm rig={rig.path} />{/key}{/if}
     {#key line.rig?.id}<ClipDownload clips={line.clips} picture={line.picture} />{/key}
     <ResultDownloads {job} />
   </section>

@@ -3,7 +3,7 @@
   import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a 3D model: asks a worker to give it a skeleton. The rig becomes the selected job.
   import type { Job } from '../api/types';
-  import { clipSteps } from '../jobs/chain';
+  import { clipSteps, type CustomClip } from '../jobs/chain';
   import { faceCountOf, latentOf, modelOf } from '../jobs/inspect';
   import { RIG_TASK, RIG_TRIES, isHeavyForRig, isOpenForRig, rigParams } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
@@ -17,6 +17,8 @@
   let sending = $state(false);
   let clips = $state(false);
   let clipTries = $state(1);
+  let custom = $state(false);
+  let customClips = $state<CustomClip[]>([]);
 
   const model = $derived(modelOf(job));
   // A hint, not a block: a heavy model can still be rigged, it just works less well.
@@ -24,7 +26,7 @@
   // Skin weights leak through an opening: an export that kept some can be made again, closed.
   const open = $derived(isOpenForRig(job.result?.metadata.open_edge_count));
 
-  const steps = $derived(clips ? clipSteps(clipTries) : []);
+  const steps = $derived(clipSteps(clipTries, clips, custom ? customClips : []));
   const overBudget = $derived(system.overBudget(RIG_TASK, steps));
 
   async function rig(event: SubmitEvent) {
@@ -61,7 +63,13 @@
       </button>
     </div>
     <p class="hint">{t('triesHint')}</p>
-    <ClipChainFields bind:enabled={clips} bind:tries={clipTries} immediate />
+    <ClipChainFields
+      bind:enabled={clips}
+      bind:tries={clipTries}
+      bind:custom
+      bind:customClips
+      immediate
+    />
   </form>
 {/if}
 

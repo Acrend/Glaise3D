@@ -1,6 +1,6 @@
 <script lang="ts">
   import TaskModelSelect from './TaskModelSelect.svelte';
-  import { afterModel, headSteps, rigStep, shapeStep } from '../jobs/chain';
+  import { afterModel, clipSteps, headSteps, rigStep, shapeStep } from '../jobs/chain';
   import { imageOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
@@ -73,7 +73,12 @@
 
   let settings = $state(readChainSettings());
   const afterRig = $derived(
-    settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
+    settings.rig
+      ? rigStep(
+          settings.rigTries,
+          clipSteps(settings.clipTries, settings.clips, settings.custom ? settings.customClips : [])
+        )
+      : []
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
@@ -378,6 +383,8 @@
           bind:rigTries={settings.rigTries}
           bind:clips={settings.clips}
           bind:clipTries={settings.clipTries}
+          bind:custom={settings.custom}
+          bind:customClips={settings.customClips}
         />
       {/if}
     </fieldset>

@@ -1,3 +1,4 @@
+import { customClipsOf, type CustomClip } from '../jobs/chain';
 import { modelOptionsOf, type ModelOptions } from '../jobs/model-settings';
 import {
   ANIMATION_TRIES,
@@ -15,6 +16,8 @@ interface ChainSettings {
   options: ModelOptions;
   rig: boolean;
   clips: boolean;
+  custom: boolean;
+  customClips: CustomClip[];
   resolution: Resolution;
   preset: Preset;
   rigTries: number;
@@ -33,6 +36,8 @@ export function readChainSettings(): ChainSettings {
     options: modelOptionsOf(saved?.options),
     rig: saved?.rig === true,
     clips: saved?.clips === true,
+    custom: saved?.custom === true,
+    customClips: customClipsOf(saved?.customClips),
     resolution: RESOLUTIONS.find((option) => option === saved?.resolution) ?? 1024,
     preset: PRESETS.find((option) => option === saved?.preset) ?? 'all_round',
     rigTries: RIG_TRIES.find((option) => option === saved?.rigTries) ?? 1,

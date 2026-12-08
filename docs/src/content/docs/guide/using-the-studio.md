@@ -207,7 +207,9 @@ take longer and the best is kept.
 On a rig, **Animate** takes a **Movement** described in a sentence ("walks forward, then waves"),
 a **Loop** option and a number of tries, and makes a clip for that skeleton. **Usual clips**
 makes five at once: Idle, Walk, Run, Jump and Attack. The player has Play and Pause and a
-position in the animation.
+position in the animation. Under the list of clips of the **Rig & animation** tab, **Ask for custom
+animations** opens a list of movements: one sentence per field, **Add an animation** for another,
+the cross to remove one, then **Animate** asks for one clip of the current rig per movement.
 
 The animation model, UniMate, forbids commercial use. If it is not on the computer, the interface
 shows "The animation model must be downloaded first" and the button "Download and animate".
@@ -318,6 +320,8 @@ made from five colours, which can be shared as text.
 ## One request for everything
 
 In the Generate window, the **Then** section chains the following stages to the picture: a 3D
-model, its rig, and **Usual clips** right after (with **Rig tries** and **Clip tries**). Because
+model, its rig, and **Usual clips** right after (with **Rig tries** and **Clip tries**). The
+**Custom animations** switch adds movements of your own to the chain, one field per movement, with
+or without the usual clips; the Rig card offers the same switch. Because
 a rig uses the Game export setting, the chain says so. The control plane carries the chain out,
 even if you close the page.
