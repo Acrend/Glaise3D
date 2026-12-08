@@ -37,6 +37,8 @@ ADD --checksum=sha256:cd1a45ebfc1731a13e55ad68e0c9ad92390ddfffba306f9222be67c6d5
 # ── Both tools' code ─────────────────────────────────────────────────────────
 # The CUDA development image, for its headers: spconv compiles kernels with NVRTC at run time.
 FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS code
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -50,6 +52,8 @@ ARG UNIRIG_REF=6793c6640ff01c8fb389f3993434124bb43d2933
 # Blender is a small HTTP server which listens on every network interface and reads Python
 # objects from whoever connects; here it only ever talks to its parent, so it is bound to the
 # loopback address. The build fails if upstream ever moves that line.
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/SkinTokens && cd /ext/SkinTokens \
  && git fetch --quiet --depth 1 https://github.com/VAST-AI-Research/SkinTokens.git "$SKINTOKENS_REF" \
  && git checkout --quiet FETCH_HEAD \
@@ -60,6 +64,8 @@ RUN git init --quiet /ext/SkinTokens && cd /ext/SkinTokens \
 
 # UniRig's task configs already name the local checkpoints. The worker supplies them and
 # installs psutil in advance, so remove the upstream download and install from inference.
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/UniRig && cd /ext/UniRig \
  && git fetch --quiet --depth 1 https://github.com/VAST-AI-Research/UniRig.git "$UNIRIG_REF" \
  && git checkout --quiet FETCH_HEAD \
@@ -99,6 +105,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.11.18-slim-trixie
 # What Blender as a module loads even without a screen (OpenGL, X11 and their friends), and
 # OpenMP. PyTorch's wheels bring every CUDA library they need.
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
       libgl1 libegl1 libgles2 libglib2.0-0t64 libgomp1 libsm6 libice6 libx11-6 libxext6 \

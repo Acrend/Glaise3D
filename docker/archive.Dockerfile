@@ -24,6 +24,8 @@ RUN npm run build --workspace ui
 # ── Control plane and simulated worker, static ──────────────────────────────
 FROM rust:1.100.1-slim-trixie AS build
 # musl-tools: the C compiler for musl, which compiles the SQLite bundled by rusqlite.
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends musl-tools \
  && rm -rf /var/lib/apt/lists/* \
@@ -50,6 +52,8 @@ COPY --from=build /out/ bin/
 COPY --from=ui /src/ui/build share/ui/
 # One top folder named after the version and the architecture, the usual shape of a release
 # archive; owned by nobody in particular, so that unpacking it as a user gives the user's files.
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN version="$(cat version.txt)" \
  && name="glaise3d-${version}-linux-$(uname -m)" \
  && mkdir "/stage" && mv /pkg "/stage/$name" \

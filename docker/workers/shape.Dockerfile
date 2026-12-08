@@ -36,6 +36,8 @@
 # Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
 FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS extensions
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends python3.12 python3.12-dev git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -74,6 +76,8 @@ ARG CUMESH_REF=12289e1062f0603f2f0d0771b02e1395d247f26f
 ARG TRELLIS2_REF=75fbf0183001ed9876c8dbb35de6b68552ee08bd
 
 # `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/FlexGEMM && cd /ext/FlexGEMM \
  && git fetch --quiet --depth 1 https://github.com/JeffreyXiang/FlexGEMM.git "$FLEXGEMM_REF" \
  && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
@@ -81,6 +85,8 @@ RUN git init --quiet /ext/FlexGEMM && cd /ext/FlexGEMM \
 
 # CuMesh is patched so that the same mesh gives the same result on every run: the patch says why.
 COPY docker/workers/patches/cumesh-same-result-every-run.patch /ext/
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/CuMesh && cd /ext/CuMesh \
  && git fetch --quiet --depth 1 https://github.com/JeffreyXiang/CuMesh.git "$CUMESH_REF" \
  && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
@@ -91,6 +97,8 @@ RUN git init --quiet /ext/CuMesh && cd /ext/CuMesh \
 # library is compiled. o-voxel's `postprocess` module is TRELLIS.2's own GLB export; it imports
 # nvdiffrast, which Glaise3D does not ship, and the worker has its own export. The module and its
 # import are removed, and the build fails if upstream ever moves them.
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/TRELLIS.2 && cd /ext/TRELLIS.2 \
  && git fetch --quiet --depth 1 https://github.com/microsoft/TRELLIS.2.git "$TRELLIS2_REF" \
  && git checkout --quiet FETCH_HEAD && git submodule update --quiet --init --recursive --depth 1 \
@@ -115,6 +123,8 @@ ARG PIXAL3D_REF=f7cf38429b0bd264f1995f0f8743a88b1c728b94
 ARG NAF_REF=37f2dfc180f2de53d98bd601109c0da0dd6b0f43
 ARG MOGE_REF=74fbce054ebed49800de42d0ad0e83495065719a
 ARG UTILS3D_REF=9a4eb15e4021b67b12c460c7057d642626897ec8
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/Pixal3D && cd /ext/Pixal3D \
  && git fetch --quiet --depth 1 https://github.com/TencentARC/Pixal3D.git "$PIXAL3D_REF" \
  && git checkout --quiet FETCH_HEAD \
@@ -122,6 +132,8 @@ RUN git init --quiet /ext/Pixal3D && cd /ext/Pixal3D \
  && git init --quiet /ext/NAF && cd /ext/NAF \
  && git fetch --quiet --depth 1 https://github.com/valeoai/NAF.git "$NAF_REF" \
  && git checkout --quiet FETCH_HEAD && rm -rf .git && cp -r /ext/NAF /code/naf
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF; do \
       name="${repo%%:*}"; ref="${repo##*:}"; dir="/ext/$(basename "$name")"; \
       git init --quiet "$dir" && cd "$dir" \
@@ -135,6 +147,8 @@ RUN for repo in microsoft/MoGe:$MOGE_REF EasternJournalist/utils3d:$UTILS3D_REF;
 # and sparse attention are imported from its package, which has no installer and is copied as it
 # is. Its training and inference scripts are left out: the worker has its own inference.
 ARG ULTRATEX_REF=a726678f3f3631fe2c5e3d1fb4597114784c7a8b
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/UltraTex && cd /ext/UltraTex \
  && git fetch --quiet --depth 1 https://github.com/yiboz2001/UltraTex.git "$ULTRATEX_REF" \
  && git checkout --quiet FETCH_HEAD \
@@ -144,6 +158,8 @@ RUN git init --quiet /ext/UltraTex && cd /ext/UltraTex \
 # is like UltraTex's. Its scripts, training code and texture pipeline (nvdiffrast, CV-CUDA) are
 # left out of the import path: the worker draws and bakes the views itself.
 ARG MVADAPTER_REF=4277e0018232bac82bb2c103caf0893cedb711be
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN git init --quiet /ext/MV-Adapter && cd /ext/MV-Adapter \
  && git fetch --quiet --depth 1 https://github.com/huanngzh/MV-Adapter.git "$MVADAPTER_REF" \
  && git checkout --quiet FETCH_HEAD \
@@ -155,6 +171,8 @@ RUN git init --quiet /ext/MV-Adapter && cd /ext/MV-Adapter \
 # downloads when the user agrees to its licence (stage `nvdiffrast-wheel` below, ADR 0057).
 ARG WITH_NVDIFFRAST=0
 ARG NVDIFFRAST_REF=253ac4fcea7de5f396371124af597e6cc957bfae
+# A cd for the length of this RUN only: WORKDIR would move every instruction below.
+# hadolint ignore=DL3003
 RUN mkdir /wheels-optional \
  && if [ "$WITH_NVDIFFRAST" = "1" ]; then \
       git init --quiet /ext/nvdiffrast && cd /ext/nvdiffrast \
@@ -229,6 +247,8 @@ FROM python:3.12.16-slim-trixie
 # The compiled extensions use OpenMP; PyTorch's wheels bring every CUDA library they need.
 # A C compiler stays in the image on purpose: FlexGEMM's convolutions are Triton kernels, and
 # Triton compiles a small helper module with it the first time a kernel runs in a process.
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends libgomp1 gcc libc6-dev \
  && rm -rf /var/lib/apt/lists/*

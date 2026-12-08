@@ -213,8 +213,11 @@ tasks:
       - "{{.RUN}} shellcheck scripts/*.sh packaging/linux/glaise-demo docker/workers/*.sh"
 
   lint:docker:
-    desc: Check the Dockerfiles (hadolint, rules in .hadolint.yaml)
-    cmds: ["{{.RUN}} hadolint docker/*.Dockerfile docker/dev/*.Dockerfile docker/workers/*.Dockerfile"]
+    desc: Check the Dockerfiles (hadolint)
+    cmds:
+      # No rule is switched off for the whole repository. Where one does not fit, the line above
+      # the instruction says so and why: `# hadolint ignore=DL3008`.
+      - "{{.RUN}} hadolint docker/*.Dockerfile docker/dev/*.Dockerfile docker/workers/*.Dockerfile"
 
   lint:links:
     desc: Check that relative links in the repository's Markdown point to existing files

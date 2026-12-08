@@ -38,6 +38,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.12.16-slim-trixie
 # A C compiler stays in the image on purpose: the text encoders run Triton kernels, and Triton
 # compiles a small helper module with it the first time a kernel runs in a process.
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends gcc libc6-dev \
  && rm -rf /var/lib/apt/lists/*
