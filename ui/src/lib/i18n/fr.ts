@@ -688,6 +688,15 @@ const fr: Messages = {
   usualClips: 'Animations usuelles',
   usualClipCount: '{count} animations',
   chainClipsAfterRig: 'Animations usuelles juste après',
+  customClips: 'Animations sur mesure',
+  customClipsHint:
+    'Un mouvement par champ, dit en une courte phrase : chacun devient une animation du rig.',
+  customClipLabel: 'Animation sur mesure {number}',
+  customClipLoop: 'En boucle',
+  customClipRemove: 'Supprimer l’animation sur mesure {number}',
+  customClipAdd: 'Ajouter une animation',
+  customClipsMore: 'Demander des animations sur mesure',
+  customClipsAsk: 'Animer ({count})',
   chainAnimationLicence:
     'Le modèle d’animation interdit l’usage commercial. Il est téléchargé uniquement avec votre accord.',
   clip_idle: 'Au repos',
