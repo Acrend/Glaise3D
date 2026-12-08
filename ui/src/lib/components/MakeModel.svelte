@@ -8,7 +8,7 @@
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
-  import { afterModel, headSteps, rigStep } from '../jobs/chain';
+  import { afterModel, clipSteps, headSteps, rigStep, type CustomClip } from '../jobs/chain';
   import {
     HEAD_TASKS,
     SHAPE_TASK,
@@ -34,12 +34,16 @@
   let rigTries = $state(1);
   let clips = $state(false);
   let clipTries = $state(1);
+  let custom = $state(false);
+  let customClips = $state<CustomClip[]>([]);
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
   const modelOptions = $derived(repaintable(options));
   const waiting = $derived(painterMissing(modelOptions));
-  const afterRig = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
+  const afterRig = $derived(
+    rig ? rigStep(rigTries, clipSteps(clipTries, clips, custom ? customClips : [])) : []
+  );
   const onHead = $derived(
     modelOptions.headProject && HEAD_TASKS.every((name) => system.offers(name))
   );
@@ -81,7 +85,7 @@
     onPreset={(next) => (preset = next)}
     onResolution={(next) => (resolution = next)}
   />
-  <RigChainFields bind:rig bind:rigTries bind:clips bind:clipTries />
+  <RigChainFields bind:rig bind:rigTries bind:clips bind:clipTries bind:custom bind:customClips />
   <button
     class="btn primary"
     type="submit"

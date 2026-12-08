@@ -681,6 +681,15 @@ export const en = {
   usualClips: 'Usual clips',
   usualClipCount: '{count} animations',
   chainClipsAfterRig: 'Usual clips right after',
+  customClips: 'Custom animations',
+  customClipsHint:
+    'One movement per field, said as a short sentence: each becomes a clip of the rig.',
+  customClipLabel: 'Custom animation {number}',
+  customClipLoop: 'Loop',
+  customClipRemove: 'Remove custom animation {number}',
+  customClipAdd: 'Add an animation',
+  customClipsMore: 'Ask for custom animations',
+  customClipsAsk: 'Animate ({count})',
   chainAnimationLicence:
     'The animation model forbids commercial use. It is downloaded only with your agreement.',
   clip_idle: 'Idle',

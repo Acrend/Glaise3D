@@ -219,7 +219,10 @@ d'essais prennent plus de temps, et le meilleur est gardé.
 Sur un rig, **Animer** prend un **Mouvement** décrit en une phrase (« avance, puis fait un signe
 de la main »), une option **Boucle** et un nombre d'essais, et fabrique un clip pour ce
 squelette. **Animations usuelles** en fait cinq d'un coup : Au repos, Marche, Course, Saut et
-Attaque. Le lecteur a Lecture et Pause et une position dans l'animation.
+Attaque. Le lecteur a Lecture et Pause et une position dans l'animation. Sous la liste des
+animations de l'onglet **Rig et animation**, **Demander des animations sur mesure** ouvre une
+liste de mouvements : une phrase par champ, **Ajouter une animation** pour une autre, la croix pour
+en retirer une, puis **Animer** demande une animation du rig courant par mouvement.
 
 Le modèle d'animation, UniMate, interdit l'usage commercial. S'il n'est pas sur l'ordinateur,
 l'interface affiche « Le modèle d'animation doit d'abord être téléchargé » et le bouton
@@ -343,5 +346,7 @@ palette à vous faite de cinq couleurs, qui se partage sous forme de texte.
 
 Dans la fenêtre Générer, la section **Ensuite** enchaîne les étapes suivantes derrière l'image :
 un modèle 3D, son squelette, et les **Animations usuelles** juste après (avec **Essais du rig** et
-**Essais par animation**). Comme le rig utilise le réglage Jeu, l'enchaînement le signale. Le
+**Essais par animation**). L'interrupteur **Animations sur mesure** ajoute vos propres mouvements
+à l'enchaînement, un champ par mouvement, avec ou sans les animations usuelles ; la carte Rig
+propose le même interrupteur. Comme le rig utilise le réglage Jeu, l'enchaînement le signale. Le
 plan de contrôle exécute l'enchaînement, même si vous fermez la page.

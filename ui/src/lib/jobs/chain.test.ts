@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   afterModel,
+  MAX_CUSTOM_CLIPS,
   clipSteps,
+  customClipsOf,
   headSteps,
   planSummary,
   rigStep,
@@ -31,9 +33,46 @@ describe('the usual clips', () => {
   });
 });
 
+describe('the custom clips', () => {
+  it('follows the usual clips with the written movements, trimmed, and skips blank fields', () => {
+    const custom = [
+      { prompt: '  An object waves its hand. ', loop: false },
+      { prompt: '   ', loop: true },
+      { prompt: 'An object dances.', loop: true }
+    ];
+    expect(clipSteps(2, false, custom)).toEqual(
+      [
+        ['An object waves its hand.', false],
+        ['An object dances.', true]
+      ].map(([prompt, loop]) => ({
+        task: 'animation.generate',
+        params: { prompt, loop, tries: 2 },
+        param: 'rig',
+        role: 'rig'
+      }))
+    );
+    const both = clipSteps(1, true, custom);
+    expect(both).toHaveLength(7);
+    expect(both[5]?.params.prompt).toBe('An object waves its hand.');
+    expect(planSummary(rigStep(1, both))).toEqual({ models: 0, repaints: 0, rigs: 1, clips: 7 });
+  });
+
+  it('reads a saved list back, dropping what is not a movement', () => {
+    expect(customClipsOf('dance')).toEqual([]);
+    expect(
+      customClipsOf([{ prompt: 'jumps', loop: true }, { loop: true }, null, { prompt: 'x' }])
+    ).toEqual([
+      { prompt: 'jumps', loop: true },
+      { prompt: 'x', loop: false }
+    ]);
+    const many = Array.from({ length: MAX_CUSTOM_CLIPS + 3 }, () => ({ prompt: 'a', loop: false }));
+    expect(customClipsOf(many)).toHaveLength(MAX_CUSTOM_CLIPS);
+  });
+});
+
 describe('chain steps', () => {
   it('takes each file from its parent and forces the export preset for rigs', () => {
-    const rig = rigStep(2, true, 4);
+    const rig = rigStep(2, clipSteps(4));
     expect(rig).toEqual([
       {
         task: 'rig.generate',
@@ -65,14 +104,14 @@ describe('chain steps', () => {
         role: 'image'
       }
     ]);
-    expect(rigStep(3, false, 4)).toEqual([
+    expect(rigStep(3, clipSteps(4, false))).toEqual([
       { task: 'rig.generate', params: { tries: 3 }, param: 'source_model', role: 'model' }
     ]);
     expect(planSummary()).toEqual({ models: 0, repaints: 0, rigs: 0, clips: 0 });
   });
 
   it('follows a model with its 3D repaint, given its model and cut-out, then rigs the repaint', () => {
-    const rig = rigStep(1, false, 1);
+    const rig = rigStep(1);
     expect(afterModel(DEFAULT_MODEL_OPTIONS, rig)).toBe(rig);
 
     const painted = { ...withProjection(DEFAULT_MODEL_OPTIONS, '3d'), repaintOnTop: true };
@@ -97,7 +136,7 @@ describe('chain steps', () => {
 
 describe('the projection onto the head only', () => {
   it('passes the bundle from job to job and ends with the steps that follow the model', () => {
-    const rig = rigStep(1, false, 1);
+    const rig = rigStep(1);
     expect(headSteps(rig)).toEqual([
       {
         task: 'shape.head_cut',

@@ -86,7 +86,12 @@
   // The 3D model of a picture is always made when the panel opens on that picture.
   const withModel = $derived(focus?.kind === 'model' || (!focus && settings.model));
   const afterRig = $derived(
-    settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
+    settings.rig
+      ? rigStep(
+          settings.rigTries,
+          clipSteps(settings.clipTries, settings.clips, settings.custom ? settings.customClips : [])
+        )
+      : []
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!withModel || validModelOptions(settings.options, fields));
@@ -109,13 +114,11 @@
       : []
   );
   // On a model, the rig is the first job: the clips follow it.
-  const afterNewRig = $derived(settings.clips ? clipSteps(settings.clipTries) : []);
+  const afterNewRig = $derived(
+    clipSteps(settings.clipTries, settings.clips, settings.custom ? settings.customClips : [])
+  );
   const summary = $derived(
-    chainSummary(
-      focus?.kind === 'rig'
-        ? rigStep(settings.rigTries, settings.clips, settings.clipTries)
-        : afterImage
-    )
+    chainSummary(focus?.kind === 'rig' ? rigStep(settings.rigTries, afterNewRig) : afterImage)
   );
   const busy = $derived(sending || importing !== null);
 
@@ -309,7 +312,13 @@
           <label class="label" for="focus-rig-tries">{t('rigTriesLabel')}</label>
           <ChoiceStepper id="focus-rig-tries" options={RIG_TRIES} bind:value={settings.rigTries} />
         </div>
-        <ClipChainFields bind:enabled={settings.clips} bind:tries={settings.clipTries} immediate />
+        <ClipChainFields
+          bind:enabled={settings.clips}
+          bind:tries={settings.clipTries}
+          bind:custom={settings.custom}
+          bind:customClips={settings.customClips}
+          immediate
+        />
       </fieldset>
     {/if}
     {#if !focus}
@@ -473,6 +482,8 @@
             bind:rigTries={settings.rigTries}
             bind:clips={settings.clips}
             bind:clipTries={settings.clipTries}
+            bind:custom={settings.custom}
+            bind:customClips={settings.customClips}
           />
         {/if}
       </fieldset>

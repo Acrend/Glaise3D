@@ -27,14 +27,42 @@ export function usualClip(prompt: string) {
   return USUAL_CLIPS.find((clip) => clip.prompt === prompt);
 }
 
-export function clipSteps(tries: number): Step[] {
-  return USUAL_CLIPS.map(({ prompt, loop }) => {
+/** A movement the user wrote: one clip of the animation worker, asked with its own sentence. */
+export interface CustomClip {
+  prompt: string;
+  loop: boolean;
+}
+
+/** How many custom clips one list holds: each is a job of its own, minutes on the GPU. */
+export const MAX_CUSTOM_CLIPS = 10;
+
+export const EMPTY_CUSTOM_CLIP: CustomClip = { prompt: '', loop: false };
+
+/** The custom clips worth asking for: a blank line is a field not filled yet, not a clip. */
+export function writtenClips(list: readonly CustomClip[]): CustomClip[] {
+  return list.filter((clip) => clip.prompt.trim() !== '');
+}
+
+/** A saved list read back: anything but a list of movements is dropped. */
+export function customClipsOf(saved: unknown): CustomClip[] {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((clip): clip is { prompt: string; loop?: unknown } => typeof clip?.prompt === 'string')
+    .map((clip) => ({ prompt: clip.prompt, loop: clip.loop === true }))
+    .slice(0, MAX_CUSTOM_CLIPS);
+}
+
+/** The clips that follow a rig: the usual ones when asked, then the written custom ones. */
+export function clipSteps(tries: number, usual = true, custom: readonly CustomClip[] = []): Step[] {
+  const clips = [...(usual ? USUAL_CLIPS : []), ...writtenClips(custom)];
+  return clips.map(({ prompt, loop }) => {
     const { rig: _rig, ...params } = animationParams('', prompt, tries, loop);
     return { task: ANIMATION_TASK, params, param: 'rig', role: 'rig' };
   });
 }
 
-export function rigStep(tries: number, withClips: boolean, clipTries: number): Step[] {
+/** A rig, followed by `clips` (from `clipSteps`) on the rig it makes. */
+export function rigStep(tries: number, clips: Step[] = []): Step[] {
   const { source_model: _source, ...params } = rigParams('', tries);
   return [
     {
@@ -42,7 +70,7 @@ export function rigStep(tries: number, withClips: boolean, clipTries: number): S
       params,
       param: 'source_model',
       role: 'model',
-      ...(withClips && { then: clipSteps(clipTries) })
+      ...(clips.length > 0 && { then: clips })
     }
   ];
 }

@@ -112,6 +112,7 @@ textarea,
 .field > input[type='text'],
 .field > input[type='number'],
 .field > input[type='password'],
+.custom-clip > input[type='text'],
 .number-field > input,
 select {
   width: 100%;
@@ -503,6 +504,10 @@ ul {
 }
 .chain-fields .field {
   max-width: 12rem;
+}
+/* The clips of a rig are nested in its fields: their list of movements takes the full width. */
+.chain-fields .chain-fields {
+  max-width: none;
 }
 .chain-summary {
   margin-bottom: 6px;
