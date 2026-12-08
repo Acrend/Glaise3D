@@ -137,8 +137,10 @@ Steps 1 to 4 put into the file a desktop user expects:
 - a `.desktop` entry and an icon that start the application and open the browser;
 - a systemd user unit, for those who want it running in the background.
 
-A desktop window around the interface (a Rust shell such as Tauri, which can embed the control
-plane) can come later; the browser is enough to start.
+A desktop window around the interface is proposed in
+[ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md): a thin
+Electron shell that starts the control plane as a separate process, in an AppImage on Linux and an
+installer on Windows. Until it is accepted and built, the browser is the window.
 
 ### How it is tested
 
