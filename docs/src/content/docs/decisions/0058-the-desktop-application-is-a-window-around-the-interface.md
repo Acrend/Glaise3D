@@ -5,7 +5,7 @@ sidebar:
   label: "0058 Desktop window"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-08
+**Status:** Accepted · **Date:** 2026-12-08
 
 Amends [ADR 0037](0037-linux-packages-come-first-and-stay-small.md) on two points, both named
 under "Consequences": the AppImage carries a window and is no longer small, and it may ship in

@@ -137,12 +137,12 @@ Steps 1 to 4 put into the file a desktop user expects:
 - a `.desktop` entry and an icon that start the application and open the browser;
 - a systemd user unit, for those who want it running in the background.
 
-A desktop window around the interface is proposed in
+A desktop window around the interface is decided in
 [ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md): a thin
 Electron shell that starts the control plane as a separate process, in an AppImage on Linux and an
-installer on Windows. If it is accepted, the AppImage above carries that window, weighs more than
-the 100 MB given on this page, and may ship in demo mode before steps 3 and 4. Until then the
-browser is the window.
+installer on Windows. The AppImage above carries that window, weighs more than the 100 MB given on
+this page, and may ship in demo mode before steps 3 and 4. Until the window is built the browser is
+the window.
 
 ### How it is tested
 
