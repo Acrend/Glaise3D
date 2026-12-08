@@ -126,6 +126,27 @@ def test_edit_sends_the_instruction_and_the_source_at_its_own_shape(worker, back
         assert (artefact.role, image.mode, image.size) == ("image", "RGB", (1792, 896))
 
 
+def test_edit_applies_the_source_exif_orientation(worker, backend, tmp_path):
+    picture = Image.new("RGB", (40, 20))
+    picture.putpixel((0, 0), (200, 20, 20))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # to be shown rotated 90 degrees clockwise
+    picture.save(tmp_path / "phone.png", exif=exif)
+
+    run(worker, tmp_path, "edit", image="phone.png", instruction="add a hat")
+    [reference] = sent(backend)["image"]
+    assert reference.size == (20, 40)
+    assert reference.getpixel((19, 0)) == (200, 20, 20)
+
+
+def test_edit_reads_a_picture_whose_exif_block_is_broken(worker, backend, tmp_path):
+    Image.new("RGB", (40, 20)).save(tmp_path / "broken.png", exif=b"not a TIFF header")
+
+    run(worker, tmp_path, "edit", image="broken.png", instruction="add a hat")
+    [reference] = sent(backend)["image"]
+    assert reference.size == (40, 20)
+
+
 # ─── image.head ─────────────────────────────────────────────────────────────────────────────────
 
 
