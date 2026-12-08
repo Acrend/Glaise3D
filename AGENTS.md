@@ -78,7 +78,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
 | `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers; `GLAISE_VERSION=1.0.0-rc.1` for a pre-release) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
-| `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files, Python |
+| `task lint` | All linters: Markdown, workflows, shell scripts, links, Rust, interface, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:ui` | Unit tests of the interface |
 | `task up:gpu` | The same with the real workers (NVIDIA GPU, 8 GB of memory or more: `scripts/build-images.sh` sizes the build to the memory; the first jobs download about 44 GB) |

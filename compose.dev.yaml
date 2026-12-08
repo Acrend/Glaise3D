@@ -102,6 +102,13 @@ services:
     image: ghcr.io/zizmorcore/zizmor:1.33.1
     profiles: [tools]
 
+  # Checks the shell scripts: quoting, lost exit codes, and what `sh` does not have (the scripts say
+  # `#!/bin/sh` and run under dash and BusyBox too).
+  shellcheck:
+    <<: *tool
+    image: koalaman/shellcheck:v0.12.0
+    profiles: [tools]
+
   # Looks for secrets (keys, tokens) in the files and in the whole git history.
   gitleaks:
     <<: *tool
