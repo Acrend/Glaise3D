@@ -94,7 +94,9 @@ alone, full-length and from the front, then from the back and in profile.
 
 ## The 3D model
 
-**Make 3D model** turns a picture into a textured model. The options:
+**Make 3D model** turns a picture into a textured model. Under a picture on the stage, it opens
+the **Generate** panel on that picture, with only the 3D model settings and the rig and clips
+that can follow it; the edit panel offers the same form. The options:
 
 - **Mesh and textures delivered**: three big buttons that set everything below at once. *All-round*
   is 500k faces with 4K textures; *Game / real-time* is 60k faces with 2K textures; *Rig /
@@ -196,7 +198,9 @@ picture**, and lists defects, exactly as for a picture. It advises; it never dis
 
 A rig gives the model a skeleton and the skin weights that tie it to the model, so that it can
 be posed and animated. A model is rigged from the **Rig & animation** tab, which opens on the
-model as soon as it exists: **Rig this model**, in the edit panel of that tab, asks for one. A rig
+model as soon as it exists: **Rig this model**, in the edit panel of that tab, asks for one. A
+model without a rig also shows **Create the rig and animations** on its 3D model tab: it opens the
+**Generate** panel with only the rig settings and the usual clips that can follow it. A rig
 works best on a light, closed model:
 when the model is heavier or has openings, through which the skin weights leak, the interface
 asks you to export it again with the **Rig** preset first, which limits it to 50,000 faces and

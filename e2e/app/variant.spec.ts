@@ -1,7 +1,7 @@
 // "New 3D variant" takes the user to the form that makes another 3D model of the picture, and the
 // focus with it, so a keyboard or screen reader user lands where the choice is made.
 import { expect, test } from '@playwright/test';
-import { openGenerate, watchForErrors } from './helpers';
+import { openGenerate, watchForErrors, makeModelFromStage } from './helpers';
 
 test('"New 3D variant" focuses the first control of the variant form', async ({ page }, testInfo) => {
   const errors = watchForErrors(page);
@@ -10,7 +10,7 @@ test('"New 3D variant" focuses the first control of the variant form', async ({ 
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(`A variant teapot, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   await stage.getByRole('button', { name: 'New 3D variant' }).press('Enter');

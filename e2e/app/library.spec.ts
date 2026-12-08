@@ -11,6 +11,7 @@ import {
   openGenerate,
   showHistory,
   switchLanguage,
+  makeModelFromStage,
 } from './helpers';
 
 test('a creation is found in the library, opened, and deleted piece by piece', async ({ page }, testInfo) => {
@@ -30,7 +31,7 @@ test('a creation is found in the library, opened, and deleted piece by piece', a
   await page.getByLabel('Prompt').fill(prompt);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await expect(stage.getByRole('img', { name: `Generated image for: ${prompt}` })).toBeVisible();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   // The studio shows the line of the creation: the picture, then the model made from it.

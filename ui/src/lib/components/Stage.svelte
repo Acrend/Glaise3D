@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Job } from '../api/types';
+  import type { GenerateFocus } from '../stage/generate-focus';
   import { imageOf, viewsOf } from '../jobs/inspect';
   import { EXPORT_TASK, REPAINT_TASK, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
@@ -29,9 +30,13 @@
     active,
     generate,
     edit,
-    shapeBudgetBlocked
-  }: { active: boolean; generate: () => void; edit: () => void; shapeBudgetBlocked: boolean } =
-    $props();
+    continueWith
+  }: {
+    active: boolean;
+    generate: () => void;
+    edit: () => void;
+    continueWith: (focus: GenerateFocus) => void;
+  } = $props();
 
   const labels = {
     image: 'taskImageGenerate',
@@ -168,6 +173,7 @@
             model={preview}
             {line}
             {edit}
+            rig={() => preview && continueWith({ kind: 'rig', model: preview })}
             {comparison}
             {toggleComparison}
             compareWith={(id) => (right = id)}
@@ -209,7 +215,12 @@
     </div>
   {:else if tab === 'image' && line?.picture}
     {#key line.picture.id}
-      <ImageResult job={line.picture} {generate} {reviewing} budgetBlocked={shapeBudgetBlocked}>
+      <ImageResult
+        job={line.picture}
+        {generate}
+        makeModel={(picture) => continueWith({ kind: 'model', picture })}
+        {reviewing}
+      >
         <aside class="stage-side image-side">
           {#if reviewing}
             {#key job.id}<ReviewResult {job} />{/key}
