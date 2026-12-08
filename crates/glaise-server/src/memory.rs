@@ -186,10 +186,16 @@ fn machine_ram() -> Ram {
 fn machine_ram() -> Ram {
     let Ok(mut system) = sysinfo::System::new() else { return Ram::default() };
     system.refresh_memory();
-    // sysinfo counts bytes, and answers 0 for a value it could not read.
-    let mebibytes =
-        |bytes: u64| (bytes > 0).then(|| (bytes / (1024 * 1024)).min(u64::from(u32::MAX)) as u32);
-    Ram { total: mebibytes(system.total_memory()), available: mebibytes(system.available_memory()) }
+    // sysinfo counts bytes, and leaves both values at 0 when it could not read them. A machine
+    // has some RAM, so a total of 0 is a failed reading; 0 available may be the truth.
+    let mebibytes = |bytes: u64| u32::try_from(bytes / (1024 * 1024)).unwrap_or(u32::MAX);
+    match system.total_memory() {
+        0 => Ram::default(),
+        total => Ram {
+            total: Some(mebibytes(total)),
+            available: Some(mebibytes(system.available_memory())),
+        },
+    }
 }
 
 /// Reads the text of `/proc/meminfo`. Only Linux uses it; its tests run on every system.

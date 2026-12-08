@@ -80,6 +80,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
 | `task lint` | All linters: Markdown, workflows, links, Rust, interface, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
+| `task test:windows` | The Rust checks on a Windows machine with Rust installed, outside containers, as the `windows` job of CI. Not in `task ci` |
 | `task test:ui` | Unit tests of the interface |
 | `task up:gpu` | The same with the real workers (NVIDIA GPU, 8 GB of memory or more: `scripts/build-images.sh` sizes the build to the memory; the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |

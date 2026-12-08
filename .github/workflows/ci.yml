@@ -188,8 +188,9 @@ jobs:
         run: task test:archive
 
   # The control plane and the simulated workers on Windows, where the desktop application will
-  # run them natively. The tool containers of the Taskfile are Linux ones, so this job runs
-  # cargo itself, with the Rust version of the toolchain container, read from its Dockerfile.
+  # run them natively. The tool containers of the Taskfile are Linux ones, so the task of this
+  # job is the one that runs cargo itself, with the Rust version of the toolchain container,
+  # read from its Dockerfile.
   windows:
     name: windows
     runs-on: windows-2025
@@ -203,6 +204,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
       # rustup comes with the runner image. The version is the one the rust job uses on Linux.
       - name: Install the Rust version of docker/dev/rust.Dockerfile
         run: |
@@ -217,10 +221,8 @@ jobs:
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'docker/dev/rust.Dockerfile') }}
           restore-keys: cargo-${{ runner.os }}-
-      - name: Clippy, warnings are errors
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Unit and integration tests
-        run: cargo test --workspace --locked
+      - name: Clippy with warnings as errors, then the unit and integration tests
+        run: task test:windows
 
   # The status of this workflow that branch protection requires. It fails when any job above
   # failed or was cancelled, and passes when they succeeded or were skipped.

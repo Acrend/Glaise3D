@@ -7,7 +7,7 @@
 //! prototype is only ever read.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Json;
@@ -72,7 +72,9 @@ fn open_plain_file(path: &Path) -> Option<std::fs::File> {
 ///
 /// Windows can open a link itself instead of what it points to, so there is no first look to
 /// compare with: whatever is at `path` when it is opened is opened without following it, and
-/// a link (symbolic link or junction) is then not a plain file, and is refused.
+/// a link (symbolic link or junction) is then not a plain file, and is refused. As on Unix,
+/// this is about the last part of the path only: a folder above it is checked when it is
+/// listed (`is_item`), not when the file is opened.
 #[cfg(windows)]
 fn open_plain_file(path: &Path) -> Option<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
@@ -83,6 +85,16 @@ fn open_plain_file(path: &Path) -> Option<std::fs::File> {
         std::fs::OpenOptions::new().read(true).custom_flags(OPEN_REPARSE_POINT).open(path).ok()?;
     let opened = file.metadata().ok()?;
     opened.file_type().is_file().then_some(file)
+}
+
+/// Whether `name`, read in a description, is the name of one file: never a path out of the
+/// folder of its item. No separator, no `.` or `..`, and nothing else the system reads as more
+/// than a name: on Windows `C:photo.png` names a file of the current folder of drive `C:`,
+/// and joining it to the folder of the item would forget that folder.
+fn is_file_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    let one_name = matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None));
+    one_name && !name.contains(['/', '\\'])
 }
 
 /// Whether `path` is the folder of an item: a real folder that holds a description.
@@ -180,8 +192,7 @@ fn copy_files(
 ) -> Result<Option<Vec<Artefact>>, String> {
     let mut artefacts = Vec::new();
     for (index, file) in planned.files.iter().enumerate() {
-        // A name from a description is a name, never a path out of the folder of its item.
-        let plain = !file.from.contains(['/', '\\']) && file.from != ".." && file.from != ".";
+        let plain = is_file_name(&file.from);
         let opened = plain.then(|| open_plain_file(&item_folder.join(&file.from))).flatten();
         let Some(mut source) = opened else {
             if index == 0 {
@@ -395,6 +406,19 @@ mod tests {
         assert_eq!(artefacts.len(), 1);
         assert_eq!(artefacts[0].bytes, 4);
         assert!(jobs_dir.join(&model.id).join("model.glb").is_file());
+    }
+
+    #[test]
+    fn a_name_from_a_description_is_one_file_name_and_never_a_path() {
+        for name in ["image.png", "model 2.glb", "..image.png"] {
+            assert!(is_file_name(name), "{name}");
+        }
+        for name in ["", ".", "..", "/etc/passwd", "../image.png", "a/b.png", "a\\b.png", "a/"] {
+            assert!(!is_file_name(name), "{name}");
+        }
+        // A drive without a folder: Windows would read the file from elsewhere.
+        #[cfg(windows)]
+        assert!(!is_file_name("C:image.png"));
     }
 
     // Unix only: Windows lets an account make symbolic links only with a privilege or in
