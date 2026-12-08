@@ -121,6 +121,9 @@ impl Launcher {
                 let policy = Policy::default();
                 supervisor::watch(worker, &lifeline, &logs_dir, policy, stopping.clone())
             })));
+            // Before anyone is told that the workers are stopped: on Windows this closes the
+            // job, which ends what a worker may have left running.
+            drop(lifeline);
             let _ = done.send(());
         })?;
         Ok(Self { stop, stopped: Some(stopped) })

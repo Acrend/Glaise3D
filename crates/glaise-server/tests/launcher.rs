@@ -195,6 +195,10 @@ mod processes {
         let mut system = System::new().expect("the list of processes");
         let wanted = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
         system.refresh_processes_specifics(ProcessesToUpdate::All, true, wanted);
+        // A list that could not be read is empty, and an empty list would say that every
+        // process is gone: this test itself must be in it.
+        let this_test = Pid::from_u32(std::process::id());
+        assert!(system.process(this_test).is_some(), "the list of processes is incomplete");
         system
     }
 
@@ -266,6 +270,13 @@ async fn a_control_plane_asked_to_stop_stops_its_workers_and_ends_well() {
     processes::send(rustix::process::Signal::TERM, demo.pid());
     let status = demo.ended().await;
     assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
+    // Each worker was stopped by its supervisor, and ended in good order itself: the kernel
+    // killing them once the control plane is gone would leave neither line.
+    assert_eq!(demo.log().matches("worker stopped").count(), ROLES.len(), "{}", demo.log());
+    for role in ROLES {
+        let log = std::fs::read_to_string(demo.worker_log(role)).expect("the log of the worker");
+        assert!(log.contains("mock worker stopped"), "{role}.log: {log}");
+    }
     // Stopped by their parent, they were collected by it too: not even a zombie is left.
     let left: Vec<u32> =
         workers.into_iter().filter(|pid| processes::state_and_parent(*pid).is_some()).collect();
