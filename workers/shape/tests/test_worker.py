@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -122,7 +123,9 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
         "reproject",
         "seed",
         "model",
+        "rasteriser",
     }
+    assert properties["rasteriser"]["default"] == "glaise"
     assert properties["model"]["enum"] == ["ultratex", "mv-adapter"]
     assert properties["model"]["default"] == "ultratex"
     for source in schema["required"]:
@@ -552,10 +555,10 @@ def test_a_worker_built_with_nvdiffrast_offers_it_with_nothing_to_download(tmp_p
     script = (
         "import json\n"
         "from glaise_worker.params import json_schema\n"
-        "from glaise_shape.worker import ExportParams, GenerateParams, ShapeWorker\n"
+        "from glaise_shape.worker import ExportParams, GenerateParams, RepaintParams, ShapeWorker\n"
         "print(json.dumps({\n"
         "    'enums': [json_schema(p)['properties']['rasteriser']['enum']\n"
-        "              for p in (GenerateParams, ExportParams)],\n"
+        "              for p in (GenerateParams, ExportParams, RepaintParams)],\n"
         "    'models': {m.id: [m.licence.commercial_use, len(m.archives)]\n"
         "               for m in ShapeWorker.models if m.role == 'rasteriser'},\n"
         "}))\n"
@@ -569,7 +572,7 @@ def test_a_worker_built_with_nvdiffrast_offers_it_with_nothing_to_download(tmp_p
         check=True,
     )
     offered = json.loads(done.stdout)
-    assert offered["enums"] == [["glaise", "nvdiffrast"]] * 2
+    assert offered["enums"] == [["glaise", "nvdiffrast"]] * 3
     assert offered["models"] == {"glaise": ["allowed", 0], "nvdiffrast": ["forbidden", 0]}
 
 
@@ -761,6 +764,7 @@ def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pa
         "seed": 42,
         "source_model": "source.glb",
         "source_picture": source_picture,
+        "rasteriser": "glaise",
         "coverage": 0.9,
     }
     painting = [p for p in seen if p.stage == "painting"]
@@ -776,6 +780,42 @@ def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pa
         assert painting[4].fraction == painting[5].fraction == pytest.approx(0.44)
     fractions = [p.fraction for p in seen]
     assert fractions == sorted(fractions)
+
+
+def test_a_repaint_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_path, monkeypatch):
+    drawn_with = []
+
+    def fake_repaint(source, cut_out, painter, options, report, on_step, simplify):
+        drawn_with.append(rasterise.engine())
+        return Repainted(b"glb", b"board", b"painted", {})
+
+    monkeypatch.setattr(worker_module, "repaint_glb", fake_repaint)
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: True)
+    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (mvadapter.PAINT,))
+    (tmp_path / "source.glb").write_bytes(b"input mesh")
+    picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    asked = parse(RepaintParams, {"source_model": "source.glb", "source_picture": picture})
+    results = [
+        worker.repaint(replace(asked, rasteriser=name), make_job(tmp_path)[0])
+        for name in ("glaise", "nvdiffrast")
+    ]
+    assert drawn_with == ["glaise", "nvdiffrast"]
+    assert [result.metadata["rasteriser"] for result in results] == drawn_with
+    assert rasterise.engine() == "glaise"
+
+
+def test_a_repaint_refuses_nvdiffrast_before_it_is_downloaded(worker, tmp_path, monkeypatch):
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: False)
+    monkeypatch.setattr(worker_module, "repaint_glb", lambda *args: pytest.fail("painted"))
+    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (mvadapter.PAINT,))
+    (tmp_path / "source.glb").write_bytes(b"input mesh")
+    picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    asked = parse(
+        RepaintParams,
+        {"source_model": "source.glb", "source_picture": picture, "rasteriser": "nvdiffrast"},
+    )
+    with pytest.raises(ModelMissing, match="Models window"):
+        worker.repaint(asked, make_job(tmp_path)[0])
 
 
 def test_repaint_reports_a_broken_glb_as_invalid_params(worker, backend, tmp_path):

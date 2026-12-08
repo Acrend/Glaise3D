@@ -81,11 +81,11 @@ fn default_loose_pieces() -> f64 {
     0.001
 }
 
-fn default_rasteriser() -> String {
+pub(super) fn default_rasteriser() -> String {
     GLAISE_RASTERISER.into()
 }
 
-fn check_rasteriser(id: &str) -> Result<(), String> {
+pub(super) fn check_rasteriser(id: &str) -> Result<(), String> {
     if RASTERISERS.contains(&id) {
         Ok(())
     } else {
@@ -93,12 +93,12 @@ fn check_rasteriser(id: &str) -> Result<(), String> {
     }
 }
 
-fn rasteriser_schema() -> Value {
+pub(super) fn rasteriser_schema() -> Value {
     json!({
         "type": "string",
         "enum": RASTERISERS,
         "default": GLAISE_RASTERISER,
-        "description": "What draws the textures and the views of the export. `glaise` is the worker's own rasteriser; `nvdiffrast` must first be downloaded from the Models window, and forbids commercial use of the result."
+        "description": "What draws the textures and the views of the job: the bake, the projection of the picture and a repaint's views. `glaise` is the worker's own rasteriser; `nvdiffrast` must first be downloaded from the Models window, and forbids commercial use of the result."
     })
 }
 

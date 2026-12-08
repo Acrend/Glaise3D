@@ -16,7 +16,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::rig::write_file;
-use super::shape::{VIEWS_FILE, views_svg};
+use super::shape::{
+    VIEWS_FILE, check_rasteriser, default_rasteriser, rasteriser_schema, views_svg,
+};
 use super::{Output, Rng, SimulatedFailure, Stage, default_seed, hsl_to_rgb, safe_relative};
 use crate::{glb, rigged};
 
@@ -44,6 +46,8 @@ pub struct Params {
     #[serde(default = "yes")]
     reproject: bool,
     seed: Option<u32>,
+    #[serde(default = "default_rasteriser")]
+    rasteriser: String,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -64,6 +68,7 @@ impl Params {
         if !matches!(params.model.as_str(), MODEL | MV_ADAPTER) {
             return Err(format!("unknown repaint model {:?}", params.model));
         }
+        check_rasteriser(&params.rasteriser)?;
         for (name, path) in
             [("source_model", &params.source_model), ("source_picture", &params.source_picture)]
         {
@@ -75,8 +80,12 @@ impl Params {
         Ok(params)
     }
 
-    /// The reason not to start at all: the selected painter's files are missing.
+    /// The reason not to start at all: the selected painter's files are missing, or nvdiffrast is
+    /// asked for before it was downloaded.
     pub fn refusal(&self, data_dir: &Path) -> Option<ErrorInfo> {
+        if let Some(refusal) = super::shape::rasteriser_refusal(data_dir, &self.rasteriser) {
+            return Some(refusal);
+        }
         (!crate::files::complete(data_dir, &self.model)).then(|| {
             let message = if self.model == MV_ADAPTER {
                 "Download MV-Adapter in the Models window."
@@ -136,6 +145,7 @@ impl Params {
         metadata.insert("seed".into(), json!(seed));
         metadata.insert("source_model".into(), json!(self.source_model));
         metadata.insert("source_picture".into(), json!(self.source_picture));
+        metadata.insert("rasteriser".into(), json!(self.rasteriser));
         metadata.insert("materials".into(), json!(self.paints_materials()));
         metadata.insert("azimuth_degrees".into(), json!(round(rng.unit() * 40.0 - 20.0, 10.0)));
         metadata.insert("picture_iou".into(), json!(round(0.9 + rng.unit() * 0.08, 1000.0)));
@@ -185,6 +195,7 @@ pub fn schema() -> Value {
                 "minimum": 0,
                 "maximum": u32::MAX
             },
+            "rasteriser": rasteriser_schema(),
             "simulate_failure": {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
@@ -306,6 +317,33 @@ mod tests {
         }
         assert!(Params::parse(&json!({"source_model": "model.glb"}), dir.path(), None).is_err());
         assert!(Params::parse(&request(json!({"download": true})), dir.path(), None).is_err());
+    }
+
+    #[test]
+    fn the_rasteriser_is_checked_and_reported() {
+        let dir = data_dir();
+        let output_dir = Path::new("jobs/r");
+        std::fs::create_dir_all(dir.path().join(output_dir)).unwrap();
+        assert_eq!(schema()["properties"]["rasteriser"]["default"], "glaise");
+        for (asked, expected) in
+            [(json!({}), "glaise"), (json!({"rasteriser": "nvdiffrast"}), "nvdiffrast")]
+        {
+            let params = Params::parse(&request(asked), dir.path(), None).unwrap();
+            let written = params.write(dir.path(), &dir.path().join(output_dir), output_dir);
+            assert_eq!(written.unwrap().metadata["rasteriser"], expected);
+        }
+        let refused = Params::parse(&request(json!({"rasteriser": "x"})), dir.path(), None);
+        assert!(refused.unwrap_err().contains("`rasteriser`"));
+
+        // As for an export: nvdiffrast is refused until it is downloaded, whatever the painter.
+        files::set_complete(dir.path(), MODEL, true).unwrap();
+        let asked = json!({"rasteriser": "nvdiffrast"});
+        let params = Params::parse(&request(asked), dir.path(), None).unwrap();
+        let refusal = params.refusal(dir.path()).expect("nvdiffrast is not downloaded");
+        assert_eq!(refusal.code, ErrorCode::ModelMissing);
+        assert!(refusal.message.contains("nvdiffrast"));
+        files::set_complete(dir.path(), crate::tasks::shape::NVDIFFRAST, true).unwrap();
+        assert!(params.refusal(dir.path()).is_none());
     }
 
     #[test]

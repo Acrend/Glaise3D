@@ -221,6 +221,9 @@ unless told otherwise. Fine settings are neutral unless given: `texture_size` (1
 on the base colour texture) and `crisp_metal` (an undecided metal map is pushed to metal or not
 metal). A generation also takes `geometry_steps` (4 to 50, the model's own is 12) and
 `geometry_guidance` (1 to 12, the model's own is 7.5); the texture keeps the model's sampling.
+Both, and `shape.repaint`, take `rasteriser`: what draws the textures, the views and the
+projection of the picture, the worker's own or nvdiffrast where the worker holds it ([ADR
+0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
 A library of the prototype is imported as finished jobs
 ([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)). The folder

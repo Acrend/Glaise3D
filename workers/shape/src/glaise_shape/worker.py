@@ -123,9 +123,9 @@ RASTERISERS = {
 # tasks is written once, at start. A job that asks for it before then fails with `model_missing`.
 RasteriserId = Literal[rasterise.OFFERED]  # type: ignore[valid-type]
 RASTERISER = {
-    "description": "What draws the textures and the views of the export. `glaise` is the "
-    "worker's own rasteriser; `nvdiffrast` must first be downloaded from the Models window, "
-    "and forbids commercial use of the result."
+    "description": "What draws the textures and the views of the job: the bake, the projection "
+    "of the picture and a repaint's views. `glaise` is the worker's own rasteriser; `nvdiffrast` "
+    "must first be downloaded from the Models window, and forbids commercial use of the result."
 }
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
@@ -317,6 +317,7 @@ class RepaintParams:
     )
     reproject: bool = field(default=True, metadata=REPROJECT)
     seed: int | None = field(default=None, metadata=SEED)
+    rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
 
 
 @dataclass
@@ -678,6 +679,7 @@ class ShapeWorker(Worker):
         seed = params.seed if params.seed is not None else secrets.randbits(32)
         source = job.input_file(params.source_model, "source_model")
         image = picture.open_picture(job.input_file(params.source_picture, "source_picture"))
+        require_rasteriser(params.rasteriser)
         assert self._painter is not None  # the SDK loads the task's model before it runs
 
         job.progress("preparing", "Cutting out the subject", fraction=0.0)
@@ -702,15 +704,18 @@ class ShapeWorker(Worker):
 
         options = Options(seed=seed, materials=params.materials, reproject=params.reproject)
         try:
-            repainted = repaint_glb(
-                source.read_bytes(),
-                cut_out,
-                self._painter,
-                options,
-                report,
-                on_step,
-                simplify=simplified,
-            )
+            # The views of the painter, their bake onto the texture and the projection are all
+            # drawn by the rasteriser asked for, as an export's are.
+            with rasterise.drawing_with(params.rasteriser):
+                repainted = repaint_glb(
+                    source.read_bytes(),
+                    cut_out,
+                    self._painter,
+                    options,
+                    report,
+                    on_step,
+                    simplify=simplified,
+                )
         except ValueError as error:
             raise InvalidParams(f"`source_model`: {error}") from error
         model_path = job.output_dir / "model.glb"
@@ -729,6 +734,7 @@ class ShapeWorker(Worker):
                 "seed": seed,
                 "source_model": params.source_model,
                 "source_picture": params.source_picture,
+                "rasteriser": params.rasteriser,
                 **repainted.facts,
             },
         )
