@@ -179,12 +179,14 @@ tasks:
     cmds: ["{{.RUN}} markdownlint"]
 
   lint:workflows:
-    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security) and test the release and build scripts
+    desc: Check GitHub Actions workflows (actionlint for correctness, zizmor for security) and test the release, build and memory-tiers scripts
     cmds:
       - "{{.RUN}} actionlint -color"
       - "{{.RUN}} zizmor --offline --pedantic .github/"
       # The release step only runs on a tag: its script is tried here against a stub of `gh`.
       - "{{.RUN}} node sh scripts/test-publish-release.sh"
+      # The measure of the memory tiers needs a GPU: how it reads its budgets does not.
+      - "{{.RUN}} node sh scripts/test-gpu-memory-tiers.sh"
       # `task up:gpu` needs a GPU machine: how it sizes the build is tried against a stub of `docker`.
       - "{{.RUN}} node sh scripts/test-build-images.sh"
 
