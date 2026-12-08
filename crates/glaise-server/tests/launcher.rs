@@ -2,13 +2,15 @@
 //! --launch demo` starts the simulated workers found beside it, restarts one that dies, stops
 //! them all with itself, and leaves none behind when it is killed.
 //!
-//! Linux only: the tests read `/proc` to see which processes exist, and the last one checks a
-//! promise only Linux keeps so far (see `launcher/lifeline.rs`).
+//! On Linux and on Windows, the two systems where a worker is tied to the control plane (see
+//! `launcher/lifeline.rs`). The tests need to see which processes exist: [`processes`] reads
+//! `/proc` on Linux and asks `sysinfo` on Windows.
 //!
 //! The simulated worker is another package of the workspace. `cargo test --workspace` builds
 //! its binary beside `glaise`; `cargo test -p glaise-server` alone does not.
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", windows))]
 
+use std::env::consts::EXE_SUFFIX;
 use std::future::Future;
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
@@ -16,10 +18,10 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use glaise_protocol::api::SystemInfo;
-use rustix::process::{Pid, Signal, kill_process};
 use tempfile::TempDir;
 
 const GLAISE: &str = env!("CARGO_BIN_EXE_glaise");
+const MOCK_WORKER: &str = "glaise-mock-worker";
 const ROLES: [&str; 6] = ["image", "shape", "judge", "rig", "animation", "assembly"];
 
 /// One `glaise serve --launch demo`, killed when the value is dropped so that a failed test
@@ -32,7 +34,7 @@ struct Demo {
 
 impl Demo {
     fn start() -> Self {
-        let mock = Path::new(GLAISE).with_file_name("glaise-mock-worker");
+        let mock = Path::new(GLAISE).with_file_name(format!("{MOCK_WORKER}{EXE_SUFFIX}"));
         assert!(
             mock.is_file(),
             "{} is missing: build it with `cargo build -p glaise-mock-worker` \
@@ -82,14 +84,20 @@ impl Demo {
         system.workers.iter().filter(|worker| worker.reachable).count()
     }
 
+    /// The worker processes of the control plane that run right now.
+    fn workers(&self) -> Vec<u32> {
+        let mut workers = processes::children_of(self.pid());
+        workers.retain(|pid| processes::command_line(*pid).contains(MOCK_WORKER));
+        workers
+    }
+
     /// Waits until the six workers answer, and gives their process identifiers.
     async fn six_workers(&self) -> Vec<u32> {
         self.wait("the six workers to be reached", async || {
-            self.workers_reached().await == ROLES.len()
-                && children_of(self.pid()).len() == ROLES.len()
+            self.workers_reached().await == ROLES.len() && self.workers().len() == ROLES.len()
         })
         .await;
-        children_of(self.pid())
+        self.workers()
     }
 
     /// Waits, for up to twenty seconds, until the control plane has ended, and gives its status.
@@ -127,57 +135,107 @@ fn free_address() -> SocketAddr {
     listener.local_addr().expect("its address")
 }
 
-fn send(signal: Signal, pid: u32) {
-    let pid = Pid::from_raw(i32::try_from(pid).expect("a process identifier")).expect("not zero");
-    kill_process(pid, signal).expect("send the signal");
+/// The processes of this machine, as far as these tests need them.
+#[cfg(target_os = "linux")]
+mod processes {
+    use rustix::process::{Pid, Signal, kill_process};
+
+    /// The state letter and the parent of a process, read from `/proc/<pid>/stat`. Absent when
+    /// nothing is left of the process.
+    pub fn state_and_parent(pid: u32) -> Option<(char, u32)> {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        // The second field is the command name in brackets and may itself hold spaces or
+        // brackets: the fixed fields start after the last closing one.
+        let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+        let state = fields.next()?.chars().next()?;
+        Some((state, fields.next()?.parse().ok()?))
+    }
+
+    /// Whether a process still runs. One that ended and waits to be collected (a zombie) does
+    /// not: in a container without an init process, nobody collects the orphans.
+    pub fn runs(pid: u32) -> bool {
+        state_and_parent(pid).is_some_and(|(state, _)| state != 'Z')
+    }
+
+    /// The running processes whose parent is `parent`.
+    pub fn children_of(parent: u32) -> Vec<u32> {
+        let entries = std::fs::read_dir("/proc").expect("read /proc");
+        entries
+            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|pid| {
+                state_and_parent(*pid).is_some_and(|(state, ppid)| ppid == parent && state != 'Z')
+            })
+            .collect()
+    }
+
+    /// The command line of a process, its arguments separated by spaces.
+    pub fn command_line(pid: u32) -> String {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        String::from_utf8_lossy(&raw).replace('\0', " ")
+    }
+
+    pub fn send(signal: Signal, pid: u32) {
+        let pid = i32::try_from(pid).ok().and_then(Pid::from_raw).expect("a process identifier");
+        kill_process(pid, signal).expect("send the signal");
+    }
+
+    /// Ends a process at once, with no chance to do anything.
+    pub fn kill(pid: u32) {
+        send(Signal::KILL, pid);
+    }
 }
 
-/// The state letter and the parent of a process, read from `/proc/<pid>/stat`. Absent when the
-/// process does not exist.
-fn state_and_parent(pid: u32) -> Option<(char, u32)> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // The second field is the command name in brackets and may itself hold spaces or brackets:
-    // the fixed fields start after the last closing one.
-    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
-    let state = fields.next()?.chars().next()?;
-    Some((state, fields.next()?.parse().ok()?))
-}
+/// The processes of this machine, as far as these tests need them.
+#[cfg(windows)]
+mod processes {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-/// Whether a process still runs. One that ended and waits to be collected (a zombie) does not:
-/// in a container without an init process, nobody collects the orphans.
-fn runs(pid: u32) -> bool {
-    state_and_parent(pid).is_some_and(|(state, _)| state != 'Z')
-}
+    /// The processes that exist now, with their command lines.
+    fn now() -> System {
+        let mut system = System::new().expect("the list of processes");
+        let wanted = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, wanted);
+        system
+    }
 
-/// The running processes whose parent is `parent`.
-fn children_of(parent: u32) -> Vec<u32> {
-    let entries = std::fs::read_dir("/proc").expect("read /proc");
-    entries
-        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
-        .filter(|pid| {
-            state_and_parent(*pid).is_some_and(|(state, ppid)| ppid == parent && state != 'Z')
-        })
-        .collect()
-}
+    pub fn runs(pid: u32) -> bool {
+        now().process(Pid::from_u32(pid)).is_some()
+    }
 
-/// The command line of a process, its arguments separated by spaces.
-fn command_line(pid: u32) -> String {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    String::from_utf8_lossy(&raw).replace('\0', " ")
+    /// The running processes whose parent is `parent`.
+    pub fn children_of(parent: u32) -> Vec<u32> {
+        let parent = Some(Pid::from_u32(parent));
+        let system = now();
+        let children = system.processes().iter().filter(|(_, process)| process.parent() == parent);
+        children.map(|(pid, _)| pid.as_u32()).collect()
+    }
+
+    /// The command line of a process, its arguments separated by spaces.
+    pub fn command_line(pid: u32) -> String {
+        let system = now();
+        let Some(process) = system.process(Pid::from_u32(pid)) else { return String::new() };
+        let args: Vec<_> = process.cmd().iter().map(|arg| arg.to_string_lossy()).collect();
+        args.join(" ")
+    }
+
+    /// Ends a process at once, with no chance to do anything.
+    pub fn kill(pid: u32) {
+        let system = now();
+        let process = system.process(Pid::from_u32(pid)).expect("the process to kill");
+        assert!(process.kill(), "process {pid} could not be killed");
+    }
 }
 
 #[tokio::test]
-async fn the_demo_launch_starts_its_workers_restarts_one_that_dies_and_stops_them_all() {
-    let mut demo = Demo::start();
+async fn the_demo_launch_starts_its_workers_and_restarts_one_that_dies() {
+    let demo = Demo::start();
     let workers = demo.six_workers().await;
 
-    // Each child is the simulated worker itself: the relay that started it became it.
+    // Each child is the simulated worker itself: on Linux, the relay that started it became it.
     for role in ROLES {
+        // A space after the role: `--profile image ` is not found in `--profile imagery `.
         let wanted = format!("--profile {role} ");
-        let found = workers.iter().filter(|pid| {
-            let line = command_line(**pid);
-            line.contains("glaise-mock-worker serve") && line.contains(&wanted)
-        });
+        let found = workers.iter().filter(|pid| processes::command_line(**pid).contains(&wanted));
         assert_eq!(found.count(), 1, "one process for the {role} worker");
         let log = std::fs::read_to_string(demo.worker_log(role)).expect("the log of the worker");
         assert!(log.contains("mock worker started"), "{role}.log: {log}");
@@ -185,9 +243,9 @@ async fn the_demo_launch_starts_its_workers_restarts_one_that_dies_and_stops_the
 
     // A worker that dies is started again, on the same address.
     let victim = workers[0];
-    send(Signal::KILL, victim);
+    processes::kill(victim);
     demo.wait("the killed worker to be replaced", async || {
-        let now = children_of(demo.pid());
+        let now = demo.workers();
         now.len() == ROLES.len()
             && !now.contains(&victim)
             && demo.workers_reached().await == ROLES.len()
@@ -195,15 +253,22 @@ async fn the_demo_launch_starts_its_workers_restarts_one_that_dies_and_stops_the
     .await;
     let log = demo.log();
     assert!(log.contains("worker ended by itself"), "{log}");
+}
 
-    // Asked to stop, the control plane stops its workers first and ends well.
-    let workers = children_of(demo.pid());
-    send(Signal::TERM, demo.pid());
+/// Unix only: Windows has no signal that asks a process to stop, and this test would need one
+/// to send (a Ctrl-C event can only be sent with the Windows API, which needs `unsafe`).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_control_plane_asked_to_stop_stops_its_workers_and_ends_well() {
+    let mut demo = Demo::start();
+    let workers = demo.six_workers().await;
+
+    processes::send(rustix::process::Signal::TERM, demo.pid());
     let status = demo.ended().await;
     assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
     // Stopped by their parent, they were collected by it too: not even a zombie is left.
     let left: Vec<u32> =
-        workers.into_iter().filter(|pid| state_and_parent(*pid).is_some()).collect();
+        workers.into_iter().filter(|pid| processes::state_and_parent(*pid).is_some()).collect();
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }
 
@@ -212,11 +277,11 @@ async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
     let mut demo = Demo::start();
     let workers = demo.six_workers().await;
 
-    // SIGKILL: the control plane gets no chance to stop anything itself.
+    // Killed: the control plane gets no chance to stop anything itself.
     demo.glaise.kill().expect("kill glaise");
     demo.ended().await;
     demo.wait("the workers to end with the control plane", async || {
-        !workers.iter().any(|pid| runs(*pid))
+        !workers.iter().any(|pid| processes::runs(*pid))
     })
     .await;
 }

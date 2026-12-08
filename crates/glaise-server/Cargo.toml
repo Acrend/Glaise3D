@@ -50,5 +50,9 @@ tokio = { workspace = true, features = ["test-util"] }
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+# The job object that ends the workers with the control plane on Windows, behind a safe API.
+[target.'cfg(windows)'.dependencies]
+win32job.workspace = true
+
 [lints]
 workspace = true
