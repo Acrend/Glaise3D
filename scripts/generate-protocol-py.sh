@@ -13,6 +13,8 @@ output="${1:?usage: generate-protocol-py.sh <output file>}"
 export UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-codegen
 # The generator warns that black will become an optional extra; it is declared as one already.
 export PYTHONWARNINGS=ignore::FutureWarning
+# SC2016: the backquotes in the file header below are Markdown, written as they are.
+# shellcheck disable=SC2016
 exec uv run --quiet --project workers/sdk --locked --python 3.12 --no-default-groups --group codegen \
   datamodel-codegen \
   --input protocol/worker-v1.openapi.json \

@@ -140,10 +140,11 @@ tasks:
 
   # ─── Linters ─────────────────────────────────────────────────────────────
   lint:
-    desc: Run every linter (Markdown, workflows, repository links, Rust, interface, protocol, Python)
+    desc: Run every linter (Markdown, workflows, shell scripts, repository links, Rust, interface, protocol, Python)
     cmds:
       - task: lint:md
       - task: lint:workflows
+      - task: lint:shell
       - task: lint:links
       - task: lint:rust
       - task: lint:ui
@@ -202,6 +203,13 @@ tasks:
       - "{{.RUN}} node sh scripts/test-gpu-memory-tiers.sh"
       # `task up:gpu` needs a GPU machine: how it sizes the build is tried against a stub of `docker`.
       - "{{.RUN}} node sh scripts/test-build-images.sh"
+
+  lint:shell:
+    desc: Check the shell scripts (shellcheck)
+    cmds:
+      # Every shell script of the repository: add a path here when one is written elsewhere. The
+      # shell written inside the workflows is checked by actionlint (lint:workflows).
+      - "{{.RUN}} shellcheck scripts/*.sh packaging/linux/glaise-demo docker/workers/*.sh"
 
   lint:links:
     desc: Check that relative links in the repository's Markdown point to existing files
