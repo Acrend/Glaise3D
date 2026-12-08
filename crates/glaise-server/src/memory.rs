@@ -216,6 +216,17 @@ fn parse_ram(text: &str) -> Ram {
 mod tests {
     use super::*;
 
+    /// Runs on every system CI builds for: on Windows it is the only check of the reading
+    /// through `sysinfo`.
+    #[test]
+    fn the_ram_of_this_machine_is_read() {
+        let ram = machine_ram();
+        let total = ram.total.expect("the total RAM of the machine");
+        let available = ram.available.expect("the available RAM of the machine");
+        assert!(total > 0);
+        assert!(available <= total, "{available} MiB available of {total} MiB");
+    }
+
     #[test]
     fn the_first_observation_holds_until_a_new_detection() {
         use glaise_protocol::worker::{MemoryReport, ModelStatus, Placement, WorkerStatus};
