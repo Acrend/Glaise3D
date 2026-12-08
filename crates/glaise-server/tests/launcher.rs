@@ -18,17 +18,20 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use glaise_protocol::api::SystemInfo;
+use glaise_server::ready::Ready;
 use tempfile::TempDir;
 
 const GLAISE: &str = env!("CARGO_BIN_EXE_glaise");
 const MOCK_WORKER: &str = "glaise-mock-worker";
+const READY_FILE: &str = "ready.json";
 const ROLES: [&str; 6] = ["image", "shape", "judge", "rig", "animation", "assembly"];
 
 /// One `glaise serve --launch demo`, killed when the value is dropped so that a failed test
 /// leaves nothing running.
 struct Demo {
     glaise: Child,
-    address: SocketAddr,
+    /// What the control plane wrote in its ready file: where it listens, which process it is.
+    ready: Ready,
     data_dir: TempDir,
 }
 
@@ -47,13 +50,15 @@ impl Demo {
             mock.display()
         );
         let data_dir = TempDir::new().expect("temporary data directory");
-        let address = free_address();
+        let ready_file = data_dir.path().join(READY_FILE);
         let log = std::fs::File::create(data_dir.path().join("glaise.log")).expect("a log file");
-        let glaise = Command::new(GLAISE)
+        let mut glaise = Command::new(GLAISE)
             .args(["serve", "--launch", "demo", "--poll-ms", "50"])
             .args(options)
-            .arg("--listen")
-            .arg(address.to_string())
+            // Any free port: the control plane says in its ready file which one it got.
+            .args(["--listen", "127.0.0.1:0"])
+            .arg("--ready-file")
+            .arg(&ready_file)
             .arg("--data-dir")
             .arg(data_dir.path())
             // Nothing of the machine that runs the tests may reach the control plane under test.
@@ -62,12 +67,27 @@ impl Demo {
             .env_remove("GLAISE_ACCESS_TOKEN")
             .env_remove("GLAISE_UI_DIR")
             .env_remove("GLAISE_STOP_WHEN_STDIN_CLOSES")
+            .env_remove("GLAISE_READY_FILE")
             .stdin(stdin)
             .stdout(log.try_clone().expect("a second handle on the log"))
             .stderr(log)
             .spawn()
             .expect("start glaise");
-        Self { glaise, address, data_dir }
+        let ready = match said_ready(&mut glaise, &ready_file) {
+            Ok(ready) => ready,
+            Err(why) => {
+                // No `Demo` exists yet to end it when the test fails.
+                let _ = glaise.kill();
+                let _ = glaise.wait();
+                let log = std::fs::read_to_string(data_dir.path().join("glaise.log"));
+                panic!("{why}\n{}", log.unwrap_or_default());
+            }
+        };
+        Self { glaise, ready, data_dir }
+    }
+
+    fn ready_file(&self) -> PathBuf {
+        self.data_dir.path().join(READY_FILE)
     }
 
     fn pid(&self) -> u32 {
@@ -85,7 +105,7 @@ impl Demo {
 
     /// How many of its workers the control plane reaches right now.
     async fn workers_reached(&self) -> usize {
-        let url = format!("http://{}/api/v1/system", self.address);
+        let url = format!("http://{}/api/v1/system", self.ready.listen);
         let Ok(response) = reqwest::get(url).await else { return 0 };
         let Ok(system) = response.json::<SystemInfo>().await else { return 0 };
         system.workers.iter().filter(|worker| worker.reachable).count()
@@ -133,6 +153,24 @@ impl Drop for Demo {
     fn drop(&mut self) {
         let _ = self.glaise.kill();
         let _ = self.glaise.wait();
+    }
+}
+
+/// Waits, for up to twenty seconds, for the file in which `glaise` says where it listens.
+fn said_ready(glaise: &mut Child, file: &Path) -> Result<Ready, String> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        // The file appears whole: one that can be read can be understood.
+        if let Ok(text) = std::fs::read_to_string(file) {
+            return serde_json::from_str(&text).map_err(|error| format!("{error} in {text:?}"));
+        }
+        if let Some(status) = glaise.try_wait().map_err(|error| error.to_string())? {
+            return Err(format!("glaise ended with {status} before it listened"));
+        }
+        if Instant::now() >= deadline {
+            return Err("glaise never said where it listens".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -297,12 +335,15 @@ async fn a_control_plane_asked_to_stop_stops_its_workers_and_ends_well() {
 #[tokio::test]
 async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_well() {
     let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
+    // The ready file names the process that was started, and not another one.
+    assert_eq!(demo.ready.pid, demo.pid());
     let workers = demo.six_workers().await;
     assert!(demo.glaise.try_wait().expect("the state of glaise").is_none(), "still running");
 
     drop(demo.glaise.stdin.take().expect("the pipe to glaise"));
     let status = demo.ended().await;
     assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
+    assert!(!demo.ready_file().exists(), "the ready file outlived the control plane");
     assert!(demo.log().contains("the standard input was closed"), "{}", demo.log());
     // Each worker was stopped by its supervisor: the system ending them once the control plane
     // is gone would not leave that line.

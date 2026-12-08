@@ -181,6 +181,12 @@ A worker the control plane started is its own to look after:
   other end of a pipe, as the desktop application will, asks for a clean stop that way on every
   system, and the pipe closes by itself if that program dies. The option is not for a terminal,
   a container or a service, whose standard input is often closed from the start.
+- **Says where it listens.** With `--ready-file <path>`, the control plane writes there, once its
+  address is bound, one line of JSON: `{"listen":"127.0.0.1:7900","pid":4242}`. The program that
+  started it learns from that file when the interface can be loaded and from where, even when it
+  left the port to the system (`--listen 127.0.0.1:0`), and never mistakes another Glaise3D that
+  listens on the same machine for the one it started. The file is removed when the control plane
+  ends; one left by a control plane that was killed is told by its `pid`.
 - **Never left behind.** A worker ends with a control plane that died without having stopped it
   (killed, crashed): on Linux the kernel kills it, on Windows the workers are in a job object
   that the system closes with the control plane. macOS has no such tie.

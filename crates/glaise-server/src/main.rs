@@ -2,11 +2,13 @@
 
 use std::ffi::OsString;
 use std::io::Read;
+use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 use glaise_server::app::{self, App};
 use glaise_server::config::ServeConfig;
 use glaise_server::launcher::{self, LOGS_DIR, LaunchConfig, Launcher};
+use glaise_server::ready::ReadyFile;
 use tokio::net::TcpListener;
 
 #[derive(Parser)]
@@ -50,6 +52,14 @@ struct ServeArgs {
     /// standard input is often closed from the start.
     #[arg(long, env = "GLAISE_STOP_WHEN_STDIN_CLOSES")]
     stop_when_stdin_closes: bool,
+
+    /// Write, once the address is bound, a file that says where the control plane listens and
+    /// which process it is: one line of JSON, `{"listen":"127.0.0.1:7900","pid":4242}`, removed
+    /// when the control plane ends. For a program that starts glaise and must know when the
+    /// interface can be loaded, and from where: with `--listen 127.0.0.1:0` the port is one the
+    /// system chose.
+    #[arg(long, env = "GLAISE_READY_FILE", value_name = "PATH")]
+    ready_file: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -62,8 +72,12 @@ async fn main() -> anyhow::Result<()> {
         // Returns only when the worker could not be run.
         Command::RunWorker { parent, command } => Err(launcher::run_worker(parent, &command)),
         Command::Serve(args) => {
-            let ServeArgs { mut config, launch: LaunchConfig { launch }, stop_when_stdin_closes } =
-                *args;
+            let ServeArgs {
+                mut config,
+                launch: LaunchConfig { launch },
+                stop_when_stdin_closes,
+                ready_file,
+            } = *args;
             // Colours only when a person is watching: container logs stay plain text.
             let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
             tracing_subscriber::fmt()
@@ -80,10 +94,15 @@ async fn main() -> anyhow::Result<()> {
             let listen = config.listen;
             let app = App::new(config)?;
             let listener = TcpListener::bind(listen).await?;
+            let listens_on = listener.local_addr()?;
+            // Kept until the end, which removes the file. Written before the workers start: a
+            // control plane that cannot say where it listens is of no use to who waits for it.
+            let _ready_file =
+                ready_file.as_deref().map(|path| ReadyFile::write(path, listens_on)).transpose()?;
             // Last, so that no worker is started by a control plane that cannot run.
             let launcher = Launcher::start(plan.processes, &logs_dir)?;
             let gate = if app.access.required() { "token" } else { "open" };
-            tracing::info!(version = glaise_server::VERSION, listen = %listener.local_addr()?, ?workers, ?launch, gate, "glaise is starting");
+            tracing::info!(version = glaise_server::VERSION, listen = %listens_on, ?workers, ?launch, gate, "glaise is starting");
             // The workers are stopped as soon as a stop is asked, while the server lets its
             // requests end: a request that never ends must not keep them running. They are
             // stopped too when the server ends by itself: the sender is then dropped.

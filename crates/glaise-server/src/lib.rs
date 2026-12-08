@@ -28,6 +28,7 @@ pub mod launcher;
 mod management;
 mod memory;
 mod prototype;
+pub mod ready;
 pub mod store;
 pub mod workers;
 
