@@ -136,6 +136,16 @@ def test_presets_are_sane():
         PRESETS["game"].faces = 1  # frozen
 
 
+def small_pictures(monkeypatch):
+    """Pictures of 64 x 64 pixels for the search for hidden walls, which the export still runs.
+
+    It takes 160 pictures of at least 2048 x 2048 pixels, sized for 1.5 million triangles: 30 to
+    40 s on a CPU for each export of these tests. At 64 x 64 every triangle of their flat meshes
+    is still seen, and kept.
+    """
+    monkeypatch.setattr(export.hidden, "view_size", lambda _face_count: 64)
+
+
 @pytest.mark.parametrize("enabled", [False, True])
 def test_export_writes_actual_counts_and_the_optional_bake_and_yaw(monkeypatch, enabled):
     vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
@@ -204,6 +214,7 @@ def test_export_writes_actual_counts_and_the_optional_bake_and_yaw(monkeypatch, 
     monkeypatch.setattr(export, "_sample_volume", lambda _, __, points: torch.ones(len(points), 5))
     monkeypatch.setattr(export, "straighten_mesh", straighten)
     monkeypatch.setattr(export.views, "board", board)
+    small_pictures(monkeypatch)
     mesh = SimpleNamespace(
         vertices=vertices,
         faces=faces,
@@ -281,6 +292,7 @@ def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatc
     monkeypatch.setattr(export.reproject, "reproject", project)
     monkeypatch.setattr(export, "straighten_mesh", straighten)
     monkeypatch.setattr(export.views, "board", board)
+    small_pictures(monkeypatch)
     mesh = SimpleNamespace(
         vertices=vertices,
         faces=faces,
@@ -299,8 +311,10 @@ def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatc
 
 
 def test_an_export_runs_the_ordered_kernels_and_puts_the_setting_back(monkeypatch):
-    vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
-    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32)
+    # The straightening runs here. It draws 30,000 points on the triangles: on a square of two
+    # triangles, two points about 15,000 times each, and its symmetry search took 10 s over them.
+    vertices, faces = grid(8)
+    faces = faces.int()
     fake_mesh_library(monkeypatch, vertices)
     during = []
 
@@ -309,6 +323,7 @@ def test_an_export_runs_the_ordered_kernels_and_puts_the_setting_back(monkeypatc
         return b"preview"
 
     monkeypatch.setattr(export.views, "board", board)
+    small_pictures(monkeypatch)
     mesh = SimpleNamespace(
         vertices=vertices,
         faces=faces,
@@ -321,6 +336,8 @@ def test_an_export_runs_the_ordered_kernels_and_puts_the_setting_back(monkeypatc
     assert during == [True, True]
     assert not torch.are_deterministic_algorithms_enabled()
     assert first.glb == second.glb and first.facts == second.facts
+    # Two exports that lost the same triangles would be equal too.
+    assert first.facts["face_count"] == len(faces)
 
 
 def test_the_ordered_kernels_are_put_back_as_they_were_even_after_a_failure():
