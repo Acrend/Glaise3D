@@ -50,7 +50,7 @@ recommendations waiting for their review.
 | [0033](0033-repository-rules-that-carry-to-several-repositories.md) | The rules of `main`, the checks and the security reports are files that a second repository can adopt | Accepted |
 | [0034](0034-a-release-is-a-tag-pushed-by-the-owner.md) | GitHub flow; a release is a tag pushed by the owner, which publishes the images and the release | Accepted · amended by 0047 |
 | [0035](0035-int8-convrot-weights-without-comfyui.md) | INT8 ConvRot weights of FLUX 3 Klein and TRELLIS.2 are read by the workers, without ComfyUI, for the 8 GB card workflow | Accepted · measured on an 8 GB card |
-| [0037](0037-linux-packages-come-first-and-stay-small.md) | Native packages start with Linux: static binaries in a small package; engines and models are fetched, never bundled | Accepted |
+| [0037](0037-linux-packages-come-first-and-stay-small.md) | Native packages start with Linux: static binaries in a small package; engines and models are fetched, never bundled | Accepted · amended by 0058 |
 | [0038](0038-an-export-drops-the-walls-nobody-sees.md) | An export drops the walls nobody sees, and closes its openings on request | Accepted |
 | [0039](0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) | nvdiffrast may be added by whoever builds the shape worker, and a request chooses it | Accepted |
 | [0040](0040-a-model-declares-its-memory-per-job-parameter.md) | A model declares the memory of its heavier jobs per parameter value; each job is planned with the figures of its own parameters | Accepted |
@@ -71,6 +71,7 @@ recommendations waiting for their review.
 | [0055](0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md) | The picture is laid onto the head only: the head is cut by script, drawn alone, drawn again sharp by the image worker and laid back, three jobs passing a JSON bundle | Proposed |
 | [0056](0056-a-chain-step-may-be-given-several-files-of-the-job-before.md) | A chain step may be given several files of the job before; an export hands on the cut-out picture, so a repaint follows a generation or an export | Proposed · amends 0022 |
 | [0057](0057-nvdiffrast-is-downloaded-like-a-model.md) | nvdiffrast's wheel is published as a GitHub release asset pinned by its SHA-256, and the shape worker downloads it from the Models window when the user accepts its licence | Proposed · amends 0039 |
+| [0058](0058-the-desktop-application-is-a-window-around-the-interface.md) | The desktop application is a thin Electron window around the interface; the control plane stays a separate process, started and stopped by the shell; what the measure against Tauri 2 could not see is checked on the package | Accepted · amends 0037 |
 
 ## The three choices that shape everything else
 

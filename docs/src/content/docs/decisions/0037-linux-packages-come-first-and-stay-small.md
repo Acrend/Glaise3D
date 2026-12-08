@@ -5,7 +5,8 @@ sidebar:
   label: "0037 Linux packages"
 ---
 
-**Status:** Accepted · **Date:** 2026-12-06
+**Status:** Accepted · amended by
+[0058](0058-the-desktop-application-is-a-window-around-the-interface.md) · **Date:** 2026-12-06
 
 Supersedes [ADR 0014](0014-desktop-packaging-stays-open.md).
 
