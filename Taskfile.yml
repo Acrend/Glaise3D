@@ -173,7 +173,7 @@ tasks:
       - "{{.RUN}} node npm run check:api --workspace ui"
 
   lint:python:
-    desc: Check the worker SDK, its examples and the workers (ruff), and that the generated protocol.py is up to date
+    desc: Check the worker SDK, its examples and the workers (ruff), that the generated protocol.py is up to date, and the lock files of the tools
     cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff check --config workers/sdk/pyproject.toml workers"
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-lint {{.UV}} --group lint ruff format --check --config workers/sdk/pyproject.toml workers"
@@ -181,6 +181,11 @@ tasks:
       - mkdir -p data/cache/generated
       - "{{.RUN}} python scripts/generate-protocol-py.sh data/cache/generated/protocol.py"
       - diff -u workers/sdk/src/glaise_worker/protocol.py data/cache/generated/protocol.py
+      # The environments of the rig and animation tools have no tests here, and those of
+      # SkinTokens and UniMate are installed in their image from the lock file as it is (`uv sync
+      # --frozen`): without this, a lock file that no longer matches its pyproject.toml passes CI.
+      - for: [workers/rig/tool, workers/rig/unirig-tool, workers/animation/tool]
+        cmd: "{{.RUN}} python uv lock --check --project {{.ITEM}}"
 
   lint:md:
     desc: Check Markdown style (rules in .markdownlint-cli2.jsonc)

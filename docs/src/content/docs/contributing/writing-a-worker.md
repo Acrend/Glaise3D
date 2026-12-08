@@ -196,7 +196,7 @@ Do the same for yours: copy `workers/sdk/tests/conftest.py` and assert what your
 | Command | Effect |
 | --- | --- |
 | `task test:python` | pytest on the SDK (Python 3.10 and the newest supported one) and on each worker |
-| `task lint:python` | ruff, and a check that the generated `protocol.py` is current |
+| `task lint:python` | ruff, a check that the generated `protocol.py` is current, and that the lock files of the rig and animation tools match their manifests |
 | `task fmt` | Formats Rust, interface and Python |
 
 `protocol.py` is generated from the protocol document by `task protocol:generate`. Never edit it.

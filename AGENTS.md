@@ -92,7 +92,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task cargo -- <args>` | Run cargo in the toolchain container |
 | `task docs:dev` | Documentation site with hot reload |
 | `task docs:build` | Build the static site |
-| `task lint:python` | Ruff on the worker SDK and the workers, and a check that the generated `protocol.py` is current |
+| `task lint:python` | Ruff on the worker SDK and the workers, a check that the generated `protocol.py` is current, and that the lock files of the rig and animation tools match their manifests |
 | `task test:python` | pytest on the worker SDK (Python 3.10 and the newest supported one) and on the workers |
 | `task test:site` | Playwright checks of the built site, screenshots in `data/shots/site/` |
 | `task security` | Secrets in the history, known vulnerabilities, bill of materials: reports in `data/security/`, never fails |
