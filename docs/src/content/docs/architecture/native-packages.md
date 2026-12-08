@@ -176,8 +176,8 @@ Where W2 stands: the control plane (`glaise`) and the simulated workers (`glaise
 build and pass the tests of the Rust workspace on Windows, in the `windows` job of CI, on every
 pull request. On Windows the RAM is read through the `sysinfo` crate, a worker stops on Ctrl-C
 (there is no SIGTERM), and the Hugging Face token file gets the access rights its folder hands
-down, those of the data folder. Nothing is released for Windows yet: no `.exe` in the release, no installer, and nothing
-that starts the simulated workers for the user.
+down, those of the data folder. Nothing is released for Windows yet: no `.exe` in the release,
+no installer, and nothing that starts the simulated workers for the user.
 
 What the owner would have to provide: a Windows machine with an NVIDIA card to test on, and, for
 any `.exe` or installer handed out, a code-signing certificate (or a signing service such as Azure
