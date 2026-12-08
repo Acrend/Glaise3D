@@ -8,6 +8,7 @@ import pytest
 from conftest import FakeBackend, make_job
 from PIL import Image
 
+from glaise_image import flux3
 from glaise_image.prompts import OBJECT_SUFFIX
 from glaise_image.worker import STEPS, GenerateParams, ImageWorker, choose_placement
 from glaise_worker import Cancelled, InvalidParams
@@ -167,6 +168,56 @@ def test_unload_drops_the_pipeline_and_its_hooks(worker, backend, tmp_path):
     worker.unload()  # allowed when nothing is loaded
     worker.load(worker.models[0], make_job(tmp_path)[0])
     assert len(backend.opened) == 2  # it was read from disk again
+
+
+class FakeTurn:
+    """Stands for the hook of one FLUX 3 stage: records leaving the GPU and being removed."""
+
+    def __init__(self, name: str, log: list[str]) -> None:
+        self.name = name
+        self.log = log
+
+    def offload(self) -> None:
+        self.log.append(f"{self.name} offload")
+
+    def remove(self) -> None:
+        self.log.append(f"{self.name} remove")
+
+
+class FakeStages:
+    """Stands for the modular pipeline: its components and what `unload_components` was given."""
+
+    def __init__(self) -> None:
+        for name in flux3.PRETRAINED_COMPONENTS:
+            setattr(self, name, object())
+        self.unloaded: list[str] = []
+
+    def unload_components(self, names: list[str]) -> None:
+        self.unloaded = list(names)
+
+
+def test_a_flux3_pipeline_parks_then_unloads(tmp_path):
+    log: list[str] = []
+    stages = FakeStages()
+    pipe = flux3.ModularImagePipeline(stages)
+    pipe.hooks = [FakeTurn("encoder", log), FakeTurn("transformer", log)]
+    worker = ImageWorker(backend=FakeBackend(), find_weights=lambda job: tmp_path)
+    worker._pipe, worker._on_gpu = pipe, True
+
+    worker.park()
+    assert log == [
+        "transformer offload",
+        "transformer remove",
+        "encoder offload",
+        "encoder remove",
+    ]
+    assert pipe.hooks == [] and worker._pipe is pipe and not worker._on_gpu
+
+    pipe.hooks = [FakeTurn("encoder", log)]  # placed again by the next load
+    worker.unload()
+    assert log[-2:] == ["encoder offload", "encoder remove"]
+    assert stages.unloaded == list(flux3.PRETRAINED_COMPONENTS)
+    assert worker._pipe is None
 
 
 def test_vram_figures_come_from_the_backend(worker, backend):
