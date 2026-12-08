@@ -71,7 +71,7 @@ recommendations waiting for their review.
 | [0055](0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md) | The picture is laid onto the head only: the head is cut by script, drawn alone, drawn again sharp by the image worker and laid back, three jobs passing a JSON bundle | Proposed |
 | [0056](0056-a-chain-step-may-be-given-several-files-of-the-job-before.md) | A chain step may be given several files of the job before; an export hands on the cut-out picture, so a repaint follows a generation or an export | Proposed · amends 0022 |
 | [0057](0057-nvdiffrast-is-downloaded-like-a-model.md) | nvdiffrast's wheel is published as a GitHub release asset pinned by its SHA-256, and the shape worker downloads it from the Models window when the user accepts its licence | Proposed · amends 0039 |
-| [0058](0058-the-desktop-application-is-a-window-around-the-interface.md) | The desktop application is a thin Electron window around the interface; the control plane stays a separate process, started and stopped by the shell | Proposed · completes 0037 |
+| [0058](0058-the-desktop-application-is-a-window-around-the-interface.md) | The desktop application is a thin Electron window around the interface; the control plane stays a separate process, started and stopped by the shell; what the measure against Tauri 2 could not see is checked on the package | Proposed · amends 0037 |
 
 ## The three choices that shape everything else
 

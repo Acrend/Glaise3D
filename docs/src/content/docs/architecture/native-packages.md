@@ -140,7 +140,9 @@ Steps 1 to 4 put into the file a desktop user expects:
 A desktop window around the interface is proposed in
 [ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md): a thin
 Electron shell that starts the control plane as a separate process, in an AppImage on Linux and an
-installer on Windows. Until it is accepted and built, the browser is the window.
+installer on Windows. If it is accepted, the AppImage above carries that window, weighs more than
+the 100 MB given on this page, and may ship in demo mode before steps 3 and 4. Until then the
+browser is the window.
 
 ### How it is tested
 
