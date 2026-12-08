@@ -58,6 +58,7 @@ fn is_plain_file(path: &Path) -> bool {
 ///
 /// The second look catches a link put in place of the file between the first look and the
 /// opening: the file opened would then not be the one that was looked at.
+#[cfg(unix)]
 fn open_plain_file(path: &Path) -> Option<std::fs::File> {
     use std::os::unix::fs::MetadataExt;
 
@@ -65,6 +66,23 @@ fn open_plain_file(path: &Path) -> Option<std::fs::File> {
     let file = std::fs::File::open(path).ok()?;
     let opened = file.metadata().ok()?;
     (opened.dev() == seen.dev() && opened.ino() == seen.ino()).then_some(file)
+}
+
+/// Opens `path` for reading if it is a plain file.
+///
+/// Windows can open a link itself instead of what it points to, so there is no first look to
+/// compare with: whatever is at `path` when it is opened is opened without following it, and
+/// a link (symbolic link or junction) is then not a plain file, and is refused.
+#[cfg(windows)]
+fn open_plain_file(path: &Path) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    /// `FILE_FLAG_OPEN_REPARSE_POINT` of the Windows API: open a link, not its target.
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let file =
+        std::fs::OpenOptions::new().read(true).custom_flags(OPEN_REPARSE_POINT).open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    opened.file_type().is_file().then_some(file)
 }
 
 /// Whether `path` is the folder of an item: a real folder that holds a description.
@@ -379,6 +397,8 @@ mod tests {
         assert!(jobs_dir.join(&model.id).join("model.glb").is_file());
     }
 
+    // Unix only: Windows lets an account make symbolic links only with a privilege or in
+    // developer mode, which a developer's machine may not have.
     #[cfg(unix)]
     #[test]
     fn symbolic_links_are_never_followed_out_of_the_library() {

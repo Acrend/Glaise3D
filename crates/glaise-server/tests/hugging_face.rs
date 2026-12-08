@@ -197,6 +197,7 @@ async fn the_token_is_kept_in_a_private_file_outside_the_database() {
     plane.put(json!({ "token": TOKEN })).await;
     let file = plane.data_dir.path().join("secrets/hugging-face-token");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), TOKEN);
+    // Unix modes only: on Windows the file inherits the ACL of the data directory.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

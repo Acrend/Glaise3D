@@ -173,11 +173,27 @@ struct Ram {
 /// The RAM of the machine that goes with a simulated GPU.
 const SIMULATED_RAM_MB: u32 = 65_536;
 
+/// The RAM of this machine, from `/proc/meminfo`.
+#[cfg(target_os = "linux")]
 fn machine_ram() -> Ram {
     std::fs::read_to_string("/proc/meminfo")
         .map_or_else(|_| Ram::default(), |text| parse_ram(&text))
 }
 
+/// The RAM of this machine, from the `sysinfo` crate where there is no `/proc/meminfo` (on
+/// Windows it calls `GlobalMemoryStatusEx`).
+#[cfg(not(target_os = "linux"))]
+fn machine_ram() -> Ram {
+    let Ok(mut system) = sysinfo::System::new() else { return Ram::default() };
+    system.refresh_memory();
+    // sysinfo counts bytes, and answers 0 for a value it could not read.
+    let mebibytes =
+        |bytes: u64| (bytes > 0).then(|| (bytes / (1024 * 1024)).min(u64::from(u32::MAX)) as u32);
+    Ram { total: mebibytes(system.total_memory()), available: mebibytes(system.available_memory()) }
+}
+
+/// Reads the text of `/proc/meminfo`. Only Linux uses it; its tests run on every system.
+#[cfg(any(target_os = "linux", test))]
 fn parse_ram(text: &str) -> Ram {
     let mut ram = Ram::default();
     for line in text.lines() {
