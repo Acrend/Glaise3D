@@ -78,13 +78,17 @@ into `data/dist/` and `task test:archive` tries it.
 The desktop application is the same demo in a window: no browser to open, no terminal, and
 closing the window stops everything. It is one file, an AppImage for `x86_64`, which holds the
 window and, from the archive above, the control plane, the simulated worker and the interface.
-It is not attached to the releases yet; from the sources:
+Each release carries it, from the first one after 1.0.1:
 
 ```sh
-task package:linux package:appimage
-chmod +x data/dist/Glaise3D-0.0.0-x86_64.AppImage
-data/dist/Glaise3D-0.0.0-x86_64.AppImage
+# Download Glaise3D-X.Y.Z-x86_64.AppImage and its .sha256 from the releases page, then:
+sha256sum -c Glaise3D-X.Y.Z-x86_64.AppImage.sha256
+chmod +x Glaise3D-X.Y.Z-x86_64.AppImage
+./Glaise3D-X.Y.Z-x86_64.AppImage
 ```
+
+A file manager starts it with a double click once it is marked as executable. From the sources,
+`task package:linux package:appimage` builds it into `data/dist/`.
 
 - The window shows the interface of the control plane it started itself, on
   `http://127.0.0.1:7900` or, when that port is taken, on the next free one, which it then keeps:

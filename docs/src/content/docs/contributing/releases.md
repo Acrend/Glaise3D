@@ -23,9 +23,9 @@ of the repository pushes it. The decision is recorded in
    ```
 
 3. The `Release` workflow checks the tag (its name, who pushed it, that it is on `main`), builds
-   and publishes the seven images, builds the two Linux archives, then creates the GitHub release
-   with the archives attached. Its notes are generated from
-   the pull requests merged since the previous tag.
+   and publishes the seven images, builds the two Linux archives and the AppImage of the desktop
+   application, then creates the GitHub release with these files attached. Its notes are generated
+   from the pull requests merged since the previous tag.
 
 Nothing else creates a version: no bot, no release pull request, no button. The tag is pushed
 with git, as above, never made in GitHub's interface: there, "Draft a new release" with a new tag
@@ -115,6 +115,11 @@ last tag.
   and the demo, as static binaries ([ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md)).
   Each is built on a runner of its architecture and tried in a bare Alpine container before the
   release is created.
+- The desktop application for Linux, `Glaise3D-X.Y.Z-x86_64.AppImage` with its `.sha256`: the
+  window around the files of the `x86_64` archive of the same release
+  ([ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md)). Its
+  window is driven on a virtual screen and the file is started on clean Ubuntu, Debian and Fedora
+  systems before the release is created (`task test:appimage`).
 
 The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`) from the
 tagged commit, before the release is created: a published release always has its images. The

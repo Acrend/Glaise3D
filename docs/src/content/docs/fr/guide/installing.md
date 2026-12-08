@@ -82,13 +82,17 @@ tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sour
 L'application de bureau est la même démo dans une fenêtre : pas de navigateur à ouvrir, pas de
 terminal, et fermer la fenêtre arrête tout. C'est un seul fichier, une AppImage pour `x86_64`,
 qui contient la fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé et
-l'interface. Elle n'est pas encore jointe aux releases ; depuis les sources :
+l'interface. Chaque release la porte, à partir de la première après la 1.0.1 :
 
 ```sh
-task package:linux package:appimage
-chmod +x data/dist/Glaise3D-0.0.0-x86_64.AppImage
-data/dist/Glaise3D-0.0.0-x86_64.AppImage
+# Téléchargez Glaise3D-X.Y.Z-x86_64.AppImage et son .sha256 sur la page des releases, puis :
+sha256sum -c Glaise3D-X.Y.Z-x86_64.AppImage.sha256
+chmod +x Glaise3D-X.Y.Z-x86_64.AppImage
+./Glaise3D-X.Y.Z-x86_64.AppImage
 ```
+
+Un gestionnaire de fichiers la lance d'un double-clic une fois le fichier marqué exécutable.
+Depuis les sources, `task package:linux package:appimage` la construit dans `data/dist/`.
 
 - La fenêtre affiche l'interface du plan de contrôle qu'elle a démarré elle-même, sur
   `http://127.0.0.1:7900` ou, si ce port est pris, sur le premier port libre suivant, qu'elle
