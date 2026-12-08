@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from glaise_worker import InvalidParams
 
@@ -29,6 +30,7 @@ def as_jpeg(path: Path, max_side: int = MAX_SIDE, name: str = "image") -> bytes:
     """
     try:
         with Image.open(path) as opened:
+            _turn_upright(opened)
             picture = opened.convert("RGBA") if _has_alpha(opened) else opened.convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise InvalidParams(
@@ -42,6 +44,16 @@ def as_jpeg(path: Path, max_side: int = MAX_SIDE, name: str = "image") -> bytes:
     buffer = io.BytesIO()
     picture.save(buffer, "JPEG", quality=92)
     return buffer.getvalue()
+
+
+def _turn_upright(picture: Image.Image) -> None:
+    """Turn the picture, in place, the way its camera says it was held.
+
+    Cameras store the rotation beside the pixels. A note that cannot be read is ignored: the
+    pixels are fine, and the picture is then used as it is stored.
+    """
+    with contextlib.suppress(Exception):
+        ImageOps.exif_transpose(picture, in_place=True)
 
 
 def _has_alpha(picture: Image.Image) -> bool:
