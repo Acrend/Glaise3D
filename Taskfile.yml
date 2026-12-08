@@ -23,10 +23,14 @@ vars:
   # own, so that the tests never replace the application someone runs on port 7900, write in its
   # library or rebuild its image. Simulated jobs five times faster than the demo: the tests check
   # behaviour, not patience.
+  # Compose would also read the `.env` of this folder, where a person keeps the settings of their
+  # own application: an access token (the tests would be asked for it), another address, memory
+  # budgets, a library of the prototype. The stack of the tests reads an empty file instead.
   TEST_SRC: >-
     GLAISE_PORT=7909 GLAISE_DATA_VOLUME=glaise3d-test_data GLAISE_LOCAL_IMAGE=glaise3d-test:local
     GLAISE_MOCK_SPEED=0.2
-    docker compose --project-name glaise3d-test -f compose.yaml -f compose.build.yaml
+    docker compose --project-name glaise3d-test --env-file e2e/app/stack.env
+    -f compose.yaml -f compose.build.yaml
   DC: docker compose -f compose.dev.yaml
   RUN: docker compose -f compose.dev.yaml run --rm
   # uv in the `python` container: locked versions, only the dependency group a task needs, and one
