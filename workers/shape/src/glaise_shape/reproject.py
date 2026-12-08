@@ -53,8 +53,10 @@ MIN_IOU = 0.84
 # Confidence on the screen: away from the edges of both silhouettes and from depth jumps.
 SOLID_ALPHA = 0.9  # the picture counts as solid above this opacity
 SOLID_ERODE = 8  # pixels taken off the solid area
-# A jump of depth larger than this share of the model's size is one part in front of another
-# (an ear before a bag, an arm before the chest): the picture must not run from one to the other.
+# A jump of depth larger than this share of the size of the part drawn (the whole model, or the
+# head alone when only the head is projected) is one part in front of another (an ear before a
+# bag, an arm before the chest, a strand before the forehead): the picture must not run from one
+# to the other.
 DEPTH_JUMP = 0.07
 DEPTH_RADIUS = 3  # pixels around each pixel where a jump is looked for
 EDGE_GROW = 7  # pixels the jumps are widened by
@@ -66,9 +68,12 @@ FACING = (0.40, 0.75)
 # closed over in the facing map, so that the volume's colour does not show as thin dark lines.
 CLOSE_RADIUS = 9
 FACING_BOX = 5
-# Per texel: the point must be within this of the nearest depth (normalised device depth) to be
-# visible, and must not turn its back to the camera beyond this cosine.
-DEPTH_TOLERANCE = 0.0015
+# Per texel: the point must be within this share of the model's size behind the nearest surface
+# to be visible, and must not turn its back to the camera beyond this cosine. About 5 mm on a
+# character: a strand of hair 1 cm before the skin hides it. (A fixed normalised device depth of
+# 0.0015 was used before: at the camera's distance that let through 12 % of the model's size, and
+# the skin behind a strand took the strand's colour.)
+DEPTH_TOLERANCE = 0.003
 BACK_FACING = -0.3
 STRENGTH = 1.0
 
@@ -327,10 +332,10 @@ def project(
 
     alpha = resized(rgba[..., 3:])[..., 0]
     solid = ((alpha > SOLID_ALPHA) & covered).float()
-    # The jump of depth, converted from a share of the model's size to normalised device depth
-    # at the camera's distance.
+    # The jump of depth, a share of the size of the part drawn, in normalised device depth at the
+    # camera's distance.
     distance = float(torch.exp(settings[2]))
-    jump = DEPTH_JUMP * 2 * FAR * NEAR / ((FAR - NEAR) * distance * distance)
+    jump = float(_device_depth(DEPTH_JUMP * _extent(surface), distance))
     edges = ((_grow(depth, DEPTH_RADIUS) + _grow(-depth, DEPTH_RADIUS)) > jump).float()
     confidence = (1 - _grow(1 - solid, SOLID_ERODE)) * (1 - _grow(edges, EDGE_GROW))
     confidence = _box(confidence, CONFIDENCE_BOX)
@@ -363,7 +368,8 @@ def project(
     nearest_depth = sample(depth.unsqueeze(-1), "nearest")[:, 0]
     confident = sample(confidence.unsqueeze(-1))[:, 0]
     inside = (ndc[:, :2].abs() < 1).all(dim=1).float()
-    visible = (ndc[:, 2] <= nearest_depth + DEPTH_TOLERANCE).float()
+    # The tolerance in normalised device depth at each texel's own distance (`w` in clip space).
+    visible = (ndc[:, 2] <= nearest_depth + _device_depth(DEPTH_TOLERANCE, clip[:, 3])).float()
     towards_eye = F.normalize(eye.unsqueeze(0) - texels.positions, dim=1)
     facing = (F.normalize(texels.normals, dim=1) * towards_eye).sum(dim=1)
     ramp = sample(facing_on_screen.unsqueeze(-1))[:, 0]
@@ -502,6 +508,24 @@ def match_palette(
         closeness = torch.softmax(-(torch.cdist(chunk, centres) ** 2) / PALETTE_TEMPERATURE, dim=1)
         out[begin : begin + PALETTE_CHUNK] = (chunk + strength * (closeness @ shifts)).clamp(0, 1)
     return out
+
+
+def _device_depth(length: Any, distance: Any) -> Any:
+    """A length along the line of sight, at `distance` from the eye, in normalised device depth.
+
+    The normalised depth is (FAR + NEAR) / (FAR - NEAR) - 2 FAR NEAR / ((FAR - NEAR) distance):
+    a small step `length` moves it by its derivative times `length`.
+    """
+    return length * 2 * FAR * NEAR / ((FAR - NEAR) * distance * distance)
+
+
+def _extent(surface: Surface) -> float:
+    """The largest side of the bounding box of the triangles drawn (the vertices of the whole
+    model may be given while only the head's triangles are drawn)."""
+    import torch
+
+    points = surface.vertices[torch.unique(surface.faces)]
+    return float((points.max(dim=0).values - points.min(dim=0).values).max())
 
 
 def _grow(image: Any, radius: int) -> Any:
