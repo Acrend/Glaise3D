@@ -38,7 +38,11 @@ seam, eyes and mouth where they were.
   - `image.head` (image worker): the drawing is drawn again with a fixed instruction, at 768 × 768,
     with the image model the person chose, given both pictures: the drawing for the outline and
     the places of the features, the head of the source picture for the face, the colours and the
-    detail that the texture of the model lost;
+    detail that the texture of the model lost. With FLUX 3 the drawing does not start from
+    noise but from the render itself, noised to 0.96 (the last 6 of its 8 steps): given as a
+    reference only, the source picture took over the layout, and the projection no longer
+    followed the shape of the model. From 0.98 the source still wins; at 0.92 the render barely
+    changes;
   - `shape.head_project` (shape worker): the redrawn picture, cut out with the drawing's own
     silhouette, is laid with the known camera onto the head's texels only, fading in over 1.2 % of
     the model's height above the seam. The result is a new version of the model, which the rig
