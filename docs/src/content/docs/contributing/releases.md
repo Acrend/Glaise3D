@@ -49,6 +49,12 @@ of the tag, for example `1.0.1`. The run builds the code of that tag with the wo
 and applies the same checks: the person who runs it must be the owner, and the tag must be on
 `main`. A release of that tag made by hand keeps its text and receives its archives.
 
+The run also builds and pushes the seven images of that tag. If the tag is a plain release older
+than the newest one, the image tags `X.Y` and `latest` move back to it. To put them back, run the
+`Images` workflow by hand on the newest release of that `X.Y` line, then on the newest release of
+all if it is another one. Check as well which release GitHub shows as **Latest**: the workflow
+leaves that choice to GitHub.
+
 ### Once, after the first release: make the images public
 
 GitHub publishes a new container package as private, and nothing in the workflows can change
@@ -114,8 +120,9 @@ The images are built by the reusable `Images` workflow (`.github/workflows/image
 tagged commit, before the release is created: a published release always has its images. The
 workflow can also be started by hand from the Actions tab, with a tag, to publish the images of an
 existing release again. Done on an older plain release, that moves `X.Y` and `latest` back to it:
-run it again on the newest release afterwards. `compose.yaml` and `compose.gpu.yaml` pull `latest`
-unless `GLAISE_VERSION` names a release.
+run it again on the newest release of that `X.Y` line, then on the newest release of all if it is
+another one. `compose.yaml` and `compose.gpu.yaml` pull `latest` unless `GLAISE_VERSION` names a
+release.
 
 If one image fails to build, no release is created: run the failed jobs again from the Actions
 tab, the tag does not need to be pushed again.

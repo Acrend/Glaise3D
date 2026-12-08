@@ -1,5 +1,5 @@
 # Developer entry point. Every task runs its tools in containers (compose.dev.yaml),
-# so the only host requirements are Docker with Compose v2 and Task itself.
+# so the only host requirements are Docker with Compose 2.24.4 or newer and Task itself.
 # CI calls these same tasks: what passes here passes there.
 #
 #   task            list the tasks
@@ -330,7 +330,7 @@ tasks:
       - task: test:archive
 
   clean:
-    desc: Remove tool containers, installed dependencies and build output (keeps data/shots)
+    desc: Remove tool containers, installed dependencies, caches and build output (keeps the rest of data/, such as screenshots, reports and the Linux archive)
     cmds:
       - "{{.DC}} --profile tools --profile docs --profile app down --remove-orphans"
       - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit target data/cache data/playwright .task
