@@ -117,7 +117,9 @@ def run(
     env = {
         # UniMate's scripts call `python` and `blender` by name: the tool's own Python first.
         # The image has a `blender` that runs a script with Blender as a module.
-        "PATH": f"{TOOL_PYTHON.parent}:{os.environ.get('PATH', '')}",
+        # Without a PATH of the worker, or with an empty one, the default: an empty entry is the
+        # current folder.
+        "PATH": f"{TOOL_PYTHON.parent}{os.pathsep}{os.environ.get('PATH') or os.defpath}",
         # Everything the tool reads is on disk before it starts (`weights.py`): a file it would
         # fetch by itself is a mistake to see, not a download to wait for. This matters more
         # here than elsewhere: the weights may only be fetched when the user agreed.

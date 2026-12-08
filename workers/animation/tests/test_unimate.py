@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -120,6 +121,20 @@ def test_run_sets_path_and_hf_hub_offline(tmp_path):
     run([sys.executable, "-c", code], tmp_path, lambda: None, on_line=lines.append)
     assert lines[0] == str(TOOL_PYTHON.parent)
     assert lines[1] == "1"
+
+
+@pytest.mark.parametrize("path", [None, ""])
+def test_run_without_a_path_keeps_the_current_folder_off_it(tmp_path, monkeypatch, path):
+    # An empty entry of PATH is the current folder: the tool, which calls `python` and `blender`
+    # by name, would then run a file of that name left in its run folder.
+    if path is None:
+        monkeypatch.delenv("PATH", raising=False)
+    else:
+        monkeypatch.setenv("PATH", path)
+    lines: list[str] = []
+    code = "import os;print(os.environ['PATH'])"
+    run([sys.executable, "-c", code], tmp_path, lambda: None, on_line=lines.append)
+    assert lines[0] == f"{TOOL_PYTHON.parent}{os.pathsep}{os.defpath}"
 
 
 def test_child_that_ends_with_code_3_raises_child_failed(tmp_path):
