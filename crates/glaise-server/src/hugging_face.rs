@@ -106,6 +106,11 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
 }
 
+// On Windows no code changes the ACL of the folder or of the file: each gets, as any new file
+// there, the access rights its parent folder hands down, so the folder gets those of the data
+// directory. The desktop application is meant to keep that one under `%LOCALAPPDATA%\Glaise3D`,
+// which only its user (and the administrators) can read by default; a data directory put
+// somewhere else is as private as that place.
 #[cfg(not(unix))]
 fn create_private_directory(path: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(path)
@@ -245,9 +250,22 @@ mod tests {
         assert_eq!(store.for_workers().0, 3);
     }
 
+    #[test]
+    fn a_new_token_replaces_the_file_and_no_temporary_file_is_left() {
+        let (dir, store) = open_store(None);
+        store.save(&Secret::new("hf_a")).unwrap();
+        store.save(&Secret::new("hf_b")).unwrap();
+        let folder = dir.path().join(SECRETS_DIR);
+        let names: Vec<_> = std::fs::read_dir(&folder).unwrap().collect();
+        assert_eq!(names.len(), 1);
+        assert_eq!(std::fs::read_to_string(folder.join(TOKEN_FILE)).unwrap(), "hf_b");
+    }
+
+    // Unix modes only: on Windows the files inherit the ACL of the data directory (see
+    // `create_private_directory`), which no code here sets.
     #[cfg(unix)]
     #[test]
-    fn the_file_is_private_and_no_temporary_file_is_left() {
+    fn the_folder_and_the_file_are_private() {
         use std::os::unix::fs::PermissionsExt;
         let (dir, store) = open_store(None);
         store.save(&Secret::new("hf_a")).unwrap();
@@ -256,9 +274,6 @@ mod tests {
         let folder = dir.path().join(SECRETS_DIR);
         assert_eq!(mode(folder.clone()), 0o700);
         assert_eq!(mode(folder.join(TOKEN_FILE)), 0o600);
-        let names: Vec<_> = std::fs::read_dir(&folder).unwrap().collect();
-        assert_eq!(names.len(), 1);
-        assert_eq!(std::fs::read_to_string(folder.join(TOKEN_FILE)).unwrap(), "hf_b");
     }
 
     #[test]

@@ -31,7 +31,7 @@ What is tied to Linux or to Docker today:
 
 | Piece | Tie | Where |
 | --- | --- | --- |
-| RAM detection of the control plane | reads `/proc/meminfo` | `crates/glaise-server/src/memory.rs` |
+| RAM detection of the control plane | reads `/proc/meminfo` on Linux; elsewhere asks the system through the `sysinfo` crate | `crates/glaise-server/src/memory.rs` |
 | RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
 | Starting and stopping workers | done by Docker Compose, not by the control plane | `compose.gpu.yaml` |
 | Compiled extensions (the TRELLIS.2 extensions) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn, natten and llama.cpp come as the Linux builds their authors publish | `docker/workers/` |
@@ -166,11 +166,18 @@ anything on the maintainer's own.
 | Track | What it gives | Cost | Open question |
 | --- | --- | --- | --- |
 | **W1. WSL 2 and Docker Desktop, tested and documented** | The full application, today's images | Low: testing and a guide page | `compose.gpu.yaml` through WSL 2 has never run; the paths of a mounted prototype library differ |
-| **W2. A native `glaise.exe`** | The control plane and the demo without Docker or WSL | Low: RAM detection through the Windows API instead of `/proc`, the Ctrl-C path, a build job | The real workers stay in WSL 2 or Docker, which must see the same data folder |
+| **W2. A native `glaise.exe`** | The control plane and the demo without Docker or WSL | Low: RAM detection through the Windows API instead of `/proc`, the Ctrl-C path, a build job (done, see below); then a package | The real workers stay in WSL 2 or Docker, which must see the same data folder |
 | **W3. Native workers** | Everything without WSL | High, worker by worker | PyTorch, bitsandbytes, llama.cpp and Blender as a module exist for Windows; flash-attn and the TRELLIS.2 extensions have no maintained Windows build and would have to be compiled and kept working there |
 
 W1 is the first one to do: it may be enough for most Windows users. W2 is the same work as Linux
 step 1. W3 is only worth it if testers say WSL 2 is the obstacle.
+
+Where W2 stands: the control plane (`glaise`) and the simulated workers (`glaise-mock-worker`)
+build and pass the tests of the Rust workspace on Windows, in the `windows` job of CI, on every
+pull request. On Windows the RAM is read through the `sysinfo` crate, a worker stops on Ctrl-C
+(there is no SIGTERM), and the Hugging Face token file gets the access rights its folder hands
+down, those of the data folder. Nothing is released for Windows yet: no `.exe` in the release,
+no installer, and nothing that starts the simulated workers for the user.
 
 What the owner would have to provide: a Windows machine with an NVIDIA card to test on, and, for
 any `.exe` or installer handed out, a code-signing certificate (or a signing service such as Azure
@@ -208,7 +215,7 @@ One issue per step or track, in the order they are meant to be taken:
 | 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
 | 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
 | 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |
-| 8 | [#27](https://github.com/Acrend/Glaise3D/issues/27) | Windows W2 and macOS M2: native control plane and demo |
+| 8 | [#27](https://github.com/Acrend/Glaise3D/issues/27) | Windows W2 and macOS M2: native control plane and demo (started: built and tested on Windows in CI) |
 | 9 | [#28](https://github.com/Acrend/Glaise3D/issues/28) | macOS M3: what runs on Apple Silicon |
 | 10 | [#29](https://github.com/Acrend/Glaise3D/issues/29) | Windows W3: what native Windows workers would take |
 

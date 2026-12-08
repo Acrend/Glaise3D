@@ -173,11 +173,33 @@ struct Ram {
 /// The RAM of the machine that goes with a simulated GPU.
 const SIMULATED_RAM_MB: u32 = 65_536;
 
+/// The RAM of this machine, from `/proc/meminfo`.
+#[cfg(target_os = "linux")]
 fn machine_ram() -> Ram {
     std::fs::read_to_string("/proc/meminfo")
         .map_or_else(|_| Ram::default(), |text| parse_ram(&text))
 }
 
+/// The RAM of this machine, from the `sysinfo` crate where there is no `/proc/meminfo` (on
+/// Windows it calls `GlobalMemoryStatusEx`).
+#[cfg(not(target_os = "linux"))]
+fn machine_ram() -> Ram {
+    let Ok(mut system) = sysinfo::System::new() else { return Ram::default() };
+    system.refresh_memory();
+    // sysinfo counts bytes, and leaves both values at 0 when it could not read them. A machine
+    // has some RAM, so a total of 0 is a failed reading; 0 available may be the truth.
+    let mebibytes = |bytes: u64| u32::try_from(bytes / (1024 * 1024)).unwrap_or(u32::MAX);
+    match system.total_memory() {
+        0 => Ram::default(),
+        total => Ram {
+            total: Some(mebibytes(total)),
+            available: Some(mebibytes(system.available_memory())),
+        },
+    }
+}
+
+/// Reads the text of `/proc/meminfo`. Only Linux uses it; its tests run on every system.
+#[cfg(any(target_os = "linux", test))]
 fn parse_ram(text: &str) -> Ram {
     let mut ram = Ram::default();
     for line in text.lines() {
@@ -199,6 +221,17 @@ fn parse_ram(text: &str) -> Ram {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs on every system CI builds for: on Windows it is the only check of the reading
+    /// through `sysinfo`.
+    #[test]
+    fn the_ram_of_this_machine_is_read() {
+        let ram = machine_ram();
+        let total = ram.total.expect("the total RAM of the machine");
+        let available = ram.available.expect("the available RAM of the machine");
+        assert!(total > 0);
+        assert!(available <= total, "{available} MiB available of {total} MiB");
+    }
 
     #[test]
     fn the_first_observation_holds_until_a_new_detection() {

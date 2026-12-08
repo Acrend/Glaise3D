@@ -79,22 +79,24 @@ async fn run(args: ServeArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Completes on ctrl-c or SIGTERM, which is what `docker stop` sends.
+/// Completes on Ctrl-C or, on Unix, on the SIGTERM that `docker stop` sends. Windows has no
+/// SIGTERM: Ctrl-C is the way out there.
 async fn shutdown_signal() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = interrupt => {}
+                    _ = terminate.recv() => {}
+                }
             }
-            // Without a SIGTERM handler, ctrl-c is the only way out.
-            Err(_) => std::future::pending::<()>().await,
+            // Without a SIGTERM handler, Ctrl-C is the only way out.
+            Err(_) => drop(interrupt.await),
         }
-    };
-    tokio::select! {
-        () = ctrl_c => {},
-        () = terminate => {},
     }
+    #[cfg(not(unix))]
+    drop(interrupt.await);
 }

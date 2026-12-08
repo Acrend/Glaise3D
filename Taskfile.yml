@@ -253,6 +253,15 @@ tasks:
     desc: Unit and integration tests of the Rust workspace (the control plane against simulated workers)
     cmds: ["{{.RUN}} rust cargo test --workspace --locked {{.CLI_ARGS}}"]
 
+  # The one task that runs outside a container: a Windows machine cannot be had in one. It is
+  # what the `windows` job of CI runs, with the Rust version of docker/dev/rust.Dockerfile.
+  test:windows:
+    desc: 'On a Windows machine with Rust installed: clippy and the tests of the Rust workspace, as CI does. Not in `task ci`'
+    platforms: [windows]
+    cmds:
+      - cargo clippy --workspace --all-targets --locked -- -D warnings
+      - cargo test --workspace --locked {{.CLI_ARGS}}
+
   test:python:
     desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the workers
     # One task per suite, so that the tests of one worker can be run alone: `task test:python:rig`.
