@@ -1,0 +1,130 @@
+// Starts and stops the control plane (`glaise`), a process of its own.
+//
+// The window shows only the control plane it started. Asking a port is no proof: another
+// Glaise3D may be the one that answers there. So the control plane says itself where it listens,
+// in a file whose path is new for each start (`--ready-file`), and it is stopped by closing the
+// pipe that is its standard input (`--stop-when-stdin-closes`): the one clean stop Windows
+// offers, and one that also happens by itself when the window dies.
+import { spawn } from 'node:child_process';
+import { closeSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+export interface Start {
+  /** The `glaise` executable of the package. */
+  program: string;
+  /** The built interface, served by the control plane. */
+  uiDir: string;
+  /** The library: the database, the files of every job, the logs. */
+  dataDir: string;
+  /** The port to listen on, on the loopback address; 0 leaves the choice to the system. */
+  port: number;
+  /** Where the control plane says that it listens. A new path for each start. */
+  readyFile: string;
+  /** Where everything the control plane prints goes. */
+  logFile: string;
+}
+
+export interface ControlPlane {
+  /** The address of the interface, as the control plane gave it. */
+  url: string;
+  /** Settles when the process has ended, asked or not. */
+  ended: Promise<void>;
+  /** Asks for a clean stop and waits for the end; kills a process that does not end. */
+  stop(): Promise<void>;
+}
+
+/** Why no control plane came up. */
+export class StartFailed extends Error {}
+
+/** How long a control plane may take to say that it listens. */
+const START_PATIENCE_MS = 20_000;
+/** How long it may take to stop its workers and end, once asked. */
+const STOP_PATIENCE_MS = 10_000;
+const READY_POLL_MS = 100;
+
+export async function startControlPlane(
+  start: Start,
+  patienceMs = START_PATIENCE_MS
+): Promise<ControlPlane> {
+  // The output goes straight to a file: no pipe to empty, and the log outlives the window.
+  const log = openSync(start.logFile, 'a');
+  const child = spawn(
+    start.program,
+    [
+      'serve',
+      '--launch=demo',
+      `--listen=127.0.0.1:${start.port}`,
+      `--data-dir=${start.dataDir}`,
+      `--ui-dir=${start.uiDir}`,
+      `--ready-file=${start.readyFile}`,
+      '--stop-when-stdin-closes'
+    ],
+    {
+      stdio: ['pipe', log, log],
+      windowsHide: true,
+      // On Windows, Node ends its children with itself, at once. Set apart, the control plane
+      // outlives a window that crashed just long enough to see its pipe close and stop its
+      // workers cleanly. On Linux it would only take it out of the terminal's reach.
+      detached: process.platform === 'win32'
+    }
+  );
+  closeSync(log);
+
+  let over = false;
+  const ended = new Promise<void>((resolve) => {
+    const end = () => {
+      over = true;
+      resolve();
+    };
+    child.once('exit', end);
+    // A program that could not be run at all (missing, not executable) never "exits".
+    child.once('error', end);
+  });
+  // Closing a pipe whose reader is gone is an error nobody needs to hear about.
+  child.stdin?.on('error', () => {});
+
+  const stop = async () => {
+    child.stdin?.end();
+    const patience = new AbortController();
+    const waited = sleep(STOP_PATIENCE_MS, 'too long', { signal: patience.signal }).catch(() => {});
+    if ((await Promise.race([ended, waited])) === 'too long') child.kill('SIGKILL');
+    patience.abort();
+    await ended;
+    rmSync(start.readyFile, { force: true });
+  };
+
+  const deadline = Date.now() + patienceMs;
+  while (!over && Date.now() < deadline) {
+    const listen = child.pid === undefined ? undefined : readReady(start.readyFile, child.pid);
+    if (listen !== undefined) return { url: `http://${listen}`, ended, stop };
+    await sleep(READY_POLL_MS);
+  }
+  const why = over
+    ? 'the control plane ended before it listened'
+    : `the control plane did not say that it listens within ${patienceMs / 1000} seconds`;
+  await stop();
+  throw new StartFailed(why);
+}
+
+function readReady(file: string, pid: number): string | undefined {
+  try {
+    return parseReady(readFileSync(file, 'utf8'), pid);
+  } catch {
+    return undefined; // not written yet
+  }
+}
+
+/**
+ * The address in a ready file (`{"listen":"127.0.0.1:7900","pid":4242}`), if the file was
+ * written by the process started here and names a loopback address, as asked.
+ */
+export function parseReady(text: string, pid: number): string | undefined {
+  let ready: { listen?: unknown; pid?: unknown } | null;
+  try {
+    ready = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (ready?.pid !== pid || typeof ready.listen !== 'string') return undefined;
+  return /^127\.0\.0\.1:\d{1,5}$/.test(ready.listen) ? ready.listen : undefined;
+}

@@ -64,7 +64,7 @@ tasks:
 
   deps:
     desc: Install JavaScript dependencies (skipped while the lock file is unchanged)
-    sources: [package.json, package-lock.json, docs/package.json, e2e/package.json, ui/package.json]
+    sources: [package.json, package-lock.json, desktop/package.json, docs/package.json, e2e/package.json, ui/package.json]
     generates: [node_modules/.package-lock.json]
     cmds:
       - mkdir -p data/cache/npm
@@ -144,7 +144,7 @@ tasks:
 
   # ─── Linters ─────────────────────────────────────────────────────────────
   lint:
-    desc: Run every linter (Markdown, workflows, shell scripts, Dockerfiles, repository links, Rust, interface, protocol, Python)
+    desc: Run every linter (Markdown, workflows, shell scripts, Dockerfiles, repository links, Rust, interface, desktop window, protocol, Python)
     cmds:
       - task: lint:md
       - task: lint:workflows
@@ -153,6 +153,7 @@ tasks:
       - task: lint:links
       - task: lint:rust
       - task: lint:ui
+      - task: lint:desktop
       - task: lint:protocol
       - task: lint:python
 
@@ -168,6 +169,13 @@ tasks:
     cmds:
       - "{{.RUN}} node npm run check --workspace ui"
       - "{{.RUN}} node npm run format:check --workspace ui"
+
+  lint:desktop:
+    desc: Check the desktop window's types (tsc) and formatting (prettier)
+    deps: [deps]
+    cmds:
+      - "{{.RUN}} node npm run check --workspace desktop"
+      - "{{.RUN}} node npm run format:check --workspace desktop"
 
   lint:protocol:
     desc: Fail when the protocol documents or the generated API types no longer match the Rust types
@@ -243,6 +251,15 @@ tasks:
     cmds:
       - mkdir -p data/dist
       - docker build --file docker/archive.Dockerfile --target archive --output type=local,dest=data/dist .
+
+  package:appimage:
+    desc: Build the desktop application for Linux, the window around the Linux archive, as an AppImage (x86_64) into data/dist/ (run task package:linux first)
+    cmds:
+      # The control plane, the simulated worker and the interface are taken from the archive in
+      # data/dist, given to the build as a context of its own.
+      - >-
+        docker build --file docker/appimage.Dockerfile --build-context archive=data/dist
+        --target appimage --output type=local,dest=data/dist .
 
   build:nvdiffrast-wheel:
     desc: Build the nvdiffrast wheel that the shape worker downloads on consent into data/dist/nvdiffrast/ (research and evaluation only, ADR 0057)
@@ -333,6 +350,21 @@ tasks:
     deps: [deps]
     cmds: ["{{.RUN}} node npm run test --workspace ui"]
 
+  test:desktop:
+    desc: Unit tests of the desktop window (Node's test runner)
+    deps: [deps]
+    cmds: ["{{.RUN}} node npm test --workspace desktop"]
+
+  test:appimage:
+    desc: Try the AppImage of data/dist/ - its window driven by Playwright on a virtual screen, then the file itself started on clean Ubuntu, Debian and Fedora systems (run task package:linux package:appimage first); screenshots in data/shots/desktop/
+    deps: [deps]
+    cmds:
+      - mkdir -p data/shots/desktop data/playwright
+      - "{{.RUN}} e2e-window xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' npm run test:desktop --workspace e2e -- {{.CLI_ARGS}}"
+      # The file as a user downloads it, started by an ordinary user of each system.
+      - for: [ubuntu-22, ubuntu-24, ubuntu-26, debian-13, fedora-45]
+        cmd: "{{.RUN}} --build appimage-{{.ITEM}} sh /scripts/appimage-smoke.sh /dist"
+
   test:app:
     desc: Browser tests of the application in demo mode (Playwright), on a stack of their own built from the sources; screenshots in data/shots/app/
     deps: [deps]
@@ -399,14 +431,17 @@ tasks:
       - task: test:rust
       - task: test:python
       - task: test:ui
+      - task: test:desktop
       - task: docs:build
       - task: test:site
       - task: test:app
       - task: package:linux
       - task: test:archive
+      - task: package:appimage
+      - task: test:appimage
 
   clean:
     desc: Remove tool containers, installed dependencies, caches and build output (keeps the rest of data/, such as screenshots, reports and the Linux archive)
     cmds:
       - "{{.DC}} --profile tools --profile docs --profile app down --remove-orphans"
-      - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit target data/cache data/playwright .task
+      - rm -rf node_modules docs/dist docs/.astro ui/build ui/.svelte-kit desktop/build desktop/dist desktop/resources target data/cache data/playwright .task

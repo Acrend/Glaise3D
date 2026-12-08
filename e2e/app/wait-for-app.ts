@@ -3,8 +3,15 @@ import type { SystemInfo } from '../../ui/src/lib/api/types';
 
 // Runs once before the tests: waits until the application answers and its workers have announced
 // their tasks, so that no test fails for having started a second too early.
-export default async function waitForApp(config: FullConfig) {
-  const baseURL = config.projects[0].use.baseURL as string;
+export default function waitForApp(config: FullConfig) {
+  return appIsReady(config.projects[0].use.baseURL as string);
+}
+
+/**
+ * Waits for the application at this address. Returns what to call once the tests are over, when
+ * a budget had to be set for them.
+ */
+export async function appIsReady(baseURL: string) {
   const deadline = Date.now() + 60_000;
   let last = 'no answer yet';
 

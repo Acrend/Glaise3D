@@ -1,7 +1,7 @@
 // The application in demo mode, as a visitor uses it: from a prompt to an image to a 3D model.
 // Named screenshots go to data/shots/app/<project>/; CI uploads them with every run as the
 // visual evidence for a change to the interface.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import {
   expectNoHorizontalScroll,
   expectWholeChipNames,

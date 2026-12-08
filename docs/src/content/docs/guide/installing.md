@@ -73,6 +73,39 @@ library. The real workers are not in the archive yet: they still
 run as container images, described below. From the sources, `task package:linux` builds the archive
 into `data/dist/` and `task test:archive` tries it.
 
+### The demo in a window of its own, on Linux
+
+The desktop application is the same demo in a window: no browser to open, no terminal, and
+closing the window stops everything. It is one file, an AppImage for `x86_64`, which holds the
+window and the files of the archive above. It is not attached to the releases yet; from the
+sources:
+
+```sh
+task package:linux package:appimage
+chmod +x data/dist/Glaise3D-0.0.0-x86_64.AppImage
+data/dist/Glaise3D-0.0.0-x86_64.AppImage
+```
+
+- The window shows the interface of the control plane it started itself, on
+  `http://127.0.0.1:7900` or, when that port is taken, on the next free one, which it then keeps:
+  the interface remembers its settings per address.
+- The library is the one of the archive's demo, `~/.local/share/glaise3d-demo`
+  (`GLAISE_DATA_DIR` chooses another). Its `logs` folder holds `window.log`, `glaise.log` and
+  the log of each worker. When the control plane cannot start, or stops, the window says so and
+  shows where these logs are.
+- A link to another site opens in your browser, and a file you export is saved where you say.
+- Starting it a second time brings the window that exists forward.
+- It needs FUSE 3, which desktop distributions install, and not the older FUSE 2 library. With
+  no FUSE at all (in a container), `--appimage-extract-and-run` starts it from a temporary folder.
+- On a system that refuses the user namespaces Chromium's sandbox needs, the window starts
+  without that sandbox instead of not starting, and writes it in `window.log`. The window only
+  ever loads the local interface.
+- Without a GPU that Chromium accepts, the 3D viewer says it cannot show 3D; starting the file
+  with `--ignore-gpu-blocklist` lets it draw in software.
+
+`task test:appimage` drives the window on a virtual screen, then starts the file on clean Ubuntu
+22.04, 24.04 and 26.04, Debian 13 and Fedora 45 systems.
+
 ## The real workers, with an NVIDIA GPU
 
 `compose.gpu.yaml` is an overlay: it replaces the simulated workers by the real ones (FLUX.2 klein

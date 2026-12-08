@@ -18,3 +18,7 @@ graphify-out
 .env
 .env.*
 .claude
+# What the desktop application leaves when it is built or packaged outside a container.
+desktop/build
+desktop/dist
+desktop/resources

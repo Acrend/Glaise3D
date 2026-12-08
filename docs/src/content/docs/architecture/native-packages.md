@@ -11,6 +11,7 @@ sidebar:
 > [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
 > engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
 > archives. Step 2 is done for the simulated workers: `glaise serve --launch demo` starts them.
+> The window of step 5 exists for the demo: `task package:appimage` builds its AppImage.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
 Docker Compose. A native package removes Docker from what a user must install. Linux comes first:
@@ -148,8 +149,18 @@ A desktop window around the interface is decided in
 [ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md): a thin
 Electron shell that starts the control plane as a separate process, in an AppImage on Linux and an
 installer on Windows. The AppImage above carries that window, weighs more than the 100 MB given on
-this page, and may ship in demo mode before steps 3 and 4. Until the window is built the browser is
-the window.
+this page, and may ship in demo mode before steps 3 and 4.
+
+Where the window stands: it is built for Linux, in demo mode (`desktop/`, `task package:appimage`).
+The AppImage weighs 119 MiB and holds the files of the `x86_64` archive unchanged; its window
+starts `glaise serve --launch demo`, shows the interface that control plane serves and nothing
+else, and stops it when it closes ([installing](../guide/installing.md#the-demo-in-a-window-of-its-own-on-linux)).
+It is built and tried on every pull request: its window driven on a virtual screen, and the file
+started on clean Ubuntu, Debian and Fedora systems, with FUSE 3 and no FUSE 2 library. What a
+container cannot show is still to be checked on a real desktop before a release carries it: the
+GPU, Wayland, the file dialogs, and Chromium's sandbox under Ubuntu's restriction of user
+namespaces (the checks of ADR 0058). It is not attached to the releases yet, and the Windows
+installer is not built.
 
 ### How it is tested
 

@@ -2,11 +2,12 @@
   "name": "@glaise3d/e2e",
   "private": true,
   "type": "module",
-  "description": "End-to-end tests (Playwright): the documentation site (tests/) and the application in demo mode (app/).",
+  "description": "End-to-end tests (Playwright): the documentation site (tests/), the application in demo mode (app/) and its desktop window (desktop/).",
   "license": "Apache-2.0",
   "scripts": {
     "test": "playwright test",
-    "test:app": "playwright test --config playwright.app.config.ts"
+    "test:app": "playwright test --config playwright.app.config.ts",
+    "test:desktop": "playwright test --config playwright.desktop.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2"

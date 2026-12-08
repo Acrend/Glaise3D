@@ -178,7 +178,7 @@ A worker the control plane started is its own to look after:
   a worker is ended at once there.
 - **Stopped by closing a pipe, too.** With `--stop-when-stdin-closes`, the control plane stops
   in the same order when its standard input is closed. A program that started it and kept the
-  other end of a pipe, as the desktop application will, asks for a clean stop that way on every
+  other end of a pipe, as the desktop application does, asks for a clean stop that way on every
   system, and the pipe closes by itself if that program dies. The option is not for a terminal,
   a container or a service, whose standard input is often closed from the start.
 - **Says where it listens.** With `--ready-file <path>`, the control plane writes there, once it

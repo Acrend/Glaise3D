@@ -185,11 +185,13 @@ fait, dans quelle version le reste est prévu, et ce qu'il est proposé de laiss
 Des paquets installables pour Linux, Windows et macOS : Linux vient d'abord, avant la 1.0.0 ([ADR
 0037](../../decisions/0037-linux-packages-come-first-and-stay-small.md), qui remplace l'[ADR
 0014](../../decisions/0014-desktop-packaging-stays-open.md)). Chaque release porte déjà la démo en
-archive Linux qui tourne sans Docker. La page des [paquets
-natifs](../../architecture/native-packages.md) (en anglais) planifie la suite : un petit paquet (une
-AppImage d'abord) dont les moteurs, PyTorch et les bibliothèques CUDA, s'installent depuis
-l'interface comme les modèles, et les pistes ouvertes pour Windows (WSL 2 d'abord) et macOS (un
-client d'une machine à GPU d'abord, puis ce que Metal sait faire tourner).
+archive Linux qui tourne sans Docker, et la même démo se construit en application de bureau, une
+fenêtre à elle dans une seule AppImage ([ADR
+0058](../../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md)). La page
+des [paquets natifs](../../architecture/native-packages.md) (en anglais) planifie la suite : un
+petit paquet (une AppImage d'abord) dont les moteurs, PyTorch et les bibliothèques CUDA,
+s'installent depuis l'interface comme les modèles, et les pistes ouvertes pour Windows (WSL 2
+d'abord) et macOS (un client d'une machine à GPU d'abord, puis ce que Metal sait faire tourner).
 
 Pistes regardées et pas commencées :
 

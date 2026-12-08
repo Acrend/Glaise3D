@@ -1,6 +1,7 @@
 // The library in demo mode: what was made is found again, opened, and deleted with what was
 // made from it. Screenshots go to data/shots/app/<project>/ like those of the other tests.
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test } from './test';
 import {
   expectNoHorizontalScroll,
   expectWholeChipNames,

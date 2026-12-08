@@ -55,6 +55,52 @@ services:
       - ./data/dist:/dist:ro,z
       - ./scripts:/scripts:ro,z
 
+  # Clean desktop systems for `task test:appimage`: the AppImage of data/dist is started there by
+  # an ordinary user, as a file just downloaded. An AppImage mounts itself with FUSE, which a
+  # container is refused by default: hence the device and the right to mount. Nothing else of the
+  # host is given, and the repository is not mounted.
+  appimage-ubuntu-22: &appimage-test
+    build: &appimage-test-build
+      context: docker/dev
+      dockerfile: desktop-system.Dockerfile
+      args: { SYSTEM: "ubuntu:22.04" }
+    image: glaise3d-dev-desktop-system:ubuntu-22.04
+    profiles: [tools]
+    volumes:
+      - ./data/dist:/dist:ro,z
+      - ./scripts:/scripts:ro,z
+    devices: [/dev/fuse]
+    cap_add: [SYS_ADMIN]
+    security_opt: ["apparmor:unconfined"]
+
+  appimage-ubuntu-24:
+    <<: *appimage-test
+    build:
+      <<: *appimage-test-build
+      args: { SYSTEM: "ubuntu:24.04" }
+    image: glaise3d-dev-desktop-system:ubuntu-24.04
+
+  appimage-ubuntu-26:
+    <<: *appimage-test
+    build:
+      <<: *appimage-test-build
+      args: { SYSTEM: "ubuntu:26.04" }
+    image: glaise3d-dev-desktop-system:ubuntu-26.04
+
+  appimage-debian-13:
+    <<: *appimage-test
+    build:
+      <<: *appimage-test-build
+      args: { SYSTEM: "debian:13.8" }
+    image: glaise3d-dev-desktop-system:debian-13
+
+  appimage-fedora-45:
+    <<: *appimage-test
+    build:
+      <<: *appimage-test-build
+      args: { SYSTEM: "fedora:45" }
+    image: glaise3d-dev-desktop-system:fedora-45
+
   # Python for the worker SDK: `task lint:python`, `task test:python`. The uv cache, the Python
   # interpreters it downloads and the virtual environments (one per task, set by the Taskfile) live
   # under data/cache, never in the sources.
@@ -84,6 +130,16 @@ services:
     image: mcr.microsoft.com/playwright:v1.65.2-noble
     profiles: [tools]
     ipc: host
+
+  # The window of the desktop application, driven on a virtual screen: `task test:appimage`.
+  e2e-window:
+    <<: *tool
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    profiles: [tools]
+    ipc: host
+    # `xvfb-run` waits for a signal from the X server it starts, and the first process of a
+    # container is not sent it: an init process takes that place.
+    init: true
 
   markdownlint:
     <<: *tool

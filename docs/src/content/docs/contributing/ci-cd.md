@@ -22,6 +22,7 @@ flowchart TB
     A["CI / app<br/>image build, browser tests of the demo"]
     D["CI / docs<br/>build, browser checks, screenshots"]
     AR["CI / archive<br/>Linux archive on x86_64 and aarch64, demo run from it"]
+    DK["CI / desktop<br/>AppImage of the desktop window, driven and started on clean systems"]
     WIN["CI / windows<br/>clippy and tests of the Rust workspace on Windows"]
     OK["CI / ok"]
     L --> OK
@@ -31,6 +32,7 @@ flowchart TB
     A --> OK
     D --> OK
     AR --> OK
+    DK --> OK
     WIN --> OK
   end
   subgraph main["On every push to main"]
@@ -47,7 +49,7 @@ flowchart TB
 
 | Workflow | Trigger | What it does | Local equivalent |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it, checks and tests the Rust workspace on Windows | `task ci`; for the `windows` job, `task test:windows` on a Windows machine |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it, builds the AppImage of the desktop window and tries it, checks and tests the Rust workspace on Windows | `task ci`; for the `windows` job, `task test:windows` on a Windows machine |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
 | `release.yml` | A tag `X.Y.Z` pushed by the owner, or run by hand with the name of a tag | Checks the tag, publishes the images, builds and tries the Linux archives, creates the release with them | `scripts/check-release-tag.sh` for the check, `task package:linux test:archive` for an archive |
