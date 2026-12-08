@@ -21,11 +21,12 @@ COPY desktop desktop
 
 # The archive comes from data/dist, given as the build context named `archive`. Its checksum is
 # verified, then its files are laid out as the window expects them: bin/, share/ui/, the licence.
+WORKDIR /archive
 RUN --mount=type=bind,from=archive,target=/archive \
-    name="glaise3d-$(cat version.txt)-linux-x86_64" \
- && (cd /archive && sha256sum -c "$name.tar.gz.sha256") \
- && mkdir desktop/resources \
- && tar -xzf "/archive/$name.tar.gz" --strip-components=1 -C desktop/resources
+    name="glaise3d-$(cat /src/version.txt)-linux-x86_64" \
+ && sha256sum -c "$name.tar.gz.sha256" \
+ && mkdir /src/desktop/resources \
+ && tar -xzf "$name.tar.gz" --strip-components=1 -C /src/desktop/resources
 
 # The sources say 0.0.0: a released package is named after the version of its tag, written to
 # version.txt by the release workflow. electron-builder downloads Electron and the AppImage
@@ -37,9 +38,10 @@ RUN --mount=type=cache,target=/root/.cache/electron \
  && npx electron-builder --linux --publish never \
         --config.extraMetadata.version="$(cat ../version.txt)" \
  && mkdir /dist \
- && cp dist/Glaise3D-*.AppImage /dist/ \
- && cd /dist \
- && for file in Glaise3D-*.AppImage; do sha256sum "$file" > "$file.sha256"; done
+ && cp dist/Glaise3D-*.AppImage /dist/
+# The checksum names the file alone, as `sha256sum -c` run beside it expects.
+WORKDIR /dist
+RUN for file in Glaise3D-*.AppImage; do sha256sum "$file" > "$file.sha256"; done
 
 # Only the AppImage and its checksum leave the build (`--output`).
 FROM scratch AS appimage

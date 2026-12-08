@@ -8,7 +8,9 @@ FROM ${SYSTEM}
 
 # The names of the same libraries differ between distributions and between their versions
 # (Ubuntu 24.04 and Debian 13 renamed some with a `t64` suffix). curl and procps are for the
-# test script; Xvfb is the screen.
+# test script; Xvfb is the screen. No version is pinned: the point is the system as its
+# distribution ships it today.
+# hadolint ignore=DL3008,DL3041
 RUN <<SCRIPT
 set -eu
 . /etc/os-release
