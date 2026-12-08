@@ -12,6 +12,7 @@
 //! - [`access`]: the access gate in front of the API, when the application is opened to another
 //!   machine.
 //! - [`hugging_face`]: the Hugging Face token the user may enter in the interface.
+//! - [`launcher`]: who starts the workers, and the processes of those started here.
 //! - [`app`]: shared state and start-up.
 //!
 //! The rules themselves (job states, scheduling, memory planning) are in `glaise-core`.
@@ -23,6 +24,7 @@ mod chain;
 pub mod config;
 pub mod engine;
 pub mod hugging_face;
+pub mod launcher;
 mod management;
 mod memory;
 mod prototype;

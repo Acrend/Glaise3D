@@ -155,6 +155,32 @@ container cannot read a folder of your home as it is: either label the folder fo
 (`chcon -Rt container_file_t`), or start the control plane with labels turned off for it
 (`security_opt: ["label=disable"]` in a `compose.override.yaml`).
 
+## Who starts the workers
+
+The control plane reaches a worker by its URL and nothing else. Somebody has to start the worker,
+and `glaise serve` knows two answers, chosen with `--launch` (or `GLAISE_LAUNCH`):
+
+| Launch | Who starts the workers | Used by |
+| --- | --- | --- |
+| `external` (the default) | Somebody else: Docker Compose starts one container per worker, and `--worker name=url` (`GLAISE_WORKERS`) says where each one is | `compose.yaml`, `compose.gpu.yaml` |
+| `demo` | The control plane itself: it starts the six simulated workers as processes of this machine, from the `glaise-mock-worker` installed beside it, each on a local port the system picks | The Linux archive (`glaise-demo`) |
+
+A worker the control plane started is its own to look after:
+
+- **Restarted when it stops.** After 1 second the first time, then 2, 4, 8 and 16 seconds. A
+  worker that stops six times in a row just after its start is left stopped: the interface shows
+  it as unreachable and its log says why. One that ran for a minute before stopping starts the
+  count again. The rule is a pure function, `glaise_core::restart`.
+- **Stopped with the control plane.** On Ctrl-C or SIGTERM each worker is asked to stop, then
+  killed if it has not within five seconds; the control plane ends when none is left.
+- **Never left behind.** On Linux a worker is killed by the kernel when the control plane dies
+  without having stopped it (killed, crashed). Other systems do not have this yet.
+- **Logged.** What a worker prints goes to `logs/<worker>.log` in the data directory. A log that
+  passed 8 MiB is moved to `<worker>.log.1` when the worker next starts.
+
+The real workers are still started by Docker Compose only: started as processes, each needs its
+engine installed first, which is step 3 of the [native packages](native-packages.md) plan.
+
 ## After 1.0: desktop packages
 
 Installable packages for Linux, Windows and macOS are the long-term goal. Three shapes are

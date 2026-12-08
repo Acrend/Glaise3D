@@ -67,8 +67,9 @@ glaise3d-X.Y.Z-linux-x86_64/glaise-demo
 
 Then open <http://127.0.0.1:7900>; Ctrl-C stops it. Its library is kept in
 `~/.local/share/glaise3d-demo`, apart from the real one. `glaise-demo` reads `GLAISE_LISTEN`,
-`GLAISE_DATA_DIR`, `GLAISE_DEMO_PORT` (the first of six local ports for the simulated workers,
-7911 by default) and `GLAISE_MOCK_SPEED`. The real workers are not in the archive yet: they still
+`GLAISE_DATA_DIR` and `GLAISE_MOCK_SPEED`. The control plane starts the six simulated workers
+itself, starts one again when it stops, and keeps the log of each in the `logs` folder of that
+library. The real workers are not in the archive yet: they still
 run as container images, described below. From the sources, `task package:linux` builds the archive
 into `data/dist/` and `task test:archive` tries it.
 

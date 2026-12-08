@@ -381,6 +381,7 @@ dependencies = [
  "glaise-protocol",
  "reqwest",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
