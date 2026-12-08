@@ -85,7 +85,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
-| `task test:app` | Playwright against the running application, screenshots in `data/shots/app/` |
+| `task test:app` | Playwright against a demo stack of its own, built from the sources (port 7909, removed after a success), screenshots in `data/shots/app/` |
 | `task package:linux` / `task test:archive` | Build the Linux archive into `data/dist/`, then try it in a bare Alpine container |
 | `task fmt` | Format Rust, interface and Python sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |

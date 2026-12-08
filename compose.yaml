@@ -113,7 +113,8 @@ services:
 
 volumes:
   # The database and every generated file. `docker compose down` keeps it; add `--volumes` to erase.
-  # The name can be changed so that the browser tests write somewhere else than a person's library.
+  # The name can be changed so that a trial writes somewhere else than a person's library. One
+  # name is taken: `task test:app` creates `glaise3d-test_data` and erases it at each run.
   data:
     name: ${GLAISE_DATA_VOLUME:-glaise3d_data}
   # Stays empty: it stands for the prototype library when no folder was given.

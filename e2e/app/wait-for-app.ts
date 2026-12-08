@@ -45,5 +45,9 @@ export default async function waitForApp(config: FullConfig) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`The application at ${baseURL} is not ready (${last}). Start it with: task up`);
+  throw new Error(
+    `The application at ${baseURL} is not ready (${last}). ` +
+      'Under `task test:app`, read `docker compose --project-name glaise3d-test logs`; ' +
+      'run by hand, start the application first (`task up`).',
+  );
 }

@@ -150,6 +150,7 @@ services:
 
 networks:
   # The network of the application started by compose.yaml. It exists once `task up` has run.
+  # `task test:app` names the network of its own stack instead.
   app:
-    name: glaise3d_default
+    name: ${GLAISE_APP_NETWORK:-glaise3d_default}
     external: true
