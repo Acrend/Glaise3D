@@ -247,14 +247,51 @@ tasks:
 
   test:python:
     desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the workers
+    # One task per suite, so that the tests of one worker can be run alone: `task test:python:rig`.
+    # Arguments after `--` go to pytest, in the task of one suite as in this one.
+    cmds:
+      - task: test:python:sdk
+      - task: test:python:image
+      - task: test:python:shape
+      - task: test:python:judge
+      - task: test:python:rig
+      - task: test:python:animation
+      - task: test:python:assembly
+
+  test:python:sdk:
+    desc: Tests of the worker SDK alone, on the oldest and newest supported Python
     cmds:
       - for: { var: PY_VERSIONS }
         cmd: "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-{{.ITEM}} {{.UV}} --python {{.ITEM}} --group test pytest -c workers/sdk/pyproject.toml workers/sdk/tests {{.CLI_ARGS}}"
+
+  test:python:image:
+    desc: Tests of the image worker alone
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-image {{.UV_IMAGE}} pytest -c workers/image/pyproject.toml workers/image/tests {{.CLI_ARGS}}"
+
+  test:python:shape:
+    desc: Tests of the shape worker alone (the longest, about ten minutes)
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-shape {{.UV_SHAPE}} pytest -c workers/shape/pyproject.toml workers/shape/tests {{.CLI_ARGS}}"
+
+  test:python:judge:
+    desc: Tests of the judge worker alone
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-judge {{.UV_JUDGE}} pytest -c workers/judge/pyproject.toml workers/judge/tests {{.CLI_ARGS}}"
+
+  test:python:rig:
+    desc: Tests of the rig worker alone
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-rig {{.UV_RIG}} pytest -c workers/rig/pyproject.toml workers/rig/tests {{.CLI_ARGS}}"
+
+  test:python:animation:
+    desc: Tests of the animation worker alone
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-animation {{.UV_ANIMATION}} pytest -c workers/animation/pyproject.toml workers/animation/tests {{.CLI_ARGS}}"
+
+  test:python:assembly:
+    desc: Tests of the assembly worker alone
+    cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-assembly {{.UV_ASSEMBLY}} pytest -c workers/assembly/pyproject.toml workers/assembly/tests {{.CLI_ARGS}}"
 
   test:ui:
