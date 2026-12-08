@@ -27,7 +27,7 @@
 # (cuBLAS, the CUDA runtime, OpenSSL, OpenMP) is in the run stage. The checksum is the one GitHub
 # publishes for the file: the build fails if it ever changes. Only `llama-server`, its libraries
 # and the licence are kept, not the other programs of the release.
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04 AS llama
+FROM nvidia/cuda:12.8.2-runtime-ubuntu24.04 AS llama
 ADD --checksum=sha256:98bd142911d8efa1da39819e74bc9443d99c8e0d7125fde435b75e26c253fee3 \
     https://github.com/ggml-org/llama.cpp/releases/download/b12722/llama-b12722-bin-ubuntu-cuda-12.8-x64.tar.gz \
     /tmp/llama.tar.gz
@@ -39,7 +39,7 @@ RUN mkdir /tmp/llama /opt/llama \
 
 # ── Dependencies: the virtual environment, exactly as locked ───────────────
 # Same distribution as the run stage, so that the environment finds its Python there.
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04 AS deps
+FROM nvidia/cuda:12.8.2-runtime-ubuntu24.04 AS deps
 ARG DEBIAN_FRONTEND=noninteractive
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 # No pinned apt versions: the mirrors drop a revision when the next one is out.
@@ -68,7 +68,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ── What runs ───────────────────────────────────────────────────────────────
 # The CUDA runtime image brings the libraries `llama-server` links against (cuBLAS, the runtime).
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
+FROM nvidia/cuda:12.8.2-runtime-ubuntu24.04
 ARG DEBIAN_FRONTEND=noninteractive
 # No pinned apt versions: the mirrors drop a revision when the next one is out.
 # hadolint ignore=DL3008

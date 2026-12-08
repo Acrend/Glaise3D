@@ -34,7 +34,7 @@
 
 # ── Extensions: compiled once, for RTX 30, 40 and 50 ────────────────────────
 # Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS extensions
+FROM nvidia/cuda:12.8.2-devel-ubuntu24.04 AS extensions
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 # No pinned apt versions: the mirrors drop a revision when the next one is out.
 # hadolint ignore=DL3008

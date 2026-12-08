@@ -36,7 +36,7 @@ ADD --checksum=sha256:cd1a45ebfc1731a13e55ad68e0c9ad92390ddfffba306f9222be67c6d5
 
 # ── Both tools' code ─────────────────────────────────────────────────────────
 # The CUDA development image, for its headers: spconv compiles kernels with NVRTC at run time.
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS code
+FROM nvidia/cuda:12.8.2-devel-ubuntu24.04 AS code
 # No pinned apt versions: the mirrors drop a revision when the next one is out.
 # hadolint ignore=DL3008
 RUN apt-get update \
