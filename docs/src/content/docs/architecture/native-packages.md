@@ -201,7 +201,11 @@ pull request. On Windows the RAM is read through the `sysinfo` crate, a worker s
 (there is no SIGTERM), and the Hugging Face token file gets the access rights its folder hands
 down, those of the data folder. `glaise serve --launch demo` starts the simulated workers there as
 it does on Linux, in a job object that ends them with the control plane; a test of the `windows`
-job checks it. Nothing is released for Windows yet: no `.exe` in the release and no installer.
+job checks it. The desktop application is built there too, as an installer for one user
+(`task package:windows`, the `installer` job of CI), and the packaged application is started,
+closed and killed once in that job. Nothing is released for Windows yet: the installer has run on
+no real machine, and it waits for the [list of things to
+try](../contributing/trying-the-windows-installer.md) to be gone through.
 
 What the owner would have to provide: a Windows machine with an NVIDIA card to test on, and, for
 any `.exe` or installer handed out, a code-signing certificate (or a signing service such as Azure

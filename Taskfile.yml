@@ -296,6 +296,25 @@ tasks:
       - cargo clippy --workspace --all-targets --locked -- -D warnings
       - cargo test --workspace --locked {{.CLI_ARGS}}
 
+  # Outside a container too, for the same reason: the installer for Windows is built on Windows.
+  # It is what the `installer` job of CI runs, with the Node.js version of the tool containers.
+  package:windows:
+    desc: 'On a Windows machine with Rust and Node.js installed: build the installer of the desktop application into data/dist/. Not in `task ci`'
+    platforms: [windows]
+    cmds:
+      - cargo build --release --locked -p glaise-server -p glaise-mock-worker
+      - npm ci --workspace desktop --workspace ui
+      - npm run build --workspace ui
+      - npm run build --workspace desktop
+      - node desktop/windows/package.mjs
+
+  test:windows:window:
+    desc: 'On a Windows machine, after task package:windows: start the packaged desktop application, close it, start it again and kill it; no process may be left. Not in `task ci`'
+    platforms: [windows]
+    cmds:
+      - npm test --workspace desktop
+      - node desktop/windows/smoke.mjs
+
   test:python:
     desc: Tests of the worker SDK (pytest) on the oldest and newest supported Python, and of the workers
     # One task per suite, so that the tests of one worker can be run alone: `task test:python:rig`.

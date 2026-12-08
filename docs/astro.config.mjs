@@ -95,6 +95,7 @@ export default defineConfig({
             { slug: 'contributing/ci-cd' },
             { slug: 'contributing/releases' },
             { slug: 'contributing/writing-a-worker' },
+            { slug: 'contributing/trying-the-windows-installer' },
           ],
         },
       ],
