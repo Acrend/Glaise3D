@@ -159,6 +159,8 @@ export function applyModelPreset(value: ModelPresetValue, options: ModelOptions)
   if (value.normalMap !== undefined) next.normalMap = value.normalMap;
   if (value.straighten !== undefined) next.straighten = value.straighten;
   if (value.reproject !== undefined) next.reproject = value.reproject;
+  // The projection onto the head only is never on with the projection onto the whole texture.
+  if (next.reproject) next.headProject = false;
   if (value.geometrySteps !== undefined) next.geometrySteps = value.geometrySteps ?? undefined;
   if (value.geometryGuidance !== undefined) {
     next.geometryGuidance = value.geometryGuidance ?? undefined;

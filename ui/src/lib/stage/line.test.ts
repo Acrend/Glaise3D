@@ -6,6 +6,9 @@ import {
   IMAGE_CHARACTER_TASK,
   IMAGE_VIEW_TASK,
   EXPORT_TASK,
+  HEAD_CUT_TASK,
+  HEAD_IMAGE_TASK,
+  HEAD_PROJECT_TASK,
   IMAGE_TASK,
   IMPORT_TASK,
   MODEL_REVIEW_TASK,
@@ -142,4 +145,19 @@ it('lists a repaint among the versions of its model, and builds rigs on it', () 
   expect(stageLine(skeleton, creation).jobForTab('model')).toBe(repainted);
   // The newest model of a creation is its repaint.
   expect(stageLine(picture, creation).jobForTab('model')).toBe(repainted);
+});
+
+it('lists the projection onto the head among the versions, not the steps that lead to it', () => {
+  const picture = job('30', IMAGE_TASK, undefined, 'image');
+  const shape = job('31', SHAPE_TASK, picture, 'model');
+  const cut = job('32', HEAD_CUT_TASK, shape, 'head');
+  const redrawn = job('33', HEAD_IMAGE_TASK, cut, 'head');
+  const projected = job('34', HEAD_PROJECT_TASK, redrawn, 'model');
+  const skeleton = job('35', RIG_TASK, projected, 'rig');
+  const creation = [picture, shape, cut, redrawn, projected, skeleton];
+  expect(tabOf(projected)).toBe('model');
+  expect(stageLine(projected, creation).versions).toEqual([shape, projected]);
+  expect(stageLine(picture, creation).jobForTab('model')).toBe(projected);
+  expect(stageLine(picture, creation).picture).toBe(picture);
+  expect(stageLine(skeleton, creation).jobForTab('model')).toBe(projected);
 });

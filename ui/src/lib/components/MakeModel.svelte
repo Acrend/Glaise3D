@@ -8,8 +8,14 @@
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
-  import { rigStep } from '../jobs/chain';
-  import { SHAPE_TASK, shapeParams, type Preset, type Resolution } from '../jobs/params';
+  import { headSteps, rigStep } from '../jobs/chain';
+  import {
+    HEAD_TASKS,
+    SHAPE_TASK,
+    shapeParams,
+    type Preset,
+    type Resolution
+  } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -34,7 +40,9 @@
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
-  const steps = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
+  const afterModel = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
+  const onHead = $derived(options.headProject && HEAD_TASKS.every((name) => system.offers(name)));
+  const steps = $derived(onHead ? headSteps(afterModel) : afterModel);
   const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
 
   $effect(() => {
@@ -67,6 +75,7 @@
   <ModelOptionsFields
     task={SHAPE_TASK}
     forRig={rig}
+    head
     preset={rig ? 'game' : preset}
     {resolution}
     bind:options

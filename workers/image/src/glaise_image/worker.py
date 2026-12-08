@@ -1,7 +1,8 @@
 """The image worker: FLUX.2 klein 4B, FLUX 3 Klein and Qwen-Image 2.1 Turbo.
 
-Five tasks: a picture from a prompt (`image.generate`), and four that start from a picture:
-an edit, a character sheet front, a view drawn from that front, and a character piece.
+Six tasks: a picture from a prompt (`image.generate`), and five that start from a picture:
+an edit, a character sheet front, a view drawn from that front, a character piece, and the head
+of a 3D character drawn again sharp (`image.head`, ADR 0055).
 Their texts and sizes are in `prompts.py`. The prototype used Qwen only for generation.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
@@ -15,15 +16,23 @@ package: see `torch_backend.py` for why. This file only reaches them through `se
 from __future__ import annotations
 
 import gc
+import json
 import logging
 import secrets
 from typing import Any, Literal
 
-from glaise_worker import Job, Model, Result, Worker, task, torch_memory
+from glaise_worker import InvalidParams, Job, Model, Result, Worker, task, torch_memory
 
 from . import flux2, flux3, picture, prompts, qwen, weights
 from .flux2 import STEPS
-from .params import CharacterParams, EditParams, GenerateParams, PieceParams, ViewParams
+from .params import (
+    CharacterParams,
+    EditParams,
+    GenerateParams,
+    HeadParams,
+    PieceParams,
+    ViewParams,
+)
 from .torch_backend import TorchBackend
 
 log = logging.getLogger(__name__)
@@ -266,6 +275,24 @@ class ImageWorker(Worker):
         prompt = prompts.piece_prompt(params.role, params.what, params.prompt, key)
         return self._draw(job, prompt, *prompts.PIECE_SIZE, params.seed, reference, metadata)
 
+    @task("image.head", title="Draw the head of a 3D character again", models=REFERENCE_MODELS)
+    def head(self, params: HeadParams, job: Job) -> Result:
+        bundle = read_head_bundle(job.input_file(params.head, "head"))
+        reference = self._reference(job, bundle["render"])
+        result = self._draw(
+            job,
+            prompts.HEAD_PROMPT,
+            *prompts.HEAD_SIZE,
+            params.seed,
+            reference,
+            role="head_picture",
+        )
+        bundle["picture"] = result.artefacts[0].path
+        path = job.output_dir / HEAD_BUNDLE_FILE
+        path.write_text(json.dumps(bundle), encoding="utf-8")
+        result.artefacts.insert(0, job.artefact("head", path, "application/json"))
+        return result
+
     def _reference(self, job: Job, path: str) -> Any:
         job.progress("reading", "Reading the source picture", fraction=0.02)
         return picture.open_reference(job.input_file(path, "image"))
@@ -279,8 +306,12 @@ class ImageWorker(Worker):
         seed: int | None,
         reference: Any | None = None,
         metadata: dict[str, Any] | None = None,
+        role: str = "image",
     ) -> Result:
-        """Run the model once and write `image.png`. `reference` is the picture to start from."""
+        """Run the model once and write `image.png`. `reference` is the picture to start from.
+
+        `role` is the artefact's: `image` makes it the picture of the creation.
+        """
         seed = seed if seed is not None else secrets.randbits(32)
         model = job.model or flux2.BASE
         # A version samples as its base model does, unless it has its own entry.
@@ -338,7 +369,7 @@ class ImageWorker(Worker):
         path = job.output_dir / "image.png"
         image.convert("RGB").save(path, format="PNG")  # no alpha: the 3D step needs RGB
         return job.result(
-            artefacts=[job.artefact("image", path, "image/png")],
+            artefacts=[job.artefact(role, path, "image/png")],
             metadata={
                 "seed": seed,
                 "width": width,
@@ -373,3 +404,21 @@ def _take_apart(pipe: Any) -> None:
             setattr(pipe, name, None)
         except Exception:
             log.debug("could not detach %s", name, exc_info=True)
+
+
+# The bundle the jobs of the head pass to each other (ADR 0055); the shape worker writes it.
+HEAD_BUNDLE_FORMAT = "glaise3d.head/1"
+HEAD_BUNDLE_FILE = "head.json"
+
+
+def read_head_bundle(path: Any) -> dict[str, Any]:
+    """The bundle of `shape.head_cut`. Raises `InvalidParams` for anything else."""
+    try:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError) as error:
+        raise InvalidParams(f"`head`: it is not JSON: {error}") from error
+    if not isinstance(bundle, dict) or bundle.get("format") != HEAD_BUNDLE_FORMAT:
+        raise InvalidParams(f"`head`: it is not a {HEAD_BUNDLE_FORMAT} bundle")
+    if not isinstance(bundle.get("render"), str) or not bundle["render"]:
+        raise InvalidParams("`head`: it names no drawing of the head (`render`)")
+    return bundle

@@ -55,6 +55,20 @@ class EditParams:
 
 
 @dataclass
+class HeadParams:
+    head: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the `head.json` bundle of `shape.head_cut`, relative to the data "
+                "directory: it names the drawing of the head to draw again."
+            ),
+        }
+    )
+    seed: int | None = field(default=None, metadata=SEED)
+
+
+@dataclass
 class CharacterParams:
     image: str = field(metadata=SOURCE)
     subject: str = field(

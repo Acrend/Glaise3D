@@ -10,7 +10,7 @@
   } from '../jobs/model-settings';
   import { factText } from '../jobs/facts';
   import { SECONDARY_PARAMETERS } from '../models/choices';
-  import type { Preset, Resolution } from '../jobs/params';
+  import { HEAD_TASKS, type Preset, type Resolution } from '../jobs/params';
   import { CARE_LEVELS, careOf, careSteps } from '../jobs/presets';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -21,12 +21,14 @@
   import SliderField from './SliderField.svelte';
 
   // `onPreset` and `onResolution` let the named presets set what the form above keeps (the export
-  // preset, the resolution); a form that has no resolution leaves `resolution` out.
+  // preset, the resolution); a form that has no resolution leaves `resolution` out. `head` offers
+  // the projection onto the head only, which only a new generation can chain (ADR 0055).
   let {
     task,
     preset,
     resolution,
     forRig = false,
+    head = false,
     options = $bindable(),
     onPreset,
     onResolution
@@ -35,12 +37,16 @@
     preset: Preset;
     resolution?: Resolution;
     forRig?: boolean;
+    head?: boolean;
     options: ModelOptions;
     onPreset: (preset: Preset) => void;
     onResolution?: (resolution: Resolution) => void;
   } = $props();
   const id = $props.id();
   const fields = $derived(modelFields(system.schema(task)));
+  const headOffered = $derived(
+    head && fields.reproject && HEAD_TASKS.every((name) => system.offers(name))
+  );
   const digits = $derived(new Intl.NumberFormat(language.current));
   const care = $derived(careOf(options.geometrySteps));
   const careItems = $derived(
@@ -149,11 +155,29 @@
           type="checkbox"
           role="switch"
           bind:checked={options.reproject}
+          onchange={() => {
+            if (options.reproject) options.headProject = false;
+          }}
           aria-describedby={`${id}-reproject`}
         />
         {t('reproject')}
       </label>
       <p class="hint" id={`${id}-reproject`}>{t('reprojectHint')}</p>
+    {/if}
+    {#if headOffered}
+      <label class="chain-toggle">
+        <input
+          type="checkbox"
+          role="switch"
+          bind:checked={options.headProject}
+          onchange={() => {
+            if (options.headProject) options.reproject = false;
+          }}
+          aria-describedby={`${id}-reproject-head`}
+        />
+        {t('reprojectHead')}
+      </label>
+      <p class="hint" id={`${id}-reproject-head`}>{t('reprojectHeadHint')}</p>
     {/if}
     {#if hasAdvanced}
       <details class="fiche-card advanced">

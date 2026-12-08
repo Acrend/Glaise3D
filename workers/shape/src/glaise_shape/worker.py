@@ -6,7 +6,10 @@ Two tasks share the TRELLIS.2 and Pixal3D engines:
 - `shape.export` exports a model that was generated before, with other settings, from its saved
   latent: seconds of decoding instead of a new generation;
 - `shape.repaint` paints a finished model again from its picture with UltraTex (ADR 0049): new
-  textures on every side, the same mesh (see `repaint_job.py`).
+  textures on every side, the same mesh (see `repaint_job.py`);
+- `shape.head_cut` and `shape.head_project` are the first and last jobs of the projection of the
+  picture onto the head only (ADR 0055, see `head.py`): the cut and the drawing of the head, then
+  the redrawn head laid onto it.
 
 Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
@@ -59,7 +62,7 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import mvadapter, picture, pixal, rasterise, ultratex, weights
+from . import glb, head, mvadapter, picture, pixal, rasterise, ultratex, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb, simplified
@@ -120,6 +123,22 @@ RASTERISER = {
 }
 # The cut-out source picture, kept by a generation in its folder, beside its latent.
 CUT_OUT_FILE = "cut_out.png"
+# The cut of a character's head and the projection of its redrawn picture (ADR 0055) are code,
+# not weights: declared as a model so that the control plane plans their memory before they run,
+# and moves a model of the image worker off the card first. Measured on an RTX 5060 Laptop
+# (8 December 2026): the cut and the drawing peak at 674 MiB of VRAM.
+HEAD = Model(
+    id="glaise-head",
+    title="Glaise3D head projection",
+    role="head",
+    summary="Cuts the head of a character, draws it alone, and lays its redrawn picture back "
+    "onto it. Nothing to install.",
+    licence=Licence("Apache-2.0", "allowed", "https://www.apache.org/licenses/LICENSE-2.0"),
+    vram_mb=1024,
+    ram_mb=6000,
+    parked_ram_mb=0,
+)
+HEAD_DEVICE = "cuda"
 SEED = {"minimum": 0, "maximum": 4294967295}
 # The raw surface holds 10 million triangles on a 1024 grid and 24 million on a 1536 grid, so a
 # budget above the all-round preset keeps real detail. The ceiling is the time of the UV layout,
@@ -294,6 +313,33 @@ class RepaintParams:
     seed: int | None = field(default=None, metadata=SEED)
 
 
+@dataclass
+class HeadCutParams:
+    source_model: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the character to cut (a GLB artefact of `shape.generate` or "
+                "`shape.export`), relative to the data directory. The cut-out source picture "
+                "is read beside it."
+            ),
+        }
+    )
+
+
+@dataclass
+class HeadProjectParams:
+    head: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the `head.json` bundle of `image.head`, relative to the data directory: "
+                "it names the model, its cut, the camera and the redrawn head."
+            ),
+        }
+    )
+
+
 class SamplingProgress:
     """Turns TRELLIS.2's sampling loops into one fraction that only grows.
 
@@ -424,6 +470,7 @@ class ShapeWorker(Worker):
         RMBG,
         ULTRATEX,
         MV_ADAPTER,
+        HEAD,
         *(RASTERISERS[name] for name in INSTALLED_RASTERISERS),
     ]
 
@@ -449,7 +496,7 @@ class ShapeWorker(Worker):
         if model.role == "cutout":
             self._cutouts.load(model.id, job)
             return
-        if model.role == "rasteriser":
+        if model.role in ("rasteriser", "head"):
             return  # code, not weights: there is nothing to bring into memory
         if model.role == "repaint":
             self._load_painter(model, job)
@@ -669,6 +716,96 @@ class ShapeWorker(Worker):
                 "source_model": params.source_model,
                 "source_picture": params.source_picture,
                 **repainted.facts,
+            },
+        )
+
+    @task("shape.head_cut", title="Cut the head of a character", model=HEAD.id)
+    def head_cut(self, params: HeadCutParams, job: Job) -> Result:
+        source = job.input_file(params.source_model, "source_model")
+        cut_out = _cut_out_beside(source)
+        if cut_out is None:
+            raise InvalidParams(
+                f"`source_model`: no readable `{CUT_OUT_FILE}` beside it, so the camera of the "
+                "picture cannot be found"
+            )
+        job.progress("cutting", "Cutting the head", fraction=0.0)
+        try:
+            model = glb.decode(source.read_bytes())
+        except ValueError as error:
+            raise InvalidParams(f"`source_model`: {error}") from error
+        job.check()
+        try:
+            prepared = head.prepare(model, cut_out, HEAD_DEVICE, simplify=simplified)
+        except ValueError as error:
+            raise InvalidParams(f"`source_model`: {error}") from error
+        job.progress("drawing", "Drawing the head", fraction=0.9)
+        cut_path = job.output_dir / head.CUT_FILE
+        cut_path.write_bytes(head.save_cut(prepared.cut, len(model.triangles)))
+        render_path = job.output_dir / head.RENDER_FILE
+        prepared.render.save(render_path, format="PNG")
+        cut_file = job.artefact("head_cut", cut_path, "application/octet-stream")
+        render = job.artefact("head_render", render_path, "image/png")
+        bundle = head.Bundle(
+            model=params.source_model,
+            cut=cut_file.path,
+            render=render.path,
+            camera=prepared.camera,
+            neck_y=prepared.cut.neck_y,
+        )
+        bundle_path = job.output_dir / head.BUNDLE_FILE
+        bundle_path.write_text(bundle.dumps(), encoding="utf-8")
+        return job.result(
+            artefacts=[
+                job.artefact("head", bundle_path, "application/json"),
+                render,
+                cut_file,
+            ],
+            metadata={"source_model": params.source_model, **prepared.facts},
+        )
+
+    @task("shape.head_project", title="Lay the redrawn head onto the model", model=HEAD.id)
+    def head_project(self, params: HeadProjectParams, job: Job) -> Result:
+        try:
+            bundle = head.Bundle.loads(
+                job.input_file(params.head, "head").read_text(encoding="utf-8")
+            )
+        except (ValueError, UnicodeDecodeError) as error:
+            raise InvalidParams(f"`head`: {error}") from error
+        if bundle.picture is None:
+            raise InvalidParams("`head`: the head was not redrawn yet (no `picture`)")
+        model_file = job.input_file(bundle.model, "head.model")
+        try:
+            model = glb.decode(model_file.read_bytes())
+            head_faces = head.load_head_faces(
+                job.input_file(bundle.cut, "head.cut").read_bytes(), len(model.triangles)
+            )
+        except (ValueError, OSError, KeyError) as error:
+            raise InvalidParams(f"`head`: {error}") from error
+        from PIL import Image
+
+        with (
+            Image.open(job.input_file(bundle.render, "head.render")) as render,
+            Image.open(job.input_file(bundle.picture, "head.picture")) as redrawn,
+        ):
+            laid = head.with_silhouette(redrawn, render)
+        job.check()
+        job.progress("projecting", "Laying the redrawn head onto the model", fraction=0.1)
+        projected = head.project(
+            model, head_faces, bundle.neck_y, bundle.camera, laid, HEAD_DEVICE, simplify=simplified
+        )
+        model_path = job.output_dir / "model.glb"
+        model_path.write_bytes(projected.glb)
+        views_path = job.output_dir / "views.png"
+        views_path.write_bytes(projected.views)
+        return job.result(
+            artefacts=[
+                job.artefact("model", model_path, "model/gltf-binary"),
+                job.artefact("views", views_path, "image/png"),
+            ],
+            metadata={
+                "source_model": bundle.model,
+                "head_picture": bundle.picture,
+                **projected.facts,
             },
         )
 

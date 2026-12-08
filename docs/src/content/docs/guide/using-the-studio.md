@@ -119,6 +119,12 @@ alone, full-length and from the front, then from the back and in profile.
 - **Straighten and place on the ground**: the model is aligned to the axes, with its origin
   between the feet.
 - **Project the picture onto the texture**: sharper colours where the picture shows the model.
+- **Project the picture onto the head only**, for a character, when a model is made from a
+  picture: the head is cut off by a script, drawn alone from the picture's point of view, drawn
+  again sharp by the image model chosen, then laid back onto the model, which does not move. The
+  face is much sharper; the back of the head keeps its colours. It adds three jobs before the rig,
+  and turns **Project the picture onto the texture** off (and the other way round)
+  ([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
 - **Advanced**, closed by default, holds the fine settings. Under **Cleaning**: **Remove hidden
   walls**, on by default, drops the triangles no camera can see (the inner skin of the model,
   what clothes cover), about half of the mesh, which the visible surface gets instead;

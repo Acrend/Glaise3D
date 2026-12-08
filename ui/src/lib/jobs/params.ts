@@ -17,6 +17,14 @@ export const REPAINT_TASK = 'shape.repaint';
 /** A vision model looks at a picture and marks it, criterion by criterion. */
 export const REVIEW_TASK = 'image.review';
 export const MODEL_REVIEW_TASK = 'model.review';
+/**
+ * The picture laid onto the head of a character only (ADR 0055): the head is cut and drawn
+ * alone, drawn again sharp, then laid back onto the model, which is a new version of it.
+ */
+export const HEAD_CUT_TASK = 'shape.head_cut';
+export const HEAD_IMAGE_TASK = 'image.head';
+export const HEAD_PROJECT_TASK = 'shape.head_project';
+export const HEAD_TASKS: readonly string[] = [HEAD_CUT_TASK, HEAD_IMAGE_TASK, HEAD_PROJECT_TASK];
 /** A skeleton and skin weights for a 3D model. */
 export const RIG_TASK = 'rig.generate';
 /** A clip, made from a sentence, for a rigged model. */
@@ -37,6 +45,7 @@ export const MODEL_TASKS: readonly string[] = [
   SHAPE_TASK,
   EXPORT_TASK,
   REPAINT_TASK,
+  HEAD_PROJECT_TASK,
   ASSEMBLY_MERGE_TASK
 ];
 

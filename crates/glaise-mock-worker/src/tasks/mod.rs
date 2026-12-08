@@ -5,6 +5,7 @@
 
 pub mod animation;
 pub mod assembly;
+pub mod head;
 pub mod image;
 pub mod redraw;
 pub mod repaint;
@@ -60,6 +61,9 @@ pub enum TaskParams {
     Shape(shape::Params),
     ShapeExport(shape::ExportParams),
     Repaint(repaint::Params),
+    HeadCut(head::CutParams),
+    HeadImage(head::BundleParams),
+    HeadProject(head::BundleParams),
     Review(review::Params),
     ModelReview(review::ModelParams),
     Rig(rig::Params),
@@ -86,6 +90,11 @@ impl TaskParams {
                 shape::ExportParams::parse(params, data_dir).map(Self::ShapeExport)
             }
             repaint::TASK => repaint::Params::parse(params, data_dir, model).map(Self::Repaint),
+            head::CUT_TASK => head::CutParams::parse(params, data_dir).map(Self::HeadCut),
+            head::IMAGE_TASK => head::BundleParams::parse(params, data_dir).map(Self::HeadImage),
+            head::PROJECT_TASK => {
+                head::BundleParams::parse(params, data_dir).map(Self::HeadProject)
+            }
             review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
             review::MODEL_TASK => {
                 review::ModelParams::parse(params, data_dir).map(Self::ModelReview)
@@ -100,7 +109,9 @@ impl TaskParams {
 
     pub fn stages(&self) -> Vec<Stage> {
         match self {
-            Self::Image(_) | Self::Redraw(_) => image::stages(),
+            Self::Image(_) | Self::Redraw(_) | Self::HeadImage(_) => image::stages(),
+            Self::HeadCut(_) => head::cut_stages(),
+            Self::HeadProject(_) => head::project_stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
             Self::Repaint(p) => p.stages(),
@@ -128,6 +139,8 @@ impl TaskParams {
             Self::Shape(p) => p.simulate_failure,
             Self::ShapeExport(p) => p.simulate_failure,
             Self::Repaint(p) => p.simulate_failure,
+            Self::HeadCut(p) => p.simulate_failure,
+            Self::HeadImage(p) | Self::HeadProject(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
             Self::ModelReview(p) => p.simulate_failure,
             Self::Rig(p) => p.simulate_failure,
@@ -147,6 +160,9 @@ impl TaskParams {
             Self::Shape(p) => p.write(&absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
             Self::Repaint(p) => p.write(data_dir, &absolute, output_dir),
+            Self::HeadCut(p) => p.write(data_dir, &absolute, output_dir),
+            Self::HeadImage(p) => p.redraw(data_dir, &absolute, output_dir),
+            Self::HeadProject(p) => p.project(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),
             Self::ModelReview(p) => p.write(),
             Self::Rig(p) => p.write(data_dir, &absolute, output_dir),

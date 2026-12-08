@@ -138,6 +138,22 @@ def edit_size(width: int, height: int) -> tuple[int, int]:
     return max(256, round(width * k / 16) * 16), max(256, round(height * k / 16) * 16)
 
 
+# ─── Head ──────────────────────────────────────────────────────────────────────────────────────
+
+# The head of a 3D character drawn alone, to be drawn again sharp and laid back onto the model
+# (ADR 0055). Everything must stay where it is, or the projection puts the eyes beside the eyes:
+# the instruction asks for detail, never for a change. Drawn outlines are refused, because the
+# projection would paint them onto the texture as dark strokes. 768 pixels is the most an edit of
+# FLUX 3 Klein INT8 took on an 8 GB card (1024 ran out of memory).
+HEAD_PROMPT = (
+    "Turn this blurry 3D render of a head into a sharp, clean, highly detailed picture of the same "
+    "head, in the same art style: crisp eyes, sharp hair strands, clean details, no drawn "
+    "outlines. Keep exactly the same outline, the same head angle, the same position and size of "
+    "the eyes, nose, mouth and ears, the same colours and the same plain background."
+)
+HEAD_SIZE = (768, 768)
+
+
 # ─── Character sheet ────────────────────────────────────────────────────────────────────────────
 
 SHEET_SIZE = PORTRAIT

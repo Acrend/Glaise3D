@@ -18,6 +18,12 @@ export interface ModelOptions extends AdvancedModelOptions {
   normalMap: boolean;
   straighten: boolean;
   reproject: boolean;
+  /**
+   * Lay the picture onto the head only, after the head was drawn again sharp (ADR 0055): three
+   * jobs after the generation. Not a parameter of the generation, which then runs without
+   * `reproject`: the two are never on together.
+   */
+  headProject: boolean;
 }
 
 export const DEFAULT_ADVANCED_MODEL_OPTIONS: AdvancedModelOptions = {
@@ -38,6 +44,7 @@ export const DEFAULT_MODEL_OPTIONS: ModelOptions = {
   normalMap: true,
   straighten: true,
   reproject: true,
+  headProject: false,
   ...DEFAULT_ADVANCED_MODEL_OPTIONS
 };
 
@@ -48,7 +55,8 @@ export function modelOptionsOf(value: unknown): ModelOptions {
     faces: typeof options?.faces === 'number' ? options.faces : DEFAULT_MODEL_OPTIONS.faces,
     normalMap: options?.normalMap !== false,
     straighten: options?.straighten !== false,
-    reproject: options?.reproject !== false,
+    reproject: options?.reproject !== false && options?.headProject !== true,
+    headProject: options?.headProject === true,
     textureSize: typeof options?.textureSize === 'number' ? options.textureSize : undefined,
     smoothing:
       typeof options?.smoothing === 'number'

@@ -126,6 +126,12 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
   pieds.
 - **Projeter l'image sur la texture** : couleurs plus nettes là où l'image montre le modèle.
+- **Projeter l'image sur la tête uniquement**, pour un personnage, quand un modèle est fait
+  d'après une image : un script découpe la tête, la dessine seule du point de vue de l'image, le
+  modèle d'image choisi la redessine nette, puis elle est replaquée sur le modèle, qui ne bouge
+  pas. Le visage est bien plus net ; l'arrière de la tête garde ses couleurs. Trois tâches de plus
+  avant le rig, et **Projeter l'image sur la texture** se désactive (et inversement)
+  ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
 - **Avancé**, replié par défaut, contient les réglages fins. Sous **Nettoyage** : **Retirer les
   parois cachées**, actif par défaut, retire les triangles qu'aucune caméra ne voit (la peau
   intérieure du modèle, ce que les vêtements recouvrent), environ la moitié du maillage, que la

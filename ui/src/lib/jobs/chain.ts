@@ -1,6 +1,9 @@
 import type { Step } from '../api/types';
 import {
   ANIMATION_TASK,
+  HEAD_CUT_TASK,
+  HEAD_IMAGE_TASK,
+  HEAD_PROJECT_TASK,
   RIG_TASK,
   SHAPE_TASK,
   animationParams,
@@ -39,6 +42,31 @@ export function rigStep(tries: number, withClips: boolean, clipTries: number): S
       role: 'model',
       ...(withClips && { then: clipSteps(clipTries) })
     }
+  ];
+}
+
+/**
+ * The three jobs that lay the picture onto the head only (ADR 0055), then `after` on the model
+ * they end with. Each passes the next its `head.json` bundle; the redrawing of the head takes the
+ * image model the user chose, like any picture.
+ */
+export function headSteps(after: Step[] = []): Step[] {
+  const project: Step = {
+    task: HEAD_PROJECT_TASK,
+    params: {},
+    param: 'head',
+    role: 'head',
+    ...(after.length > 0 && { then: after })
+  };
+  const redraw: Step = {
+    task: HEAD_IMAGE_TASK,
+    params: {},
+    param: 'head',
+    role: 'head',
+    then: [project]
+  };
+  return [
+    { task: HEAD_CUT_TASK, params: {}, param: 'source_model', role: 'model', then: [redraw] }
   ];
 }
 
