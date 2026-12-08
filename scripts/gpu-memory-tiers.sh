@@ -2,11 +2,12 @@
 # Measures what the image and shape models need when the card is smaller than the reference
 # machine, through the public API of the running GPU stack only.
 #
-#   task up:gpu && task test:gpu:tiers           (or: scripts/gpu-memory-tiers.sh "10800 6700")
+#   task up:gpu && task test:gpu:tiers           (or: task test:gpu:tiers -- 10800 6700,
+#                                                 or: scripts/gpu-memory-tiers.sh 10800 6700)
 #
-# For each VRAM budget in the list it saves that budget, unloads every model so that the next
-# one loads under it, then asks for a picture and for 3D models at 512, 1024 and 1536, with the
-# light export and with the heaviest one. The workers that run on PyTorch refuse to reserve
+# For each VRAM budget in the list (in MiB) it saves that budget, unloads every model so that the
+# next one loads under it, then asks for two pictures and for 3D models at 512, 1024 and 1536,
+# with the light export and, from 1024, with the heaviest one too. The workers that run on PyTorch refuse to reserve
 # more than the budget, so a larger card behaves like a smaller one for them; the driver's
 # context and libraries outside PyTorch are not capped, so a real card has a few hundred MiB
 # less. One line per run: what happened, how
@@ -24,8 +25,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# The budgets are every argument, so that a list may be given quoted or not. Without a number
+# among them (no argument, or the empty one `task test:gpu:tiers` passes), two tiers by default.
+tiers="$*"
+case "$tiers" in
+  *[0-9]*) ;;
+  *) tiers="10800 6700" ;;
+esac
+
 HOST_UID=$(id -u) HOST_GID=$(id -g) exec docker compose -f compose.dev.yaml run --rm -T \
-  -e TIERS="${1:-10800 6700}" -e IMAGE_MODEL="${IMAGE_MODEL:-}" -e SHAPE_MODEL="${SHAPE_MODEL:-}" \
+  -e TIERS="$tiers" -e IMAGE_MODEL="${IMAGE_MODEL:-}" -e SHAPE_MODEL="${SHAPE_MODEL:-}" \
   -e RAM_MB="${RAM_MB:-}" e2e-app node --input-type=module -e '
 const base = process.env.APP_URL;
 const tiers = process.env.TIERS.split(/\s+/).filter(Boolean).map(Number);
