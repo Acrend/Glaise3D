@@ -248,6 +248,13 @@ class ModularImagePipeline:
             previous = one_way_turns(stage, "cuda", previous)
             self.hooks.append(previous)
 
+    def park(self) -> None:
+        """Leave the GPU and take the turns apart: the next `place` installs them again."""
+        for hook in reversed(self.hooks):
+            hook.offload()
+            hook.remove()
+        self.hooks.clear()
+
     def unload(self) -> None:
         try:
             self.park()
