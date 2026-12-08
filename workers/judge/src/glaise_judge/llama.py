@@ -30,6 +30,9 @@ PORT = 8081  # on the loopback interface of the worker's own container
 START_TIMEOUT_S = 300
 ANSWER_TIMEOUT_S = 600
 POLL_S = 0.3
+# A killed server closes its connections before it is seen as ended (it first gives back its
+# memory on the card): how long a broken connection waits to learn whether the server died.
+ENDING_S = 5
 # The picture, the instructions and a long answer fit several times over.
 CONTEXT_TOKENS = 16384
 
@@ -103,7 +106,7 @@ class LlamaServer:
                 self.stop()
                 raise
             if not self.alive:
-                raise self._start_failure()
+                raise self._stopped("while it was loading the model")
             if self._healthy():
                 return
             time.sleep(POLL_S)
@@ -155,8 +158,19 @@ class LlamaServer:
                 self.stop()
                 raise
         if "error" in box:
-            raise _explained(box["error"])
+            error = box["error"]
+            if not isinstance(error, urllib.error.HTTPError) and self._ended_within(ENDING_S):
+                # The broken connection is only the echo: the server's last words say why.
+                raise self._stopped("while the model was answering") from error
+            raise _explained(error)
         return box["answer"]
+
+    def _ended_within(self, seconds: float) -> bool:
+        """True when the server process has ended, or ends in the time given."""
+        deadline = time.monotonic() + seconds
+        while self.alive and time.monotonic() < deadline:
+            time.sleep(POLL_S)
+        return not self.alive
 
     def _healthy(self) -> bool:
         try:
@@ -171,10 +185,11 @@ class LlamaServer:
             self._last_lines.append(line.rstrip())
             sys.stderr.write(line)
 
-    def _start_failure(self) -> Exception:
+    def _stopped(self, when: str) -> Exception:
+        """The error for a server that ended by itself: its last lines, and memory if it ran out."""
         time.sleep(0.1)  # let the output thread read the last lines
         tail = " | ".join(line for line in list(self._last_lines)[-4:] if line)
-        message = f"llama-server stopped while it was loading the model: {tail or 'no output'}"
+        message = f"llama-server stopped {when}: {tail or 'no output'}"
         if "out of memory" in " ".join(self._last_lines).lower():
             return MemoryError(message)
         return RuntimeError(message)

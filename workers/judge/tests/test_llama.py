@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
     """Answers like llama.cpp: `/health`, and a chat completion the test chooses."""
 
     release = threading.Event()  # set: answer at once; cleared: hold the answer back
-    status = 200
+    status: int | None = 200  # None: close the connection without an answer
     seen: list[dict] = []
 
     def log_message(self, *_args) -> None:
@@ -50,7 +50,9 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         Handler.seen.append(body)
         Handler.release.wait(timeout=10)
-        if Handler.status == 200:
+        if Handler.status is None:
+            self.close_connection = True  # no answer at all: what a client sees of a dead server
+        elif Handler.status == 200:
             self._send(200, {"choices": [{"message": {"content": "{}"}}]})
         else:
             self._send(Handler.status, {"error": {"message": "the picture is too large"}})
@@ -67,6 +69,7 @@ class Handler(BaseHTTPRequestHandler):
 @pytest.fixture
 def port(monkeypatch):
     monkeypatch.setattr(llama, "POLL_S", 0.01)
+    monkeypatch.setattr(llama, "ENDING_S", 0.05)
     Handler.release.set()
     Handler.status = 200
     Handler.seen = []
@@ -146,6 +149,41 @@ def test_a_refusal_of_the_server_is_explained_with_what_it_said(port):
     server, _ = started(port)
     Handler.status = 400
     with pytest.raises(RuntimeError, match=r"answered 400.*the picture is too large"):
+        server.chat({"messages": []}, lambda: None)
+
+
+def test_a_server_that_dies_while_answering_is_an_error_with_its_last_words(port):
+    server, process = started(port, FakeProcess("slot processing\nterminate called\n"))
+    Handler.status = None
+    process.ended = True
+    with pytest.raises(RuntimeError, match=r"stopped while the model was answering.*terminate"):
+        server.chat({"messages": []}, lambda: None)
+
+
+def test_a_server_that_dies_for_lack_of_memory_while_answering_is_an_out_of_memory_error(port):
+    server, process = started(port, FakeProcess("CUDA error: out of memory\n"))
+    Handler.status = None
+    process.ended = True
+    with pytest.raises(MemoryError, match="while the model was answering"):
+        server.chat({"messages": []}, lambda: None)
+
+
+def test_a_server_seen_as_ended_a_moment_after_its_connection_broke_is_still_that_error(
+    port, monkeypatch
+):
+    # A killed server closes its connections first and is only then seen as ended.
+    monkeypatch.setattr(llama, "ENDING_S", 5)
+    server, process = started(port, FakeProcess("terminate called\n"))
+    Handler.status = None
+    threading.Timer(0.1, lambda: setattr(process, "ended", True)).start()
+    with pytest.raises(RuntimeError, match="stopped while the model was answering"):
+        server.chat({"messages": []}, lambda: None)
+
+
+def test_a_broken_connection_to_a_living_server_stays_what_it_is(port):
+    server, _ = started(port)
+    Handler.status = None
+    with pytest.raises(OSError, match="closed connection"):
         server.chat({"messages": []}, lambda: None)
 
 
