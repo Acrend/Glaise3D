@@ -192,9 +192,9 @@ it does on Linux, in a job object that ends them with the control plane; a test 
 job checks it. Nothing is released for Windows yet: no `.exe` in the release and no installer.
 
 [ADR 0059](../decisions/0059-on-windows-the-real-workers-run-in-a-wsl-2-distribution-of-their-own.md)
-proposes a fourth way, which would become the product in place of W1: the Linux application
-itself, run in a WSL 2 distribution that Glaise3D imports and owns, behind the native window. W1
-would stay a guide page.
+proposes a fourth track, for after Linux step 3, which would become the product in place of W1:
+the Linux application itself, run in a WSL 2 distribution that Glaise3D imports and owns, behind
+the native window of W2. W1 would stay a guide page.
 
 What the owner would have to provide: a Windows machine with an NVIDIA card to test on, and, for
 any `.exe` or installer handed out, a code-signing certificate (or a signing service such as Azure
