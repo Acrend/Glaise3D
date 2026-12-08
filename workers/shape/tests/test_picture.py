@@ -61,6 +61,12 @@ def test_the_exif_orientation_is_applied(tmp_path):
     assert opened.getpixel((19, 0)) == (255, 0, 0)  # top-left went to top-right
 
 
+def test_a_broken_exif_block_does_not_refuse_the_picture(tmp_path):
+    Image.new("RGB", (40, 20)).save(tmp_path / "broken.png", exif=b"not a TIFF header")
+    opened = picture.open_picture(tmp_path / "broken.png")
+    assert (opened.mode, opened.size) == ("RGB", (40, 20))
+
+
 def test_a_palette_png_with_transparency_becomes_rgba(tmp_path):
     source = Image.new("P", (4, 4), 0)
     source.putpalette([255, 0, 0, 0, 255, 0] + [0] * 250 * 3 + [0] * 0)

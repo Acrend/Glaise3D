@@ -15,6 +15,7 @@ Only Pillow and numpy are needed, so all of this is covered by the unit tests.
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +43,7 @@ def open_picture(path: Path) -> Image.Image:
         image.load()
     except (OSError, ValueError) as error:
         raise InvalidParams(f"`image`: {path.name} is not a picture that can be read") from error
-    image = ImageOps.exif_transpose(image)  # cameras store the rotation beside the pixels
+    _turn_upright(image)
     image = image.convert(
         "RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB"
     )
@@ -52,6 +53,16 @@ def open_picture(path: Path) -> Image.Image:
         size = (round(image.width * scale), round(image.height * scale))
         image = image.resize(size, Image.Resampling.LANCZOS)
     return image
+
+
+def _turn_upright(picture: Image.Image) -> None:
+    """Turn the picture, in place, the way its camera says it was held.
+
+    Cameras store the rotation beside the pixels. A note that cannot be read is ignored: the
+    pixels are fine.
+    """
+    with contextlib.suppress(Exception):
+        ImageOps.exif_transpose(picture, in_place=True)
 
 
 def is_cut_out(image: Image.Image) -> bool:
