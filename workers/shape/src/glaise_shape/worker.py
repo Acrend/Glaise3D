@@ -743,14 +743,18 @@ class ShapeWorker(Worker):
         cut_path.write_bytes(head.save_cut(prepared.cut, len(model.triangles)))
         render_path = job.output_dir / head.RENDER_FILE
         prepared.render.save(render_path, format="PNG")
+        source_path = job.output_dir / head.SOURCE_FILE
+        prepared.source.save(source_path, format="PNG")
         cut_file = job.artefact("head_cut", cut_path, "application/octet-stream")
         render = job.artefact("head_render", render_path, "image/png")
+        source_head = job.artefact("head_source", source_path, "image/png")
         bundle = head.Bundle(
             model=params.source_model,
             cut=cut_file.path,
             render=render.path,
             camera=prepared.camera,
             neck_y=prepared.cut.neck_y,
+            source=source_head.path,
         )
         bundle_path = job.output_dir / head.BUNDLE_FILE
         bundle_path.write_text(bundle.dumps(), encoding="utf-8")
@@ -758,6 +762,7 @@ class ShapeWorker(Worker):
             artefacts=[
                 job.artefact("head", bundle_path, "application/json"),
                 render,
+                source_head,
                 cut_file,
             ],
             metadata={"source_model": params.source_model, **prepared.facts},

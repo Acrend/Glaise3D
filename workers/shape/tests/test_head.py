@@ -180,10 +180,31 @@ def bundle(**changes):
 
 
 def test_a_bundle_is_read_back_as_it_was_written():
-    written = bundle(picture="jobs/c/head_picture.png")
+    written = bundle(picture="jobs/c/head_picture.png", source="jobs/b/head_source.png")
     assert head.Bundle.loads(written.dumps()) == written
     assert json.loads(bundle().dumps())["format"] == head.FORMAT
     assert "picture" not in json.loads(bundle().dumps())
+
+
+def test_the_source_picture_is_cut_where_the_render_is_framed():
+    """Seen from the picture's own camera, the head cut from the picture lies over the render."""
+    positions, triangles = lathe(refined(PROFILE))
+    model = textured(positions, triangles)
+    cut = head.cut(model.positions, model.triangles)
+    surface = head.surface_of(model, "cpu")
+    faces = torch.from_numpy(cut.head_faces).long()
+    # The camera of the "source picture": the whole model in the frame.
+    settings = head.head_camera(surface, torch.zeros(6), torch.arange(len(model.triangles)))
+    whole = surface.draw(settings, 256)
+    alpha = (whole.covered.float() * 255).byte().numpy()
+    picture = Image.fromarray(np.stack([alpha] * 4, axis=-1), "RGBA")
+    crop = head.source_head(surface, settings, faces, picture)
+    render = head.draw_head(surface, faces, head.head_camera(surface, settings, faces), size=128)
+    assert crop.size == (head.DRAW_SIZE, head.DRAW_SIZE)
+    head_alpha = np.asarray(render.split()[-1].resize(crop.size)) > 127
+    crop_alpha = np.asarray(crop.split()[-1]) > 127
+    # The crop also holds the neck below the head: the render's head must lie inside it.
+    assert (crop_alpha[head_alpha]).mean() > 0.95
 
 
 @pytest.mark.parametrize(

@@ -151,6 +151,13 @@ HEAD_PROMPT = (
     "outlines. Keep exactly the same outline, the same head angle, the same position and size of "
     "the eyes, nose, mouth and ears, the same colours and the same plain background."
 )
+HEAD_WITH_SOURCE_PROMPT = (
+    "Image 1 is a blurry 3D render of a head; image 2 is the original picture of the same head, "
+    "framed the same way. Draw image 1 again as a sharp, clean, highly detailed picture: keep "
+    "exactly its outline, its head angle, the position and size of its eyes, nose, mouth and "
+    "ears, and its plain background; take the face, the eyes, the colours, the hair and the "
+    "detail from image 2. No drawn outlines, nothing that is in neither image."
+)
 HEAD_SIZE = (768, 768)
 
 

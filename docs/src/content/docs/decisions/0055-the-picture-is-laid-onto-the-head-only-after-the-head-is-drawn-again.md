@@ -32,10 +32,13 @@ seam, eyes and mouth where they were.
 - **Three jobs, chained after the generation.**
   - `shape.head_cut` (shape worker): a script cuts the model into head and body, remembers the
     seam, finds the camera of the cut-out source picture kept beside the model, and draws the head
-    alone from it at 768 pixels, filling 90 % of the frame;
-  - `image.head` (image worker): the drawing is drawn again with a fixed instruction (sharp detail,
-    same outline, same features at the same places, no drawn outlines), at 768 × 768, with the
-    image model the person chose;
+    alone from it at 768 pixels, filling 90 % of the frame. It also cuts the same square from the
+    source picture, seen from the same camera (`head_source.png`): the head as the picture drew it,
+    lying over the drawing;
+  - `image.head` (image worker): the drawing is drawn again with a fixed instruction, at 768 × 768,
+    with the image model the person chose, given both pictures: the drawing for the outline and
+    the places of the features, the head of the source picture for the face, the colours and the
+    detail that the texture of the model lost;
   - `shape.head_project` (shape worker): the redrawn picture, cut out with the drawing's own
     silhouette, is laid with the known camera onto the head's texels only, fading in over 1.2 % of
     the model's height above the seam. The result is a new version of the model, which the rig
@@ -45,7 +48,7 @@ seam, eyes and mouth where they were.
 - **The jobs pass each other a bundle, `head.json`.** A step of a chain receives one file of its
   parent. The bundle names the others: the model, the cut (`head_cut.npz`: the head's triangles
   and the seam), the drawing, the six settings of its camera, the height of the plane, and, once
-  redrawn, the picture. The redrawn picture has the role `head_picture`, not `image`, so that it
+  redrawn, the picture, and the head cut from the source picture. The redrawn picture has the role `head_picture`, not `image`, so that it
   does not become the picture of the creation. The chain protocol does not change.
 - **Where to cut, by script.** A horizontal plane is moved down the upper part of the model and
   the length of each section near the axis of the head is measured. Going down from the widest
@@ -79,6 +82,9 @@ princess with a crown, knight with a helmet and pauldrons):
 - The redrawing depends on the image model: a model that moves the eyes or redraws the outline
   puts colours beside the features.
 - Black outlines that a stylised model draws in spite of the instruction are laid onto the texture.
+- Where the model differs from the picture (hair shorter, a braid elsewhere), the image model
+  hesitates between the two pictures, and a feature can move a little from where the mesh has it.
+- Holes in the mesh stay holes: only the texture changes.
 
 ## Not done
 

@@ -917,12 +917,15 @@ def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path
     job, seen = make_job(tmp_path)
     result = worker.head_cut(parse(HeadCutParams, {"source_model": source}), job)
     roles = [artefact.role for artefact in result.artefacts]
-    assert roles == ["head", "head_render", "head_cut"]
+    assert roles == ["head", "head_render", "head_source", "head_cut"]
     bundle = head.Bundle.loads((tmp_path / result.artefacts[0].path).read_text())
     assert bundle.model == source and bundle.picture is None
-    assert bundle.render == result.artefacts[1].path and bundle.cut == result.artefacts[2].path
+    assert bundle.render == result.artefacts[1].path and bundle.cut == result.artefacts[3].path
+    assert bundle.source == result.artefacts[2].path
     render = Image.open(tmp_path / bundle.render)
     assert render.mode == "RGBA" and render.size == (head.DRAW_SIZE, head.DRAW_SIZE)
+    source_head = Image.open(tmp_path / bundle.source)
+    assert source_head.size == render.size
     assert 0.79 <= result.metadata["neck_share"] <= 0.85
     assert result.metadata["face_count"] == face_count
     assert [p.stage for p in seen] == ["cutting", "drawing"]

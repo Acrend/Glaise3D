@@ -278,13 +278,19 @@ class ImageWorker(Worker):
     @task("image.head", title="Draw the head of a 3D character again", models=REFERENCE_MODELS)
     def head(self, params: HeadParams, job: Job) -> Result:
         bundle = read_head_bundle(job.input_file(params.head, "head"))
-        reference = self._reference(job, bundle["render"])
+        references = [self._reference(job, bundle["render"])]
+        prompt = prompts.HEAD_PROMPT
+        # The head cut from the source picture, when the bundle has it: the render gives the
+        # outline, the source the colours and the detail the texture lost (ADR 0055).
+        if isinstance(bundle.get("source"), str) and bundle["source"]:
+            references.append(self._reference(job, bundle["source"]))
+            prompt = prompts.HEAD_WITH_SOURCE_PROMPT
         result = self._draw(
             job,
-            prompts.HEAD_PROMPT,
+            prompt,
             *prompts.HEAD_SIZE,
             params.seed,
-            reference,
+            references,
             role="head_picture",
         )
         bundle["picture"] = result.artefacts[0].path
@@ -304,11 +310,12 @@ class ImageWorker(Worker):
         width: int,
         height: int,
         seed: int | None,
-        reference: Any | None = None,
+        reference: Any | list[Any] | None = None,
         metadata: dict[str, Any] | None = None,
         role: str = "image",
     ) -> Result:
-        """Run the model once and write `image.png`. `reference` is the picture to start from.
+        """Run the model once and write `image.png`. `reference` is the picture to start from,
+        or several, in the order the prompt names them.
 
         `role` is the artefact's: `image` makes it the picture of the creation.
         """
@@ -340,7 +347,7 @@ class ImageWorker(Worker):
         }
         # Both FLUX families take a list of PIL images for reference-conditioned drawing.
         if reference is not None:
-            inputs["image"] = [reference]
+            inputs["image"] = reference if isinstance(reference, list) else [reference]
         try:
             with self.backend.inference_mode():
                 if isinstance(self._pipe, flux3.ModularImagePipeline):

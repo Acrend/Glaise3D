@@ -80,6 +80,7 @@ FORMAT = "glaise3d.head/1"
 BUNDLE_FILE = "head.json"
 CUT_FILE = "head_cut.npz"
 RENDER_FILE = "head.png"
+SOURCE_FILE = "head_source.png"
 PICTURE_FILE = "head_picture.png"
 
 
@@ -97,6 +98,7 @@ class Bundle:
     camera: list[float]  # the six settings of that camera (`camera.py`)
     neck_y: float  # the height of the plane, in glTF units
     picture: str | None = None  # the redrawn head, once the image worker drew it
+    source: str | None = None  # the head cut from the source picture, framed as `render`
 
     def dumps(self) -> str:
         fields = {"format": FORMAT, **self.__dict__}
@@ -119,6 +121,7 @@ class Bundle:
                 camera=[float(value) for value in data["camera"]],
                 neck_y=float(data["neck_y"]),
                 picture=None if data.get("picture") is None else str(data["picture"]),
+                source=None if data.get("source") is None else str(data["source"]),
             )
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"it lacks a field or one is wrong: {error}") from error
@@ -396,11 +399,39 @@ def with_silhouette(picture: Any, render: Any) -> Any:
     return redrawn
 
 
+def source_head(surface: camera.Surface, settings: Any, head_faces: Any, picture: Any) -> Any:
+    """The head cut from the source picture, framed as `draw_head` frames it, `DRAW_SIZE` square.
+
+    `settings` is the camera of the picture itself. The head's points are seen from it, and the
+    square that `head_camera` would make fill the frame is cut from the picture and enlarged:
+    the crop lies over the render, feature on feature, with the picture's own colours and detail.
+    """
+    import torch
+    from PIL import Image
+
+    matrix, _ = camera.camera_matrix(settings)
+    points = surface.vertices[torch.unique(surface.faces[head_faces])]
+    clip = camera.to_clip(points, matrix)
+    ndc = (clip[:, :2] / clip[:, 3:4]).cpu()
+    low, high = ndc.min(dim=0).values, ndc.max(dim=0).values
+    half = float((high - low).max()) / 2 / HEAD_FILL
+    middle = (low + high) / 2
+    width, height = picture.size
+    left = (float(middle[0]) - half + 1) / 2 * width
+    right = (float(middle[0]) + half + 1) / 2 * width
+    top = (1 - (float(middle[1]) + half)) / 2 * height
+    bottom = (1 - (float(middle[1]) - half)) / 2 * height
+    box = tuple(round(value) for value in (left, top, right, bottom))
+    crop = picture.convert("RGBA").crop(box)  # outside the picture comes transparent
+    return crop.resize((DRAW_SIZE, DRAW_SIZE), Image.Resampling.LANCZOS)
+
+
 @dataclass
 class Prepared:
     cut: Cut
     camera: list[float]  # the six settings of the head's camera
     render: Any  # the head drawn alone from that camera, a Pillow RGBA picture
+    source: Any  # the head cut from the source picture, framed as the render
     facts: dict[str, Any]
 
 
@@ -420,6 +451,7 @@ def prepare(
         cut=found,
         camera=[float(value) for value in settings.cpu()],
         render=render,
+        source=source_head(surface, fit.settings, faces, cut_out),
         facts={
             "neck_share": found.neck_share,
             "head_face_count": len(found.head_faces),

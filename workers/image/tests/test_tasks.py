@@ -165,6 +165,21 @@ def test_head_draws_the_render_again_and_passes_the_bundle_on(worker, backend, t
     assert result.metadata["seed"] == 4
 
 
+def test_head_takes_the_source_picture_as_a_second_reference(worker, backend, tmp_path):
+    folder = tmp_path / "jobs" / "cut"
+    folder.mkdir(parents=True)
+    Image.new("RGBA", (768, 768), (40, 90, 30, 255)).save(folder / "head_source.png")
+    path, bundle = put_head(tmp_path, source="jobs/cut/head_source.png")
+    result, _ = run(worker, tmp_path, "head", head=path, seed=4)
+    call = sent(backend)
+    assert call["prompt"] == prompts.HEAD_WITH_SOURCE_PROMPT
+    render, source = call["image"]  # in the order the prompt names them
+    assert render.getpixel((0, 0)) == (255, 255, 255)
+    assert source.getpixel((0, 0)) == (40, 90, 30)
+    head, picture = result.artefacts
+    assert json.loads((tmp_path / head.path).read_text()) == {**bundle, "picture": picture.path}
+
+
 @pytest.mark.parametrize(
     "contents",
     [
