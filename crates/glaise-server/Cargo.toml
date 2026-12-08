@@ -35,16 +35,16 @@ tracing-subscriber.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
-# Signals between processes without `unsafe` of ours: the launcher asks a worker to stop
-# (SIGTERM) and, on Linux, ties its life to the control plane.
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true
-
 [dev-dependencies]
 glaise-mock-worker.workspace = true
 tempfile.workspace = true
 # `test-util` lets a test move tokio's clock forward: a session expires after thirty days.
 tokio = { workspace = true, features = ["test-util"] }
+
+# Signals between processes without `unsafe` of ours: the launcher asks a worker to stop
+# (SIGTERM) and, on Linux, ties its life to the control plane.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [lints]
 workspace = true
