@@ -11,7 +11,8 @@
 # more than the budget, so a larger card behaves like a smaller one for them; the driver's
 # context and libraries outside PyTorch are not capped, so a real card has a few hundred MiB
 # less. One line per run: what happened, how
-# long it took and the peak the worker reported. The automatic budget is restored at the end.
+# long it took and the peak the worker reported. The budget is put back at the end: the one the person
+# chose if there was one, the automatic one otherwise.
 #
 # IMAGE_MODEL, SHAPE_MODEL and RAM_MB choose the models and the RAM budget of the runs, for
 # example the 8 GB card workflow on a machine of 32 GB:
@@ -110,8 +111,16 @@ try {
     }
   }
 } finally {
-  await send("PUT", "/api/v1/system/budget", { budget: null });
+  // A budget the person chose is given back as it was; `null` would forget it and detect again,
+  // which is right only when nothing was chosen.
+  const chosen = before.budget_origin === "chosen" ? { vram_mb: before.budget.vram_mb, ram_mb: before.budget.ram_mb } : null;
+  const restored = await send("PUT", "/api/v1/system/budget", { budget: chosen });
   const { body: after } = await api("/api/v1/system");
-  console.log(`\nbudget restored: ${after.budget.vram_mb} / ${after.budget.ram_mb} MiB (${after.budget_origin})`);
+  const now = `${after.budget?.vram_mb} / ${after.budget?.ram_mb} MiB (${after.budget_origin})`;
+  if (restored.response.ok) console.log(`\nbudget restored: ${now}`);
+  else {
+    console.log(`\nthe budget could not be put back (HTTP ${restored.response.status}): it is still ${now}`);
+    process.exitCode = 1;
+  }
 }
 '
