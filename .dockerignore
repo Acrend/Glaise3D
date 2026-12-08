@@ -11,6 +11,9 @@ docs/.astro
 ui/build
 ui/.svelte-kit
 graphify-out
+# What Python leaves beside the sources when it runs outside the tool containers. Without this
+# rule it is copied with `COPY workers/<name>/src`, and the package of the worker is built again.
+**/__pycache__
 # Local state that must never reach a build: tokens, and the working copies of coding agents.
 .env
 .env.*
