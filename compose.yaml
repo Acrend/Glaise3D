@@ -12,6 +12,8 @@
 #   GLAISE_VERSION         the release to run (1.2.3), the newest one by default
 #   GLAISE_REGISTRY        where the images come from, ghcr.io/acrend by default
 #   GLAISE_PORT            port on this machine, 7900 by default
+#   GLAISE_DATA_VOLUME     name of the Docker volume that holds the library, glaise3d_data by
+#                          default
 #   GLAISE_BIND            address of this machine the port is opened on: 127.0.0.1 (this
 #                          machine only) by default, 0.0.0.0 for every network it is on.
 #                          Anything but a loopback address needs GLAISE_ACCESS_TOKEN.
