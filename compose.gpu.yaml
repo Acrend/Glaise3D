@@ -14,7 +14,7 @@
 # first 3D model about 16 GB more, the first review about 10 GB and the first rig about 2 GB;
 # later starts reuse them. UniMate (about 2 GB) forbids commercial use: it is downloaded only
 # when the user agrees to it in the interface. The first build from the sources compiles
-# TRELLIS.2's CUDA extensions and llama.cpp, which takes a while.
+# TRELLIS.2's CUDA extensions, which takes a while.
 #
 # Needs the NVIDIA driver and the NVIDIA container toolkit on the host.
 #
