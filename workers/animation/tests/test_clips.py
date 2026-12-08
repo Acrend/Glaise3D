@@ -182,6 +182,15 @@ def test_best_of_puts_an_unmeasured_clip_last():
         ("dances", 0.0, 0.05, True),
         ("stands idle", 0.0, 0.05, False),
         ("dances", 0.0, 0.1, False),
+        # The sentence is read word by word: "grunts" is not a run, a "waterfall" is not a fall,
+        # a "handstand" is not standing.
+        ("walks forward and grunts", 0.45, 0.3, False),
+        ("is running forward", 0.45, 0.3, True),
+        ("walks forward to the waterfall", 0.2, 0.3, True),
+        ("freefalls forward", 0.0, 0.3, False),
+        ("does a handstand", 0.0, 0.05, True),
+        ("stands still", 0.0, 0.05, False),
+        ("Looks around.", 0.0, 0.05, False),
     ],
 )
 def test_is_stuck(prompt, travel, amplitude, expected):

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .measures import clip_score, measure_clip
+from .measures import FALLING_WORDS, STILL_WORDS, clip_score, measure_clip, says
 from .retouch import retouch_clip
 
 log = logging.getLogger(__name__)
@@ -37,8 +37,6 @@ FEET_GAIN = 1.0
 STRONG_GUIDANCE = 9.0
 # The score of a clip that could not be measured: it comes last, and is still a clip.
 UNMEASURED = 999.0
-# Words of a sentence that ask for a movement on the spot.
-STILL_WORDS = ("idle", "stand", "still", "breath", "wave", "look", "nod")
 
 
 @dataclass
@@ -111,10 +109,9 @@ def is_stuck(prompt: str, clip: Clip) -> bool:
     """True when the best clip stays on the spot although the sentence asks it to move."""
     if clip.measures is None:
         return False
-    text = prompt.lower()
-    travels = "forward" in text and "fall" not in text
+    travels = says(prompt, "forward") and not says(prompt, FALLING_WORDS)
     # A walk should cover 0.3 of the model's height at least, a run 0.6.
-    if travels and clip.measures["travel"] < (0.6 if "run" in text else 0.3):
+    if travels and clip.measures["travel"] < (0.6 if says(prompt, "run") else 0.3):
         return True
     frozen = clip.measures["amplitude"] < 0.08
-    return frozen and not any(word in text for word in STILL_WORDS)
+    return frozen and not says(prompt, STILL_WORDS)

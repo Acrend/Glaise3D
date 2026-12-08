@@ -25,6 +25,7 @@ Animation (`measure_clip`):
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +186,40 @@ def measure_clip(path: str | Path, fps: float = 30.0, clip_index: int = 0) -> di
     return out
 
 
+# Words of a sentence that ask for a movement on the spot: a clip that hardly moves is then no
+# fault. `clips.is_stuck` reads the same list to decide whether a frozen clip is drawn again.
+STILL_WORDS = ("idle", "stand", "still", "breath", "wave", "look", "nod")
+# Words that say the body falls: it is then not asked to cover ground, even "forward".
+FALLING_WORDS = ("fall", "freefall")
+# Words that ask the body to leave the upright: its tilt is then no fault. The words made of
+# two ("backflip", "asleep") are written out: they do not start with "flip" or "sleep".
+FALL_WORDS = (
+    *FALLING_WORDS,
+    "roll",
+    "flip",
+    "backflip",
+    "frontflip",
+    "sideflip",
+    "lie",
+    "lies",
+    "sleep",
+    "asleep",
+    "die",
+    "crawl",
+    "bow",
+)
+
+
+def says(text: str, words: str | tuple[str, ...]) -> bool:
+    """True when a word of the sentence starts with `words`, or with one of them.
+
+    The sentence is read word by word, and a word counts with its endings: "walks" and
+    "walking" say "walk". Looked for anywhere in the text instead, "die" is in "soldier", "bow"
+    in "elbow", "fall" in "waterfall" and "run" in "grunts".
+    """
+    return any(word.startswith(words) for word in re.findall(r"[a-z]+", text.lower()))
+
+
 def clip_score(measures: dict[str, Any], prompt: str = "") -> float:
     """One number summarising clip quality, lower is better."""
     note = 1500 * measures["torn"] + 40 * max(measures["stretch_p99"] - 1.3, 0)
@@ -196,16 +231,14 @@ def clip_score(measures: dict[str, Any], prompt: str = "") -> float:
     # 42 to 50 for a barely visible movement), hence the weighting by amplitude.
     note += 0.6 * max((measures.get("jerk") or 0) - 8, 0) * min(1.0, measures["amplitude"] / 0.2)
     text = prompt.lower()
-    idle_keys = ("idle", "stand", "still", "breath", "wave", "look", "nod")
-    if not any(k in text for k in idle_keys):
+    if not says(text, STILL_WORDS):
         note += 40 * max(0.08 - measures["amplitude"], 0) / 0.08
-    fall_keys = ("fall", "roll", "flip", "lie", "lies", "sleep", "die", "crawl", "bow")
-    if not any(k in text for k in fall_keys):
+    if not says(text, FALL_WORDS):
         # The body tilts without the prompt asking for it: somersault, lying model.
         note += 0.8 * max(measures.get("tilt", 0) - 45, 0)
-    if "forward" in text and "fall" not in text:
+    if says(text, "forward") and not says(text, FALLING_WORDS):
         # "advance": must cover ground (0.4 height for a walk, 0.8 for a run), straight ahead.
-        need = 0.8 if "run" in text else 0.4
+        need = 0.8 if says(text, "run") else 0.4
         note += 60 * max(need - measures["travel"], 0) / need
         if measures.get("heading") is not None:
             note += 15 * min(abs(measures["heading"]), 90) / 90
