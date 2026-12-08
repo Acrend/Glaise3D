@@ -199,11 +199,22 @@ def test_deleting_removes_the_folder_and_what_a_download_left(tmp_path, wheel_fi
 
 
 class RangeServer(http.server.ThreadingHTTPServer):
-    """Serves `files` (path -> bytes), honours `Range: bytes=N-`, and records the ranges asked."""
+    """Serves `files` (path -> bytes), honours `Range: bytes=N-`, and records the ranges asked.
+
+    With `stop_after` set, an answer announces all its bytes and sends that many only. What comes
+    next is `then`: "close" the connection, or "stall", silent until `release` is set. `chunked`
+    announces the bytes as one chunk (`Transfer-Encoding`) instead of with a `Content-Length`;
+    `framed = False` announces nothing: the answer ends when the connection closes.
+    """
 
     def __init__(self, files: dict[str, bytes]) -> None:
         self.files = files
         self.ranges: list[str | None] = []
+        self.stop_after: int | None = None
+        self.then = "close"
+        self.chunked = False
+        self.framed = True
+        self.release = threading.Event()
         super().__init__(("127.0.0.1", 0), RangeHandler)
 
     def url(self, path: str) -> str:
@@ -225,10 +236,21 @@ class RangeHandler(http.server.BaseHTTPRequestHandler):
         if start >= len(data):
             self.send_error(416, "Range Not Satisfiable")
             return
+        body = data[start:]
         self.send_response(206 if asked else 200)
-        self.send_header("Content-Length", str(len(data) - start))
+        if asked:
+            self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+        if self.server.chunked:
+            self.send_header("Transfer-Encoding", "chunked")
+        elif self.server.framed:
+            self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(data[start:])
+        if self.server.chunked:
+            self.wfile.write(f"{len(body):x}\r\n".encode())
+        self.wfile.write(body[: self.server.stop_after])
+        if self.server.stop_after is not None and self.server.then == "stall":
+            self.wfile.flush()
+            self.server.release.wait(10)
 
     def log_message(self, *_args) -> None:
         return None
@@ -241,6 +263,7 @@ def server():
     serve.daemon = True
     serve.start()
     yield server
+    server.release.set()
     server.shutdown()
     server.server_close()
 
@@ -278,6 +301,95 @@ def test_a_cancelled_download_keeps_what_arrived_and_the_next_one_resumes(tmp_pa
     (folder,) = archives.ensure(job, [archive])
     assert server.ranges == [None, f"bytes={kept}-"]
     assert (folder / "_extension.bin").read_bytes() == CONTENT["_extension.bin"]
+
+
+@pytest.mark.parametrize("declared", [len(WHEEL), None], ids=["declared size", "Content-Length"])
+def test_a_download_the_server_cuts_short_is_kept_and_the_next_one_resumes(
+    tmp_path, server, declared
+):
+    archive = archive_at(server.url("/package.whl"), size=declared)
+    server.stop_after = 300_000
+    job, _ = make_job(tmp_path)
+    with pytest.raises(ModelUnavailable) as raised:
+        archives.ensure(job, [archive])
+    message = str(raised.value)
+    assert f"stopped after 300000 of {len(WHEEL)} bytes (the connection closed)" in message
+    assert "Try again" in message
+    assert "SHA-256" not in message  # an incomplete file is not checked, let alone blamed
+    assert (archives.archives_root() / "package.download").stat().st_size == 300_000
+    assert archives.model_files("m", [archive]).state == "partial"
+
+    server.stop_after = None
+    job, _ = make_job(tmp_path)
+    (folder,) = archives.ensure(job, [archive])
+    assert server.ranges == [None, "bytes=300000-"]
+    assert (folder / "_extension.bin").read_bytes() == CONTENT["_extension.bin"]
+
+
+def test_a_resumed_download_cut_short_again_keeps_both_parts(tmp_path, server):
+    archive = archive_at(server.url("/package.whl"), size=None)
+    server.stop_after = 300_000
+    for received in (300_000, 600_000):
+        job, _ = make_job(tmp_path)
+        with pytest.raises(ModelUnavailable, match=f"after {received} of {len(WHEEL)} bytes"):
+            archives.ensure(job, [archive])
+        assert (archives.archives_root() / "package.download").stat().st_size == received
+    assert server.ranges == [None, "bytes=300000-"]
+
+
+def test_a_resumed_answer_without_a_length_is_measured_by_its_content_range(tmp_path, server):
+    archive = archive_at(server.url("/package.whl"), size=None)
+    server.stop_after = 300_000
+    job, _ = make_job(tmp_path)
+    with pytest.raises(ModelUnavailable, match="after 300000 of"):
+        archives.ensure(job, [archive])
+
+    server.framed = False  # no Content-Length: only the Content-Range says where the file ends
+    job, _ = make_job(tmp_path)
+    with pytest.raises(ModelUnavailable, match=f"after 600000 of {len(WHEEL)} bytes"):
+        archives.ensure(job, [archive])
+    assert (archives.archives_root() / "package.download").stat().st_size == 600_000
+
+
+def test_a_whole_file_smaller_than_the_declared_size_is_left_to_the_checksum(tmp_path, server):
+    # The declared size feeds the progress bar; what the server announces and sends in full is a
+    # whole transfer, and the SHA-256 says whether it is the right file.
+    archive = archive_at(server.url("/package.whl"), size=len(WHEEL) + 1)
+    job, _ = make_job(tmp_path)
+    (folder,) = archives.ensure(job, [archive])
+    assert server.ranges == [None]
+    assert (folder / "_extension.bin").read_bytes() == CONTENT["_extension.bin"]
+
+
+def test_a_server_that_goes_silent_half_way_says_so_and_what_arrived_is_kept(
+    tmp_path, server, monkeypatch
+):
+    monkeypatch.setattr(archives, "TIMEOUT", 0.2)
+    archive = archive_at(server.url("/package.whl"))
+    server.stop_after, server.then = 300_000, "stall"
+    job, _ = make_job(tmp_path)
+    with pytest.raises(ModelUnavailable, match="timed out") as raised:
+        archives.ensure(job, [archive])
+    assert f"of {len(WHEEL)} bytes" in str(raised.value)
+    assert "Try again" in str(raised.value)
+    kept = (archives.archives_root() / "package.download").stat().st_size
+    assert 0 < kept <= 300_000  # whole pieces only: the one that was arriving is lost
+
+    server.stop_after = None
+    job, _ = make_job(tmp_path)
+    archives.ensure(job, [archive])
+    assert server.ranges == [None, f"bytes={kept}-"]
+    assert archives.find_local(archive) is not None
+
+
+def test_a_broken_transfer_of_unknown_length_says_so_and_what_arrived_is_kept(tmp_path, server):
+    archive = archive_at(server.url("/package.whl"), size=None)
+    server.stop_after, server.chunked = 300_000, True
+    job, _ = make_job(tmp_path)
+    with pytest.raises(ModelUnavailable, match=r"stopped after \d+ bytes \(IncompleteRead"):
+        archives.ensure(job, [archive])
+    assert (archives.archives_root() / "package.download").is_file()
+    assert archives.model_files("m", [archive]).state == "partial"
 
 
 def test_a_whole_file_left_by_an_earlier_attempt_is_checked_without_asking_again(tmp_path, server):
