@@ -448,6 +448,16 @@ def measure_rig(path: str | Path, bend_degrees: float = 35.0) -> dict[str, Any]:
     return out
 
 
+def follow_of(measures: dict[str, Any]) -> float:
+    """The `follow` of these measures, or 1 when it is absent.
+
+    It is absent when no limb is long enough to tell: then nothing can be lost. A measured 0
+    is a measure like another and stays 0.
+    """
+    follow = measures.get("follow")
+    return 1.0 if follow is None else follow
+
+
 def rig_score(measures: dict[str, Any]) -> float:
     """One number summarising rig quality, lower is better."""
     return round(
@@ -456,6 +466,6 @@ def rig_score(measures: dict[str, Any]) -> float:
         + 150 * (measures.get("coverage_p95") or 0)
         + 40 * measures["reach_p95"]
         + 100 * measures["unweighted"]
-        + 300 * max(0.9 - (measures.get("follow") or 1), 0),
+        + 300 * max(0.9 - follow_of(measures), 0),
         2,
     )
