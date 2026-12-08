@@ -107,8 +107,9 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
 }
 
 // On Windows no code changes the ACL of the folder or of the file: they inherit the ACL of the
-// data directory, which the desktop application puts under `%LOCALAPPDATA%\Glaise3D`, a folder
-// only its user (and the administrators) can read by default.
+// data directory. The desktop application is meant to keep it under `%LOCALAPPDATA%\Glaise3D`,
+// a folder only its user (and the administrators) can read by default; a data directory put
+// somewhere else is as private as that place.
 #[cfg(not(unix))]
 fn create_private_directory(path: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(path)
