@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import make_job
 
-from glaise_worker import Cancelled, Job, weights
+from glaise_worker import Cancelled, Job, ModelMissing, weights
 from glaise_worker.protocol import Progress
 from glaise_worker.weights import Listing, ModelUnavailable, Repo, RepoFile
 
@@ -597,6 +597,36 @@ def test_two_selections_of_one_repository_keep_their_own_records(tmp_path):
     assert weights.find_local(part) is not None
     weights.delete_repos([part])
     assert weights.find_local(whole) is None
+
+
+def test_two_selections_of_one_repository_asked_together_are_both_fetched(tmp_path):
+    first = Repo("o/first", files=("a.json",), revision="rev1")
+    last = Repo("o/first", files=("b.bin",), revision="rev1")
+    weights.ensure(make_job(tmp_path)[0], [last], FakeHub())  # the last selection is complete
+    assert weights.find_local(first) is None
+
+    with pytest.raises(ModelMissing, match="o/first"):
+        weights.ensure(make_job(tmp_path)[0], [first, last], FakeHub(), download=False)
+
+    hub = FakeHub()
+    folders = weights.ensure(make_job(tmp_path)[0], [first, last], hub)
+    assert hub.downloaded == [("o/first", "a.json")]
+    assert folders == [weights.snapshot_dir(first, "rev1"), weights.snapshot_dir(last, "rev1")]
+    assert (folders[0] / "a.json").is_file()
+    assert weights.find_local(first) is not None
+
+    hub = FakeHub()  # both complete now: nothing is asked, in either order
+    assert weights.ensure(make_job(tmp_path)[0], [last, first], hub) == folders
+    assert hub.listed == []
+
+
+def test_two_selections_of_one_repository_both_missing_are_both_fetched(tmp_path):
+    first = Repo("o/first", files=("a.json",), revision="rev1")
+    last = Repo("o/first", files=("b.bin",), revision="rev1")
+    hub = FakeHub()
+    folders = weights.ensure(make_job(tmp_path)[0], [first, last], hub)
+    assert hub.downloaded == [("o/first", "a.json"), ("o/first", "b.bin")]
+    assert folders == [weights.snapshot_dir(first, "rev1")] * 2
 
 
 def test_deleting_a_model_keeps_the_files_another_model_reads(start, monkeypatch):
