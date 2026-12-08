@@ -1,6 +1,7 @@
 //! `glaise`: the command line of the control plane.
 
 use std::ffi::OsString;
+use std::io::Read;
 
 use clap::{Args, Parser, Subcommand};
 use glaise_server::app::{self, App};
@@ -41,6 +42,14 @@ struct ServeArgs {
     config: ServeConfig,
     #[command(flatten)]
     launch: LaunchConfig,
+
+    /// Stop, as on Ctrl-C, when the standard input is closed. For a program that starts glaise
+    /// and keeps the other end of a pipe, as the desktop application does: closing the pipe
+    /// asks for a clean stop on every system (Windows has no SIGTERM), and the pipe closes by
+    /// itself when that program dies. Not for a terminal, a container or a service: there the
+    /// standard input is often closed from the start.
+    #[arg(long, env = "GLAISE_STOP_WHEN_STDIN_CLOSES")]
+    stop_when_stdin_closes: bool,
 }
 
 #[tokio::main]
@@ -53,7 +62,8 @@ async fn main() -> anyhow::Result<()> {
         // Returns only when the worker could not be run.
         Command::RunWorker { parent, command } => Err(launcher::run_worker(parent, &command)),
         Command::Serve(args) => {
-            let ServeArgs { mut config, launch: LaunchConfig { launch } } = *args;
+            let ServeArgs { mut config, launch: LaunchConfig { launch }, stop_when_stdin_closes } =
+                *args;
             // Colours only when a person is watching: container logs stay plain text.
             let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
             tracing_subscriber::fmt()
@@ -83,7 +93,7 @@ async fn main() -> anyhow::Result<()> {
                 launcher.stop().await;
             });
             let shutdown = async move {
-                shutdown_signal().await;
+                stop_asked_for(stop_when_stdin_closes).await;
                 let _ = ask_stop.send(());
             };
             let served = app::serve(app, listener, shutdown).await;
@@ -93,8 +103,19 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// Completes when the control plane is asked to stop: by a signal, or by its standard input
+/// closing when `watch_stdin` says to watch it.
+async fn stop_asked_for(watch_stdin: bool) {
+    tokio::select! {
+        () = stop_signal() => tracing::info!("shutting down"),
+        () = stdin_closed(), if watch_stdin => {
+            tracing::info!("the standard input was closed: shutting down");
+        }
+    }
+}
+
 /// Completes on Ctrl-C or, in a container, on the SIGTERM that `docker stop` sends.
-async fn shutdown_signal() {
+async fn stop_signal() {
     let interrupt = tokio::signal::ctrl_c();
     #[cfg(unix)]
     {
@@ -111,5 +132,34 @@ async fn shutdown_signal() {
     }
     #[cfg(not(unix))]
     drop(interrupt.await);
-    tracing::info!("shutting down");
+}
+
+/// Completes when the standard input is closed, or cannot be read any more. What is written
+/// to it meanwhile is ignored. Nothing is read before the first poll.
+///
+/// The reading is done on a thread of its own and not through tokio: a read of tokio's standard
+/// input that is still waiting keeps the runtime, and so the process, from ending.
+async fn stdin_closed() {
+    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
+    let reader = std::thread::Builder::new().name("glaise-stdin".into()).spawn(move || {
+        let mut stdin = std::io::stdin().lock();
+        let mut ignored = [0_u8; 256];
+        loop {
+            match stdin.read(&mut ignored) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                // An input that cannot be read will never say that it closed.
+                Err(_) => break,
+            }
+        }
+        let _ = closed.send(());
+    });
+    match reader {
+        Ok(_) => drop(wait.await),
+        Err(error) => {
+            tracing::warn!(%error, "the standard input cannot be watched");
+            std::future::pending::<()>().await;
+        }
+    }
 }
