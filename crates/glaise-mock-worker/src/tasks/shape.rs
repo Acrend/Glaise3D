@@ -257,9 +257,12 @@ impl Params {
         Ok(params)
     }
 
-    pub fn write(&self, dir: &Path, output_dir: &Path) -> io::Result<Output> {
+    pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
         let seed = self.seed.unwrap_or_else(|| default_seed(&self.image));
         let (model, views, mut metadata) = write_vase(seed, dir, output_dir)?;
+        // The real worker keeps the cut-out picture beside the latent; the simulated one has
+        // nothing to cut out and keeps the picture as it came.
+        let cut_out = keep_cut_out(&data_dir.join(&self.image), dir, output_dir)?;
 
         let latent = serde_json::to_vec(&Latent { seed, resolution: self.resolution })?;
         std::fs::write(dir.join(LATENT_FILE), &latent)?;
@@ -284,8 +287,42 @@ impl Params {
             self.reproject,
         );
         self.fine().report(&mut metadata, &self.preset);
-        Ok(Output { artefacts: vec![model, views, latent], metadata })
+        Ok(Output { artefacts: vec![model, views, latent, cut_out], metadata })
     }
+}
+
+/// The name of the kept cut-out picture, with the extension of the picture it was made from.
+const CUT_OUT_STEM: &str = "cut_out";
+
+/// Copies `picture` into the job's folder as its cut-out, and describes the artefact.
+fn keep_cut_out(picture: &Path, dir: &Path, output_dir: &Path) -> io::Result<Artefact> {
+    let extension = picture.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let media_type = match extension {
+        "svg" => "image/svg+xml",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        _ => "image/png",
+    };
+    let name = format!("{CUT_OUT_STEM}.{extension}");
+    let target = dir.join(&name);
+    // A test may export into the folder of its generation: a file is not copied onto itself.
+    let same = std::fs::canonicalize(picture).ok() == std::fs::canonicalize(&target).ok();
+    let bytes =
+        if same { std::fs::metadata(&target)?.len() } else { std::fs::copy(picture, &target)? };
+    Ok(Artefact {
+        role: "cut_out".into(),
+        path: artefact_path(output_dir, &name),
+        media_type: media_type.into(),
+        bytes,
+    })
+}
+
+/// The cut-out a generation kept beside its latent, if there is one.
+fn cut_out_beside(latent: &Path) -> Option<std::path::PathBuf> {
+    let folder = latent.parent()?;
+    std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|path| {
+        path.file_stem().and_then(|stem| stem.to_str()) == Some(CUT_OUT_STEM) && path.is_file()
+    })
 }
 
 const LATENT_FILE: &str = "latent.json";
@@ -376,7 +413,12 @@ impl ExportParams {
             self.reproject,
         );
         self.fine().report(&mut metadata, &self.preset);
-        Ok(Output { artefacts: vec![model, views], metadata })
+        let mut artefacts = vec![model, views];
+        // An export hands the cut-out on, so that a step after it can project or paint from it.
+        if let Some(cut_out) = cut_out_beside(&data_dir.join(&self.latent)) {
+            artefacts.push(keep_cut_out(&cut_out, dir, output_dir)?);
+        }
+        Ok(Output { artefacts, metadata })
     }
 }
 
@@ -757,8 +799,10 @@ mod tests {
         {
             let mut generate = settings.clone();
             generate["image"] = json!("in.png");
-            let generated =
-                Params::parse(&generate, dir.path()).unwrap().write(&output, output_dir).unwrap();
+            let generated = Params::parse(&generate, dir.path())
+                .unwrap()
+                .write(dir.path(), &output, output_dir)
+                .unwrap();
             assert_eq!(generated.metadata["rasteriser"], expected);
 
             let mut export = settings;
@@ -790,7 +834,7 @@ mod tests {
             ),
         ] {
             let params = Params::parse(&given, dir.path()).unwrap();
-            let written = params.write(&output, Path::new("jobs/j")).unwrap();
+            let written = params.write(dir.path(), &output, Path::new("jobs/j")).unwrap();
             assert_eq!(written.metadata["reprojection"], expected);
             let latent = written.artefacts.iter().find(|a| a.role == "latent").unwrap();
             let again = ExportParams::parse(
@@ -806,6 +850,27 @@ mod tests {
         for schema in [schema(), export_schema()] {
             assert_eq!(schema["properties"]["reproject"]["default"], json!(true));
         }
+    }
+
+    #[test]
+    fn a_generation_keeps_its_cut_out_and_an_export_hands_it_on() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("in.svg"), b"<svg/>").unwrap();
+        for job in ["g", "e"] {
+            std::fs::create_dir_all(dir.path().join("jobs").join(job)).unwrap();
+        }
+        let generation = Path::new("jobs/g");
+        let params = Params::parse(&json!({"image": "in.svg"}), dir.path()).unwrap();
+        let generated = params.write(dir.path(), &dir.path().join(generation), generation).unwrap();
+        let cut_out = generated.artefacts.iter().find(|a| a.role == "cut_out").unwrap();
+        assert_eq!(cut_out.path, "jobs/g/cut_out.svg");
+        assert_eq!(cut_out.media_type, "image/svg+xml");
+
+        let latent = generated.artefacts.iter().find(|a| a.role == "latent").unwrap();
+        let export = ExportParams::parse(&json!({"latent": latent.path}), dir.path()).unwrap();
+        let exported = export.write(dir.path(), &dir.path().join("jobs/e"), Path::new("jobs/e"));
+        let handed = exported.unwrap().artefacts.into_iter().find(|a| a.role == "cut_out");
+        assert_eq!(handed.map(|a| (a.path, a.bytes)), Some(("jobs/e/cut_out.svg".into(), 6)));
     }
 
     #[test]
@@ -827,12 +892,13 @@ mod tests {
             "sharpness": 0.5, "crisp_metal": true, "geometry_steps": 25, "faces": MAX_FACES
         });
         let params = Params::parse(&fine, dir.path()).unwrap();
-        let metadata = params.write(dir.path(), Path::new("jobs/j")).unwrap().metadata;
+        let metadata = params.write(dir.path(), dir.path(), Path::new("jobs/j")).unwrap().metadata;
         assert_eq!(metadata["texture_size"], 1024);
         assert_eq!(metadata["smoothing"], 8);
         assert_eq!(metadata["crisp_metal"], true);
         let plain = Params::parse(&json!({"image": "in.png", "preset": "game"}), dir.path());
-        let metadata = plain.unwrap().write(dir.path(), Path::new("jobs/j")).unwrap().metadata;
+        let metadata =
+            plain.unwrap().write(dir.path(), dir.path(), Path::new("jobs/j")).unwrap().metadata;
         assert_eq!(metadata["texture_size"], 2048);
         assert_eq!(metadata["sharpness"], 0.0);
     }
@@ -860,7 +926,7 @@ mod tests {
             let mut generate = settings.clone();
             generate["image"] = json!("in.png");
             let params = Params::parse(&generate, dir.path()).unwrap();
-            let generated = params.write(&output, output_dir).unwrap();
+            let generated = params.write(dir.path(), &output, output_dir).unwrap();
             let mut export = settings;
             export["latent"] = json!(output_dir.join(LATENT_FILE));
             let params = ExportParams::parse(&export, dir.path()).unwrap();

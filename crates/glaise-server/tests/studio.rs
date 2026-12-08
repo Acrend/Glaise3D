@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use glaise_mock_worker::{Config as WorkerConfig, ProfileKind};
 use glaise_protocol::api::{
     ApiError, BudgetOrigin, Creation, CreationList, Deleted, Event, Job, JobList, JobState, Mode,
-    Step, SystemInfo, TaskList, WorkerInfo,
+    Step, StepFile, SystemInfo, TaskList, WorkerInfo,
 };
 use glaise_protocol::common::{ErrorCode, MemoryNeed};
 use glaise_protocol::review::{REVIEW_KEY, Review};
@@ -1783,17 +1783,20 @@ async fn chain_runs_from_a_picture_to_its_clips() {
         params: json!({}),
         param: "image".into(),
         role: "image".into(),
+        files: Vec::new(),
         then: vec![Step {
             task: "rig.generate".into(),
             params: json!({ "tries": 1, "model": "unirig" }),
             param: "model".into(),
             role: "model".into(),
+            files: Vec::new(),
             then: vec![
                 Step {
                     task: "animation.generate".into(),
                     params: json!({ "prompt": "a slow turntable", "tries": 1, "loop": false, "download": true }),
                     param: "rig".into(),
                     role: "rig".into(),
+                    files: Vec::new(),
                     then: vec![],
                 },
                 Step {
@@ -1801,6 +1804,7 @@ async fn chain_runs_from_a_picture_to_its_clips() {
                     params: json!({ "prompt": "a fast spin", "tries": 1, "loop": false, "download": true }),
                     param: "rig".into(),
                     role: "rig".into(),
+                    files: Vec::new(),
                     then: vec![],
                 },
             ],
@@ -1863,6 +1867,49 @@ async fn chain_runs_from_a_picture_to_its_clips() {
 }
 
 #[tokio::test]
+async fn a_chain_step_is_given_several_files_of_the_job_before() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+
+    // A repaint after a generation takes the model and the cut-out picture of that generation.
+    let plan = vec![Step {
+        task: "shape.generate".into(),
+        params: json!({ "reproject": false }),
+        param: "image".into(),
+        role: "image".into(),
+        files: Vec::new(),
+        then: vec![Step {
+            task: "shape.repaint".into(),
+            params: json!({ "model": "mv-adapter", "reproject": true }),
+            param: "source_model".into(),
+            role: "model".into(),
+            files: vec![StepFile { param: "source_picture".into(), role: "cut_out".into() }],
+            then: vec![],
+        }],
+    }];
+    let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
+
+    // The repaint may stop for want of its painter's files: what matters here is what it was given.
+    let started = Instant::now();
+    let jobs = loop {
+        let creation: Creation = studio.get_json(&format!("/api/v1/creations/{}", first.id)).await;
+        if creation.jobs.len() == 3 && creation.jobs.iter().all(|job| job.ended_at.is_some()) {
+            break creation.jobs;
+        }
+        assert!(started.elapsed() < PATIENCE, "the chain did not finish: {:?}", creation.jobs);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    let file = |role: &str| {
+        let result = jobs[1].result.as_ref().expect("the generation succeeded");
+        result.artefacts.iter().find(|artefact| artefact.role == role).unwrap().path.clone()
+    };
+    assert_eq!(jobs[2].task, "shape.repaint");
+    assert_eq!(jobs[2].parent.as_deref(), Some(jobs[1].id.as_str()));
+    assert_eq!(jobs[2].params["source_model"], json!(file("model")));
+    assert_eq!(jobs[2].params["source_picture"], json!(file("cut_out")));
+    assert_eq!(jobs[2].params["model"], "mv-adapter");
+}
+
+#[tokio::test]
 async fn an_unknown_model_choice_fails_a_chain_step_before_it_reaches_the_worker() {
     let studio = Studio::start(FAST, TEST_BUDGET).await;
     let plan = vec![Step {
@@ -1870,6 +1917,7 @@ async fn an_unknown_model_choice_fails_a_chain_step_before_it_reaches_the_worker
         params: json!({ "model": "unknown" }),
         param: "image".into(),
         role: "image".into(),
+        files: Vec::new(),
         then: vec![],
     }];
     let first = create_with_steps(&studio, "image.generate", image_params(), plan).await;
@@ -1898,6 +1946,7 @@ async fn chain_stops_when_its_first_job_is_cancelled() {
         params: json!({}),
         param: "image".into(),
         role: "image".into(),
+        files: Vec::new(),
         then: vec![],
     }];
 
@@ -1922,6 +1971,7 @@ async fn chain_records_a_step_without_its_file_as_failed() {
         params: json!({ "tries": 1 }),
         param: "model".into(),
         role: "model".into(),
+        files: Vec::new(),
         then: vec![],
     }];
 
@@ -1960,6 +2010,7 @@ async fn chain_refuses_a_plan_with_an_unknown_task() {
         params: json!({}),
         param: "image".into(),
         role: "image".into(),
+        files: Vec::new(),
         then: vec![],
     }];
 
@@ -1989,6 +2040,7 @@ async fn chain_refuses_a_plan_that_is_too_long() {
             params: json!({}),
             param: "image".into(),
             role: "image".into(),
+            files: Vec::new(),
             then: vec![],
         })
         .collect();

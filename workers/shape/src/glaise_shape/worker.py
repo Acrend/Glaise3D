@@ -637,7 +637,8 @@ class ShapeWorker(Worker):
     @task("shape.export", title="Export a 3D model again", models=SHAPE_MODELS)
     def export(self, params: ExportParams, job: Job) -> Result:
         source = job.input_file(params.latent, "latent")
-        cut_out = _cut_out_beside(source) if params.reproject else None
+        kept = _cut_out_beside(source)
+        cut_out = kept if params.reproject else None
         try:
             job.progress("decoding", "Decoding the model", fraction=0.0)
             latent = Latent.load(source)
@@ -649,6 +650,11 @@ class ShapeWorker(Worker):
             del mesh
         finally:
             self.backend.release()
+        if kept is not None:
+            # Handed on with the export, so that a step after it (a repaint) is given it.
+            kept_path = job.output_dir / CUT_OUT_FILE
+            kept.save(kept_path, format="PNG")
+            files = [*files, job.artefact("cut_out", kept_path, "image/png")]
         return job.result(
             artefacts=files,
             metadata={

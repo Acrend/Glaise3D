@@ -643,6 +643,21 @@ def test_export_again_decodes_the_saved_latent_with_the_new_preset(
     assert fractions == sorted(fractions) and fractions[-1] == 1.0
 
 
+@pytest.mark.parametrize("reproject", [True, False])
+def test_an_export_hands_the_cut_out_on_for_a_step_after_it(
+    worker, tmp_path, fake_export, reproject
+):
+    name = saved_latent(tmp_path, cut_out=True)
+    job, _ = make_job(tmp_path)
+    result = worker.export(parse(ExportParams, {"latent": name, "reproject": reproject}), job)
+    handed = [a for a in result.artefacts if a.role == "cut_out"]
+    assert [(a.media_type, a.path.endswith("/cut_out.png")) for a in handed] == [
+        ("image/png", True)
+    ]
+    with Image.open(tmp_path / handed[0].path) as kept:
+        assert (kept.mode, kept.getpixel((3, 3))) == ("RGBA", (200, 30, 30, 255))
+
+
 def test_reexport_applies_overrides_to_the_new_preset(worker, tmp_path, fake_export):
     job, _ = make_job(tmp_path)
     values = parse(
