@@ -237,9 +237,12 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
 
 /** The localized continuation of a job, shared by the composer and progress displays. */
 export function chainSummary(steps?: Step[]): string | null {
-  const { models, rigs, clips } = planSummary(steps);
+  const { models, repaints, rigs, clips } = planSummary(steps);
   const items = [];
   if (models) items.push(t(models === 1 ? 'chainModelOne' : 'chainModelMany', { count: models }));
+  if (repaints) {
+    items.push(t(repaints === 1 ? 'chainRepaintOne' : 'chainRepaintMany', { count: repaints }));
+  }
   if (rigs) items.push(t(rigs === 1 ? 'chainRigOne' : 'chainRigMany', { count: rigs }));
   if (clips) items.push(t(clips === 1 ? 'chainClipOne' : 'chainClipMany', { count: clips }));
   if (!items.length) return null;

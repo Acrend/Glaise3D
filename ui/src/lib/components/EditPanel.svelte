@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { imageOf, rigOf } from '../jobs/inspect';
+  import { imageOf, latentOf, rigOf } from '../jobs/inspect';
   import {
     ANIMATION_TASK,
     EMPTY_ANIMATION_DRAFT,
@@ -85,7 +85,11 @@
       {#if tab === 'model' && line.model}
         {#key line.model.id}
           <ExportAgain job={line.model} />
-          {#if image}<RepaintCard job={line.model} picture={image.path} />{/if}
+          <!-- A model with a generation behind it is repainted by the projection of Export again;
+               this card paints the others (a repaint, an assembled character) as they are. -->
+          {#if image && !latentOf(line.model)}
+            <RepaintCard job={line.model} picture={image.path} />
+          {/if}
           <div class="edit-actions"><ReviewAction job={line.model} model /></div>
           <RigCard job={line.model} />
         {/key}

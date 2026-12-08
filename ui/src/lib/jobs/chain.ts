@@ -1,9 +1,11 @@
 import type { Step } from '../api/types';
+import type { ModelOptions } from './model-settings';
 import {
   ANIMATION_TASK,
   HEAD_CUT_TASK,
   HEAD_IMAGE_TASK,
   HEAD_PROJECT_TASK,
+  REPAINT_TASK,
   RIG_TASK,
   SHAPE_TASK,
   animationParams,
@@ -70,30 +72,55 @@ export function headSteps(after: Step[] = [], strength?: number): Step[] {
   ];
 }
 
+/**
+ * What follows a new model: its 3D repaint when the projection asks for one, then `then` on the
+ * repainted model. The repaint is given the model and the cut-out picture of the job before it,
+ * which a generation and an export both write.
+ */
+export function afterModel(options: ModelOptions, then: Step[] = []): Step[] {
+  if (!options.repaint) return then;
+  return [
+    {
+      task: REPAINT_TASK,
+      params: { materials: options.repaintMaterials, reproject: options.repaintOnTop },
+      param: 'source_model',
+      role: 'model',
+      files: [{ param: 'source_picture', role: 'cut_out' }],
+      ...(then.length > 0 && { then })
+    }
+  ];
+}
+
+/** Whether a rig is asked for anywhere in `steps`. */
+function rigsIn(steps: readonly Step[]): boolean {
+  return steps.some((step) => step.task === RIG_TASK || rigsIn(step.then ?? []));
+}
+
 export function shapeStep(
   resolution: Resolution,
   preset: Preset,
-  rig: Step[] = [],
+  then: Step[] = [],
   options: Record<string, unknown> = {}
 ): Step[] {
-  const { image: _image, ...params } = shapeParams('', resolution, rig.length ? 'game' : preset);
+  const { image: _image, ...params } = shapeParams('', resolution, rigsIn(then) ? 'game' : preset);
   return [
     {
       task: SHAPE_TASK,
       params: { ...params, ...options },
       param: 'image',
       role: 'image',
-      ...(rig.length > 0 && { then: rig })
+      ...(then.length > 0 && { then })
     }
   ];
 }
 
 export function planSummary(steps: readonly Step[] = []) {
-  const counts = { models: 0, rigs: 0, clips: 0 };
+  const counts = { models: 0, repaints: 0, rigs: 0, clips: 0 };
 
   function count(branch: readonly Step[]) {
     for (const step of branch) {
       if (step.task === SHAPE_TASK) counts.models += 1;
+      if (step.task === REPAINT_TASK) counts.repaints += 1;
       if (step.task === RIG_TASK) counts.rigs += 1;
       if (step.task === ANIMATION_TASK) counts.clips += 1;
       if (step.then) count(step.then);

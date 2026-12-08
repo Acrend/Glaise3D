@@ -207,6 +207,23 @@ export const en = {
   headStrength: 'Head redrawing strength',
   headStrengthHint:
     'Higher follows the source picture more (eyes hidden by the model show again); lower keeps the shape of the model more. 1 ignores the shape of the model',
+  bakeTitle: 'Bake',
+  bakeHint: 'What draws the textures, the views of the model and the projection of the picture.',
+  projectionTitle: 'Projection',
+  projectionNone: 'None',
+  projectionNoneHint: 'The colours of the 3D model alone, blurrier where the picture does not look',
+  projection2d: '2D · front',
+  projection2dHint:
+    'The picture projected with the bake engine onto what it sees: a sharp front, a few seconds',
+  projectionHead: 'Head · redrawn',
+  projection3d: '3D · every side',
+  projection3dHint:
+    'Six views painted all round by UltraTex or MV-Adapter: a detailed back, 30 to 50 s more',
+  projection3dWaits: 'The 3D repaint follows the model as a step of its own.',
+  projection3dMissing:
+    'Download the painter in the Models window first, or choose another projection.',
+  repaintPainter: 'Painter',
+  repaintOnTop: 'Add the 2D projection on top',
   modelAdvanced: 'Advanced',
   modelAdvancedModified: 'modified',
   modelAdvancedReset: 'Reset',
@@ -648,6 +665,8 @@ export const en = {
   chainSummary: 'Then: {steps}',
   chainModelOne: '3D model',
   chainModelMany: '{count} 3D models',
+  chainRepaintOne: '3D repaint',
+  chainRepaintMany: '{count} 3D repaints',
   chainRigOne: 'rig',
   chainRigMany: '{count} rigs',
   chainClipOne: '1 clip',

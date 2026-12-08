@@ -58,6 +58,7 @@
     <h3 class="rig-head" id="repaint-title">{t('repaintTitle')}</h3>
     <p class="hint">{t('repaintHint')}</p>
     <TaskModelSelect task={REPAINT_TASK} disabled={sending} />
+    <TaskModelSelect task={REPAINT_TASK} field="rasteriser" label="bakeTitle" disabled={sending} />
     {#if paintsMaterials}
       <label class="chain-toggle">
         <input type="checkbox" role="switch" bind:checked={materials} disabled={sending} />

@@ -278,11 +278,12 @@ test('an export with nvdiffrast, downloaded with its licence accepted, forbids c
 
   const edit = await showEdit(page);
   const form = edit.getByRole('form', { name: 'Export again' });
-  const rasteriser = form.getByLabel('Rasteriser', { exact: true });
-  await expect(rasteriser).toHaveValue('glaise');
-  await rasteriser.selectOption('nvdiffrast');
-  await expect(form.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
-  await rasteriser.scrollIntoViewIfNeeded();
+  // The rasteriser is the bake engine, offered as cards that show each one's licence.
+  const bake = form.getByRole('group', { name: 'Bake' });
+  await expect(bake.getByRole('radio', { name: 'Glaise3D rasteriser' })).toBeChecked();
+  await expect(bake.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
+  await bake.getByRole('radio', { name: 'nvdiffrast' }).check();
+  await bake.scrollIntoViewIfNeeded();
   await screenshot(page, testInfo, '42-rasteriser-1-choice');
 
   // Not on the machine yet: the form sends the person to the Models window, which shows the

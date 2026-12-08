@@ -89,6 +89,8 @@ export interface ModelPresetValue {
   normalMap?: boolean;
   straighten?: boolean;
   reproject?: boolean;
+  /** A 3D repaint after the model (its painter's own settings are left as they are). */
+  repaint?: boolean;
   /** `null` means "the worker's own number". */
   geometrySteps?: number | null;
   geometryGuidance?: number | null;
@@ -138,6 +140,7 @@ export function modelPresetOf(
     normalMap: options.normalMap,
     straighten: options.straighten,
     reproject: options.reproject,
+    repaint: options.repaint,
     geometrySteps: options.geometrySteps ?? null,
     geometryGuidance: options.geometryGuidance ?? null
   };
@@ -159,8 +162,9 @@ export function applyModelPreset(value: ModelPresetValue, options: ModelOptions)
   if (value.normalMap !== undefined) next.normalMap = value.normalMap;
   if (value.straighten !== undefined) next.straighten = value.straighten;
   if (value.reproject !== undefined) next.reproject = value.reproject;
+  if (value.repaint !== undefined) next.repaint = value.repaint;
   // The projection onto the head only is never on with the projection onto the whole texture.
-  if (next.reproject) next.headProject = false;
+  if (next.reproject || next.repaint) next.headProject = false;
   if (value.geometrySteps !== undefined) next.geometrySteps = value.geometrySteps ?? undefined;
   if (value.geometryGuidance !== undefined) {
     next.geometryGuidance = value.geometryGuidance ?? undefined;
@@ -217,6 +221,7 @@ export function parseModelPreset(raw: unknown): ModelPresetValue | undefined {
       normalMap: optionalFlag(value.normalMap),
       straighten: optionalFlag(value.straighten),
       reproject: optionalFlag(value.reproject),
+      repaint: optionalFlag(value.repaint),
       geometrySteps: nullableNumber(value.geometrySteps),
       geometryGuidance: nullableNumber(value.geometryGuidance)
     })

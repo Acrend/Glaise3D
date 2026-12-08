@@ -17,6 +17,7 @@ export interface ModelOptions extends AdvancedModelOptions {
   faces: number | undefined;
   normalMap: boolean;
   straighten: boolean;
+  /** The 2D projection: the picture projected onto what it sees, by the bake engine. */
   reproject: boolean;
   /**
    * Lay the picture onto the head only, after the head was drawn again sharp (ADR 0055): three
@@ -26,6 +27,37 @@ export interface ModelOptions extends AdvancedModelOptions {
   headProject: boolean;
   /** How much of the drawing of the head the image model draws again, 0.5 to 1 (ADR 0055). */
   headStrength: number;
+  /** The 3D projection: a repaint of every side follows the model (`reproject` is kept for 2D). */
+  repaint: boolean;
+  /** For a painter that can: the metalness and roughness painted as well. */
+  repaintMaterials: boolean;
+  /** After a 3D repaint, the picture projected on top of it as the 2D projection does. */
+  repaintOnTop: boolean;
+}
+
+/**
+ * How the picture reaches the texture: not at all, projected onto the front (2D), laid onto the
+ * head only after the head is drawn again (ADR 0055), or painted again on every side (3D). Only
+ * one at a time.
+ */
+export type Projection = 'none' | '2d' | 'head' | '3d';
+export const PROJECTIONS: readonly Projection[] = ['none', '2d', 'head', '3d'];
+
+export function projectionOf(options: ModelOptions): Projection {
+  if (options.repaint) return '3d';
+  if (options.headProject) return 'head';
+  return options.reproject ? '2d' : 'none';
+}
+
+/** The options with `projection` chosen. Choosing 3D keeps the 2D setting for a way back. */
+export function withProjection(options: ModelOptions, projection: Projection): ModelOptions {
+  if (projection === '3d') return { ...options, repaint: true, headProject: false };
+  return {
+    ...options,
+    repaint: false,
+    headProject: projection === 'head',
+    reproject: projection === '2d'
+  };
 }
 
 export const HEAD_STRENGTH = { min: 0.9, max: 1, step: 0.005, default: 0.985 };
@@ -50,6 +82,9 @@ export const DEFAULT_MODEL_OPTIONS: ModelOptions = {
   reproject: true,
   headProject: false,
   headStrength: HEAD_STRENGTH.default,
+  repaint: false,
+  repaintMaterials: true,
+  repaintOnTop: false,
   ...DEFAULT_ADVANCED_MODEL_OPTIONS
 };
 
@@ -61,13 +96,17 @@ export function modelOptionsOf(value: unknown): ModelOptions {
     normalMap: options?.normalMap !== false,
     straighten: options?.straighten !== false,
     reproject: options?.reproject !== false && options?.headProject !== true,
-    headProject: options?.headProject === true,
+    // One projection at a time: a 3D repaint wins over the head, as `projectionOf` reads them.
+    headProject: options?.headProject === true && options?.repaint !== true,
     headStrength:
       typeof options?.headStrength === 'number' &&
       options.headStrength >= HEAD_STRENGTH.min &&
       options.headStrength <= HEAD_STRENGTH.max
         ? options.headStrength
         : HEAD_STRENGTH.default,
+    repaint: options?.repaint === true,
+    repaintMaterials: options?.repaintMaterials !== false,
+    repaintOnTop: options?.repaintOnTop === true,
     textureSize: typeof options?.textureSize === 'number' ? options.textureSize : undefined,
     smoothing:
       typeof options?.smoothing === 'number'
@@ -173,7 +212,9 @@ export function modelOptionsParams(options: ModelOptions, fields: ModelFields, f
     ...(faces && options.count === 'custom' && { faces: options.faces }),
     ...(fields.normalMap && { normal_map: options.normalMap }),
     ...(fields.straighten && { straighten: options.straighten }),
-    ...(fields.reproject && { reproject: options.reproject }),
+    // With a 3D repaint to follow, the model is not projected first: the repaint may project the
+    // picture on top of its own painting.
+    ...(fields.reproject && { reproject: options.reproject && !options.repaint }),
     ...advancedModelOptionsParams(options, fields, forRig)
   };
 }
