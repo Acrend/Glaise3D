@@ -66,6 +66,18 @@ class HeadParams:
         }
     )
     seed: int | None = field(default=None, metadata=SEED)
+    strength: float = field(
+        default=prompts.HEAD_STRENGTH,
+        metadata={
+            "minimum": 0.5,
+            "maximum": 1.0,
+            "description": (
+                "How much of the drawing of the head is drawn again, from 0.5 (its layout and "
+                "outline kept, only the detail redrawn) to 1 (drawn from noise, the pictures as "
+                "references only). FLUX 3 only; FLUX 2 always draws from noise."
+            ),
+        },
+    )
 
 
 @dataclass

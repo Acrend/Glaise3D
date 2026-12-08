@@ -291,7 +291,10 @@ class ImageWorker(Worker):
             *prompts.HEAD_SIZE,
             params.seed,
             references,
+            {"strength": params.strength},
             role="head_picture",
+            start=references[0],
+            strength=params.strength,
         )
         bundle["picture"] = result.artefacts[0].path
         path = job.output_dir / HEAD_BUNDLE_FILE
@@ -313,6 +316,8 @@ class ImageWorker(Worker):
         reference: Any | list[Any] | None = None,
         metadata: dict[str, Any] | None = None,
         role: str = "image",
+        start: Any | None = None,
+        strength: float = 1.0,
     ) -> Result:
         """Run the model once and write `image.png`. `reference` is the picture to start from,
         or several, in the order the prompt names them.
@@ -357,6 +362,8 @@ class ImageWorker(Worker):
                         job.progress("encoding", "Reading the prompt", fraction=0.05)
                     image = self._pipe.draw(
                         lambda step: report_step(step, start=0.45),
+                        start=start,
+                        strength=strength,
                         generator=self.backend.make_generator(seed),
                         **inputs,
                     )

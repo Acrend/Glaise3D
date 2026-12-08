@@ -159,6 +159,11 @@ HEAD_WITH_SOURCE_PROMPT = (
     "detail from image 2. No drawn outlines, nothing that is in neither image."
 )
 HEAD_SIZE = (768, 768)
+# How much of the render FLUX 3 draws again (ADR 0055). With its 8 steps and their shift, 0.96
+# runs the last 6, from a noise level of 0.954: the outline and the places of the features of the
+# render are kept, the detail comes from the source picture. Measured on 2026-12-08: from 0.98
+# the source picture takes over the layout; at 0.92 the render barely changes.
+HEAD_STRENGTH = 0.96
 
 
 # ─── Character sheet ────────────────────────────────────────────────────────────────────────────

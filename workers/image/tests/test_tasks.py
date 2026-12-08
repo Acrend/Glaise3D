@@ -165,6 +165,23 @@ def test_head_draws_the_render_again_and_passes_the_bundle_on(worker, backend, t
     assert result.metadata["seed"] == 4
 
 
+def test_the_head_is_drawn_again_from_its_render_at_the_set_strength():
+    from glaise_image import flux3
+
+    # FLUX 3 INT8: 8 steps, shift 6.93. 0.96 keeps the last 6, from a level of 0.954.
+    sigmas, level = flux3.start_schedule(8, 6.93, prompts.HEAD_STRENGTH)
+    assert len(sigmas) == 6 and sigmas[0] == pytest.approx(0.75)
+    assert level == pytest.approx(0.954, abs=1e-3) and level <= prompts.HEAD_STRENGTH
+    assert len(flux3.start_schedule(8, 6.93, 1.0)[0]) == 8  # 1: from noise, every step
+    assert len(flux3.start_schedule(8, 6.93, 0.01)[0]) == 1  # always at least the last step
+
+
+def test_head_records_its_strength(worker, backend, tmp_path):
+    path, _ = put_head(tmp_path)
+    result, _ = run(worker, tmp_path, "head", head=path, seed=4, strength=0.9)
+    assert result.metadata["strength"] == 0.9
+
+
 def test_head_takes_the_source_picture_as_a_second_reference(worker, backend, tmp_path):
     folder = tmp_path / "jobs" / "cut"
     folder.mkdir(parents=True)
