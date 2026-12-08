@@ -54,8 +54,9 @@ seam, eyes and mouth where they were.
 - **The jobs pass each other a bundle, `head.json`.** A step of a chain receives one file of its
   parent. The bundle names the others: the model, the cut (`head_cut.npz`: the head's triangles
   and the seam), the drawing, the six settings of its camera, the height of the plane, and, once
-  redrawn, the picture, and the head cut from the source picture. The redrawn picture has the role `head_picture`, not `image`, so that it
-  does not become the picture of the creation. The chain protocol does not change.
+  redrawn, the picture, and the head cut from the source picture. The redrawn picture has the role
+  `head_picture`, not `image`, so that it does not become the picture of the creation. The chain
+  protocol does not change.
 - **Where to cut, by script.** A horizontal plane is moved down the upper part of the model and
   the length of each section near the axis of the head is measured. Going down from the widest
   section of the head, the neck is the narrowest section before the model widens again (shoulders,
