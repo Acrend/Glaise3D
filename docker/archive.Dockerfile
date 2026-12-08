@@ -31,9 +31,12 @@ RUN apt-get update \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock version.txt ./
 COPY crates crates
+# `touch` and `sharing=locked`: the cache of compiled code is the one of docker/glaise.Dockerfile,
+# which says why our own crates are compiled each time, one build after another.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    target="$(uname -m)-unknown-linux-musl" \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    find Cargo.toml version.txt crates -type f -exec touch {} + \
+ && target="$(uname -m)-unknown-linux-musl" \
  && cargo build --release --locked --target "$target" -p glaise-server -p glaise-mock-worker \
  && mkdir /out \
  && cp "target/$target/release/glaise" "target/$target/release/glaise-mock-worker" /out/
