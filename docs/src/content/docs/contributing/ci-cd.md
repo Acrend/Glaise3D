@@ -15,7 +15,7 @@ the Taskfile, two statuses are required, every action is pinned, and evidence is
 flowchart TB
   subgraph pr["On every pull request"]
     T["PR title / conventional"]
-    L["CI / lint<br/>Markdown, workflows, shell scripts, links"]
+    L["CI / lint<br/>Markdown, workflows, shell scripts,<br/>Dockerfiles, links"]
     RS["CI / rust<br/>clippy, tests, generated protocol files"]
     U["CI / ui<br/>types, formatting, unit tests"]
     PY["CI / python<br/>ruff, generated types, lock files of the tools, tests on two Pythons"]
@@ -72,8 +72,9 @@ flowchart TB
    `pull_request_target`.
 5. **Actions are pinned to a commit hash**, with the version in a comment. Dependabot proposes
    updates after a seven-day cooldown.
-6. **Workflows are checked** by `actionlint` and `zizmor` (`task lint:workflows`), **and shell
-   scripts** by `shellcheck` (`task lint:shell`).
+6. **Workflows are checked** by `actionlint` and `zizmor` (`task lint:workflows`), **shell
+   scripts** by `shellcheck` (`task lint:shell`) **and Dockerfiles** by `hadolint`
+   (`task lint:docker`).
 7. **Evidence is uploaded:** screenshots and the browser report of every run, kept 14 days.
 
 ## Adding a job

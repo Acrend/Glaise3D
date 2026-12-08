@@ -109,6 +109,14 @@ services:
     image: koalaman/shellcheck:v0.12.0
     profiles: [tools]
 
+  # Checks the Dockerfiles: unpinned base images, package lists left in a layer, shell mistakes in
+  # RUN. The image has no shell and reads its standard input by default, hence the entrypoint.
+  hadolint:
+    <<: *tool
+    image: hadolint/hadolint:v2.14.0
+    entrypoint: ["/bin/hadolint"]
+    profiles: [tools]
+
   # Looks for secrets (keys, tokens) in the files and in the whole git history.
   gitleaks:
     <<: *tool
