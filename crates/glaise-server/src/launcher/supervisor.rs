@@ -76,7 +76,13 @@ fn start(worker: &WorkerProcess, lifeline: &Lifeline, logs_dir: &Path) -> std::i
         .stderr(log)
         // A last resort for a supervisor that is dropped without having stopped its worker.
         .kill_on_drop(true);
-    command.spawn()
+    let mut child = command.spawn()?;
+    if let Err(error) = lifeline.tie(&child) {
+        // A worker that nothing ties to the control plane is not left running.
+        let _ = child.start_kill();
+        return Err(error);
+    }
+    Ok(child)
 }
 
 /// Completes when the launcher asks every worker to stop. A launcher that is gone asks too.

@@ -18,12 +18,18 @@
 //! - the kernel forgets it when the program run changes user or has file capabilities, which no
 //!   worker does.
 //!
-//! On other systems nothing ties the workers yet: a control plane that is killed there leaves
-//! them running. (Windows has its own means, a job object, which belongs here when the
-//! launcher is used there.)
+//! On Windows the means is a job object: a set of processes that the system ends when the last
+//! handle on the job is closed. The control plane holds the only handle and puts each worker in
+//! the job just after its start, so the system closes the handle, and ends the workers, when
+//! the control plane ends in any way. A job covers the processes a worker starts too. The one
+//! gap is a control plane killed between the start of a worker and its entry in the job.
+//!
+//! On other systems (macOS) nothing ties the workers: a control plane that is killed there
+//! leaves them running.
 
 use std::ffi::OsString;
 use std::io;
+#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
 use tokio::process::{Child, Command};
@@ -36,13 +42,40 @@ pub const RELAY_COMMAND: &str = "run-worker";
 /// What starting a tied worker needs.
 pub struct Lifeline {
     /// The executable of the control plane itself, started again as the relay.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg(target_os = "linux")]
     own_executable: PathBuf,
+    /// The job the workers are put in. Dropping it closes its only handle, which ends whatever
+    /// worker is left: the launcher drops it after it has stopped them all.
+    #[cfg(windows)]
+    job: win32job::Job,
 }
 
+/// `CREATE_NEW_PROCESS_GROUP` of the Windows API: Ctrl-C in the console of the control plane
+/// is not sent to the worker.
+#[cfg(windows)]
+const NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+/// `CREATE_NO_WINDOW` of the Windows API: a control plane started without a console (by the
+/// desktop application) must not open one for each worker.
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
+
 impl Lifeline {
+    #[cfg(target_os = "linux")]
     pub fn new() -> io::Result<Self> {
         Ok(Self { own_executable: std::env::current_exe()? })
+    }
+
+    #[cfg(windows)]
+    pub fn new() -> io::Result<Self> {
+        let mut limits = win32job::ExtendedLimitInfo::new();
+        limits.limit_kill_on_job_close();
+        let job = win32job::Job::create_with_limit_info(&limits).map_err(io::Error::other)?;
+        Ok(Self { job })
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    pub fn new() -> io::Result<Self> {
+        Ok(Self {})
     }
 
     /// The command that starts `worker`, tied to this process where the system allows it.
@@ -72,7 +105,22 @@ impl Lifeline {
         // about to stop them in order.
         #[cfg(unix)]
         command.process_group(0);
+        #[cfg(windows)]
+        command.creation_flags(NEW_PROCESS_GROUP | NO_WINDOW);
         command
+    }
+
+    /// Ties a worker that has just been started, on the systems where that is done from
+    /// outside the worker (Windows). Elsewhere the worker is already tied, or cannot be.
+    pub fn tie(&self, child: &Child) -> io::Result<()> {
+        #[cfg(windows)]
+        if let Some(process) = child.raw_handle() {
+            // The job takes the handle as a number.
+            self.job.assign_process(process as isize).map_err(io::Error::other)?;
+        }
+        #[cfg(not(windows))]
+        let _ = child;
+        Ok(())
     }
 }
 
@@ -110,8 +158,8 @@ pub fn run_worker(_parent: u32, _command: &[OsString]) -> anyhow::Error {
     anyhow::anyhow!("the worker relay exists only on Linux")
 }
 
-/// Asks a worker to stop in good order: SIGTERM where there is one. Elsewhere, and when the
-/// signal cannot be sent, the process is ended at once.
+/// Asks a worker to stop in good order: SIGTERM where there is one. Elsewhere (Windows has no
+/// such signal), and when the signal cannot be sent, the process is ended at once.
 pub fn ask_to_stop(child: &mut Child) {
     #[cfg(unix)]
     {

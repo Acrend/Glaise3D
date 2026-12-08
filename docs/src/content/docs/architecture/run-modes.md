@@ -174,9 +174,11 @@ A worker the control plane started is its own to look after:
   rule is a pure function, `glaise_core::restart`.
 - **Stopped with the control plane.** On Ctrl-C or SIGTERM each worker is asked to stop at once,
   while the server lets its requests end, then killed if it has not stopped within five seconds;
-  the control plane ends when none is left.
-- **Never left behind.** On Linux a worker is killed by the kernel when the control plane dies
-  without having stopped it (killed, crashed). Other systems do not have this yet.
+  the control plane ends when none is left. Windows has no signal that asks a process to stop:
+  a worker is ended at once there.
+- **Never left behind.** A worker ends with a control plane that died without having stopped it
+  (killed, crashed): on Linux the kernel kills it, on Windows the workers are in a job object
+  that the system closes with the control plane. macOS has no such tie.
 - **Logged.** What a worker prints goes to `logs/<worker>.log` in the data directory. A log that
   passed 8 MiB is moved to `<worker>.log.1` when the worker next starts.
 
