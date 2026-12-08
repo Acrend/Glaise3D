@@ -3,9 +3,10 @@
 #   docker compose -f compose.yaml -f compose.build.yaml up --build     (or: task up)
 #
 # Nothing else lives here. The image gets a local name, so that a build never takes the place of
-# a released image in the local cache.
+# a released image in the local cache. GLAISE_LOCAL_IMAGE changes that name: the browser tests
+# build under their own, so that they do not move the name under the application that runs.
 x-build: &build
-  image: glaise3d:local
+  image: ${GLAISE_LOCAL_IMAGE:-glaise3d:local}
   build:
     context: .
     dockerfile: docker/glaise.Dockerfile

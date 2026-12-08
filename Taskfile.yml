@@ -19,6 +19,14 @@ vars:
   GPU: docker compose -f compose.yaml -f compose.gpu.yaml
   DEMO_SRC: docker compose -f compose.yaml -f compose.build.yaml
   GPU_SRC: docker compose -f compose.yaml -f compose.build.yaml -f compose.gpu.yaml -f compose.gpu.build.yaml
+  # The demo stack of the browser tests: a project, a port, a library and an image name of its
+  # own, so that the tests never replace the application someone runs on port 7900, write in its
+  # library or rebuild its image. Simulated jobs five times faster than the demo: the tests check
+  # behaviour, not patience.
+  TEST_SRC: >-
+    GLAISE_PORT=7909 GLAISE_DATA_VOLUME=glaise3d-test_data GLAISE_LOCAL_IMAGE=glaise3d-test:local
+    GLAISE_MOCK_SPEED=0.2
+    docker compose --project-name glaise3d-test -f compose.yaml -f compose.build.yaml
   DC: docker compose -f compose.dev.yaml
   RUN: docker compose -f compose.dev.yaml run --rm
   # uv in the `python` container: locked versions, only the dependency group a task needs, and one
@@ -248,15 +256,17 @@ tasks:
     cmds: ["{{.RUN}} node npm run test --workspace ui"]
 
   test:app:
-    desc: Browser tests of the running application in demo mode (Playwright), screenshots in data/shots/app/
+    desc: Browser tests of the application in demo mode (Playwright), on a stack of their own built from the sources; screenshots in data/shots/app/
     deps: [deps]
     cmds:
-      # Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
-      # A data volume of their own: what the tests make must not fill the library of the person
-      # who runs them. `task up` afterwards goes back to the real one.
-      - GLAISE_MOCK_SPEED=0.2 GLAISE_DATA_VOLUME=glaise3d_test_data {{.DEMO_SRC}} up --build --detach
+      # An empty library each time: what an earlier run left would change what the tests see.
+      - "{{.TEST_SRC}} down --volumes"
+      - "{{.TEST_SRC}} up --build --detach"
       - mkdir -p data/shots/app data/playwright
-      - "{{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
+      - "GLAISE_APP_NETWORK=glaise3d-test_default {{.RUN}} e2e-app npm run test:app --workspace e2e -- {{.CLI_ARGS}}"
+      # Reached after a success only. A run that failed leaves its stack to look at, on
+      # http://localhost:7909 and with `docker compose --project-name glaise3d-test logs`.
+      - "{{.TEST_SRC}} down --volumes"
 
   test:gpu:
     desc: Smoke test of the real workers against the running GPU stack (task up:gpu first; needs a GPU)

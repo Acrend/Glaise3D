@@ -15,8 +15,8 @@ const SHOT_HEIGHT = 2400;
 export async function screenshot(page: Page, testInfo: TestInfo, name: string) {
   const directory = join(shotsDir, testInfo.project.name);
   mkdirSync(directory, { recursive: true });
-  // The history grows with every test run on the same data: keep the top of the page, where
-  // the tests look, so that a screenshot stays readable.
+  // The history grows with every test of a run: keep the top of the page, where the tests
+  // look, so that a screenshot stays readable.
   const { width } = page.viewportSize()!;
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.screenshot({
