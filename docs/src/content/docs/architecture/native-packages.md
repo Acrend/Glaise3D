@@ -10,7 +10,7 @@ sidebar:
 > [ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes
 > [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
 > engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
-> archives.
+> archives. Step 2 is done for the simulated workers: `glaise serve --launch demo` starts them.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
 Docker Compose. A native package removes Docker from what a user must install. Linux comes first:
@@ -33,7 +33,7 @@ What is tied to Linux or to Docker today:
 | --- | --- | --- |
 | RAM detection of the control plane | reads `/proc/meminfo` on Linux; elsewhere asks the system through the `sysinfo` crate | `crates/glaise-server/src/memory.rs` |
 | RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
-| Starting and stopping workers | done by Docker Compose, not by the control plane | `compose.gpu.yaml` |
+| Starting and stopping the real workers | done by Docker Compose; the control plane starts only the simulated ones itself | `compose.gpu.yaml`, `crates/glaise-server/src/launcher.rs` |
 | Compiled extensions (the TRELLIS.2 extensions) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn, natten and llama.cpp come as the Linux builds their authors publish | `docker/workers/` |
 | Blender as a module (rig, animation) | unpacked inside the images | `docker/workers/blender-as-module.sh` |
 
@@ -99,6 +99,13 @@ and keeps its log.
 - Outcome: one command starts everything, once the engines exist.
 - Work: a launcher in `glaise-server` (which worker, which command, which port), a pure rule in
   `glaise-core` for restarts.
+- Done: the launcher and its first profile, the demo. `glaise serve --launch demo` starts the six
+  simulated workers, and the archive of step 1 runs that one command
+  ([Who starts the workers](run-modes.md#who-starts-the-workers)). On Linux a worker never
+  outlives a control plane that was killed.
+- Left for step 3: the profile of the real workers, which says for each one the command of its
+  engine. A real worker also starts processes of its own (the rig and animation tools): each has
+  to end with its worker, which the kernel does not do for it.
 
 ### Step 3: engines installed from the interface
 
@@ -211,7 +218,7 @@ One issue per step or track, in the order they are meant to be taken:
 | 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives (done in #31) |
 | 2 | [#21](https://github.com/Acrend/Glaise3D/issues/21) | Windows W1: the GPU path through WSL 2 |
 | 3 | [#22](https://github.com/Acrend/Glaise3D/issues/22) | macOS M1: the Mac as a client of a GPU machine |
-| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers |
+| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers (the launcher and the demo profile are done; the real workers follow with step 3) |
 | 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
 | 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
 | 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |

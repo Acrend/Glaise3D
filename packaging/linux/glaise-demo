@@ -1,6 +1,7 @@
 #!/bin/sh
-# Starts the Glaise3D demo from the unpacked archive: the control plane and the six simulated
-# workers, as processes of this machine. No Docker, no GPU, no model download.
+# Starts the Glaise3D demo from the unpacked archive: the control plane, which starts the six
+# simulated workers itself as processes of this machine (`glaise serve --launch demo`). No
+# Docker, no GPU, no model download.
 #
 #   ./glaise-demo                 then open http://127.0.0.1:7900
 #
@@ -10,49 +11,18 @@
 #   GLAISE_DATA_DIR     where the demo library is kept, by default
 #                       $XDG_DATA_HOME/glaise3d-demo (~/.local/share/glaise3d-demo): apart from
 #                       the library of the real application, so that simulated results never
-#                       mix with real ones.
-#   GLAISE_DEMO_PORT    first of the six local ports of the simulated workers, 7911 by default.
+#                       mix with real ones. The log of each worker is in its `logs` folder.
 #   GLAISE_MOCK_SPEED   multiplies the simulated durations, 1 by default.
 #
 # Ctrl-C stops everything.
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-data=${GLAISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/glaise3d-demo}
-port=${GLAISE_DEMO_PORT:-7911}
-mkdir -p "$data"
+export GLAISE_LISTEN="${GLAISE_LISTEN:-127.0.0.1:7900}"
+export GLAISE_DATA_DIR="${GLAISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/glaise3d-demo}"
+export GLAISE_UI_DIR="$here/share/ui"
 
-pids=""
-stop() {
-    trap - EXIT INT TERM
-    # shellcheck disable=SC2086 # the list of process ids is split on purpose
-    [ -z "$pids" ] || kill $pids 2>/dev/null || true
-    wait 2>/dev/null || true
-}
-trap stop EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# One simulated worker per role, each on its own local port; the control plane is told where.
-workers=""
-for profile in image shape judge rig animation assembly; do
-    GLAISE_WORKER_LISTEN="127.0.0.1:$port" \
-    GLAISE_WORKER_PROFILE="$profile" \
-    GLAISE_DATA_DIR="$data" \
-    GLAISE_MOCK_SPEED="${GLAISE_MOCK_SPEED:-1}" \
-        "$here/bin/glaise-mock-worker" serve &
-    pids="$pids $!"
-    workers="$workers${workers:+,}$profile=http://127.0.0.1:$port"
-    port=$((port + 1))
-done
-
-GLAISE_LISTEN="${GLAISE_LISTEN:-127.0.0.1:7900}" \
-GLAISE_DATA_DIR="$data" \
-GLAISE_UI_DIR="$here/share/ui" \
-GLAISE_WORKERS="$workers" \
-    "$here/bin/glaise" serve &
-pids="$pids $!"
-
-echo "Glaise3D demo: http://${GLAISE_LISTEN:-127.0.0.1:7900} (library in $data). Ctrl-C stops it."
-# Returns when the control plane stops; the trap then stops the workers.
-wait "$!"
+echo "Glaise3D demo: http://$GLAISE_LISTEN (library in $GLAISE_DATA_DIR). Ctrl-C stops it."
+# The control plane takes the place of this script: signals reach it directly, and it stops
+# its workers before it ends.
+exec "$here/bin/glaise" serve --launch demo

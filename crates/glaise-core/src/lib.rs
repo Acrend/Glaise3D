@@ -14,6 +14,7 @@
 //! - [`prototype`]: what an item of a library of the prototype becomes here.
 //! - [`lineage`]: which job a new job is made from.
 //! - [`review`]: how the marks of a quality review become one mark out of 100.
+//! - [`restart`]: when a worker process that stopped is started again.
 
 pub mod access;
 pub mod chain;
@@ -23,5 +24,6 @@ pub mod memory;
 pub mod model;
 pub mod picture;
 pub mod prototype;
+pub mod restart;
 pub mod review;
 pub mod schedule;

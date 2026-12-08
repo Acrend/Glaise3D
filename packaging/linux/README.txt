@@ -10,9 +10,12 @@ The binaries are static: they run on any Linux distribution of the archive's arc
 
 What it holds:
 
-    glaise-demo                 starts the control plane and the six simulated workers
+    glaise-demo                 starts the demo: `bin/glaise serve --launch demo`, with its
+                                library in ~/.local/share/glaise3d-demo
     bin/glaise                  the control plane: API, job queue, interface
-    bin/glaise-mock-worker      the simulated worker
+    bin/glaise-mock-worker      the simulated worker; the control plane starts six of them,
+                                starts one again when it stops and keeps their logs in the
+                                `logs` folder of the library
     share/ui/                   the interface
     LICENSE, NOTICE             Apache-2.0
 
