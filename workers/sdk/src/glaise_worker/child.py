@@ -50,7 +50,8 @@ def run(
     the worker's own environment. `name` is how the tool is called in error messages.
 
     Whatever ends the wait (success, failure, cancellation, time), nothing of the process is
-    left: it runs in a process group of its own, which is killed as a whole. Its temporary
+    left: it runs in a process group of its own, which is killed as a whole, also when its first
+    process has ended by itself (only what moved itself to another group escapes). Its temporary
     files go to `cwd / "tmp"`: a caller that removes `cwd` after the job removes them too.
     """
     name = name or Path(command[0]).name
@@ -84,7 +85,7 @@ def run(
     reader.start()
     deadline = time.monotonic() + timeout_s
     try:
-        while process.poll() is None:
+        while not _has_ended(process):
             check()
             if time.monotonic() > deadline:
                 raise ChildFailed(f"{name} gave no result after {timeout_s:.0f} s and was stopped")
@@ -97,10 +98,21 @@ def run(
         raise ChildFailed(f"{name} ended with code {process.returncode}:\n{tail}")
 
 
+def _has_ended(process: Any) -> bool:
+    """Whether the process has ended, without collecting its end.
+
+    Until its end is collected, the number of a process, which is also the number of its group
+    here, is given to no other: `_stop` can kill the group by that number and never hit a
+    stranger. `process.poll()` would collect it.
+    """
+    flags = os.WEXITED | os.WNOHANG | os.WNOWAIT
+    return os.waitid(os.P_PID, process.pid, flags) is not None
+
+
 def _stop(process: Any) -> None:
-    """Kill the process and everything in its group, if it still runs."""
-    if process.poll() is not None:
-        return
+    """Kill everything in the group of the process, then collect the end of the process."""
+    # Always, not only while the process runs: one that has ended may have left others of its
+    # group behind (a tool that starts a helper in the background), and they hold its output.
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
     process.wait()
