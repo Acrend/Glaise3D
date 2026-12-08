@@ -22,6 +22,7 @@ flowchart TB
     A["CI / app<br/>image build, browser tests of the demo"]
     D["CI / docs<br/>build, browser checks, screenshots"]
     AR["CI / archive<br/>Linux archive on x86_64 and aarch64, demo run from it"]
+    WIN["CI / windows<br/>clippy and tests of the Rust workspace on Windows"]
     OK["CI / ok"]
     L --> OK
     RS --> OK
@@ -30,6 +31,7 @@ flowchart TB
     A --> OK
     D --> OK
     AR --> OK
+    WIN --> OK
   end
   subgraph main["On every push to main"]
     P["Pages<br/>build and deploy the site"]
@@ -45,7 +47,7 @@ flowchart TB
 
 | Workflow | Trigger | What it does | Local equivalent |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it | `task ci` |
+| `ci.yml` | Pull requests, pushes to `main` | Lints, tests the Rust workspace, the interface, the Python worker SDK and the workers, builds the application image and the site, runs the browser tests of both, builds the Linux archive on two architectures and runs the demo from it, checks and tests the Rust workspace on Windows | `task ci`; for the `windows` job, `cargo clippy` and `cargo test` on a Windows machine |
 | `pr-title.yml` | Pull request opened or edited | Checks the title convention | `task lint:pr-title -- "<title>"` |
 | `pages.yml` | Pushes to `main` that touch the site | Publishes the documentation | `task docs:build` |
 | `release.yml` | A tag `X.Y.Z` pushed by the owner, or run by hand with the name of a tag | Checks the tag, publishes the images, builds and tries the Linux archives, creates the release with them | `scripts/check-release-tag.sh` for the check, `task package:linux test:archive` for an archive |
@@ -57,7 +59,10 @@ flowchart TB
 
 1. **A job is a task.** If a check is worth running in CI it is worth running locally: add it to
    `Taskfile.yml` first, then call it from a workflow. Three steps call a script of `scripts/`
-   directly instead: the title check, the tag check and the summary of the security report.
+   directly instead: the title check, the tag check and the summary of the security report. The
+   `windows` job runs cargo itself: the tool containers of the Taskfile are Linux containers, and
+   it checks the control plane and the simulated workers on a Windows runner, with the Rust
+   version of `docker/dev/rust.Dockerfile`.
 2. **Two required statuses: `CI / ok`**, which lists every CI job in `needs`, **and
    `PR title / conventional`**. A new job is added to `needs` and nowhere else; repository
    settings do not change.

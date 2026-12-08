@@ -187,12 +187,47 @@ jobs:
       - name: Unpack it and run the demo from it
         run: task test:archive
 
+  # The control plane and the simulated workers on Windows, where the desktop application will
+  # run them natively. The tool containers of the Taskfile are Linux ones, so this job runs
+  # cargo itself, with the Rust version of the toolchain container, read from its Dockerfile.
+  windows:
+    name: windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rustup comes with the runner image. The version is the one the rust job uses on Linux.
+      - name: Install the Rust version of docker/dev/rust.Dockerfile
+        run: |
+          version=$(sed -n 's/^FROM rust:\([0-9.]*\)-.*/\1/p' docker/dev/rust.Dockerfile)
+          rustup toolchain install "$version" --profile minimal --component clippy
+          rustup default "$version"
+      - name: Restore downloaded crates and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'docker/dev/rust.Dockerfile') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Clippy, warnings are errors
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit and integration tests
+        run: cargo test --workspace --locked
+
   # The status of this workflow that branch protection requires. It fails when any job above
   # failed or was cancelled, and passes when they succeeded or were skipped.
   ok:
     name: ok
     if: ${{ always() }}
-    needs: [lint, rust, ui, python, app, docs, archive]
+    needs: [lint, rust, ui, python, app, docs, archive, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
