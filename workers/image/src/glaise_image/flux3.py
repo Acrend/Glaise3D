@@ -322,15 +322,13 @@ def start_schedule(steps: int, shift: float, strength: float) -> tuple[list[floa
 
     The levels are those `Flux3SetTimestepsStep` gives the scheduler, before its shift; the shift
     is applied here only to choose the first one kept, the noisiest not above `strength`. At
-    least the last step is always run.
+    least the last step is always run. Plain Python, so that the unit tests need no numpy.
     """
-    import numpy as np
-
-    sigmas = np.linspace(1.0, 1 / steps, steps)
-    shifted = shift * sigmas / (1 + (shift - 1) * sigmas)
-    below = np.flatnonzero(shifted <= strength)
-    first = int(below[0]) if len(below) else steps - 1
-    return sigmas[first:].tolist(), float(shifted[first])
+    gap = (1.0 - 1 / steps) / (steps - 1) if steps > 1 else 0.0
+    sigmas = [1.0 - index * gap for index in range(steps)]  # numpy's linspace(1, 1/steps)
+    shifted = [shift * sigma / (1 + (shift - 1) * sigma) for sigma in sigmas]
+    first = next((i for i, level in enumerate(shifted) if level <= strength), steps - 1)
+    return sigmas[first:], shifted[first]
 
 
 def one_way_turns(stage: Any, device: str, previous: Any) -> Any:
