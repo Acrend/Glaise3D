@@ -24,10 +24,15 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock version.txt ./
 COPY crates crates
 # Downloaded crates and compiled dependencies are kept in build caches: after a change to our
-# own code, only our own crates are compiled again.
+# own code, only our own crates are compiled again. All of them, each time this step runs: the
+# cache of compiled code serves every checkout built by the same Docker, and cargo decides by
+# dates. Sources older than what another checkout left there would pass for compiled already,
+# and its binaries would go into this image. Hence `touch`, which makes these sources the newest,
+# and `sharing=locked`, which makes a second build wait until this step is over.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p glaise-server -p glaise-mock-worker \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    find Cargo.toml version.txt crates -type f -exec touch {} + \
+ && cargo build --release --locked -p glaise-server -p glaise-mock-worker \
  && mkdir /out \
  && cp target/release/glaise target/release/glaise-mock-worker /out/
 
