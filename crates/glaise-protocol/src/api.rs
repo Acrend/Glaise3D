@@ -104,17 +104,30 @@ pub struct Job {
 pub struct Step {
     /// Task name of the job to create, for example `shape.generate`.
     pub task: String,
-    /// Its parameters, without the file it is given.
+    /// Its parameters, without the files it is given.
     #[schema(value_type = Object)]
     pub params: Value,
     /// Name of the parameter that receives the file, for example `image`.
     pub param: String,
     /// Role of the artefact of the finished job to give, for example `image` or `model`.
     pub role: String,
+    /// Other files of the finished job, each into a parameter of its own, for a task that takes
+    /// more than one: a repaint is given the model of a generation and its cut-out picture.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<StepFile>,
     /// What to create in turn when the job of this step succeeds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(no_recursion)]
     pub then: Vec<Step>,
+}
+
+/// One more file of the job before that a step is given (see [`Step::files`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct StepFile {
+    /// Name of the parameter that receives the file, for example `source_picture`.
+    pub param: String,
+    /// Role of the artefact of the finished job to give, for example `cut_out`.
+    pub role: String,
 }
 
 /// A picture and everything that was made from it.

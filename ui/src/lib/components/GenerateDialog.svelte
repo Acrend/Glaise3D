@@ -1,6 +1,6 @@
 <script lang="ts">
   import TaskModelSelect from './TaskModelSelect.svelte';
-  import { headSteps, rigStep, shapeStep } from '../jobs/chain';
+  import { afterModel, headSteps, rigStep, shapeStep } from '../jobs/chain';
   import { imageOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
@@ -17,6 +17,7 @@
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { painterMissing, repaintable } from '../state/painter';
   import { system } from '../state/system.svelte';
   import { pictureParams } from '../jobs/framing';
   import { modelFields, modelOptionsParams, validModelOptions } from '../jobs/model-settings';
@@ -71,24 +72,26 @@
   let dragging = $state(false);
 
   let settings = $state(readChainSettings());
-  const afterModel = $derived(
+  const afterRig = $derived(
     settings.rig ? rigStep(settings.rigTries, settings.clips, settings.clipTries) : []
-  );
-  const onHead = $derived(
-    settings.options.headProject && HEAD_TASKS.every((name) => system.offers(name))
-  );
-  const afterShape = $derived(
-    onHead ? headSteps(afterModel, settings.options.headStrength) : afterModel
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
+  const modelOptions = $derived(repaintable(settings.options));
+  // One projection at a time: the head's jobs or a 3D repaint follow the model, then the rig.
+  const onHead = $derived(
+    modelOptions.headProject && HEAD_TASKS.every((name) => system.offers(name))
+  );
+  const afterShape = $derived(
+    onHead ? headSteps(afterRig, settings.options.headStrength) : afterRig
+  );
   const afterImage = $derived(
     settings.model
       ? shapeStep(
           settings.resolution,
           settings.preset,
-          afterShape,
-          modelOptionsParams(settings.options, fields, settings.rig)
+          afterModel(modelOptions, afterShape),
+          modelOptionsParams(modelOptions, fields, settings.rig)
         )
       : []
   );
@@ -117,9 +120,11 @@
       ? t('noWorkerForTask')
       : chainOverBudget
         ? t('chainDoesNotFit')
-        : imageDraft.prompt.trim() === ''
-          ? t('promptRequired')
-          : null
+        : settings.model && painterMissing(modelOptions)
+          ? t('projection3dMissing')
+          : imageDraft.prompt.trim() === ''
+            ? t('promptRequired')
+            : null
   );
 
   async function submit(event: SubmitEvent) {
@@ -147,6 +152,7 @@
 
   async function importPicture(file: File) {
     if (busy || chainOverBudget || !validOptions) return;
+    if (settings.model && painterMissing(modelOptions)) return;
     importing = file.name;
     const [shape] = afterImage;
     try {

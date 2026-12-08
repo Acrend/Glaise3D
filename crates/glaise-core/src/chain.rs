@@ -1,10 +1,12 @@
 //! What follows a job that succeeded.
 //!
-//! A job may be created with steps: jobs to create when it succeeds, each given one of its
-//! files (see [`Step`]). A step names the role of the file it wants and the parameter
+//! A job may be created with steps: jobs to create when it succeeds, each given one or more of
+//! its files (see [`Step`]). A step names the role of each file it wants and the parameter
 //! that receives it. An old rig step may bind its GLB under the name now used to choose a model.
 
 use glaise_protocol::api::Step;
+#[cfg(test)]
+use glaise_protocol::api::StepFile;
 use glaise_protocol::common::TaskResult;
 use serde_json::Value;
 
@@ -46,8 +48,12 @@ pub fn check_plan(steps: &[Step]) -> Result<(), PlanError> {
         if !step.params.is_object() {
             return Err(PlanError::ParamsNotObject(step.task.clone()));
         }
-        if step.param.is_empty() || step.role.is_empty() {
-            return Err(PlanError::Unfed(step.task.clone()));
+        let bindings = std::iter::once((&step.param, &step.role))
+            .chain(step.files.iter().map(|file| (&file.param, &file.role)));
+        for (param, role) in bindings {
+            if param.is_empty() || role.is_empty() {
+                return Err(PlanError::Unfed(step.task.clone()));
+            }
         }
     }
     Ok(())
@@ -57,10 +63,10 @@ pub fn check_plan(steps: &[Step]) -> Result<(), PlanError> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Follower {
     pub task: String,
-    /// The parameters of the step, with the file it asked for unless `missing` says otherwise.
+    /// The parameters of the step, with the files it asked for unless `missing` says otherwise.
     pub params: Value,
     pub then: Vec<Step>,
-    /// The role the step asked for, when the finished job has no file of it: such a job can
+    /// The first role the step asked for that the finished job has no file of: such a job can
     /// only be recorded as failed, and this is the reason.
     pub missing: Option<String>,
 }
@@ -70,29 +76,37 @@ pub fn followers(result: Option<&TaskResult>, steps: &[Step]) -> Vec<Follower> {
     steps
         .iter()
         .map(|step| {
-            let file = result
-                .into_iter()
-                .flat_map(|result| &result.artefacts)
-                .find(|artefact| artefact.role == step.role);
+            let file_of = |role: &str| {
+                result
+                    .into_iter()
+                    .flat_map(|result| &result.artefacts)
+                    .find(|artefact| artefact.role == role)
+            };
             let mut params = step.params.clone();
-            if let (Some(file), Some(named)) = (file, params.as_object_mut()) {
-                // The old rig binding used `model` for the file. Keep an explicit rigger choice.
-                let param = if step.task == "rig.generate"
-                    && step.param == "model"
-                    && named.get("model").is_some_and(|value| !is_rig_source(value))
-                {
-                    "source_model"
-                } else {
-                    &step.param
-                };
-                named.insert(param.into(), Value::String(file.path.clone()));
+            // The old rig binding used `model` for the file. Keep an explicit rigger choice.
+            let param = if step.task == "rig.generate"
+                && step.param == "model"
+                && params.get("model").is_some_and(|value| !is_rig_source(value))
+            {
+                "source_model"
+            } else {
+                &step.param
+            };
+            let bindings = std::iter::once((param, &step.role))
+                .chain(step.files.iter().map(|file| (file.param.as_str(), &file.role)));
+            let mut missing = None;
+            for (param, role) in bindings {
+                match (file_of(role), params.as_object_mut()) {
+                    (Some(file), Some(named)) => {
+                        named.insert(param.into(), Value::String(file.path.clone()));
+                    }
+                    (None, _) => {
+                        missing.get_or_insert_with(|| role.clone());
+                    }
+                    (Some(_), None) => {}
+                }
             }
-            Follower {
-                task: step.task.clone(),
-                params,
-                then: step.then.clone(),
-                missing: file.is_none().then(|| step.role.clone()),
-            }
+            Follower { task: step.task.clone(), params, then: step.then.clone(), missing }
         })
         .collect()
 }
@@ -110,6 +124,7 @@ mod tests {
             params: json!({ "tries": 1 }),
             param: param.to_string(),
             role: role.to_string(),
+            files: Vec::new(),
             then,
         }
     }
@@ -194,5 +209,31 @@ mod tests {
             check_plan(&[step("a", "x", "", vec![])]),
             Err(PlanError::Unfed("a".to_string()))
         );
+        let mut half_fed = step("a", "x", "x", vec![]);
+        half_fed.files = vec![StepFile { param: "y".into(), role: String::new() }];
+        assert_eq!(check_plan(&[half_fed]), Err(PlanError::Unfed("a".to_string())));
+    }
+
+    #[test]
+    fn a_step_may_be_given_several_files_of_the_job_before() {
+        let mut repaint = step("shape.repaint", "source_model", "model", vec![]);
+        repaint.files = vec![StepFile { param: "source_picture".into(), role: "cut_out".into() }];
+        let mut result = result_with("model", "jobs/a/model.glb");
+        result.artefacts.extend(result_with("cut_out", "jobs/a/cut_out.png").artefacts);
+
+        let next = followers(Some(&result), std::slice::from_ref(&repaint));
+        assert_eq!(next[0].missing, None);
+        assert_eq!(
+            next[0].params,
+            json!({
+                "tries": 1,
+                "source_model": "jobs/a/model.glb",
+                "source_picture": "jobs/a/cut_out.png"
+            })
+        );
+
+        // The first file that is missing is the reason the step stops.
+        let next = followers(Some(&result_with("model", "jobs/a/model.glb")), &[repaint]);
+        assert_eq!(next[0].missing.as_deref(), Some("cut_out"));
     }
 }

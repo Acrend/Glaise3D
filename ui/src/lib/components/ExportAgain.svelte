@@ -7,11 +7,13 @@
   } from '../jobs/model-settings';
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
+  import { afterModel } from '../jobs/chain';
   import { latentOf } from '../jobs/inspect';
   import { EXPORT_TASK, PRESETS, exportParams, otherPreset, type Preset } from '../jobs/params';
   import { PRESET_LABELS } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { painterMissing, repaintable } from '../state/painter';
   import { system } from '../state/system.svelte';
 
   let { job }: { job: Job } = $props();
@@ -28,16 +30,21 @@
   const latent = $derived(latentOf(job));
   const offered = $derived(system.offers(EXPORT_TASK));
 
-  const overBudget = $derived(system.overBudget(EXPORT_TASK));
+  // A 3D projection repaints the export once it is made, with its model and its cut-out picture.
+  const modelOptions = $derived(repaintable(options));
+  const waiting = $derived(painterMissing(modelOptions));
+  const steps = $derived(afterModel(modelOptions));
+  const overBudget = $derived(system.overBudget(EXPORT_TASK, steps));
 
   async function exportAgain(event: SubmitEvent) {
     event.preventDefault();
-    if (!latent || !offered || overBudget || !validOptions || sending) return;
+    if (!latent || !offered || overBudget || !validOptions || waiting || sending) return;
     sending = true;
     await jobs.create(
       EXPORT_TASK,
-      { ...exportParams(latent, preset), ...modelOptionsParams(options, fields) },
-      t('errorCreate')
+      { ...exportParams(latent, preset), ...modelOptionsParams(modelOptions, fields) },
+      t('errorCreate'),
+      steps
     );
     sending = false;
   }
@@ -67,13 +74,15 @@
       <button
         class="btn ghost"
         type="submit"
-        disabled={!offered || overBudget || !validOptions || sending}
+        disabled={!offered || overBudget || !validOptions || waiting || sending}
         aria-describedby="export-blocker"
       >
         {t(overBudget ? 'modelDoesNotFit' : 'exportAgain')}
       </button>
     </div>
-    <p id="export-blocker" class="hint">{offered ? '' : t('noWorkerForExport')}</p>
+    <p id="export-blocker" class="hint">
+      {offered ? (waiting ? t('projection3dMissing') : '') : t('noWorkerForExport')}
+    </p>
   </form>
 {/if}
 

@@ -120,18 +120,25 @@ extensions take 12 minutes. Later builds reuse Docker's cache.
 
 ### nvdiffrast, for research and evaluation
 
-The 3D worker draws its textures with a rasteriser of its own. A worker built from the sources
-can also have NVIDIA's nvdiffrast, the one TRELLIS.2 was written with:
+The 3D worker draws its textures with a rasteriser of its own. It can also draw them with NVIDIA's
+nvdiffrast, the one TRELLIS.2 was written with. **Its licence allows research and evaluation
+only**, so the published images never contain it: the Models window lists it under
+**Rasteriser**, with its licence, and downloads it (17 MiB) once you accept that licence. It is
+usable at once, without restarting anything. A model exported with nvdiffrast, with everything
+made from it, is marked as not for commercial use. The reasons are in
+[ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md) and
+[ADR 0057](../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md).
+
+A worker built from the sources can have it compiled in instead, for a few more minutes of build;
+building it is accepting the licence for this machine, and there is then nothing to download:
 
 ```sh
 GLAISE_NVDIFFRAST=1 task up:gpu
 ```
 
-The build then compiles it, for a few more minutes. **Its licence allows research and evaluation
-only.** Building it is accepting that licence for this machine; the published images never
-contain it. The 3D model form then offers a **Rasteriser** choice, and a model exported with
-nvdiffrast, with everything made from it, is marked as not for commercial use. The reasons are
-in [ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md).
+On a machine without internet, or to use a copy of the wheel, put the file in the models folder
+and give its path inside the container and its SHA-256 with `GLAISE_NVDIFFRAST_URL` and
+`GLAISE_NVDIFFRAST_SHA256`; `task build:nvdiffrast-wheel` builds the wheel from the sources.
 
 If a worker cannot start because the GPU is not available to Docker, see
 [Troubleshooting](troubleshooting.md).

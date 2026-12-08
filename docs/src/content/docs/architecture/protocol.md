@@ -170,7 +170,10 @@ client is kept as a fact (`params.file_name`) and never used as a path.
 A job may be created with steps (`then`): jobs the control plane creates when it succeeds, each
 given one of its files under a parameter the step names. That is how one request asks for a
 picture, then its 3D model, its rig and its clips
-([ADR 0022](../decisions/0022-a-chain-is-steps-carried-by-a-job.md)).
+([ADR 0022](../decisions/0022-a-chain-is-steps-carried-by-a-job.md)). A step may also list more
+files of the same job (`files`, a parameter and a role each): a repaint after a generation or an
+export is given the model and the cut-out picture (`cut_out`), which both tasks write
+([ADR 0056](../decisions/0056-a-chain-step-may-be-given-several-files-of-the-job-before.md)).
 
 Every job says what it was made from: `parent` is the job that wrote the file its parameters name
 (the picture of a 3D model, the latent of an export), and `creation` is the first job of that
@@ -218,6 +221,9 @@ unless told otherwise. Fine settings are neutral unless given: `texture_size` (1
 on the base colour texture) and `crisp_metal` (an undecided metal map is pushed to metal or not
 metal). A generation also takes `geometry_steps` (4 to 50, the model's own is 12) and
 `geometry_guidance` (1 to 12, the model's own is 7.5); the texture keeps the model's sampling.
+Both, and `shape.repaint`, take `rasteriser`: what draws the textures, the views and the
+projection of the picture, the worker's own or nvdiffrast where the worker holds it ([ADR
+0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
 
 A library of the prototype is imported as finished jobs
 ([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)). The folder

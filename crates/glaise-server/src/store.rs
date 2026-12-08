@@ -640,6 +640,7 @@ mod tests {
             params: json!({ "preset": "game" }),
             param: "image".into(),
             role: "image".into(),
+            files: Vec::new(),
             then: Vec::new(),
         }];
         store.insert(&stored, Lane::Gpu).unwrap();
@@ -1011,6 +1012,7 @@ mod tests {
             params: json!({ "reference": "./jobs/picture/image.png" }),
             param: "model".into(),
             role: "model".into(),
+            files: Vec::new(),
             then: Vec::new(),
         }];
         store.insert(&shape, Lane::Gpu).unwrap();

@@ -2,7 +2,6 @@
   import TaskModelSelect from './TaskModelSelect.svelte';
   import {
     DEFAULT_ADVANCED_MODEL_OPTIONS,
-    HEAD_STRENGTH,
     advancedModelOptionsParams,
     modelFields,
     presetFaces,
@@ -11,7 +10,7 @@
   } from '../jobs/model-settings';
   import { factText } from '../jobs/facts';
   import { SECONDARY_PARAMETERS } from '../models/choices';
-  import { HEAD_TASKS, type Preset, type Resolution } from '../jobs/params';
+  import type { Preset, Resolution } from '../jobs/params';
   import { CARE_LEVELS, careOf, careSteps } from '../jobs/presets';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -19,17 +18,20 @@
   import Icon from './Icon.svelte';
   import ModelPresetBar from './ModelPresetBar.svelte';
   import PresetButtons from './PresetButtons.svelte';
+  import ProjectionFields from './ProjectionFields.svelte';
   import SliderField from './SliderField.svelte';
 
   // `onPreset` and `onResolution` let the named presets set what the form above keeps (the export
   // preset, the resolution); a form that has no resolution leaves `resolution` out. `head` offers
-  // the projection onto the head only, which only a new generation can chain (ADR 0055).
+  // the projection onto the head only, which only a new generation can chain (ADR 0055);
+  // `repaint` is false where no 3D repaint can follow the model.
   let {
     task,
     preset,
     resolution,
     forRig = false,
     head = false,
+    repaint = true,
     options = $bindable(),
     onPreset,
     onResolution
@@ -39,15 +41,13 @@
     resolution?: Resolution;
     forRig?: boolean;
     head?: boolean;
+    repaint?: boolean;
     options: ModelOptions;
     onPreset: (preset: Preset) => void;
     onResolution?: (resolution: Resolution) => void;
   } = $props();
   const id = $props.id();
   const fields = $derived(modelFields(system.schema(task)));
-  const headOffered = $derived(
-    head && fields.reproject && HEAD_TASKS.every((name) => system.offers(name))
-  );
   const digits = $derived(new Intl.NumberFormat(language.current));
   const care = $derived(careOf(options.geometrySteps));
   const careItems = $derived(
@@ -103,11 +103,15 @@
   {onResolution}
 />
 <TaskModelSelect {task} />
-{#each SECONDARY_PARAMETERS as { name } (name)}
+<!-- The rasteriser is the bake engine, chosen with the projection below. -->
+{#each SECONDARY_PARAMETERS.filter(({ name }) => name !== 'rasteriser') as { name } (name)}
   <TaskModelSelect {task} field={name} />
 {/each}
+{#if fields.reproject}
+  <ProjectionFields {task} bind:options {head} {repaint} />
+{/if}
 
-{#if fields.faces || fields.normalMap || fields.straighten || fields.reproject || hasAdvanced}
+{#if fields.faces || fields.normalMap || fields.straighten || hasAdvanced}
   <div class="model-options">
     {#if fields.faces}
       <FacesField bind:options {preset} range={fields.faces} />
@@ -149,66 +153,6 @@
         {t('straighten')}
       </label>
       <p class="hint" id={`${id}-straighten`}>{t('straightenHint')}</p>
-    {/if}
-    {#if fields.reproject}
-      <label class="chain-toggle">
-        <input
-          type="checkbox"
-          role="switch"
-          bind:checked={options.reproject}
-          onchange={() => {
-            if (options.reproject) options.headProject = false;
-          }}
-          aria-describedby={`${id}-reproject`}
-        />
-        {t('reproject')}
-      </label>
-      <p class="hint" id={`${id}-reproject`}>{t('reprojectHint')}</p>
-    {/if}
-    {#if headOffered}
-      <label class="chain-toggle">
-        <input
-          type="checkbox"
-          role="switch"
-          bind:checked={options.headProject}
-          onchange={() => {
-            if (options.headProject) options.reproject = false;
-          }}
-          aria-describedby={`${id}-reproject-head`}
-        />
-        {t('reprojectHead')}
-      </label>
-      <p class="hint" id={`${id}-reproject-head`}>{t('reprojectHeadHint')}</p>
-      {#if options.headProject}
-        <div class="field">
-          <div class="slider-head">
-            <label class="label" for={`${id}-head-strength`}>{t('headStrength')}</label>
-            <input
-              id={`${id}-head-strength`}
-              class="exact"
-              type="number"
-              min={HEAD_STRENGTH.min}
-              max={HEAD_STRENGTH.max}
-              step={HEAD_STRENGTH.step}
-              bind:value={
-                () => options.headStrength,
-                (value) => (options.headStrength = value ?? HEAD_STRENGTH.default)
-              }
-              aria-describedby={`${id}-head-strength-hint`}
-            />
-          </div>
-          <input
-            type="range"
-            aria-label={t('sliderOf', { name: t('headStrength') })}
-            min={HEAD_STRENGTH.min}
-            max={HEAD_STRENGTH.max}
-            step={HEAD_STRENGTH.step}
-            bind:value={options.headStrength}
-            aria-describedby={`${id}-head-strength-hint`}
-          />
-          <p class="hint" id={`${id}-head-strength-hint`}>{t('headStrengthHint')}</p>
-        </div>
-      {/if}
     {/if}
     {#if hasAdvanced}
       <details class="fiche-card advanced">

@@ -209,6 +209,18 @@ tasks:
       - mkdir -p data/dist
       - docker build --file docker/archive.Dockerfile --target archive --output type=local,dest=data/dist .
 
+  build:nvdiffrast-wheel:
+    desc: Build the nvdiffrast wheel that the shape worker downloads on consent into data/dist/nvdiffrast/ (research and evaluation only, ADR 0057)
+    cmds:
+      # The wheel is compiled in the stage of the shape image's other extensions, with as many
+      # files at once as `task up:gpu` would: the layers that build already made are reused.
+      - rm -rf data/dist/nvdiffrast
+      - >-
+        docker build --file docker/workers/shape.Dockerfile --target nvdiffrast-wheel
+        --build-arg WITH_NVDIFFRAST=1 --build-arg "BUILD_JOBS=$(scripts/build-images.sh --shape-jobs)"
+        --output type=local,dest=data/dist/nvdiffrast .
+      - "{{.RUN}} python sh scripts/nvdiffrast-wheel-facts.sh data/dist/nvdiffrast"
+
   test:archive:
     desc: Unpack the Linux archive in a bare Alpine container, start the demo and check it (run task package:linux first)
     cmds: ["{{.RUN}} archive-test sh /scripts/archive-smoke.sh /dist"]

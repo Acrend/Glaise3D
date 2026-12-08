@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds the images of the application as the memory of the machine allows, for `task up:gpu`.
 # Usage: scripts/build-images.sh docker compose -f compose.yaml -f ...   (the compose command)
+#        scripts/build-images.sh --shape-jobs   (prints the files compiled at once in the shape
+#        image, and builds nothing: `task build:nvdiffrast-wheel` reuses the same layers)
 #
 # One image compiles CUDA code: TRELLIS.2's extensions in the shape image, and a compiler process
 # takes up to about 4 GB (measured: docs/src/content/docs/architecture/images-and-builds.md).
@@ -61,6 +63,10 @@ GLAISE_SHAPE_BUILD_JOBS=$(((share + 1024) / 8192))
 if [ "$GLAISE_SHAPE_BUILD_JOBS" -lt 1 ]; then GLAISE_SHAPE_BUILD_JOBS=1; fi
 if [ "$GLAISE_SHAPE_BUILD_JOBS" -gt "$cpus" ]; then GLAISE_SHAPE_BUILD_JOBS=$cpus; fi
 export GLAISE_SHAPE_BUILD_JOBS
+if [ "$1" = "--shape-jobs" ]; then
+  echo "$GLAISE_SHAPE_BUILD_JOBS"
+  exit 0
+fi
 
 files="$GLAISE_SHAPE_BUILD_JOBS file(s) compiled at once for shape"
 if [ "$together" = yes ]; then

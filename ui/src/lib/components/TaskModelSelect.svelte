@@ -131,7 +131,8 @@
       aria-haspopup="dialog"
       onclick={() => system.openPanel('models', missing && selected ? selected : undefined)}
     >
-      {t('modelsDownloadMore')}
+      <!-- Named as in the list form when the chosen model is the one to download. -->
+      {t(missing && selected ? 'modelDownloadInModels' : 'modelsDownloadMore')}
     </button>
   </fieldset>
 {:else if options && !redundant}

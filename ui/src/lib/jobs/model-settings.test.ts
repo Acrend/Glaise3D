@@ -5,7 +5,9 @@ import {
   modelFields,
   modelOptionsOf,
   modelOptionsParams,
+  projectionOf,
   validModelOptions,
+  withProjection,
   type ModelOptions
 } from './model-settings';
 import { applyModelPreset, modelPresetOf, parseModelPreset } from './presets';
@@ -185,6 +187,41 @@ describe('shape options from the task manifest', () => {
       close_openings: true
     });
     expect(modelOptionsParams(DEFAULT_MODEL_OPTIONS, modelFields(undefined), true)).toEqual({});
+  });
+});
+
+describe('the projection of the picture', () => {
+  const fields = modelFields({ properties: { reproject: {} } });
+
+  it('is 2D by default, and 3D keeps the 2D choice to go back to', () => {
+    expect(projectionOf(DEFAULT_MODEL_OPTIONS)).toBe('2d');
+    const none = withProjection(DEFAULT_MODEL_OPTIONS, 'none');
+    expect(projectionOf(none)).toBe('none');
+    expect(modelOptionsParams(none, fields)).toEqual({ reproject: false });
+    const painted = withProjection(none, '3d');
+    expect(projectionOf(painted)).toBe('3d');
+    expect(painted.reproject).toBe(false);
+    expect(projectionOf(withProjection(painted, '2d'))).toBe('2d');
+  });
+
+  it('leaves the model unprojected when a 3D repaint follows it', () => {
+    const painted = withProjection(DEFAULT_MODEL_OPTIONS, '3d');
+    expect(painted.reproject).toBe(true);
+    expect(modelOptionsParams(painted, fields)).toEqual({ reproject: false });
+  });
+
+  it('is read back from what the browser kept and saved in a preset', () => {
+    const stored = { repaint: true, repaintMaterials: false, repaintOnTop: true };
+    expect(modelOptionsOf(stored)).toMatchObject(stored);
+    expect(modelOptionsOf({})).toMatchObject({
+      repaint: false,
+      repaintMaterials: true,
+      repaintOnTop: false
+    });
+    const painted = withProjection(DEFAULT_MODEL_OPTIONS, '3d');
+    const value = modelPresetOf('all_round', 1024, painted);
+    expect(parseModelPreset(JSON.parse(JSON.stringify(value)))?.repaint).toBe(true);
+    expect(applyModelPreset(value, DEFAULT_MODEL_OPTIONS).repaint).toBe(true);
   });
 });
 

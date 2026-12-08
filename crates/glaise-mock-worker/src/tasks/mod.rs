@@ -128,6 +128,8 @@ impl TaskParams {
         match self {
             Self::Animation(p) => p.refusal(data_dir),
             Self::Repaint(p) => p.refusal(data_dir),
+            Self::Shape(p) => p.refusal(data_dir),
+            Self::ShapeExport(p) => p.refusal(data_dir),
             _ => None,
         }
     }
@@ -157,7 +159,7 @@ impl TaskParams {
         match self {
             Self::Image(p) => p.write(&absolute, output_dir),
             Self::Redraw(p) => p.write(&absolute, output_dir),
-            Self::Shape(p) => p.write(&absolute, output_dir),
+            Self::Shape(p) => p.write(data_dir, &absolute, output_dir),
             Self::ShapeExport(p) => p.write(data_dir, &absolute, output_dir),
             Self::Repaint(p) => p.write(data_dir, &absolute, output_dir),
             Self::HeadCut(p) => p.write(data_dir, &absolute, output_dir),

@@ -60,7 +60,8 @@
           settings.resolution,
           settings.preset,
           [],
-          modelOptionsParams(settings.options, fields)
+          // The pieces are assembled from their models: no repaint follows them.
+          modelOptionsParams({ ...settings.options, repaint: false }, fields)
         )
       : []
   );
@@ -215,6 +216,7 @@
           />
           <ModelOptionsFields
             task={SHAPE_TASK}
+            repaint={false}
             preset={settings.preset}
             resolution={settings.resolution}
             bind:options={settings.options}

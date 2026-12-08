@@ -210,6 +210,23 @@ const fr: Messages = {
   headStrength: 'Force du redessin de la tête',
   headStrengthHint:
     'Plus haut, suit davantage l’image d’origine (les yeux cachés par le modèle réapparaissent) ; plus bas, garde mieux la forme du modèle. À 1, la forme du modèle est ignorée',
+  bakeTitle: 'Cuisson',
+  bakeHint: 'Ce qui dessine les textures, les vues du modèle et la projection de l’image.',
+  projectionTitle: 'Projection',
+  projectionNone: 'Aucune',
+  projectionNoneHint: 'Les couleurs du modèle 3D seules, plus floues là où l’image ne regarde pas',
+  projection2d: '2D · devant',
+  projection2dHint:
+    'L’image plaquée par le moteur de cuisson sur ce qu’elle voit : devant net, quelques secondes',
+  projectionHead: 'Tête · redessinée',
+  projection3d: '3D · tous les côtés',
+  projection3dHint:
+    'Six vues repeintes tout autour par UltraTex ou MV-Adapter : dos détaillé, 30 à 50 s de plus',
+  projection3dWaits: 'La repeinture 3D suit le modèle, comme une étape à part.',
+  projection3dMissing:
+    'Télécharge d’abord le peintre dans la fenêtre des modèles, ou choisis une autre projection.',
+  repaintPainter: 'Peintre',
+  repaintOnTop: 'Ajouter la projection 2D par-dessus',
   modelAdvanced: 'Avancé',
   modelAdvancedModified: 'modifié',
   modelAdvancedReset: 'Réinitialiser',
@@ -659,6 +676,8 @@ const fr: Messages = {
   chainSummary: 'Ensuite : {steps}',
   chainModelOne: 'modèle 3D',
   chainModelMany: '{count} modèles 3D',
+  chainRepaintOne: 'repeinture 3D',
+  chainRepaintMany: '{count} repeintures 3D',
   chainRigOne: 'squelette',
   chainRigMany: '{count} squelettes',
   chainClipOne: '1 animation',

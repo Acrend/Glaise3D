@@ -145,6 +145,10 @@ forward from after 1.0). [MV-Adapter](https://github.com/huanngzh/MV-Adapter) on
 choice: the colours only, in about 22 seconds of painting, and its results may be used commercially
 ([ADR 0054](../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
+nvdiffrast reaches the published images in the same way: its wheel, compiled once for the 3D
+worker, is downloaded from the Models window when the user accepts its licence, and the images
+stay without it ([ADR 0057](../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)).
+
 | Version | Outcome | Done when |
 | --- | --- | --- |
 | **0.0.1** | Foundations: documentation site, decision records, origins report, CI/CD, releases cut by a tag | The site is live and a tag pushed by the owner publishes a release |

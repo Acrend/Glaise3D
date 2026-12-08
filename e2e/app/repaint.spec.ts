@@ -1,9 +1,11 @@
-// Painting a 3D model again from its picture, with UltraTex or MV-Adapter. UltraTex forbids
-// commercial use and is downloaded from the Models window only, after the user accepts its
-// licence: the card is blocked until then, sends the person to the window, and the repaint becomes
-// a new version of the model. MV-Adapter paints the colours only and asks for no consent.
-// Screenshots go to data/shots/app/<project>/.
-import { expect, test } from '@playwright/test';
+// Painting a 3D model again on every side, with UltraTex or MV-Adapter: the 3D projection, a
+// repaint chained after the export or the generation of the model. UltraTex forbids commercial use
+// and is downloaded from the Models window only, after the user accepts its licence: the form is
+// blocked until then and sends the person to the window. MV-Adapter paints the colours only and
+// asks for no consent. A repainted version, which has no generation of its own, is painted again
+// from its own card. Screenshots go to data/shots/app/<project>/.
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { Creation, Job } from '../../ui/src/lib/api/types';
 import {
   expectNoHorizontalScroll,
   openGenerate,
@@ -14,14 +16,48 @@ import {
   watchForErrors,
 } from './helpers';
 
-test('a model is painted again once UltraTex is downloaded with its licence accepted', async ({
+async function finishedRepaint(request: APIRequestContext, creation: string): Promise<Job> {
+  let found: Job | undefined;
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(`/api/v1/creations/${creation}`);
+        const { jobs } = (await response.json()) as Creation;
+        found = jobs.find((job) => job.task === 'shape.repaint');
+        return found?.state;
+      },
+      { timeout: 45_000 },
+    )
+    .toBe('succeeded');
+  return found!;
+}
+
+async function created(page: Page, send: () => Promise<void>): Promise<Job> {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (res) => new URL(res.url()).pathname === '/api/v1/jobs' && res.request().method() === 'POST',
+    ),
+    send(),
+  ]);
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+test('a model exported again is painted all round once UltraTex is downloaded with its licence accepted', async ({
   page,
   request,
 }, testInfo) => {
+  test.setTimeout(90_000);
   const errors = watchForErrors(page);
   const stage = page.getByRole('region', { name: 'Result' });
-  // Other projects share the demo cache. Begin with a missing model on each run.
+  // Other projects share the demo cache. Begin with a missing model on each run. nvdiffrast, the
+  // bake engine chosen below, is fetched here: its own download is tested with the export.
   expect((await request.delete('/api/v1/models/ultratex/files')).ok()).toBe(true);
+  await expect
+    .poll(async () => (await request.post('/api/v1/models/nvdiffrast/download')).status(), {
+      timeout: 20_000,
+    })
+    .toBe(202);
 
   await page.goto('/');
   await openGenerate(page);
@@ -30,19 +66,32 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   await stage.getByRole('button', { name: 'Make 3D model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 15_000 });
 
-  // The card is there, with its licence, and cannot start while the model is not on the machine.
+  // A model made from a generation is painted again by the projection of its export.
   const edit = await showEdit(page);
-  const form = edit.getByRole('form', { name: 'Repaint the model' });
-  await expect(form).toBeVisible();
-  // UltraTex is the task's own model, chosen until the person picks another.
-  await expect(form.getByLabel('Model')).toHaveValue('ultratex');
+  await expect(edit.getByRole('form', { name: 'Repaint the model' })).toHaveCount(0);
+  const form = edit.getByRole('form', { name: 'Export again' });
+  // The bake engine draws the export and the repaint's views alike.
+  const bake = form.getByRole('group', { name: 'Bake' });
+  await expect(bake.getByRole('radio', { name: 'Glaise3D rasteriser' })).toBeChecked();
+  await bake.getByRole('radio', { name: 'nvdiffrast' }).check();
+  const projection = form.getByRole('group', { name: 'Projection' });
+  await expect(projection.getByRole('button', { name: /^2D · front/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await projection.getByRole('button', { name: /^3D · every side/ }).click();
+
+  // UltraTex is the task's own painter, chosen until the person picks another.
+  const painter = form.getByRole('group', { name: 'Painter' });
+  await expect(painter.getByRole('radio', { name: 'UltraTex (simulated)' })).toBeChecked();
+  await expect(painter.getByText('Commercial use: forbidden')).toBeVisible();
   await expect(form.getByRole('switch', { name: 'Metal and roughness too' })).toBeChecked();
-  // UltraTex's painting alone unless asked: the picture is not projected over it by default.
-  await expect(form.getByRole('switch', { name: 'Project the picture on top' })).not.toBeChecked();
-  await expect(form.getByText('Commercial use: forbidden')).toBeVisible();
-  const repaint = form.getByRole('button', { name: 'Repaint', exact: true });
-  await expect(repaint).toBeDisabled();
+  // The painting alone unless asked: the picture is not projected over it by default.
+  await expect(form.getByRole('switch', { name: 'Add the 2D projection on top' })).not.toBeChecked();
+  const send = form.getByRole('button', { name: 'Export again' });
+  await expect(send).toBeDisabled();
   await expect(form.getByText(/UltraTex \(simulated\) is not on this computer yet/)).toBeVisible();
+  await expect(form.getByText(/Download the painter in the Models window first/)).toBeVisible();
   await form.scrollIntoViewIfNeeded();
   await screenshotOf(form, testInfo, '45-repaint-1-blocked');
 
@@ -61,13 +110,27 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   await page.keyboard.press('Escape');
   await expect(models).toBeHidden();
 
-  // Now the repaint runs and becomes the selected version of the model.
-  await expect(repaint).toBeEnabled();
+  // Now the export runs, and the control plane chains the repaint after it.
+  await expect(send).toBeEnabled();
   await form.getByRole('switch', { name: 'Metal and roughness too' }).uncheck();
-  await repaint.click();
+  const exported = await created(page, () => send.click());
+  // The export is not projected: the repaint paints over it.
+  expect(exported.params).toMatchObject({ reproject: false, rasteriser: 'nvdiffrast' });
+  const painted = await finishedRepaint(request, exported.creation);
+  expect(painted.parent).toBe(exported.id);
+  expect(painted.params).toMatchObject({
+    materials: false,
+    reproject: false,
+    rasteriser: 'nvdiffrast',
+    source_picture: expect.stringContaining('cut_out'),
+  });
+
+  // The version strip lists it after the export it came from.
   await showSceneOnPhone(page);
-  await expect(stage.locator('.stage-state').getByText('Repaint', { exact: true })).toBeVisible();
-  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 30_000 });
+  const version = stage.getByRole('button', { name: /^\d Repainted$/ });
+  await version.click();
+  await expect(version).toHaveAttribute('aria-current', 'true');
+  await expect(stage.getByText('3D model ready')).toBeVisible();
   await expect(stage.getByRole('region', { name: 'Model viewer' }).locator('canvas')).toBeVisible();
 
   // The facts of the result have words and no path; the model keeps its restriction.
@@ -81,72 +144,87 @@ test('a model is painted again once UltraTex is downloaded with its licence acce
   await expect(facts.getByText('Camera angle')).toBeVisible();
   await expect(facts.getByText(/jobs\/|source_|\{/)).toHaveCount(0);
   const card = stage.getByRole('region', { name: 'Identity card' });
-  // Twice: the badge of the model that made it, and the verdict of the whole line.
-  await expect(card.getByText('Commercial use: forbidden', { exact: true })).toHaveCount(2);
+  await expect(card.getByText('Commercial use: forbidden', { exact: true }).first()).toBeVisible();
   // UltraTex made the result itself, so the card names its licence rather than a "because of".
   await expect(card.getByText(/FLUX Non-Commercial License/)).toBeVisible();
 
-  // The version strip lists it after the model it came from, and it is the selected one; the
-  // line of the creation shows the step too.
-  await expect(stage.getByRole('button', { name: '2 Repainted', exact: true })).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
+  // The line of the creation shows the step too.
   const creation = stage.getByRole('region', { name: 'In this creation' });
   await expect(creation.getByRole('button', { name: /^Repaint/ })).toBeVisible();
   await screenshot(page, testInfo, '45-repaint-3-result');
-  // On a phone the scene took the screen: open the panel again.
+  // A repainted version has no generation of its own: its card paints it again as it is, with
+  // the bake engine chosen there. On a phone the scene took the screen: open the panel again.
+  const again = (await showEdit(page)).getByRole('form', { name: 'Repaint the model' });
+  await expect(again.getByLabel('Bake', { exact: true })).toHaveValue('nvdiffrast');
+  await expect(again.getByRole('button', { name: 'Repaint', exact: true })).toBeEnabled();
   await screenshotOf(await showEdit(page), testInfo, '45-repaint-4-edit');
 
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);
 });
 
-test('MV-Adapter repaints the colours only and asks for no consent', async ({
+test('the Generate dialog chains a 3D repaint by MV-Adapter, which asks for no consent', async ({
   page,
   request,
 }, testInfo) => {
+  test.setTimeout(90_000);
   const errors = watchForErrors(page);
   const stage = page.getByRole('region', { name: 'Result' });
   expect((await request.delete('/api/v1/models/mv-adapter/files')).ok()).toBe(true);
 
   await page.goto('/');
   await openGenerate(page);
-  await page.getByLabel('Prompt').fill(`A repaint kettle, ${testInfo.project.name} ${Date.now()}`);
-  await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
-  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 15_000 });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Prompt').fill(`A repaint kettle, ${testInfo.project.name} ${Date.now()}`);
+  await dialog.getByRole('switch', { name: '3D model', exact: true }).check();
+  await dialog
+    .getByRole('group', { name: 'Projection' })
+    .getByRole('button', { name: /^3D · every side/ })
+    .click();
 
-  // Chosen in the card: no metal and roughness to offer, and a licence that allows commercial use
-  // within its conditions.
-  const edit = await showEdit(page);
-  const form = edit.getByRole('form', { name: 'Repaint the model' });
-  await form.getByLabel('Model').selectOption('mv-adapter');
-  await expect(form.getByRole('switch', { name: 'Metal and roughness too' })).toHaveCount(0);
-  await expect(form.getByText(/MV-Adapter \(simulated\) paints the colours only/)).toBeVisible();
-  await expect(form.getByText('Commercial use: conditions apply')).toBeVisible();
-  const repaint = form.getByRole('button', { name: 'Repaint', exact: true });
-  await expect(repaint).toBeDisabled();
+  // Chosen among the painters: no metal and roughness to offer, and a licence that allows
+  // commercial use within its conditions.
+  const painter = dialog.getByRole('group', { name: 'Painter' });
+  await painter.getByRole('radio', { name: 'MV-Adapter (simulated)' }).check();
+  await expect(dialog.getByRole('switch', { name: 'Metal and roughness too' })).toHaveCount(0);
+  await expect(dialog.getByText(/MV-Adapter \(simulated\) paints the colours only/)).toBeVisible();
+  await expect(painter.getByText('Commercial use: conditions apply')).toBeVisible();
+  await expect(dialog.getByText('Then: 3D model, 3D repaint')).toBeVisible();
+  const generate = dialog.getByRole('button', { name: 'Generate image' });
+  await expect(generate).toBeDisabled();
   await expect(
-    form.getByText(/MV-Adapter \(simulated\) is not on this computer yet: download it/),
+    dialog.getByText(/MV-Adapter \(simulated\) is not on this computer yet: download it/),
   ).toBeVisible();
-  await form.scrollIntoViewIfNeeded();
-  await screenshotOf(form, testInfo, '46-repaint-mv-1-chosen');
+  await screenshot(page, testInfo, '46-repaint-mv-1-chosen');
 
-  // Downloaded from the Models window with no licence to accept first.
-  await form.getByRole('button', { name: 'Download in Models' }).click();
-  const models = page.getByRole('dialog', { name: 'Models' });
-  const adapter = models.getByRole('article', { name: 'MV-Adapter (simulated)' });
-  await adapter.getByRole('button', { name: 'Download', exact: true }).click();
-  await expect(adapter.getByRole('group', { name: 'Non-commercial licence' })).toHaveCount(0);
-  await expect(adapter.getByRole('status')).toHaveText('Complete', { timeout: 20_000 });
-  await page.keyboard.press('Escape');
-  await expect(models).toBeHidden();
+  // Downloaded with no licence to accept first; the dialog sees it arrive. The worker may be busy
+  // with another project's job for a moment.
+  await expect
+    .poll(async () => (await request.post('/api/v1/models/mv-adapter/download')).status(), {
+      timeout: 20_000,
+    })
+    .toBe(202);
+  await expect(generate).toBeEnabled({ timeout: 20_000 });
+  const image = await created(page, () => generate.click());
 
-  await expect(repaint).toBeEnabled();
-  await repaint.click();
+  // The control plane makes the model, then repaints it with the model and its cut-out.
+  const painted = await finishedRepaint(request, image.creation);
+  expect(painted.params).toMatchObject({
+    model: 'mv-adapter',
+    source_model: expect.stringContaining('model'),
+    source_picture: expect.stringContaining('cut_out'),
+  });
+  const shape = await request.get(`/api/v1/jobs/${painted.parent}`);
+  expect(((await shape.json()) as Job).params).toMatchObject({ reproject: false });
+
+  // The stage shows the picture that was asked for: the repaint is a version in the 3D model tab.
   await showSceneOnPhone(page);
-  await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 30_000 });
+  const tabs = stage.getByRole('group', { name: 'Creation stages' });
+  await tabs.getByRole('button', { name: '3D model', exact: true }).click();
+  const version = stage.getByRole('button', { name: /^\d Repainted$/ });
+  await version.click();
+  await expect(version).toHaveAttribute('aria-current', 'true');
+  await expect(stage.getByText('3D model ready')).toBeVisible();
   const facts = stage.getByRole('heading', { name: 'Facts' }).locator('xpath=..');
   const factValue = (label: string) =>
     facts.locator('dt').filter({ hasText: label }).locator('+ dd');

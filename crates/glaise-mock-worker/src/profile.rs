@@ -393,7 +393,10 @@ fn shape_models() -> Vec<ModelDescriptor> {
                 url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
                 commercial_use: CommercialUse::Allowed,
             },
+            None,
         ),
+        // As the real worker declares it when it is not compiled into the image (ADR 0057): a
+        // wheel of 17 MiB, downloaded from the Models window once its licence is accepted.
         rasteriser_model(
             shape::NVDIFFRAST,
             "nvdiffrast",
@@ -404,6 +407,7 @@ fn shape_models() -> Vec<ModelDescriptor> {
                 url: Some("https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt".into()),
                 commercial_use: CommercialUse::Forbidden,
             },
+            Some(17),
         ),
         repaint_model(),
         mv_adapter_model(),
@@ -438,7 +442,13 @@ fn head_model() -> ModelDescriptor {
     }
 }
 
-fn rasteriser_model(id: &str, title: &str, summary: &str, licence: Licence) -> ModelDescriptor {
+fn rasteriser_model(
+    id: &str,
+    title: &str,
+    summary: &str,
+    licence: Licence,
+    download_mb: Option<u32>,
+) -> ModelDescriptor {
     ModelDescriptor {
         id: id.into(),
         title: title.into(),
@@ -451,7 +461,7 @@ fn rasteriser_model(id: &str, title: &str, summary: &str, licence: Licence) -> M
         parked_ram_mb: 0,
         reduced_memory: None,
         needs: Vec::new(),
-        download_mb: None,
+        download_mb,
         access_url: None,
     }
 }

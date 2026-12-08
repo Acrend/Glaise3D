@@ -119,3 +119,37 @@ unless `GLAISE_VERSION` names a release.
 
 If one image fails to build, no release is created: run the failed jobs again from the Actions
 tab, the tag does not need to be pushed again.
+
+## The nvdiffrast wheel
+
+nvdiffrast's licence allows research and evaluation only, so it is never in an image. The shape
+worker downloads its wheel from a release of its own when the user accepts that licence in the
+Models window ([ADR 0057](../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)). The worker
+pins the address and the SHA-256 of that file in `workers/shape/src/glaise_shape/nvdiff.py`; the
+wheel is compiled against the shape image's PyTorch, so a new one is needed only when
+`workers/shape/uv.lock` moves PyTorch (a unit test fails then).
+
+1. Build it: `task build:nvdiffrast-wheel`. It writes the wheel and `LICENSE.txt`, its licence,
+   to `data/dist/nvdiffrast/`, and prints the wheel's size and SHA-256.
+2. Pin it: in `nvdiff.py`, `BUILT_FOR_TORCH`, `RELEASE`, the SHA-256 and the size; a pull request
+   as usual.
+3. Publish it, as the owner, the very file whose SHA-256 is pinned, with its licence beside it:
+
+   ```sh
+   gh release create nvdiffrast-0.4.0-torch2.11.0-cu128 --target <commit of the latest release> \
+     --prerelease --latest=false --title "nvdiffrast 0.4.0 for PyTorch 2.11.0 (CUDA 12.8)" \
+     --notes "NVIDIA's nvdiffrast, compiled for the shape worker. NVIDIA Source Code License: \
+   research and evaluation only (LICENSE.txt). Downloaded by the worker when the user accepts it." \
+     data/dist/nvdiffrast/nvdiffrast-0.4.0-cp312-cp312-linux_x86_64.whl \
+     data/dist/nvdiffrast/LICENSE.txt
+   ```
+
+   The tag names the wheel, not a version of the application: the release workflow does not
+   start for it. Placing it on the commit of the latest release of the application keeps the
+   notes of the next one, which GitHub writes from the previous release, as they would be. A
+   pre-release that is not the latest one does not change what `latest` downloads.
+
+A pull request that pins a wheel not yet published leaves the rasteriser failing to download, with
+a message that says so, until step 3 is done. Before that, a worker can be given the file
+directly: put it in the models volume and set `GLAISE_NVDIFFRAST_URL` to its path in the container
+and `GLAISE_NVDIFFRAST_SHA256` to its SHA-256.

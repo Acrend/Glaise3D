@@ -801,9 +801,14 @@ export interface components {
          *     before it goes into which parameter.
          */
         Step: {
+            /**
+             * @description Other files of the finished job, each into a parameter of its own, for a task that takes
+             *     more than one: a repaint is given the model of a generation and its cut-out picture.
+             */
+            files?: components["schemas"]["StepFile"][];
             /** @description Name of the parameter that receives the file, for example `image`. */
             param: string;
-            /** @description Its parameters, without the file it is given. */
+            /** @description Its parameters, without the files it is given. */
             params: Record<string, unknown>;
             /** @description Role of the artefact of the finished job to give, for example `image` or `model`. */
             role: string;
@@ -811,6 +816,13 @@ export interface components {
             task: string;
             /** @description What to create in turn when the job of this step succeeds. */
             then?: components["schemas"]["Step"][];
+        };
+        /** @description One more file of the job before that a step is given (see [`Step::files`]). */
+        StepFile: {
+            /** @description Name of the parameter that receives the file, for example `source_picture`. */
+            param: string;
+            /** @description Role of the artefact of the finished job to give, for example `cut_out`. */
+            role: string;
         };
         SystemInfo: {
             budget?: components["schemas"]["MemoryNeed"] | null;

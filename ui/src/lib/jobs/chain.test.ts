@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clipSteps, headSteps, planSummary, rigStep, shapeStep, usualClip } from './chain';
+import {
+  afterModel,
+  clipSteps,
+  headSteps,
+  planSummary,
+  rigStep,
+  shapeStep,
+  usualClip
+} from './chain';
+import { DEFAULT_MODEL_OPTIONS, withProjection } from './model-settings';
 
 describe('the usual clips', () => {
   it('uses the trained captions in order, preserving tries and each loop choice', () => {
@@ -44,7 +53,7 @@ describe('chain steps', () => {
         then: rig
       }
     ]);
-    expect(planSummary(plan)).toEqual({ models: 1, rigs: 1, clips: 5 });
+    expect(planSummary(plan)).toEqual({ models: 1, repaints: 0, rigs: 1, clips: 5 });
   });
 
   it('leaves unrequested steps out and keeps the selected preset without a rig', () => {
@@ -59,7 +68,30 @@ describe('chain steps', () => {
     expect(rigStep(3, false, 4)).toEqual([
       { task: 'rig.generate', params: { tries: 3 }, param: 'source_model', role: 'model' }
     ]);
-    expect(planSummary()).toEqual({ models: 0, rigs: 0, clips: 0 });
+    expect(planSummary()).toEqual({ models: 0, repaints: 0, rigs: 0, clips: 0 });
+  });
+
+  it('follows a model with its 3D repaint, given its model and cut-out, then rigs the repaint', () => {
+    const rig = rigStep(1, false, 1);
+    expect(afterModel(DEFAULT_MODEL_OPTIONS, rig)).toBe(rig);
+
+    const painted = { ...withProjection(DEFAULT_MODEL_OPTIONS, '3d'), repaintOnTop: true };
+    const plan = shapeStep(1024, 'all_round', afterModel(painted, rig));
+    expect(plan[0]?.params.preset).toBe('game');
+    expect(plan[0]?.then).toEqual([
+      {
+        task: 'shape.repaint',
+        params: { materials: true, reproject: true },
+        param: 'source_model',
+        role: 'model',
+        files: [{ param: 'source_picture', role: 'cut_out' }],
+        then: rig
+      }
+    ]);
+    expect(planSummary(plan)).toEqual({ models: 1, repaints: 1, rigs: 1, clips: 0 });
+    expect(afterModel(painted)[0]).not.toHaveProperty('then');
+    // Without a rig after it, the repaint keeps the preset chosen for the model.
+    expect(shapeStep(1024, 'all_round', afterModel(painted))[0]?.params.preset).toBe('all_round');
   });
 });
 
@@ -87,10 +119,10 @@ describe('the projection onto the head only', () => {
     ]);
     expect(JSON.stringify(headSteps())).not.toContain('rig.generate');
     expect(headSteps([], 0.96)[0]?.then?.[0]?.params).toEqual({ strength: 0.96 });
-    expect(planSummary(shapeStep(1024, 'all_round', headSteps(rig)))).toEqual({
-      models: 1,
-      rigs: 1,
-      clips: 0
-    });
+    const plan = shapeStep(1024, 'all_round', headSteps(rig));
+    expect(planSummary(plan)).toEqual({ models: 1, repaints: 0, rigs: 1, clips: 0 });
+    // The rig is found under the head's jobs: the model takes the preset a rig needs.
+    expect(plan[0]?.params.preset).toBe('game');
+    expect(shapeStep(1024, 'all_round', headSteps())[0]?.params.preset).toBe('all_round');
   });
 });

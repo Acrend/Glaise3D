@@ -8,7 +8,7 @@
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
-  import { headSteps, rigStep } from '../jobs/chain';
+  import { afterModel, headSteps, rigStep } from '../jobs/chain';
   import {
     HEAD_TASKS,
     SHAPE_TASK,
@@ -18,6 +18,7 @@
   } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { painterMissing, repaintable } from '../state/painter';
   import { system } from '../state/system.svelte';
   import ModelSettings from './ModelSettings.svelte';
   import RigChainFields from './RigChainFields.svelte';
@@ -40,9 +41,15 @@
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
-  const afterModel = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
-  const onHead = $derived(options.headProject && HEAD_TASKS.every((name) => system.offers(name)));
-  const steps = $derived(onHead ? headSteps(afterModel, options.headStrength) : afterModel);
+  const modelOptions = $derived(repaintable(options));
+  const waiting = $derived(painterMissing(modelOptions));
+  const afterRig = $derived(rig ? rigStep(rigTries, clips, clipTries) : []);
+  const onHead = $derived(
+    modelOptions.headProject && HEAD_TASKS.every((name) => system.offers(name))
+  );
+  const steps = $derived(
+    afterModel(modelOptions, onHead ? headSteps(afterRig, options.headStrength) : afterRig)
+  );
   const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
 
   $effect(() => {
@@ -51,14 +58,14 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!image || !offered || overBudget || !validOptions || sending) return;
+    if (!image || !offered || overBudget || !validOptions || waiting || sending) return;
     sending = true;
     try {
       await jobs.create(
         SHAPE_TASK,
         {
           ...shapeParams(image.path, resolution, rig ? 'game' : preset),
-          ...modelOptionsParams(options, fields, rig)
+          ...modelOptionsParams(modelOptions, fields, rig)
         },
         t('errorCreate'),
         steps
@@ -86,10 +93,12 @@
   <button
     class="btn primary"
     type="submit"
-    disabled={!offered || overBudget || !validOptions || sending}
+    disabled={!offered || overBudget || !validOptions || waiting || sending}
     aria-describedby="make-blocker"
   >
     {t(overBudget ? 'modelDoesNotFit' : 'makeModel')}
   </button>
-  <p id="make-blocker" class="hint">{offered ? '' : t('noWorkerForModel')}</p>
+  <p id="make-blocker" class="hint">
+    {offered ? (waiting ? t('projection3dMissing') : '') : t('noWorkerForModel')}
+  </p>
 </form>

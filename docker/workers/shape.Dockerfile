@@ -17,6 +17,8 @@
 #   (last)       what runs: the environment, the small C compiler Triton asks for, then our two
 #                packages in a layer of their own
 #
+# One more stage is never part of the image: `nvdiffrast-wheel`, the nvdiffrast wheel alone.
+#
 # Everything in the image is under a licence that allows commercial use and redistribution
 # (PyTorch: BSD; TRELLIS.2, FlexGEMM, CuMesh, o-voxel, UltraTex's code: MIT; MV-Adapter's code and
 # diffusers: Apache-2.0). The weights UltraTex runs on forbid commercial use: they are not in the
@@ -27,7 +29,8 @@
 #
 # One exception, off by default and never used for a published image: `WITH_NVDIFFRAST=1`
 # (GLAISE_NVDIFFRAST=1 for `task up:gpu`) adds nvdiffrast, which the worker then offers as a
-# second rasteriser. Its licence allows research and evaluation only (ADR 0039).
+# second rasteriser. Its licence allows research and evaluation only (ADR 0039). A worker built
+# without it downloads the same wheel when the user accepts that licence (ADR 0057).
 
 # ── Extensions: compiled once, for RTX 30, 40 and 50 ────────────────────────
 # Ubuntu 24.04 ships Python 3.12, the version of the run stage: the wheels carry its ABI tag.
@@ -148,7 +151,8 @@ RUN git init --quiet /ext/MV-Adapter && cd /ext/MV-Adapter \
 # nvdiffrast, only when the person who builds asks for it (ADR 0039). Its wheel goes to a folder
 # of its own, empty otherwise, so that asking for it compiles nothing above again. The pinned
 # commit is release 0.4.0, the one the prototype ran: it compiles its CUDA code when the wheel
-# is built, so the run stage needs no compiler for it.
+# is built, so the run stage needs no compiler for it. The same wheel, alone, is what a worker
+# downloads when the user agrees to its licence (stage `nvdiffrast-wheel` below, ADR 0057).
 ARG WITH_NVDIFFRAST=0
 ARG NVDIFFRAST_REF=253ac4fcea7de5f396371124af597e6cc957bfae
 RUN mkdir /wheels-optional \
@@ -159,6 +163,15 @@ RUN mkdir /wheels-optional \
       && uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python \
            --out-dir /wheels-optional . ; \
     fi
+
+# ── The nvdiffrast wheel alone, for its download (ADR 0057) ─────────────────
+# Never part of an image: `task build:nvdiffrast-wheel` writes it to data/dist/nvdiffrast/, with
+#   docker build -f docker/workers/shape.Dockerfile --target nvdiffrast-wheel \
+#     --build-arg WITH_NVDIFFRAST=1 --output type=local,dest=data/dist/nvdiffrast .
+# It is compiled against the PyTorch of the lock file above, for Python 3.12: a worker can load it
+# only if its own PyTorch is that one (workers/shape/src/glaise_shape/nvdiff.py says which).
+FROM scratch AS nvdiffrast-wheel
+COPY --from=extensions /wheels-optional/ /
 
 # ── natten: the wheel of release v0.21.6, as its authors built it ─────────────
 # natten (MIT) is the neighbourhood attention of NAF, in Pixal3D. Its authors publish wheels for

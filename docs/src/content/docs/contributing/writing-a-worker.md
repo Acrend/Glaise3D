@@ -149,6 +149,14 @@ that is executed. A gated repository fails with a sentence that tells the user w
 access. The worker lists `huggingface_hub` in its own dependencies: the SDK imports it only when
 a download starts.
 
+A file published outside the Hub, such as a compiled extension that may not be in the image, is
+an `Archive`: a zip archive (a wheel is one) at an address, with its SHA-256. Declare it in
+`Model(archives=...)` instead of `repos`; `glaise_worker.archives.ensure(job, archives)` downloads
+it into the models volume, resuming an interrupted download, deletes it unless its SHA-256
+matches, and unpacks it into a folder of its own, whose path it returns
+([ADR 0057](../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)). The Models window
+downloads, reports and deletes it as it does a repository.
+
 A model that a person must agree to before it is fetched (one that forbids commercial use, see
 [ADR 0021](../decisions/0021-rig-and-animation-workers.md)) gives its task a boolean parameter
 `download`, false by default, and passes it on: `ensure(job, REPOS, download=params["download"])`.

@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import gpu, memory, params, weights
+from . import archives, gpu, memory, params, weights
 from .errors import Cancelled, InvalidParams, error_info
 from .job import Job, Result
 from .model import Model
@@ -28,6 +28,7 @@ from .protocol import (
     MemoryNeed,
     MemoryReport,
     ModelDescriptor,
+    ModelFiles,
     ModelStatus,
     ParamNeed,
     Placement,
@@ -98,6 +99,9 @@ class Engine:
             for model_id in spec.model_ids:
                 if model_id not in self._models:
                     raise ValueError(f"task {spec.name} needs the unknown model {model_id!r}")
+        for model in self._models.values():
+            if model.repos and model.archives:
+                raise ValueError(f"model {model.id!r} has repositories and archives: one or other")
         return WorkerManifest(
             protocol=PROTOCOL_VERSION,
             name=self.worker.name,
@@ -156,10 +160,11 @@ class Engine:
         report = MemoryReport(
             vram_used_mb=self._vram_used_mb(), ram_used_mb=memory.ram_used_mb(), gpu=gpu.report()
         )
-        managed = [model for model in self._models.values() if model.repos]
-        files = [weights.model_files(model.id, model.repos) for model in managed]
+        managed = [model for model in self._models.values() if _managed(model)]
+        files = [_model_files(model) for model in managed]
         files_disk_mb = (
             weights.disk_mb([repo for model in managed for repo in model.repos])
+            + archives.disk_mb([archive for model in managed for archive in model.archives])
             if managed
             else None
         )
@@ -266,7 +271,7 @@ class Engine:
 
     def _managed_model(self, body: dict[str, Any]) -> Model:
         model = self._requested_model(body)
-        if not model.repos:
+        if not _managed(model):
             raise _invalid_params(f"this worker does not manage files for {model.id!r}")
         return model
 
@@ -351,6 +356,12 @@ class Engine:
         model = self._managed_model(_object(request))
 
         def delete() -> None:
+            if model.archives:
+                # An archive belongs to its model alone: nothing to share, nothing to keep.
+                if self._resident == model and self._placement != "none":
+                    raise ApiError(409, "conflict", "unload the model before deleting its files")
+                archives.delete(model.archives)
+                return
             # A version that reads exactly the files of another (FLUX.2 klein 4B NF4 quantizes
             # the weights of FLUX.2 klein 4B while it loads) cannot keep them apart: both lose them.
             twins = [o for o in self.worker.models if o is not model and o.repos == model.repos]
@@ -478,7 +489,10 @@ class Engine:
         state, info = "succeeded", None
         try:
             job.check()
-            weights.ensure(job, model.repos)
+            if model.archives:
+                archives.ensure(job, model.archives)
+            else:
+                weights.ensure(job, model.repos)
             job.check()
         except BaseException as error:
             state, info = self._classify(error)
@@ -566,6 +580,20 @@ class Engine:
         # The traceback is for the log. The client gets the code and the message only.
         log.error("job failed: %s", info.message, exc_info=error)
         return "failed", info
+
+
+# ─── Model files ───────────────────────────────────────────────────────────────────────────────
+
+
+def _managed(model: Model) -> bool:
+    """Whether the SDK downloads, reports and deletes the model's files."""
+    return bool(model.repos or model.archives)
+
+
+def _model_files(model: Model) -> ModelFiles:
+    if model.archives:
+        return archives.model_files(model.id, model.archives)
+    return weights.model_files(model.id, model.repos)
 
 
 # ─── Reading requests ──────────────────────────────────────────────────────────────────────────

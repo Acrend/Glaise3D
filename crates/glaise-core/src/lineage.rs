@@ -58,16 +58,19 @@ pub fn jobs_read(params: &serde_json::Value) -> Vec<&str> {
 }
 
 /// Every job whose files the steps of a chain name in their own parameters, at any depth: the
-/// jobs of those steps will read them once they are created. The parameter a step receives its
-/// file in is left out: the chain writes it with a file of the job before.
+/// jobs of those steps will read them once they are created. The parameters a step receives its
+/// files in are left out: the chain writes them with files of the job before.
 pub fn jobs_read_by_steps(steps: &[Step]) -> Vec<&str> {
     steps
         .iter()
         .flat_map(|step| {
+            let fed = |name: &String| {
+                *name == step.param || step.files.iter().any(|file| file.param == *name)
+            };
             let own: Vec<&str> = match step.params.as_object() {
                 Some(fields) => fields
                     .iter()
-                    .filter(|(name, _)| **name != step.param)
+                    .filter(|(name, _)| !fed(name))
                     .flat_map(|(_, value)| jobs_read(value))
                     .collect(),
                 None => jobs_read(&step.params),
@@ -198,6 +201,7 @@ mod tests {
                                         "model": "jobs/old/model.glb" }),
             param: "model".into(),
             role: "model".into(),
+            files: Vec::new(),
             then: Vec::new(),
         };
         let shape = Step {
@@ -205,6 +209,7 @@ mod tests {
             params: serde_json::json!({ "steps": 8 }),
             param: "image".into(),
             role: "image".into(),
+            files: Vec::new(),
             then: vec![review],
         };
         assert_eq!(jobs_read_by_steps(&[shape]), ["picture"]);

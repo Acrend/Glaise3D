@@ -32,14 +32,18 @@ const roleLabels = {
 /**
  * Whether the Models window may ask for the user's agreement before downloading `model` (it does
  * so when the licence forbids commercial use): when it is one choice among several for its role,
- * or when it is a repaint model (UltraTex, MV-Adapter), which no job can ask to fetch, so the
- * window is the only place to agree.
+ * or when it is a repaint model (UltraTex, MV-Adapter) or a rasteriser (nvdiffrast, ADR 0057),
+ * which no job can ask to fetch, so the window is the only place to agree.
  */
 export function consentBeforeDownload(
   model: ModelDescriptor,
   choices: ReadonlySet<string> | undefined
 ): boolean {
-  return model.role === 'repaint' || (!!choices?.has(model.id) && choices.size > 1);
+  return (
+    model.role === 'repaint' ||
+    model.role === 'rasteriser' ||
+    (!!choices?.has(model.id) && choices.size > 1)
+  );
 }
 
 export function roleTitle(role: string) {

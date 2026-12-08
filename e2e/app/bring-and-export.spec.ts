@@ -259,8 +259,14 @@ test('Export again reports the changed cleaning settings on the new version', as
   await expect(card.getByText('Open edges', { exact: true })).toBeVisible();
 });
 
-test('an export with nvdiffrast forbids commercial use of the new version', async ({ page }, testInfo) => {
+test('an export with nvdiffrast, downloaded with its licence accepted, forbids commercial use', async ({
+  page,
+  request,
+}, testInfo) => {
   const stage = page.getByRole('region', { name: 'Result' });
+  // nvdiffrast is downloaded from the Models window only (ADR 0057). Other projects share the
+  // demo cache: begin with it missing on each run.
+  expect((await request.delete('/api/v1/models/nvdiffrast/files')).ok()).toBe(true);
   await page.goto('/');
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(
@@ -272,12 +278,33 @@ test('an export with nvdiffrast forbids commercial use of the new version', asyn
 
   const edit = await showEdit(page);
   const form = edit.getByRole('form', { name: 'Export again' });
-  const rasteriser = form.getByLabel('Rasteriser', { exact: true });
-  await expect(rasteriser).toHaveValue('glaise');
-  await rasteriser.selectOption('nvdiffrast');
-  await expect(form.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
-  await rasteriser.scrollIntoViewIfNeeded();
+  // The rasteriser is the bake engine, offered as cards that show each one's licence.
+  const bake = form.getByRole('group', { name: 'Bake' });
+  await expect(bake.getByRole('radio', { name: 'Glaise3D rasteriser' })).toBeChecked();
+  await expect(bake.getByText('Commercial use: forbidden', { exact: true })).toBeVisible();
+  await bake.getByRole('radio', { name: 'nvdiffrast' }).check();
+  await bake.scrollIntoViewIfNeeded();
   await screenshot(page, testInfo, '42-rasteriser-1-choice');
+
+  // Not on the machine yet: the form sends the person to the Models window, which shows the
+  // licence and asks for the user's agreement before downloading.
+  await form.getByRole('button', { name: 'Download in Models' }).click();
+  const models = page.getByRole('dialog', { name: 'Models' });
+  const nvdiffrast = models.getByRole('article', { name: 'nvdiffrast' });
+  await expect(nvdiffrast.getByText('Commercial use: forbidden')).toBeVisible();
+  await expect(
+    nvdiffrast.getByRole('link', { name: 'NVIDIA Source Code License (non-commercial)' }),
+  ).toBeVisible();
+  await expect(nvdiffrast.getByRole('status')).toHaveText('Missing');
+  await nvdiffrast.getByRole('button', { name: 'Download', exact: true }).click();
+  const consent = nvdiffrast.getByRole('group', { name: 'Non-commercial licence' });
+  await expect(consent).toBeVisible();
+  await screenshot(page, testInfo, '42-rasteriser-2-consent');
+  await consent.getByRole('button', { name: 'Agree and download' }).click();
+  await expect(nvdiffrast.getByRole('status')).toHaveText('Complete', { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(models).toBeHidden();
+  await expect(form.getByRole('button', { name: 'Download in Models' })).toBeHidden();
 
   await form.getByRole('button', { name: 'Export again' }).click();
   await showSceneOnPhone(page);
@@ -288,5 +315,5 @@ test('an export with nvdiffrast forbids commercial use of the new version', asyn
   await expect(card.getByText('Because of nvdiffrast', { exact: true })).toBeVisible();
   await expect(card.getByText('Rasteriser', { exact: true })).toBeVisible();
   await expect(card.getByText('nvdiffrast', { exact: true })).toBeVisible();
-  await screenshot(page, testInfo, '42-rasteriser-2-result');
+  await screenshot(page, testInfo, '42-rasteriser-3-result');
 });

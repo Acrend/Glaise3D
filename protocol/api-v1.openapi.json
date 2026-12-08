@@ -2277,13 +2277,20 @@
           "role"
         ],
         "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepFile"
+            },
+            "description": "Other files of the finished job, each into a parameter of its own, for a task that takes\nmore than one: a repaint is given the model of a generation and its cut-out picture."
+          },
           "param": {
             "type": "string",
             "description": "Name of the parameter that receives the file, for example `image`."
           },
           "params": {
             "type": "object",
-            "description": "Its parameters, without the file it is given."
+            "description": "Its parameters, without the files it is given."
           },
           "role": {
             "type": "string",
@@ -2299,6 +2306,24 @@
               "$ref": "#/components/schemas/Step"
             },
             "description": "What to create in turn when the job of this step succeeds."
+          }
+        }
+      },
+      "StepFile": {
+        "type": "object",
+        "description": "One more file of the job before that a step is given (see [`Step::files`]).",
+        "required": [
+          "param",
+          "role"
+        ],
+        "properties": {
+          "param": {
+            "type": "string",
+            "description": "Name of the parameter that receives the file, for example `source_picture`."
+          },
+          "role": {
+            "type": "string",
+            "description": "Role of the artefact of the finished job to give, for example `cut_out`."
           }
         }
       },

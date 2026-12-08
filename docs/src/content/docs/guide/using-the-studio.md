@@ -105,9 +105,24 @@ alone, full-length and from the front, then from the back and in profile.
 - **Model** and **Background removal**: which model makes the shape (TRELLIS.2 or Pixal3D) and which
   one cuts the subject out of the picture (BiRefNet or RMBG-2.0). A model whose files are missing is
   marked "Not downloaded". Each choice shows its licence.
-- **Rasteriser**, only in a 3D worker built with nvdiffrast ([Installing](installing.md)): what
-  draws the textures, the worker's own or nvdiffrast. nvdiffrast is for research and evaluation
-  only: a model exported with it is marked as not for commercial use.
+- **Bake**: what draws the textures, the views of the model and the projection of the picture:
+  the worker's own rasteriser or nvdiffrast, each shown with its licence. nvdiffrast is for
+  research and evaluation only: it is downloaded from the Models window once you accept its
+  licence ([Installing](installing.md)), and a model made with it is marked as not for commercial
+  use.
+- **Projection**: how the picture reaches the texture, one way at a time. **None** keeps the
+  colours of the 3D model alone. **2D · front**, the default, projects the picture with the bake
+  engine onto what it sees: a sharp front in a few seconds, the back as the 3D model guessed it.
+  **Head · redrawn**, for a character when a model is made from a picture: the head is cut off by
+  a script, drawn alone from the picture's point of view, drawn again sharp by the image model
+  chosen, then laid back onto the model, which does not move; **Head redrawing strength** sets how
+  much is drawn again. The face is much sharper; the back of the head keeps its colours. It adds
+  three jobs before the rig
+  ([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+  **3D · every side** paints the model again from six views once it is made: a repaint (below)
+  that follows the model as a step of its own, set here with its **Painter**, **Metal and
+  roughness too** and **Add the 2D projection on top**. While the painter's files are missing, the
+  form sends you to the **Models** window. The pieces of a character offer None and 2D only.
 - **Number of faces**: one button per level (Rig, Game, All-round, High, Very high, Maximum), or
   **Exact number of faces**, up to 4,000,000. Above the 500,000 of the All-round setting the mesh
   keeps more of the real relief (useful for printing, sculpting or close views), the file grows
@@ -118,13 +133,6 @@ alone, full-length and from the front, then from the back and in profile.
 - **Normal map**: keeps the fine relief on a lighter mesh.
 - **Straighten and place on the ground**: the model is aligned to the axes, with its origin
   between the feet.
-- **Project the picture onto the texture**: sharper colours where the picture shows the model.
-- **Project the picture onto the head only**, for a character, when a model is made from a
-  picture: the head is cut off by a script, drawn alone from the picture's point of view, drawn
-  again sharp by the image model chosen, then laid back onto the model, which does not move. The
-  face is much sharper; the back of the head keeps its colours. It adds three jobs before the rig,
-  and turns **Project the picture onto the texture** off (and the other way round)
-  ([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
 - **Advanced**, closed by default, holds the fine settings. Under **Cleaning**: **Remove hidden
   walls**, on by default, drops the triangles no camera can see (the inner skin of the model,
   what clothes cover), about half of the mesh, which the visible surface gets instead;
@@ -143,19 +151,22 @@ alone, full-length and from the front, then from the back and in profile.
 
 Each new 3D model of a creation is a variant (V1, V2…). **New 3D variant** opens **Edit** at the
 form that makes one, with the focus on its first choice, **Geometry detail**. **Export again**
-builds the file again from the same generation with another export setting. While the 3D worker
+builds the file again from the same generation with another export setting or another
+projection. While the 3D worker
 runs, the same settings give the same file, so two exports differ only by what the changed setting
-changes; after the worker restarts, the file and its triangle count may change. **Repaint the
-model** paints the model again from its picture, on every side: a new version with the same shape
-and new textures. The back and the sides come out as sharp as the front, where the 3D model
-guessed them. Two models do it, chosen in the card. UltraTex, the default, paints the colours and,
+changes; after the worker restarts, the file and its triangle count may change. The 3D projection
+paints the model again from its picture, on every side: a new version with the same shape and new
+textures, listed after the model as **Repainted**. The back and the sides come out as sharp as the
+front, where the 3D model guessed them. Two models do it, chosen as the **Painter**. UltraTex, the
+default, paints the colours and,
 unless **Metal and roughness too** is off, the metalness and roughness; it forbids commercial use,
 so it is downloaded from the **Models** window only, where its licence is accepted first.
 MV-Adapter paints the colours only, and what it makes may be used commercially within the use
-restrictions of SDXL's licence. By default the result is the model's painting alone; **Project the
-picture on top** covers it with the picture where the picture faces the model, as the projection of
-an export does. The new version's **Facts** give
-how well the picture fitted the model and the share of the texture the six painted views cover.
+restrictions of SDXL's licence. By default the result is the model's painting alone; **Add the 2D
+projection on top** covers it with the picture where the picture faces the model. The new
+version's **Facts** give how well the picture fitted the model and the share of the texture the six
+painted views cover. A version with no generation behind it (a repaint, an assembled character)
+has a **Repaint the model** card instead, with the same choices and its own bake engine.
 The viewer turns
 with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
 model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor

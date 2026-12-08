@@ -110,10 +110,25 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Modèle** et **Détourage** : quel modèle fait la forme (TRELLIS.2 ou Pixal3D) et lequel détoure
   le sujet de l'image (BiRefNet ou RMBG-2.0). Un modèle dont les fichiers manquent est marqué
   « À télécharger ». Chaque choix montre sa licence.
-- **Rasteriseur**, seulement dans un worker 3D construit avec nvdiffrast
-  ([Installation](installing.md)) : ce qui dessine les textures, le rasteriseur du worker ou
-  nvdiffrast. nvdiffrast est réservé à la recherche et à l'évaluation : un modèle exporté avec lui
-  est marqué interdit à l'usage commercial.
+- **Cuisson** : ce qui dessine les textures, les vues du modèle et la projection de l'image : le
+  rasteriseur du worker ou nvdiffrast, chacun avec sa licence. nvdiffrast est réservé à la
+  recherche et à l'évaluation : il se télécharge depuis la fenêtre Modèles une fois sa licence
+  acceptée ([Installation](installing.md)), et un modèle fait avec lui est marqué interdit à
+  l'usage commercial.
+- **Projection** : comment l'image arrive sur la texture, une façon à la fois. **Aucune** garde
+  les seules couleurs du modèle 3D. **2D · devant**, par défaut, plaque l'image avec le moteur de
+  cuisson sur ce qu'elle voit : une face nette en quelques secondes, le dos tel que le modèle 3D
+  l'a deviné. **Tête · redessinée**, pour un personnage, quand un modèle est fait d'après une
+  image : un script découpe la tête, la dessine seule du point de vue de l'image, le modèle
+  d'image choisi la redessine nette, puis elle est replaquée sur le modèle, qui ne bouge pas ;
+  **Force du redessin de la tête** règle ce qui est redessiné. Le visage est bien plus net ;
+  l'arrière de la tête garde ses couleurs. Trois tâches de plus avant le rig
+  ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+  **3D · tous les côtés** repeint le modèle à partir de six vues une fois qu'il est fait : une
+  repeinture (plus bas) qui suit le modèle comme une étape à part, réglée ici avec son
+  **Peintre**, **Métal et rugosité aussi** et **Ajouter la projection 2D par-dessus**. Tant que les
+  fichiers du peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les pièces d'un
+  personnage ne proposent qu'Aucune et 2D.
 - **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
   **Nombre exact de faces**, jusqu'à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
   maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
@@ -125,13 +140,6 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 - **Normal map** : garde le relief fin sur un maillage allégé.
 - **Redresser et poser au sol** : le modèle est aligné sur les axes, son origine entre les
   pieds.
-- **Projeter l'image sur la texture** : couleurs plus nettes là où l'image montre le modèle.
-- **Projeter l'image sur la tête uniquement**, pour un personnage, quand un modèle est fait
-  d'après une image : un script découpe la tête, la dessine seule du point de vue de l'image, le
-  modèle d'image choisi la redessine nette, puis elle est replaquée sur le modèle, qui ne bouge
-  pas. Le visage est bien plus net ; l'arrière de la tête garde ses couleurs. Trois tâches de plus
-  avant le rig, et **Projeter l'image sur la texture** se désactive (et inversement)
-  ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
 - **Avancé**, replié par défaut, contient les réglages fins. Sous **Nettoyage** : **Retirer les
   parois cachées**, actif par défaut, retire les triangles qu'aucune caméra ne voit (la peau
   intérieure du modèle, ce que les vêtements recouvrent), environ la moitié du maillage, que la
@@ -151,23 +159,24 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvelle variante 3D** ouvre
 **Éditer** sur le formulaire qui en fait une, le focus sur son premier choix, **Finesse de la
 géométrie**. **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un
-autre réglage d'export. Tant que le worker 3D tourne, les mêmes réglages donnent le même fichier :
-deux exports ne diffèrent que par ce que change le réglage modifié ; après un redémarrage du
-worker, le fichier et son nombre de triangles peuvent changer. **Repeindre le modèle** repeint le
-modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme, aux textures
-neuves. Le dos et les côtés sortent aussi nets que la face, là où le modèle 3D les devinait. Deux
-modèles le font, au choix dans la carte. UltraTex, par défaut, peint les couleurs et, sauf si
-**Métal et rugosité aussi** est décoché, le métal et la rugosité ; il interdit l'usage commercial,
-et ne se télécharge que depuis la fenêtre **Modèles**, où sa licence s'accepte d'abord. MV-Adapter
-ne peint que les couleurs, et ce qu'il produit peut servir à un usage commercial dans les limites
-d'usage de la licence de SDXL. Par défaut, le résultat est la peinture du modèle seule ;
-**Projeter aussi l'image par-dessus** la recouvre de l'image là où celle-ci fait face au modèle,
-comme la projection d'un export. Les **Faits** de la nouvelle version donnent
-l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes.
-La visionneuse tourne à la souris
-(glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour déplacer) et
-montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ; elle peut aussi
-montrer la grille au sol et le squelette.
+autre réglage d'export ou une autre projection. Tant que le worker 3D tourne, les mêmes réglages
+donnent le même fichier : deux exports ne diffèrent que par ce que change le réglage modifié ; après
+un redémarrage du worker, le fichier et son nombre de triangles peuvent changer. La projection 3D
+repeint le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme,
+aux textures neuves, rangée après le modèle sous le nom **Repeint**. Le dos et les côtés sortent
+aussi nets que la face, là où le modèle 3D les devinait. Deux modèles le font, au choix comme
+**Peintre**. UltraTex, par défaut, peint les couleurs et, sauf si **Métal et rugosité aussi** est
+décoché, le métal et la rugosité ; il interdit l'usage commercial, et ne se télécharge que depuis la
+fenêtre **Modèles**, où sa licence s'accepte d'abord. MV-Adapter ne peint que les couleurs, et ce
+qu'il produit peut servir à un usage commercial dans les limites d'usage de la licence de SDXL. Par
+défaut, le résultat est la peinture du modèle seule ; **Ajouter la projection 2D par-dessus** la
+recouvre de l'image là où celle-ci fait face au modèle. Les **Faits** de la nouvelle version donnent
+l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes. Une
+version sans génération derrière elle (une repeinture, un personnage assemblé) a plutôt une carte
+**Repeindre le modèle**, avec les mêmes choix et son propre moteur de cuisson. La visionneuse tourne
+à la souris (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour
+déplacer) et montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ; elle
+peut aussi montrer la grille au sol et le squelette.
 
 La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence, le coût mesuré
 (durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé. Cette dernière
