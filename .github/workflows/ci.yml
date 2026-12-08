@@ -87,7 +87,8 @@ jobs:
   python:
     name: python
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The tests of the shape worker alone take ten to twelve minutes on a hosted runner.
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
