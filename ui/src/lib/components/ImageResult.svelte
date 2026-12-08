@@ -22,14 +22,14 @@
   let {
     job,
     generate,
+    makeModel,
     reviewing,
-    budgetBlocked,
     children
   }: {
     job: Job;
     generate: () => void;
+    makeModel: (picture: Job) => void;
     reviewing: boolean;
-    budgetBlocked: boolean;
     children: Snippet;
   } = $props();
 
@@ -75,14 +75,15 @@
     </div>
     {#if reviewing}{@render children()}{/if}
     <div class="view-actions">
+      <!-- Opens the generation panel on this picture: its 3D model, then its rig and clips. -->
       <button
         class="btn primary"
-        type="submit"
-        form="make-3d"
-        disabled={!system.offers(SHAPE_TASK) || budgetBlocked}
-        aria-describedby="make-blocker"
+        type="button"
+        aria-haspopup="dialog"
+        disabled={!system.offers(SHAPE_TASK)}
+        onclick={() => makeModel(job)}
       >
-        {t(budgetBlocked ? 'modelDoesNotFit' : 'makeModel')}<Icon name="arrow" />
+        {t('makeModel')}<Icon name="arrow" />
       </button>
       {#key job.id}<ReviewAction {job} />{/key}
       {#if job.task === IMAGE_TASK}

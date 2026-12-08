@@ -10,6 +10,7 @@ import {
   openGenerate,
   showHistory,
   switchLanguage,
+  makeModelFromStage,
 } from './helpers';
 
 test('a prompt becomes an image, then a 3D model', async ({ page, request }, testInfo) => {
@@ -44,7 +45,7 @@ test('a prompt becomes an image, then a 3D model', async ({ page, request }, tes
   await screenshot(page, testInfo, '03-image-done');
 
   // Image to 3D.
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
   // TRELLIS.2 reads the picture through DINOv3, whose licence sets conditions.
   await expect(card.getByText('Commercial use: conditions apply')).toHaveCount(2);

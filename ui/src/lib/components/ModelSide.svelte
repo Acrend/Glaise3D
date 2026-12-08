@@ -1,11 +1,14 @@
 <script lang="ts">
   import { fileUrl } from '../api/client';
   import type { Job } from '../api/types';
-  import { imageOf, viewsOf } from '../jobs/inspect';
+  import { imageOf, modelOf, viewsOf } from '../jobs/inspect';
+  import { RIG_TASK } from '../jobs/params';
   import { jobSummary, variantLabel } from '../labels';
   import type { stageLine } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { system } from '../state/system.svelte';
+  import Icon from './Icon.svelte';
   import CreationLine from './CreationLine.svelte';
   import PictureLineage from './PictureLineage.svelte';
   import FactsCard from './FactsCard.svelte';
@@ -17,6 +20,7 @@
     model,
     line,
     edit,
+    rig,
     comparison,
     toggleComparison,
     compareWith
@@ -24,16 +28,30 @@
     model: Job;
     line: ReturnType<typeof stageLine>;
     edit: () => void;
+    rig: () => void;
     comparison?: Job;
     toggleComparison: () => void;
     compareWith: (id: string) => void;
   } = $props();
   const views = $derived(viewsOf(model));
   const cover = $derived(line.picture && imageOf(line.picture));
+  // A model with no rig yet (so no clip either) is one click from the rig and its clips. A rig
+  // that is waiting, running or done hides the button; one that failed or stopped does not.
+  const LIVE_STATES = ['queued', 'running', 'succeeded'];
+  const unrigged = $derived(
+    !line.rigs.some((rig) => LIVE_STATES.includes(rig.state)) &&
+      !!modelOf(model) &&
+      system.offers(RIG_TASK)
+  );
 </script>
 
 <aside class="stage-side model-side">
   <div class="side-title"><b>{jobSummary(model, jobs.list)}</b></div>
+  {#if unrigged}
+    <button class="btn primary make-rig" type="button" aria-haspopup="dialog" onclick={rig}>
+      {t('makeRig')}<Icon name="arrow" />
+    </button>
+  {/if}
   {#if line.variants.length}
     <section class="rig-card" id="variants">
       <div class="rig-head">
@@ -139,6 +157,10 @@
 </aside>
 
 <style>
+  .make-rig {
+    width: 100%;
+    justify-content: center;
+  }
   .comparison-target {
     border-color: var(--accent);
   }

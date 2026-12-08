@@ -23,11 +23,7 @@
   import ModelSettings from './ModelSettings.svelte';
   import RigChainFields from './RigChainFields.svelte';
 
-  let {
-    job,
-    inModel = false,
-    budgetBlocked = $bindable(false)
-  }: { job: Job; inModel?: boolean; budgetBlocked?: boolean } = $props();
+  let { job, inModel = false }: { job: Job; inModel?: boolean } = $props();
   let resolution = $state<Resolution>(1024);
   let preset = $state<Preset>('all_round');
   let options = $state({ ...DEFAULT_MODEL_OPTIONS });
@@ -55,10 +51,6 @@
     afterModel(modelOptions, onHead ? headSteps(afterRig, options.headStrength) : afterRig)
   );
   const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
-
-  $effect(() => {
-    budgetBlocked = overBudget;
-  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();

@@ -1,7 +1,9 @@
 <script lang="ts">
+  import ChoiceStepper from './ChoiceStepper.svelte';
+  import ClipChainFields from './ClipChainFields.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   import { afterModel, clipSteps, headSteps, rigStep, shapeStep } from '../jobs/chain';
-  import { imageOf } from '../jobs/inspect';
+  import { imageOf, modelOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
@@ -10,10 +12,14 @@
     HEAD_TASKS,
     IMAGE_TASK,
     PICTURE_ACCEPT,
+    RIG_TASK,
+    RIG_TRIES,
     SHAPE_TASK,
     imageBatch,
-    parseSeed
+    parseSeed,
+    rigParams
   } from '../jobs/params';
+  import type { GenerateFocus } from '../stage/generate-focus';
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
@@ -36,16 +42,21 @@
   let source = $state<'text' | 'image'>('text');
   let prompt: HTMLTextAreaElement | undefined = $state();
   let returnTo: HTMLElement | null = null;
+  // A creation to continue (its picture or its model), or none for a new creation.
+  let focus = $state<GenerateFocus | null>(null);
+  const picture = $derived(focus?.kind === 'model' ? imageOf(focus.picture) : undefined);
+  const rigSource = $derived(focus?.kind === 'rig' ? modelOf(focus.model) : undefined);
 
-  export async function open() {
+  export async function open(next: GenerateFocus | null = null) {
     if (dialogOpen || dialog.open) return;
     returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogOpen = true;
     source = 'text';
+    focus = next;
     jobs.clearFailure();
     await tick();
     if (!dialog.open) dialog.showModal();
-    prompt?.focus();
+    if (!focus) prompt?.focus();
   }
 
   function restoreFocus() {
@@ -72,6 +83,8 @@
   let dragging = $state(false);
 
   let settings = $state(readChainSettings());
+  // The 3D model of a picture is always made when the panel opens on that picture.
+  const withModel = $derived(focus?.kind === 'model' || (!focus && settings.model));
   const afterRig = $derived(
     settings.rig
       ? rigStep(
@@ -81,7 +94,7 @@
       : []
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
-  const validOptions = $derived(!settings.model || validModelOptions(settings.options, fields));
+  const validOptions = $derived(!withModel || validModelOptions(settings.options, fields));
   const modelOptions = $derived(repaintable(settings.options));
   // One projection at a time: the head's jobs or a 3D repaint follow the model, then the rig.
   const onHead = $derived(
@@ -91,7 +104,7 @@
     onHead ? headSteps(afterRig, settings.options.headStrength) : afterRig
   );
   const afterImage = $derived(
-    settings.model
+    withModel
       ? shapeStep(
           settings.resolution,
           settings.preset,
@@ -100,7 +113,13 @@
         )
       : []
   );
-  const summary = $derived(chainSummary(afterImage));
+  // On a model, the rig is the first job: the clips follow it.
+  const afterNewRig = $derived(
+    clipSteps(settings.clipTries, settings.clips, settings.custom ? settings.customClips : [])
+  );
+  const summary = $derived(
+    chainSummary(focus?.kind === 'rig' ? rigStep(settings.rigTries, afterNewRig) : afterImage)
+  );
   const busy = $derived(sending || importing !== null);
 
   let framingLoaded = $state(false);
@@ -125,12 +144,57 @@
       ? t('noWorkerForTask')
       : chainOverBudget
         ? t('chainDoesNotFit')
-        : settings.model && painterMissing(modelOptions)
+        : withModel && painterMissing(modelOptions)
           ? t('projection3dMissing')
           : imageDraft.prompt.trim() === ''
             ? t('promptRequired')
             : null
   );
+
+  const rigOverBudget = $derived(system.overBudget(RIG_TASK, afterNewRig));
+  // The same reasons, for a panel that continues a creation.
+  const focusBlocker = $derived(
+    focus?.kind === 'rig'
+      ? !system.offers(RIG_TASK) || !rigSource
+        ? t('noWorkerForTask')
+        : null
+      : !system.offers(SHAPE_TASK) || !picture
+        ? t('noWorkerForModel')
+        : chainOverBudget
+          ? t('chainDoesNotFit')
+          : painterMissing(modelOptions)
+            ? t('projection3dMissing')
+            : null
+  );
+  const focusOverBudget = $derived(focus?.kind === 'rig' ? rigOverBudget : chainOverBudget);
+
+  async function submitFocus(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || focusBlocker || focusOverBudget || !validOptions) return;
+    sending = true;
+    try {
+      let created = false;
+      if (focus?.kind === 'rig' && rigSource) {
+        created = await jobs.create(
+          RIG_TASK,
+          rigParams(rigSource.path, settings.rigTries),
+          t('errorCreate'),
+          afterNewRig
+        );
+      } else if (focus?.kind === 'model' && picture && afterImage[0]) {
+        const [shape] = afterImage;
+        created = await jobs.create(
+          SHAPE_TASK,
+          { ...shape.params, image: picture.path },
+          t('errorCreate'),
+          shape.then
+        );
+      }
+      if (created) finish();
+    } finally {
+      sending = false;
+    }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -157,7 +221,7 @@
 
   async function importPicture(file: File) {
     if (busy || chainOverBudget || !validOptions) return;
-    if (settings.model && painterMissing(modelOptions)) return;
+    if (withModel && painterMissing(modelOptions)) return;
     importing = file.name;
     const [shape] = afterImage;
     try {
@@ -212,191 +276,242 @@
 <dialog
   bind:this={dialog}
   class="gen-modal"
-  aria-label={t('generateTitle')}
+  class:focused={focus}
+  aria-label={focus ? t(focus.kind === 'rig' ? 'makeRig' : 'makeModel') : t('generateTitle')}
   onclick={backdrop}
   onclose={restoreFocus}
 >
   <div class="gen-head">
     <div>
-      <h2>{t('generate')}</h2>
-      <small>{t('generateSubtitle')}</small>
+      {#if focus}
+        <h2>{t(focus.kind === 'rig' ? 'makeRig' : 'makeModel')}</h2>
+        <small>{t(focus.kind === 'rig' ? 'makeRigSubtitle' : 'makeModelSubtitle')}</small>
+      {:else}
+        <h2>{t('generate')}</h2>
+        <small>{t('generateSubtitle')}</small>
+      {/if}
     </div>
     <button class="icon-btn" type="button" aria-label={t('close')} onclick={() => dialog.close()}>
       <Icon name="close" />
     </button>
   </div>
 
-  <div class="gen-body" class:no-3d={!settings.model}>
-    <div class="seg" id="source-seg" role="group" aria-label={t('sourceLabel')}>
-      <button
-        type="button"
-        class:on={source === 'text'}
-        aria-pressed={source === 'text'}
-        disabled={busy}
-        onclick={() => (source = 'text')}
-      >
-        {t('fromText')}
-      </button>
-      <button
-        type="button"
-        class:on={source === 'image'}
-        aria-pressed={source === 'image'}
-        disabled={busy}
-        onclick={() => (source = 'image')}
-      >
-        <Icon name="image" />{t('fromImage')}
-      </button>
-    </div>
-
-    {#if source === 'text'}
-      <form class="block k-image" id="generate-form" onsubmit={submit}>
-        <div class="block-head">
-          <span class="kind-ico"><Icon name="image" /></span>
-          <h2>{t('taskImageGenerate')}</h2>
-        </div>
-        <div class="field">
-          <label class="label" for="prompt">{t('promptLabel')}</label>
-          <textarea
-            id="prompt"
-            bind:this={prompt}
-            bind:value={imageDraft.prompt}
-            placeholder={t('promptPlaceholder')}
-            rows="4"></textarea>
-        </div>
-        <PromptPresets bind:prompt={imageDraft.prompt} />
-
-        <TaskModelSelect task={IMAGE_TASK} cards disabled={busy} />
-        <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
-
-        <div class="grid2">
-          <div class="field">
-            <label class="label" for="seed">{t('seedLabel')}</label>
-            <input
-              id="seed"
-              type="text"
-              inputmode="numeric"
-              bind:value={imageDraft.seedText}
-              aria-invalid={seed === 'invalid'}
-              aria-describedby="seed-help"
-            />
-            <p id="seed-help" class={seed === 'invalid' ? 'error-text' : 'hint'}>
-              {seed === 'invalid' ? t('seedInvalid') : t('seedHint')}
-            </p>
-          </div>
-          <div class="field">
-            <label class="label" for="count">{t('countLabel')}</label>
-            <div class="image-count">
-              <button
-                type="button"
-                class="count-step"
-                aria-label={t('countFewer')}
-                disabled={count !== 'invalid' && count <= 1}
-                onclick={() => stepCount(-1)}
-              >
-                −
-              </button>
-              <input
-                id="count"
-                type="text"
-                inputmode="numeric"
-                autocomplete="off"
-                bind:value={countText}
-                aria-invalid={count === 'invalid'}
-                aria-describedby="count-help"
-              />
-              <button
-                type="button"
-                class="count-step"
-                aria-label={t('countMore')}
-                disabled={count !== 'invalid' && count >= MAX_BATCH}
-                onclick={() => stepCount(1)}
-              >
-                +
-              </button>
-            </div>
-            <p id="count-help" class={count === 'invalid' ? 'error-text' : 'hint'}>
-              {count === 'invalid' ? t('countInvalid', { max: MAX_BATCH }) : t('countHint')}
-            </p>
-          </div>
-        </div>
-      </form>
-    {:else}
-      <fieldset
-        class="block k-image import"
-        aria-labelledby="import-title"
-        ondragover={dragOver}
-        ondragleave={() => (dragging = false)}
-        ondrop={drop}
-      >
-        <div class="block-head">
-          <span class="kind-ico"><Icon name="image" /></span>
-          <h2 id="import-title">{t('importTitle')}</h2>
-        </div>
-        <input
-          id="picture"
-          aria-label={t('importChoose')}
-          class="visually-hidden"
-          type="file"
-          accept={PICTURE_ACCEPT}
-          disabled={busy || chainOverBudget || !validOptions}
-          aria-describedby="picture-help"
-          onchange={pick}
-        />
-        <label class="drop" class:over={dragging} for="picture">
-          <Icon name="image" />
-          <strong>{t(chainOverBudget ? 'modelDoesNotFit' : 'importChoose')}</strong>
-          <small id="picture-help">{dragging ? t('importDropHint') : t('importHint')}</small>
-        </label>
-        <p class="hint" role="status">
-          {importing === null ? '' : t('importSending', { name: importing })}
-        </p>
-      </fieldset>
+  <div class="gen-body" class:no-3d={!withModel} class:focused={focus}>
+    {#if focus}
+      <form id="focus-form" onsubmit={submitFocus}></form>
     {/if}
-    <fieldset class="block k-3d" disabled={busy} aria-labelledby="chain-title">
-      <div class="block-head">
-        <span class="kind-ico"><Icon name="model" /></span>
-        <h2 id="chain-title">{t('chainTitle')}</h2>
-      </div>
-      <label class="chain-toggle">
-        <input type="checkbox" role="switch" bind:checked={settings.model} />
-        {t('taskShapeGenerate')}
-      </label>
-      {#if settings.model}
-        <ModelSettings
-          bind:resolution={settings.resolution}
-          bind:preset={settings.preset}
-          forRig={settings.rig}
-          prefix="chain-"
-        />
-        <ModelOptionsFields
-          task={SHAPE_TASK}
-          forRig={settings.rig}
-          head
-          preset={settings.rig ? 'game' : settings.preset}
-          resolution={settings.resolution}
-          bind:options={settings.options}
-          onPreset={(next) => (settings.preset = next)}
-          onResolution={(next) => (settings.resolution = next)}
-        />
-        <RigChainFields
-          bind:rig={settings.rig}
-          bind:rigTries={settings.rigTries}
-          bind:clips={settings.clips}
-          bind:clipTries={settings.clipTries}
+    {#if focus?.kind === 'rig'}
+      <fieldset class="block k-rig" disabled={busy} aria-labelledby="rig-chain-title">
+        <div class="block-head">
+          <span class="kind-ico"><Icon name="rig" /></span>
+          <h2 id="rig-chain-title">{t('taskRigGenerate')}</h2>
+        </div>
+        <p class="hint">{t('rigExplain')}</p>
+        <TaskModelSelect task={RIG_TASK} disabled={busy} />
+        <div class="field">
+          <label class="label" for="focus-rig-tries">{t('rigTriesLabel')}</label>
+          <ChoiceStepper id="focus-rig-tries" options={RIG_TRIES} bind:value={settings.rigTries} />
+        </div>
+        <ClipChainFields
+          bind:enabled={settings.clips}
+          bind:tries={settings.clipTries}
           bind:custom={settings.custom}
           bind:customClips={settings.customClips}
+          immediate
         />
+      </fieldset>
+    {/if}
+    {#if !focus}
+      <div class="seg" id="source-seg" role="group" aria-label={t('sourceLabel')}>
+        <button
+          type="button"
+          class:on={source === 'text'}
+          aria-pressed={source === 'text'}
+          disabled={busy}
+          onclick={() => (source = 'text')}
+        >
+          {t('fromText')}
+        </button>
+        <button
+          type="button"
+          class:on={source === 'image'}
+          aria-pressed={source === 'image'}
+          disabled={busy}
+          onclick={() => (source = 'image')}
+        >
+          <Icon name="image" />{t('fromImage')}
+        </button>
+      </div>
+
+      {#if source === 'text'}
+        <form class="block k-image" id="generate-form" onsubmit={submit}>
+          <div class="block-head">
+            <span class="kind-ico"><Icon name="image" /></span>
+            <h2>{t('taskImageGenerate')}</h2>
+          </div>
+          <div class="field">
+            <label class="label" for="prompt">{t('promptLabel')}</label>
+            <textarea
+              id="prompt"
+              bind:this={prompt}
+              bind:value={imageDraft.prompt}
+              placeholder={t('promptPlaceholder')}
+              rows="4"></textarea>
+          </div>
+          <PromptPresets bind:prompt={imageDraft.prompt} />
+
+          <TaskModelSelect task={IMAGE_TASK} cards disabled={busy} />
+          <FramingFields bind:settings={imageDraft.framing} prompt={imageDraft.prompt} />
+
+          <div class="grid2">
+            <div class="field">
+              <label class="label" for="seed">{t('seedLabel')}</label>
+              <input
+                id="seed"
+                type="text"
+                inputmode="numeric"
+                bind:value={imageDraft.seedText}
+                aria-invalid={seed === 'invalid'}
+                aria-describedby="seed-help"
+              />
+              <p id="seed-help" class={seed === 'invalid' ? 'error-text' : 'hint'}>
+                {seed === 'invalid' ? t('seedInvalid') : t('seedHint')}
+              </p>
+            </div>
+            <div class="field">
+              <label class="label" for="count">{t('countLabel')}</label>
+              <div class="image-count">
+                <button
+                  type="button"
+                  class="count-step"
+                  aria-label={t('countFewer')}
+                  disabled={count !== 'invalid' && count <= 1}
+                  onclick={() => stepCount(-1)}
+                >
+                  −
+                </button>
+                <input
+                  id="count"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  bind:value={countText}
+                  aria-invalid={count === 'invalid'}
+                  aria-describedby="count-help"
+                />
+                <button
+                  type="button"
+                  class="count-step"
+                  aria-label={t('countMore')}
+                  disabled={count !== 'invalid' && count >= MAX_BATCH}
+                  onclick={() => stepCount(1)}
+                >
+                  +
+                </button>
+              </div>
+              <p id="count-help" class={count === 'invalid' ? 'error-text' : 'hint'}>
+                {count === 'invalid' ? t('countInvalid', { max: MAX_BATCH }) : t('countHint')}
+              </p>
+            </div>
+          </div>
+        </form>
+      {:else}
+        <fieldset
+          class="block k-image import"
+          aria-labelledby="import-title"
+          ondragover={dragOver}
+          ondragleave={() => (dragging = false)}
+          ondrop={drop}
+        >
+          <div class="block-head">
+            <span class="kind-ico"><Icon name="image" /></span>
+            <h2 id="import-title">{t('importTitle')}</h2>
+          </div>
+          <input
+            id="picture"
+            aria-label={t('importChoose')}
+            class="visually-hidden"
+            type="file"
+            accept={PICTURE_ACCEPT}
+            disabled={busy || chainOverBudget || !validOptions}
+            aria-describedby="picture-help"
+            onchange={pick}
+          />
+          <label class="drop" class:over={dragging} for="picture">
+            <Icon name="image" />
+            <strong>{t(chainOverBudget ? 'modelDoesNotFit' : 'importChoose')}</strong>
+            <small id="picture-help">{dragging ? t('importDropHint') : t('importHint')}</small>
+          </label>
+          <p class="hint" role="status">
+            {importing === null ? '' : t('importSending', { name: importing })}
+          </p>
+        </fieldset>
       {/if}
-    </fieldset>
+    {/if}
+    {#if focus?.kind !== 'rig'}
+      <fieldset class="block k-3d" disabled={busy} aria-labelledby="chain-title">
+        <div class="block-head">
+          <span class="kind-ico"><Icon name="model" /></span>
+          <h2 id="chain-title">{t(focus ? 'taskShapeGenerate' : 'chainTitle')}</h2>
+        </div>
+        {#if !focus}
+          <label class="chain-toggle">
+            <input type="checkbox" role="switch" bind:checked={settings.model} />
+            {t('taskShapeGenerate')}
+          </label>
+        {/if}
+        {#if withModel}
+          <ModelSettings
+            bind:resolution={settings.resolution}
+            bind:preset={settings.preset}
+            forRig={settings.rig}
+            prefix="chain-"
+          />
+          <ModelOptionsFields
+            task={SHAPE_TASK}
+            forRig={settings.rig}
+            head
+            preset={settings.rig ? 'game' : settings.preset}
+            resolution={settings.resolution}
+            bind:options={settings.options}
+            onPreset={(next) => (settings.preset = next)}
+            onResolution={(next) => (settings.resolution = next)}
+          />
+          <RigChainFields
+            bind:rig={settings.rig}
+            bind:rigTries={settings.rigTries}
+            bind:clips={settings.clips}
+            bind:clipTries={settings.clipTries}
+            bind:custom={settings.custom}
+            bind:customClips={settings.customClips}
+          />
+        {/if}
+      </fieldset>
+    {/if}
     {#if jobs.failure && dialogOpen}
       <p class="error-text" role="alert">{jobs.failure}</p>
     {/if}
   </div>
 
-  {#if source === 'text' || summary}
+  {#if focus || source === 'text' || summary}
     <div class="panel-foot">
       {#if summary}<p class="hint chain-summary" aria-live="polite">{summary}</p>{/if}
-      {#if source === 'text'}
+      {#if focus}
+        <div class="foot-row">
+          <p id="focus-blocker" class="hint">{focusBlocker ?? ''}</p>
+          <button
+            form="focus-form"
+            class="btn primary"
+            type="submit"
+            disabled={focusOverBudget || !!focusBlocker || !validOptions || busy}
+            aria-describedby="focus-blocker"
+          >
+            {t(
+              focusOverBudget ? 'modelDoesNotFit' : focus.kind === 'rig' ? 'makeRig' : 'makeModel'
+            )}<Icon name="arrow" />
+          </button>
+        </div>
+      {:else if source === 'text'}
         <div class="foot-row">
           <p id="create-blocker" class="hint">{blocker ?? ''}</p>
           <button

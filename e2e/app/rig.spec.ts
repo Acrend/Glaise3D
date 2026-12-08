@@ -15,6 +15,7 @@ import {
   openGenerate,
   showEdit,
   showSceneOnPhone,
+  makeModelFromStage,
 } from "./helpers";
 
 async function distinctColours(page: Page, png: Buffer): Promise<number> {
@@ -60,7 +61,7 @@ test("a 3D model is rigged, then animated from a sentence", async ({
   await expect(
     stage.getByRole("button", { name: "Make 3D model" }),
   ).toBeVisible({ timeout: 15_000 });
-  await stage.getByRole("button", { name: "Make 3D model" }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText("3D model ready")).toBeVisible({
     timeout: 15_000,
   });

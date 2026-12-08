@@ -99,7 +99,10 @@ personnage est redessiné seul, en pied et de face, puis de dos et de profil.
 
 ## Le modèle 3D
 
-**Créer le modèle 3D** transforme une image en modèle texturé. Les options :
+**Créer le modèle 3D** transforme une image en modèle texturé. Sous une image de la scène, il
+ouvre le panneau **Générer** sur cette image, avec seulement les réglages du modèle 3D et le rig
+et les animations qui peuvent le suivre ; le panneau d'édition propose le même formulaire. Les
+options :
 
 - **Maillage et textures livrés** : trois gros boutons qui règlent d'un coup tout ce qui suit.
   *Polyvalent* donne 500k faces et des textures 4K ; *Jeu / rendu temps réel* donne 60k faces et des
@@ -203,7 +206,9 @@ l'image**, et liste des défauts, comme pour une image. Il conseille ; il n'éca
 Un rig donne au modèle un squelette et les poids de peau qui l'y attachent, pour qu'il puisse
 être mis en pose et animé. Un modèle se rigue depuis l'onglet **Rig et animation**, qui s'ouvre
 sur le modèle dès qu'il existe : **Rigger ce modèle**, dans le panneau d'édition de cet onglet, en
-demande un. Un rig donne de meilleurs
+demande un. Un modèle sans rig montre aussi **Créer le rig et les animations** dans son onglet
+modèle 3D : il ouvre le panneau **Générer** avec seulement les réglages du rig et les animations
+habituelles qui peuvent le suivre. Un rig donne de meilleurs
 résultats sur un modèle léger et fermé : quand le modèle est plus lourd ou a des ouvertures, par
 lesquelles les poids de peau débordent, l'interface vous demande d'exporter d'abord le modèle à
 nouveau avec le préréglage **Rig**, qui le limite à 50 000 faces et rebouche ses ouvertures. Un

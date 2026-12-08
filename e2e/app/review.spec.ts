@@ -8,6 +8,7 @@ import {
   openGenerate,
   showEdit,
   switchLanguage,
+  makeModelFromStage,
 } from './helpers';
 
 /** Queues a picture through the API and waits for it: faster than the screens for a set-up. */
@@ -133,7 +134,7 @@ test('a 3D model shows its six sides and is reviewed on them', async ({ page }, 
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(prompt);
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   // The model comes with the board of its views, and the offer to have it reviewed.

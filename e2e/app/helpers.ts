@@ -119,6 +119,18 @@ export function openGenerate(page: Page) {
   return page.getByRole('banner').getByRole('button', { name: 'Generate', exact: true }).click();
 }
 
+/**
+ * Makes the 3D model of the picture on the stage: its button opens the generation panel on the
+ * picture, whose own button starts the model with the settings the panel keeps.
+ */
+export async function makeModelFromStage(page: Page, stage: Locator) {
+  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  const panel = page.getByRole('dialog', { name: 'Make 3D model' });
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Make 3D model' }).click();
+  await expect(panel).toBeHidden();
+}
+
 export async function showEdit(page: Page) {
   const panel = page.getByRole('complementary', { name: 'Edit', exact: true });
   const phone = page.getByRole('navigation', { name: 'Studio panels' });

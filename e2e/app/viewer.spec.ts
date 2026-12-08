@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { openGenerate, screenshotCanvas, watchForPolicyViolations } from './helpers';
+import { openGenerate, screenshotCanvas, watchForPolicyViolations, makeModelFromStage } from './helpers';
 
 const shotsDir = fileURLToPath(new URL('../../data/shots/app/', import.meta.url));
 
@@ -50,7 +50,7 @@ test('a generated model is shown in the 3D viewer, in each display mode', async 
   await page.getByLabel('Prompt').fill(`A viewer test teapot, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
   await expect(stage.getByRole('button', { name: 'Make 3D model' })).toBeVisible();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   const viewer = stage.getByRole('region', { name: 'Model viewer' });

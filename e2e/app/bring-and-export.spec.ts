@@ -10,6 +10,7 @@ import {
   showHistory,
   showSceneOnPhone,
   switchLanguage,
+  makeModelFromStage,
 } from './helpers';
 
 test('a picture brought by the user becomes a 3D model', async ({ page }, testInfo) => {
@@ -55,7 +56,7 @@ test('a picture brought by the user becomes a 3D model', async ({ page }, testIn
   await showSceneOnPhone(page);
   await screenshot(page, testInfo, '08-import-3-done');
 
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
   await showHistory(page);
   await expect(
@@ -93,7 +94,7 @@ test('a finished 3D model can be exported again with another preset', async ({ p
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(`An export test teapot, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   const edit = await showEdit(page);
@@ -172,7 +173,7 @@ test('Export again submits advanced texture and smoothing settings', async ({ pa
     `An advanced export teapot, ${testInfo.project.name} ${Date.now()}`,
   );
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   const edit = await showEdit(page);
@@ -228,7 +229,7 @@ test('Export again reports the changed cleaning settings on the new version', as
     `A cleaning export teapot, ${testInfo.project.name} ${Date.now()}`,
   );
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   const edit = await showEdit(page);
@@ -273,7 +274,7 @@ test('an export with nvdiffrast, downloaded with its licence accepted, forbids c
     `A rasteriser export teapot, ${testInfo.project.name} ${Date.now()}`,
   );
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   const edit = await showEdit(page);

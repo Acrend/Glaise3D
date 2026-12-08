@@ -48,6 +48,10 @@
 .gen-modal .panel-foot {
   flex: none;
 }
+/* Opened on a picture or a model, the panel holds one column of settings: it is narrower. */
+.gen-modal.focused {
+  width: min(600px, calc(100vw - 48px));
+}
 .gen-modal .foot-row {
   max-width: 520px;
   margin-inline-start: auto;
@@ -139,5 +143,12 @@
   }
   .gen-body.no-3d > .k-3d {
     grid-row: 1;
+  }
+  .gen-body.focused {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gen-body.focused > .k-3d {
+    grid-column: 1;
+    grid-row: auto;
   }
 }

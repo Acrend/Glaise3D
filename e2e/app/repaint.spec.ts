@@ -14,6 +14,7 @@ import {
   showEdit,
   showSceneOnPhone,
   watchForErrors,
+  makeModelFromStage,
 } from './helpers';
 
 async function finishedRepaint(request: APIRequestContext, creation: string): Promise<Job> {
@@ -63,7 +64,7 @@ test('a model exported again is painted all round once UltraTex is downloaded wi
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(`A repaint teapot, ${testInfo.project.name} ${Date.now()}`);
   await page.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible({ timeout: 15_000 });
 
   // A model made from a generation is painted again by the projection of its export.

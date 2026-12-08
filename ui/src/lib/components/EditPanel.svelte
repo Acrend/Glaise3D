@@ -22,11 +22,7 @@
   import ReviewAction from './ReviewAction.svelte';
   import RigCard from './RigCard.svelte';
 
-  let {
-    close,
-    generate,
-    shapeBudgetBlocked = $bindable(false)
-  }: { close: () => void; generate: () => void; shapeBudgetBlocked: boolean } = $props();
+  let { close, generate }: { close: () => void; generate: () => void } = $props();
 
   const job = $derived(jobs.selected);
   const tab = $derived(job && stageTab.of(job));
@@ -67,9 +63,7 @@
         {#key line.picture.id}<PiecesCard master={line.picture} image={image.path} />{/key}
       {/if}
       {#if line.picture && tab === 'image'}
-        {#key line.picture.id}
-          <MakeModel job={line.picture} bind:budgetBlocked={shapeBudgetBlocked} />
-        {/key}
+        {#key line.picture.id}<MakeModel job={line.picture} />{/key}
       {/if}
 
       {#if tab === 'image' && line.picture}

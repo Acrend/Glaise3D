@@ -8,6 +8,7 @@
   import ModelsWindow from '../lib/components/ModelsWindow.svelte';
   import MobileNav from '../lib/components/MobileNav.svelte';
   import Stage from '../lib/components/Stage.svelte';
+  import type { GenerateFocus } from '../lib/stage/generate-focus';
   import { focusVariantForm } from '../lib/stage/variant-form';
   import { jobs } from '../lib/state/jobs.svelte';
   import { t } from '../lib/state/language.svelte';
@@ -17,7 +18,6 @@
   let dialog: GenerateDialog;
   let dialogOpen = $state(false);
   let editOpen = $state(false);
-  let shapeBudgetBlocked = $state(false);
   let phone = $state(false);
   let libraryPanel = $state<'library' | 'history'>('library');
   let phoneTab = $state<'create' | 'stage'>('stage');
@@ -93,6 +93,10 @@
     void dialog.open();
   }
 
+  function continueWith(focus: GenerateFocus) {
+    void dialog.open(focus);
+  }
+
   function shortcuts(event: KeyboardEvent) {
     if (
       dialogOpen ||
@@ -140,12 +144,12 @@
   data-lib={wide ? 'wide' : 'narrow'}
   data-mtab={current}
 >
-  <EditPanel close={() => setEdit(false)} {generate} bind:shapeBudgetBlocked />
+  <EditPanel close={() => setEdit(false)} {generate} />
   <Stage
     active={!wide && (!phone || current === 'stage')}
     {generate}
     edit={editVariant}
-    {shapeBudgetBlocked}
+    {continueWith}
   />
   <Library {showScene} bind:panel={libraryPanel} />
 </main>

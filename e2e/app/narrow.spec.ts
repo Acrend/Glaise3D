@@ -7,6 +7,7 @@ import {
   screenshot,
   showEdit,
   watchForErrors,
+  makeModelFromStage,
 } from './helpers';
 
 test.use({ viewport: { width: 320, height: 800 } });
@@ -30,7 +31,7 @@ test('the preset rows and menus stay inside their cards at 320 px', async ({ pag
 
   await generate.getByLabel('Prompt').fill(`A narrow teapot, ${testInfo.project.name} ${Date.now()}`);
   await generate.getByRole('button', { name: 'Generate image' }).click();
-  await stage.getByRole('button', { name: 'Make 3D model' }).click();
+  await makeModelFromStage(page, stage);
   await expect(stage.getByText('3D model ready')).toBeVisible();
 
   // The preset menu of "Export again" holds "All-round: 500k triangles, 4K textures".
