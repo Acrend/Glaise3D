@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 from rigs import write_rig
 
 from glaise_rig.finish import (
@@ -15,7 +16,7 @@ from glaise_rig.finish import (
     smoothed,
     smoothing_passes,
 )
-from glaise_rig.measures import Glb
+from glaise_rig.measures import Glb, rig_score
 from glaise_rig.smoothing import smooth_weights
 
 
@@ -48,6 +49,14 @@ def test_measured_takes_the_score_of_the_dictionary_it_got(tmp_path):
     assert result.score == 2.5
 
 
+def test_rig_score_takes_a_follow_of_zero_for_a_measure_not_for_an_absent_one():
+    measures = {"reach_p95": 0.0, "unweighted": 0.0}
+    assert rig_score({**measures, "follow": 0.0}) == 270.0
+    assert rig_score({**measures, "follow": 0.01}) == 267.0
+    assert rig_score(measures) == 0.0
+    assert rig_score({**measures, "follow": None}) == 0.0
+
+
 def test_smoothed_keeps_a_candidate_that_is_better_without_losing_follow(tmp_path):
     raw = Measured(tmp_path / "raw.glb", {"score": 5.0, "follow": 0.9, "vertices": 1_000})
     calls: list[int] = []
@@ -67,14 +76,29 @@ def test_smoothed_keeps_a_candidate_that_is_better_without_losing_follow(tmp_pat
     assert calls == [2, 1]
 
 
-def test_smoothed_refuses_a_candidate_that_loses_too_much_follow(tmp_path):
+def test_smoothed_keeps_a_better_candidate_of_a_rig_whose_follow_was_zero(tmp_path):
+    raw = Measured(tmp_path / "raw.glb", {"score": 5.0, "follow": 0.0, "vertices": 1_000})
+
+    def smooth(_source: Path, target: Path, iterations: int) -> None:
+        target.write_bytes(b"")
+
+    def measure(_path: Path) -> dict[str, object]:
+        return {"score": 1.0, "follow": 0.01, "vertices": 1_000}
+
+    kept, passes = smoothed(raw, smooth=smooth, measure=measure)
+    assert kept.measures["follow"] == 0.01
+    assert passes > 0
+
+
+@pytest.mark.parametrize("follow", [0.8, 0.0])
+def test_smoothed_refuses_a_candidate_that_loses_too_much_follow(tmp_path, follow):
     raw = Measured(tmp_path / "raw.glb", {"score": 5.0, "follow": 0.9, "vertices": 1_000})
 
     def smooth(_source: Path, target: Path, iterations: int) -> None:
         target.write_bytes(b"")
 
     def measure(_path: Path) -> dict[str, object]:
-        return {"score": 1.0, "follow": 0.8, "vertices": 1_000}
+        return {"score": 1.0, "follow": follow, "vertices": 1_000}
 
     kept, passes = smoothed(raw, smooth=smooth, measure=measure)
     assert kept is raw

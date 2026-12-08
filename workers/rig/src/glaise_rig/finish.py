@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .measures import Glb, measure_rig
+from .measures import Glb, follow_of, measure_rig
 from .smoothing import smooth_weights
 
 log = logging.getLogger(__name__)
@@ -96,10 +96,7 @@ def smoothed(
             log.exception("smoothing %s with %d passes failed", raw.path.name, passes)
             continue
         better = measures["score"] < kept.measures["score"]
-        # `follow` is absent when no limb is long enough to tell: then nothing can be lost.
-        follows = (measures.get("follow") or 1) > (raw.measures.get("follow") or 1) - (
-            FOLLOW_LOSS_ALLOWED
-        )
+        follows = follow_of(measures) > follow_of(raw.measures) - FOLLOW_LOSS_ALLOWED
         if better and follows:
             kept, kept_passes = Measured(candidate, measures), passes
     return kept, kept_passes
