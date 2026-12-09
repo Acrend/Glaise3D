@@ -356,7 +356,6 @@ def _compute_twist(
     half = math.radians(bend_degrees) / 2
     p99_list: list[float] = []
     torn_list: list[float] = []
-    used: list[int] = []
     follow_list: list[float] = []
     used_bones = set(np.unique(skin["j"][skin["w"] > 0.02]).tolist())
     # Descendants of each bone (including itself), to know which vertices must follow its rotation.
@@ -402,7 +401,6 @@ def _compute_twist(
                     )
         p99_list.append(worst_p)
         torn_list.append(worst_t)
-        used.append(ji)
         if ratios:
             follow_list.append(float(np.mean(ratios)))
     return {
