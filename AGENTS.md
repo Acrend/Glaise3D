@@ -90,6 +90,7 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
 | `task test:app` | Playwright against a demo stack of its own, built from the sources (port 7909, removed after a success), screenshots in `data/shots/app/` |
 | `task package:linux` / `task test:archive` | Build the Linux archive into `data/dist/`, then try it in a bare Alpine container |
+| `task package:windows` / `task test:windows:window` | On a Windows machine, outside containers: build the installer of the desktop application into `data/dist/`, then start, close and kill the packaged application, as the `installer` job of CI. Not in `task ci` |
 | `task package:appimage` / `task test:appimage` | Build the desktop application around that archive as an AppImage into `data/dist/`, then drive its window and start it on clean Ubuntu, Debian and Fedora systems |
 | `task fmt` | Format Rust, interface and Python sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |

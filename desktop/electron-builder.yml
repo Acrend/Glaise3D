@@ -53,5 +53,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowElevation: false
+  # So no helper that asks for administrator rights is put into the installer.
+  packElevateHelper: false
   allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
