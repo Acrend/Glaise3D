@@ -106,8 +106,16 @@ PIXAL_REPOS = (
         files=("pipeline.json", *SLAT_DECODERS),
     ),
     *REPOS[1:],
-    Repo("Comfy-Org/Pixal3D", files=(PIXAL_FLOW_FILE,)),
-    Repo("Ruicheng/moge-2-vitl", files=(MOGE_FILE,)),
+    Repo(
+        "Comfy-Org/Pixal3D",
+        files=(PIXAL_FLOW_FILE,),
+        revision="18e1dedea2294d98e81a74897e6e760fb268ac07",
+    ),
+    Repo(
+        "Ruicheng/moge-2-vitl",
+        files=(MOGE_FILE,),
+        revision="39c4d5e957afe587e04eec59dc2bcc3be5ecd968",
+    ),
 )
 
 
