@@ -163,6 +163,14 @@ Réinstallez la version plus récente, ou restaurez une copie de la base : voyez
 contrôle refuse de démarrer et dit pourquoi. Définissez `GLAISE_ACCESS_TOKEN` ou revenez à
 l'adresse de bouclage : voyez [Accès à distance](remote-access.md).
 
+**Un autre Glaise3D utilise déjà la bibliothèque.** Le plan de contrôle s'arrête avec « another
+Glaise3D is already running on the library … » (en anglais). Deux plans de contrôle sur une même
+bibliothèque feraient chacun tourner leur file sur les mêmes jobs : le second refuse donc de
+démarrer. Cela arrive quand la démo de l'archive Linux est lancée deux fois, car elle garde une
+seule bibliothèque (`~/.local/share/glaise3d-demo`). Arrêtez le premier, ou donnez au second sa
+propre bibliothèque avec `GLAISE_DATA_DIR`. Un plan de contrôle qui a été tué ne retient rien :
+le démarrage suivant fonctionne.
+
 ## Toujours bloqué
 
 Ouvrez un ticket sur le [dépôt](https://github.com/Acrend/Glaise3D) avec la version (affichée

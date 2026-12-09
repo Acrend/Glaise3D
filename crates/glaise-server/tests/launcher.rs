@@ -375,6 +375,56 @@ async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
     .await;
 }
 
+/// A second `glaise serve --launch demo` on the library of `demo`, run until it ends.
+fn second_on_the_library_of(demo: &Demo) -> std::process::Output {
+    Command::new(GLAISE)
+        .args(["serve", "--launch", "demo", "--listen", "127.0.0.1:0"])
+        .arg("--data-dir")
+        .arg(demo.data_dir.path())
+        .env_remove("GLAISE_WORKERS")
+        .env_remove("GLAISE_LAUNCH")
+        .env_remove("GLAISE_ACCESS_TOKEN")
+        .env_remove("GLAISE_READY_FILE")
+        .stdin(Stdio::null())
+        .output()
+        .expect("run glaise")
+}
+
+/// What the demo of the archive and the desktop application would do, started one after the
+/// other: they keep the same library.
+#[tokio::test]
+async fn a_second_control_plane_on_the_same_library_refuses_to_start() {
+    let mut demo = Demo::start();
+    let workers = demo.six_workers().await;
+
+    let second = second_on_the_library_of(&demo);
+    assert!(!second.status.success(), "a second control plane ran on the same library");
+    let said = String::from_utf8_lossy(&second.stderr);
+    assert!(said.contains("another Glaise3D is already running on the library"), "{said}");
+    assert!(said.contains(&demo.data_dir.path().display().to_string()), "{said}");
+    // It started no worker of its own, and took nothing from the first one.
+    assert_eq!(demo.workers(), workers);
+    assert_eq!(demo.workers_reached().await, ROLES.len());
+
+    // The library is free as soon as its control plane is gone, even killed: the next one
+    // starts, and is stopped here by the end of its standard input.
+    demo.glaise.kill().expect("kill glaise");
+    demo.ended().await;
+    let next = Command::new(GLAISE)
+        .args(["serve", "--listen", "127.0.0.1:0", "--stop-when-stdin-closes"])
+        .arg("--data-dir")
+        .arg(demo.data_dir.path())
+        .env_remove("GLAISE_WORKERS")
+        .env_remove("GLAISE_LAUNCH")
+        .env_remove("GLAISE_ACCESS_TOKEN")
+        .env_remove("GLAISE_READY_FILE")
+        .stdin(Stdio::null())
+        .output()
+        .expect("run glaise");
+    let said = String::from_utf8_lossy(&next.stderr);
+    assert!(next.status.success(), "the library was not given back: {said}");
+}
+
 #[test]
 fn a_control_plane_that_cannot_start_its_workers_never_says_it_is_ready() {
     let data_dir = TempDir::new().expect("temporary data directory");
