@@ -187,7 +187,11 @@ export const jobs = {
   async cancel(id: string, failureMessage: string) {
     failure = null;
     try {
-      list = arrived(list, await api.cancelJob(id, failureMessage));
+      // The answer first, the list after. The answer shows the job as the server read it, and
+      // the job may end while the answer travels: a list read before the request would put that
+      // older job back over what the event stream said since, and the job would stay "running".
+      const answered = await api.cancelJob(id, failureMessage);
+      list = arrived(list, answered);
       return true;
     } catch (error) {
       fail(error, failureMessage);

@@ -2,11 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '../api/types';
 
 // The server, as each test sets it: the answer to `GET /api/v1/jobs` (or a promise the test
-// resolves later), and the jobs `GET /api/v1/jobs/{id}` still finds.
-const server: { jobs: Job[] | Promise<Job[]>; existing: Set<string>; asked: string[] } = {
+// resolves later), the jobs `GET /api/v1/jobs/{id}` still finds, and the answer to
+// `POST /api/v1/jobs/{id}/cancel`.
+const server: {
+  jobs: Job[] | Promise<Job[]>;
+  existing: Set<string>;
+  asked: string[];
+  cancelled: Promise<Job>;
+} = {
   jobs: [],
   existing: new Set(),
-  asked: []
+  asked: [],
+  // Never answered, until a test sets it.
+  cancelled: new Promise(() => {})
 };
 vi.mock('../api/client', () => ({
   api: {
@@ -14,7 +22,8 @@ vi.mock('../api/client', () => ({
     job: async (id: string) => {
       server.asked.push(id);
       return server.existing.has(id) ? ({ id } as Job) : null;
-    }
+    },
+    cancelJob: () => server.cancelled
   }
 }));
 vi.mock('./system.svelte', () => ({ system: { choiceParams: () => ({}) } }));
@@ -32,6 +41,9 @@ const job = (id: string, created_at: number, parent?: string): Job => ({
   ...(parent && { parent })
 });
 
+// Start each test from an empty list: forget what the previous one left.
+const forgetEverything = () => jobs.forget(jobs.list.map((known) => known.id));
+
 // A full answer: the most recent jobs, newer than anything else the tests use.
 const full = () =>
   Array.from({ length: JOB_LIST_LIMIT }, (_, index) => job(`recent-${index}`, 10_000 - index));
@@ -41,8 +53,7 @@ describe('jobs.refresh after a reconnection', () => {
     server.jobs = [];
     server.existing = new Set();
     server.asked = [];
-    // Start each test from an empty list: forget what the previous one left.
-    jobs.forget(jobs.list.map((known) => known.id));
+    forgetEverything();
   });
 
   it('forgets the jobs another window deleted while the stream was down', async () => {
@@ -76,5 +87,31 @@ describe('jobs.refresh after a reconnection', () => {
     const ids = jobs.list.map((known) => known.id);
     expect(ids).toContain('kept');
     expect(ids).not.toContain('lost');
+  });
+});
+
+describe('jobs.cancel', () => {
+  beforeEach(forgetEverything);
+
+  it('keeps the end of a job that the stream told while the cancellation was answered', async () => {
+    const running: Job = { ...job('late', 1), state: 'running' };
+    jobs.apply(running);
+    // The server answers with the job as it read it: still running.
+    let answer: (answered: Job) => void = () => {};
+    server.cancelled = new Promise((resolve) => (answer = resolve));
+    const cancelled = jobs.cancel('late', 'failed');
+    // The job ends meanwhile, and the stream says so before the answer is read.
+    jobs.apply(job('late', 1));
+    answer(running);
+    expect(await cancelled).toBe(true);
+    expect(jobs.list.map((known) => known.state)).toEqual(['succeeded']);
+  });
+
+  it('says why a cancellation was refused and leaves the list as it is', async () => {
+    jobs.apply({ ...job('ended', 1), state: 'running' });
+    server.cancelled = Promise.reject(new Error('the job has already ended'));
+    expect(await jobs.cancel('ended', 'failed')).toBe(false);
+    expect(jobs.failure).toBe('the job has already ended');
+    expect(jobs.list.map((known) => known.state)).toEqual(['running']);
   });
 });
