@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from rigs import write_rig
 
-from glaise_animation.measures import AnimatedGlb, clip_score, measure_clip
+from glaise_animation.measures import AnimatedGlb, clip_score, measure_clip, says
 
 
 def test_measure_clip_raises_on_file_without_animation(tmp_path: Path) -> None:
@@ -77,6 +77,115 @@ def test_clip_score_walks_forward_costs_about_60_more_than_waves(tmp_path: Path)
 def test_clip_score_in_place_penalises_travel(tmp_path: Path) -> None:
     m = measure_clip(write_rig(tmp_path / "rig.glb", sway=0.6, travel=1.0))
     assert clip_score(m, "dances in place") > clip_score(m, "dances")
+
+
+# ─── The words of the sentence ──────────────────────────────────────────────────────────────────
+
+# A clip with nothing to blame: upright, moving, on the ground. Each test changes one measure.
+CLEAN = {
+    "torn": 0.0,
+    "stretch_p99": 1.0,
+    "slide": 0.0,
+    "ground_min": 0.0,
+    "ground_mean": 0.0,
+    "jerk": 0.0,
+    "amplitude": 0.3,
+    "tilt": 0.0,
+    "travel": 0.5,
+    "heading": None,
+}
+
+
+def cost(prompt: str, **measure: float) -> float:
+    """What one changed measure adds to the score of a clean clip, for this sentence."""
+    return round(clip_score({**CLEAN, **measure}, prompt) - clip_score(CLEAN, prompt), 2)
+
+
+@pytest.mark.parametrize(
+    ("text", "word", "expected"),
+    [
+        ("a knight walks forward", "walk", True),
+        ("Running, then a jump.", "run", True),
+        ("a soldier walks", "die", False),
+        ("grunts", "run", False),
+        ("stands still", ("idle", "still"), True),
+        ("does a handstand", ("idle", "stand"), False),
+        ("a straightforward dance", "forward", False),
+        ("", "walk", False),
+    ],
+)
+def test_says_reads_the_sentence_word_by_word(text, word, expected) -> None:
+    assert says(text, word) is expected
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "a soldier walks forward",  # "die" is in "soldier"
+        "bends an elbow",  # "bow" is in "elbow"
+        "a bird flies forward",  # "lie" is in "flies"
+        "walks forward to the waterfall",  # "fall" is in "waterfall"
+        "a knight walks forward",
+    ],
+)
+def test_a_body_that_ends_lying_down_costs_when_no_word_asks_for_it(prompt) -> None:
+    assert cost(prompt, tilt=85.0) == 32.0
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "falls forward",
+        "is falling",
+        "rolls on the ground",
+        "does a backflip",
+        "does a frontflip",
+        "does a sideflip",
+        "flips",
+        "lies down",
+        "sleeps",
+        "is asleep on the floor",
+        "freefalls",
+        "dies",
+        "crawls",
+        "takes a bow",
+    ],
+)
+def test_a_body_that_ends_lying_down_costs_nothing_when_a_word_asks_for_it(prompt) -> None:
+    assert cost(prompt, tilt=85.0) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("prompt", "expected"),
+    [
+        ("jumps", 35.0),
+        ("does a handstand", 35.0),  # "stand" is in "handstand"
+        ("stands still", 0.0),
+        ("is standing", 0.0),
+        ("waves", 0.0),
+        ("looks around", 0.0),
+        ("breathes", 0.0),
+        ("nods", 0.0),
+        ("idle", 0.0),
+    ],
+)
+def test_a_frozen_clip_costs_unless_a_word_asks_for_stillness(prompt, expected) -> None:
+    assert cost(prompt, amplitude=0.01) == expected
+
+
+def test_a_walk_is_not_asked_to_cover_the_ground_of_a_run_because_of_grunts() -> None:
+    # 0.45 of the height is enough for a walk (0.4) and too little for a run (0.8).
+    assert cost("walks forward", travel=0.45) == 0.0
+    assert cost("walks forward and grunts", travel=0.45) == 0.0  # "run" is in "grunts"
+    assert cost("runs forward", travel=0.45) > 0.0
+    assert cost("is running forward", travel=0.45) > 0.0
+
+
+def test_a_fall_forward_is_not_asked_to_cover_ground_and_a_waterfall_changes_nothing() -> None:
+    assert cost("falls forward", travel=0.0) == 0.0
+    assert cost("freefalls forward", travel=0.0) == 0.0
+    assert cost("walks forward to the waterfall", travel=0.0) == cost("walks forward", travel=0.0)
+    assert cost("walks forward", travel=0.0) > 0.0
 
 
 def test_animated_glb_clips_lists_one_clip_with_correct_metadata(tmp_path: Path) -> None:
