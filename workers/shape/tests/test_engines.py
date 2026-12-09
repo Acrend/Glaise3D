@@ -67,6 +67,18 @@ def test_pixal_declares_what_the_models_window_needs():
     assert model.vram_mb and model.download_mb
 
 
+def test_a_1536_grid_of_pixal_is_planned_with_what_it_was_measured_to_take(worker, tmp_path):
+    models = {m.id: m for m in Engine(worker, tmp_path).manifest().models}
+    model = models[pixal.PIXAL_ID]
+    (grid,) = model.needs
+    assert (grid.param, grid.at_least) == ("resolution", 1536)
+    # Measured: 24,412 MiB at 1536 on three pictures, against at most 15,580 MiB at 1024.
+    assert grid.memory.vram_mb >= 24412 > model.memory.vram_mb >= 15580
+    assert grid.memory.ram_mb == model.memory.ram_mb
+    # Pixal3D has no reduced mode: a 1536 grid is refused at once where it cannot fit.
+    assert grid.reduced_memory is None and model.reduced_memory is None
+
+
 def test_a_1536_grid_of_trellis_is_planned_above_the_reduced_figure(worker, tmp_path):
     models = {m.id: m for m in Engine(worker, tmp_path).manifest().models}
     trellis = models[MODEL_ID]

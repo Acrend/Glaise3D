@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from glaise_worker import Licence, Model
+from glaise_worker import Licence, Model, Need
 
 from . import weights
 from .backend import (
@@ -41,15 +41,19 @@ PIXAL = Model(
         "conditional",
         "https://huggingface.co/Comfy-Org/Pixal3D",
     ),
-    # Prototype: 14.2 GiB at 1024/300k faces, 15.16 GiB at 1024/4K; RTX 5090.
-    # No measurement for 1536 here. Reserve 16 GiB using the larger 1024 result.
+    # Prototype: 14.2 GiB at 1024/300k faces, 15.16 GiB at 1024/4K; RTX 5090. The worker,
+    # 9 December 2026, same card, three pictures at 1024: 15,504 to 15,580 MiB.
     vram_mb=16384,
-    # The prototype measured 19 GiB resident. No cold RAM peak was recorded; use
-    # TRELLIS.2's cold budget, as the two leave roughly the same RAM occupied.
+    # The prototype measured 19 GiB resident. TRELLIS.2's cold budget is used, as the two
+    # leave roughly the same RAM occupied; the worker peaked at 21,877 to 35,420 MiB at 1024
+    # and 34,104 to 36,050 MiB at 1536 on the pictures below.
     ram_mb=37500,
     parked_ram_mb=19456,
     # Catalogue: 12.3 GB for Pixal + MoGe, plus shared DINOv3 and the three decoders.
     download_mb=13500,
+    # A 1536 grid peaked at 24,412 MiB on each of the same three pictures. Planned with the
+    # figure for 1024, such a job was let run beside the judge's model and ran out of memory.
+    needs=(Need("resolution", 1536, vram_mb=24500, ram_mb=37500),),
     repos=weights.PIXAL_REPOS,
 )
 
