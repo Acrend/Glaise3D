@@ -25,6 +25,7 @@ Standard library only, like the rest of the SDK (ADR 0016).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -34,6 +35,7 @@ import zipfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from .errors import ModelMissing
 from .job import Job
@@ -207,13 +209,20 @@ def _fetch(job: Job, archive: Archive, report: Callable[[int, int | None], None]
         resumed = bool(received) and getattr(response, "status", None) == 206
         if not resumed:
             received = 0
-        length = response.headers.get("Content-Length")
-        expected = archive.size
-        if expected is None and length is not None and length.isdigit():
-            expected = received + int(length)
+        # The end of the file by this answer itself, else by the archive's declaration: what the
+        # server says it sends is what tells a whole transfer from one cut short.
+        announced = _announced(response, received)
+        whole = announced if announced is not None else archive.size
+        expected = archive.size if archive.size is not None else announced
         report(received, expected)
         with path.open("ab" if resumed else "wb") as out:
-            while chunk := response.read(CHUNK):
+            while True:
+                try:
+                    chunk = response.read(CHUNK)
+                except (OSError, http.client.HTTPException) as error:
+                    raise _cut_short(archive, received, whole, str(error)) from error
+                if not chunk:
+                    break
                 out.write(chunk)
                 received += len(chunk)
                 if archive.size is not None and received > archive.size:
@@ -224,6 +233,32 @@ def _fetch(job: Job, archive: Archive, report: Callable[[int, int | None], None]
                         "it is not the file this version of the worker was written for."
                     )
                 report(received, expected)  # raises `Cancelled` when asked to
+        # A connection that closes early ends the reading like the end of the file does.
+        if whole is not None and received < whole:
+            raise _cut_short(archive, received, whole, "the connection closed")
+
+
+def _announced(response: Any, received: int) -> int | None:
+    """The size of the whole file by the headers of this answer, None when they do not say.
+
+    `received` is what was on disk before a resumed answer, 0 otherwise: a `Content-Length` counts
+    the bytes of the answer only. An answer in chunks has none, and a resumed one then still
+    says the total in its `Content-Range` ("bytes 300-999/1000").
+    """
+    length = response.headers.get("Content-Length")
+    if length is not None and length.isdigit():
+        return received + int(length)
+    total = (response.headers.get("Content-Range") or "").rpartition("/")[2]
+    return int(total) if total.isdigit() else None
+
+
+def _cut_short(archive: Archive, received: int, whole: int | None, reason: str) -> ModelUnavailable:
+    """What to say when the transfer stops before its end. The partial file is left in place."""
+    of = "" if whole is None else f" of {whole}"
+    return ModelUnavailable(
+        f"The download of {archive.url} stopped after {received}{of} bytes ({reason}). "
+        "Try again: what was received is kept, and a server that can resume sends only the rest."
+    )
 
 
 def _address(url: str) -> str:
