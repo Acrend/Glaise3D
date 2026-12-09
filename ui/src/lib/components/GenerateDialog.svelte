@@ -2,14 +2,13 @@
   import ChoiceStepper from './ChoiceStepper.svelte';
   import ClipChainFields from './ClipChainFields.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
-  import { afterModel, clipSteps, headSteps, rigStep, shapeStep } from '../jobs/chain';
+  import { afterModel, clipSteps, rigStep, shapeStep } from '../jobs/chain';
   import { imageOf, modelOf } from '../jobs/inspect';
   import { chainSummary } from '../labels';
   import { readChainSettings, saveChainSettings } from '../state/chain-settings';
   import {
     MAX_BATCH,
     batchCount,
-    HEAD_TASKS,
     IMAGE_TASK,
     PICTURE_ACCEPT,
     RIG_TASK,
@@ -23,7 +22,7 @@
   import { imageDraft } from '../state/draft.svelte';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import { painterMissing, repaintable } from '../state/painter';
+  import { painterMissing, runnableOptions } from '../state/painter';
   import { system } from '../state/system.svelte';
   import { pictureParams } from '../jobs/framing';
   import { modelFields, modelOptionsParams, validModelOptions } from '../jobs/model-settings';
@@ -95,20 +94,14 @@
   );
   const fields = $derived(modelFields(system.schema(SHAPE_TASK)));
   const validOptions = $derived(!withModel || validModelOptions(settings.options, fields));
-  const modelOptions = $derived(repaintable(settings.options));
-  // One projection at a time: the head's jobs or a 3D repaint follow the model, then the rig.
-  const onHead = $derived(
-    modelOptions.headProject && HEAD_TASKS.every((name) => system.offers(name))
-  );
-  const afterShape = $derived(
-    onHead ? headSteps(afterRig, settings.options.headStrength) : afterRig
-  );
+  // The post-process steps follow the model in their order, then the rig on the last of them.
+  const modelOptions = $derived(runnableOptions(settings.options));
   const afterImage = $derived(
     withModel
       ? shapeStep(
           settings.resolution,
           settings.preset,
-          afterModel(modelOptions, afterShape),
+          afterModel(modelOptions, afterRig),
           modelOptionsParams(modelOptions, fields, settings.rig)
         )
       : []
@@ -470,7 +463,6 @@
           <ModelOptionsFields
             task={SHAPE_TASK}
             forRig={settings.rig}
-            head
             preset={settings.rig ? 'game' : settings.preset}
             resolution={settings.resolution}
             bind:options={settings.options}

@@ -161,6 +161,12 @@ choix : les couleurs seules, en une vingtaine de secondes de peinture, et ses r�
 servir à un usage commercial ([ADR
 0054](../../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
+La projection de l'image, la tête d'un personnage redessinée et cette peinture sont les trois
+étapes du post-traitement d'un modèle : chacune s'active ou non avant de faire le modèle, elles
+s'exécutent dans l'ordre choisi, chacune sur le résultat de la précédente, et chacune garde sa
+propre version ([ADR
+0060](../../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).
+
 nvdiffrast arrive de la même façon dans les images publiées : son wheel, compilé une fois pour le
 worker 3D, se télécharge depuis la fenêtre Modèles quand l'utilisateur accepte sa licence, et les
 images restent sans lui ([ADR 0057](../../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)).

@@ -118,20 +118,30 @@ options :
   recherche et à l'évaluation : il se télécharge depuis la fenêtre Modèles une fois sa licence
   acceptée ([Installation](installing.md)), et un modèle fait avec lui est marqué interdit à
   l'usage commercial.
-- **Projection** : comment l'image arrive sur la texture, une façon à la fois. **Aucune** garde
-  les seules couleurs du modèle 3D. **2D · devant**, par défaut, plaque l'image avec le moteur de
-  cuisson sur ce qu'elle voit : une face nette en quelques secondes, le dos tel que le modèle 3D
-  l'a deviné. **Tête · redessinée**, pour un personnage, quand un modèle est fait d'après une
-  image : un script découpe la tête, la dessine seule du point de vue de l'image, le modèle
-  d'image choisi la redessine nette, puis elle est replaquée sur le modèle, qui ne bouge pas ;
-  **Force du redessin de la tête** règle ce qui est redessiné. Le visage est bien plus net ;
-  l'arrière de la tête garde ses couleurs. Trois tâches de plus avant le rig
+- **Post-traitement** : ce qui est fait aux textures une fois le modèle créé. Trois étapes,
+  chacune avec son interrupteur. **2D · devant**, activée par défaut, plaque l'image avec le
+  moteur de cuisson sur ce qu'elle voit : une face nette en quelques secondes, le dos tel que le
+  modèle 3D l'a deviné. **Tête · redessinée**, pour un personnage : un script découpe la tête, la
+  dessine seule du point de vue de l'image, le modèle d'image choisi la redessine nette, puis
+  elle est replaquée sur le modèle, qui ne bouge pas ; **Force du redessin de la tête** règle ce
+  qui est redessiné. Le visage est bien plus net ; l'arrière de la tête garde ses couleurs. Trois
+  tâches de plus
   ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
-  **3D · tous les côtés** repeint le modèle à partir de six vues une fois qu'il est fait : une
-  repeinture (plus bas) qui suit le modèle comme une étape à part, réglée ici avec son
-  **Peintre**, **Métal et rugosité aussi** et **Ajouter la projection 2D par-dessus**. Tant que les
-  fichiers du peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les pièces d'un
-  personnage ne proposent qu'Aucune et 2D.
+  **3D · tous les côtés** repeint le modèle à partir de six vues : une repeinture (plus bas),
+  réglée ici avec son **Peintre** et **Métal et rugosité aussi**. Tant que les fichiers du
+  peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les trois interrupteurs
+  éteints, le modèle garde les seules couleurs du modèle 3D.
+
+  Les étapes activées s'exécutent de haut en bas, et les flèches d'une ligne la montent ou la
+  descendent. Chaque étape travaille sur le modèle écrit par la précédente et garde sa propre
+  version : un ordre s'essaie, puis se compare. Là où deux étapes touchent la même surface, la
+  dernière recouvre la première : avec 3D puis 2D, l'image recouvre la peinture là où elle fait face
+  au modèle et rapproche des siennes les couleurs des autres côtés ; avec 2D puis 3D, la peinture
+  recouvre la projection, et le modèle projeté reste la version d'avant. Du plus large au plus fin
+  (3D, puis 2D, puis la tête) est un bon ordre de départ. Une projection 2D placée en premier se
+  fait avec le modèle lui-même, sans étape en plus ; ailleurs, c'est une étape de quelques secondes
+  ([ADR 0060](../../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).
+  Les pièces d'un personnage ne proposent que la projection 2D.
 - **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
   **Nombre exact de faces**, jusqu'à 4 000 000. Au-dessus des 500 000 du réglage Polyvalent, le
   maillage garde davantage du vrai relief (utile pour l'impression, la sculpture ou les vues
@@ -162,21 +172,24 @@ options :
 Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvelle variante 3D** ouvre
 **Éditer** sur le formulaire qui en fait une, le focus sur son premier choix, **Finesse de la
 géométrie**. **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un
-autre réglage d'export ou une autre projection. Tant que le worker 3D tourne, les mêmes réglages
+autre réglage d'export ou un autre post-traitement. Tant que le worker 3D tourne, les mêmes réglages
 donnent le même fichier : deux exports ne diffèrent que par ce que change le réglage modifié ; après
-un redémarrage du worker, le fichier et son nombre de triangles peuvent changer. La projection 3D
+un redémarrage du worker, le fichier et son nombre de triangles peuvent changer. L'étape 3D
 repeint le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme,
 aux textures neuves, rangée après le modèle sous le nom **Repeint**. Le dos et les côtés sortent
 aussi nets que la face, là où le modèle 3D les devinait. Deux modèles le font, au choix comme
 **Peintre**. UltraTex, par défaut, peint les couleurs et, sauf si **Métal et rugosité aussi** est
 décoché, le métal et la rugosité ; il interdit l'usage commercial, et ne se télécharge que depuis la
 fenêtre **Modèles**, où sa licence s'accepte d'abord. MV-Adapter ne peint que les couleurs, et ce
-qu'il produit peut servir à un usage commercial dans les limites d'usage de la licence de SDXL. Par
-défaut, le résultat est la peinture du modèle seule ; **Ajouter la projection 2D par-dessus** la
-recouvre de l'image là où celle-ci fait face au modèle. Les **Faits** de la nouvelle version donnent
+qu'il produit peut servir à un usage commercial dans les limites d'usage de la licence de SDXL. Le
+résultat de l'étape est la peinture seule ; l'étape 2D placée après elle la recouvre de l'image là
+où celle-ci fait face au modèle, dans une version à part nommée **Projection 2D**. Une tête
+redessinée s'appelle **Tête redessinée**. Les **Faits** de la version repeinte donnent
 l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes. Une
-version sans génération derrière elle (une repeinture, un personnage assemblé) a plutôt une carte
-**Repeindre le modèle**, avec les mêmes choix et son propre moteur de cuisson. La visionneuse tourne
+version sans génération derrière elle (une repeinture, une projection, une tête redessinée, un
+personnage assemblé) a plutôt une carte
+**Repeindre le modèle**, avec son peintre, son propre moteur de cuisson et **Projeter aussi
+l'image par-dessus**. La visionneuse tourne
 à la souris (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour
 déplacer) et montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ; elle
 peut aussi montrer la grille au sol et le squelette.

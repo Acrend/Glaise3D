@@ -206,6 +206,68 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
         np.testing.assert_array_equal(pixels.reshape(6, 3), ALBEDO[order])
 
 
+def test_project_glb_keeps_the_mesh_and_lays_the_picture_where_it_faces_the_surface(
+    boxed_model, small_drawings
+):
+    source, picture, centres = boxed_model
+    # The picture of the model, brighter: what the projection brings can be told from what the
+    # model held. The hue is the model's, because the projection leaves out a picture whose hue
+    # is not that of the surface under it (`reproject.AGREE_CUT`).
+    brighter = (105, 140, 175)
+    pixels = np.asarray(picture).copy()
+    pixels[..., :3] = np.where(pixels[..., 3:] > 0, brighter, 0)
+    progress = []
+    result = repaint_job.project_glb(
+        source, Image.fromarray(pixels), "cpu", lambda *args: progress.append(args)
+    )
+    before, after = glb.decode(source), glb.decode(result.glb)
+    for attribute in ("positions", "normals", "uvs", "triangles"):
+        np.testing.assert_array_equal(getattr(after, attribute), getattr(before, attribute))
+    assert after.normal_png == before.normal_png and after.double_sided == before.double_sided
+    np.testing.assert_array_equal(after.metallic_roughness, before.metallic_roughness)
+
+    # The charts belong to glTF +X, -X, +Y, -Y, +Z, -Z: the picture looks at +Z and sees no other.
+    # A texture this small has too few texels for the palette of the rest to be matched
+    # (`reproject.PALETTE_MIN_TEXELS`), so the other charts stay exactly as they were.
+    x, y = centres.T
+    np.testing.assert_allclose(after.base_colour[y[4], x[4]], brighter, atol=3)
+    unseen = [0, 1, 2, 3, 5]
+    np.testing.assert_array_equal(
+        after.base_colour[y[unseen], x[unseen]], before.base_colour[y[unseen], x[unseen]]
+    )
+
+    assert result.facts["reprojection"]["accepted"] is True
+    assert abs(result.facts["azimuth_degrees"]) < 2 and result.facts["picture_iou"] > 0.95
+    assert (result.facts["texture_size"], result.facts["face_count"]) == (SIDE, 192)
+    assert [stage for stage, _, _ in progress] == ["preparing", "texturing", "writing"]
+    with Image.open(io.BytesIO(result.views)) as board:
+        assert board.format == "PNG"
+
+
+def test_a_picture_that_does_not_fit_leaves_the_texture_as_it_is(boxed_model, small_drawings):
+    source, picture, _ = boxed_model
+    # A thin bar: no camera makes the cube look like it.
+    pixels = np.zeros_like(np.asarray(picture))
+    middle = pixels.shape[1] // 2
+    pixels[:, middle - 2 : middle + 2] = (105, 140, 175, 255)
+    result = repaint_job.project_glb(source, Image.fromarray(pixels), "cpu", lambda *args: None)
+
+    before, after = glb.decode(source), glb.decode(result.glb)
+    np.testing.assert_array_equal(after.positions, before.positions)
+    np.testing.assert_array_equal(after.base_colour, before.base_colour)
+    projection = result.facts["reprojection"]
+    assert projection["accepted"] is False and projection["skipped"] == "low_overlap"
+    assert result.facts["picture_iou"] < reproject.MIN_IOU
+
+
+def test_a_projection_refuses_a_mesh_without_uvs(boxed_model):
+    source, picture, _ = boxed_model
+    document, binary = parse(source)
+    del document["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"]
+    with pytest.raises(ValueError, match="TEXCOORD_0"):
+        repaint_job.project_glb(pack(document, binary), picture, "cpu", lambda *args: None)
+
+
 def test_repaint_refuses_a_mesh_without_uvs(boxed_model):
     source, picture, _ = boxed_model
     document, binary = parse(source)

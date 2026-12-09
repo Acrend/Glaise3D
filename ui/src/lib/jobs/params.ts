@@ -14,6 +14,11 @@ export const IMPORT_TASK = 'image.import';
 export const EXPORT_TASK = 'shape.export';
 /** Paints a finished 3D model again from its picture: a new version of the model. */
 export const REPAINT_TASK = 'shape.repaint';
+/**
+ * Projects the picture onto a finished 3D model, as a generation does while it bakes: a new
+ * version of the model (ADR 0060).
+ */
+export const PROJECT_TASK = 'shape.project';
 /** A vision model looks at a picture and marks it, criterion by criterion. */
 export const REVIEW_TASK = 'image.review';
 export const MODEL_REVIEW_TASK = 'model.review';
@@ -45,9 +50,12 @@ export const MODEL_TASKS: readonly string[] = [
   SHAPE_TASK,
   EXPORT_TASK,
   REPAINT_TASK,
+  PROJECT_TASK,
   HEAD_PROJECT_TASK,
   ASSEMBLY_MERGE_TASK
 ];
+/** The tasks that write a model again with other textures: each is a version of that model. */
+export const RETEXTURE_TASKS: readonly string[] = [REPAINT_TASK, PROJECT_TASK, HEAD_PROJECT_TASK];
 
 /** Image sizes offered to the user, as width and height in pixels. */
 export const IMAGE_SIZES = {

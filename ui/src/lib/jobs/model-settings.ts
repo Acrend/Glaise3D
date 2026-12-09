@@ -1,4 +1,11 @@
 import type { Preset } from './params';
+import {
+  DEFAULT_POST_PROCESS,
+  postProcessOf,
+  tickedSteps,
+  type LegacyProjection,
+  type PostProcess
+} from './post-process';
 
 interface AdvancedModelOptions {
   textureSize: number | undefined;
@@ -17,47 +24,17 @@ export interface ModelOptions extends AdvancedModelOptions {
   faces: number | undefined;
   normalMap: boolean;
   straighten: boolean;
-  /** The 2D projection: the picture projected onto what it sees, by the bake engine. */
-  reproject: boolean;
   /**
-   * Lay the picture onto the head only, after the head was drawn again sharp (ADR 0055): three
-   * jobs after the generation. Not a parameter of the generation, which then runs without
-   * `reproject`: the two are never on together.
+   * What is done to the textures once the model is made, in the order of the list (ADR 0060):
+   * the 2D projection, the head drawn again, the 3D repaint. A 2D projection ticked first is
+   * the generation's own, done while it bakes; every other step is a job that follows the model
+   * (`afterModel`).
    */
-  headProject: boolean;
+  post: PostProcess;
   /** How much of the drawing of the head the image model draws again, 0.5 to 1 (ADR 0055). */
   headStrength: number;
-  /** The 3D projection: a repaint of every side follows the model (`reproject` is kept for 2D). */
-  repaint: boolean;
   /** For a painter that can: the metalness and roughness painted as well. */
   repaintMaterials: boolean;
-  /** After a 3D repaint, the picture projected on top of it as the 2D projection does. */
-  repaintOnTop: boolean;
-}
-
-/**
- * How the picture reaches the texture: not at all, projected onto the front (2D), laid onto the
- * head only after the head is drawn again (ADR 0055), or painted again on every side (3D). Only
- * one at a time.
- */
-export type Projection = 'none' | '2d' | 'head' | '3d';
-export const PROJECTIONS: readonly Projection[] = ['none', '2d', 'head', '3d'];
-
-export function projectionOf(options: ModelOptions): Projection {
-  if (options.repaint) return '3d';
-  if (options.headProject) return 'head';
-  return options.reproject ? '2d' : 'none';
-}
-
-/** The options with `projection` chosen. Choosing 3D keeps the 2D setting for a way back. */
-export function withProjection(options: ModelOptions, projection: Projection): ModelOptions {
-  if (projection === '3d') return { ...options, repaint: true, headProject: false };
-  return {
-    ...options,
-    repaint: false,
-    headProject: projection === 'head',
-    reproject: projection === '2d'
-  };
 }
 
 export const HEAD_STRENGTH = { min: 0.9, max: 1, step: 0.005, default: 0.985 };
@@ -79,34 +56,27 @@ export const DEFAULT_MODEL_OPTIONS: ModelOptions = {
   faces: 20000,
   normalMap: true,
   straighten: true,
-  reproject: true,
-  headProject: false,
+  post: DEFAULT_POST_PROCESS,
   headStrength: HEAD_STRENGTH.default,
-  repaint: false,
   repaintMaterials: true,
-  repaintOnTop: false,
   ...DEFAULT_ADVANCED_MODEL_OPTIONS
 };
 
 export function modelOptionsOf(value: unknown): ModelOptions {
-  const options = value as Partial<ModelOptions> | null;
+  const options = value as (Partial<ModelOptions> & LegacyProjection) | null;
   return {
     count: options?.count === 'custom' ? 'custom' : 'preset',
     faces: typeof options?.faces === 'number' ? options.faces : DEFAULT_MODEL_OPTIONS.faces,
     normalMap: options?.normalMap !== false,
     straighten: options?.straighten !== false,
-    reproject: options?.reproject !== false && options?.headProject !== true,
-    // One projection at a time: a 3D repaint wins over the head, as `projectionOf` reads them.
-    headProject: options?.headProject === true && options?.repaint !== true,
+    post: postProcessOf(options?.post, options),
     headStrength:
       typeof options?.headStrength === 'number' &&
       options.headStrength >= HEAD_STRENGTH.min &&
       options.headStrength <= HEAD_STRENGTH.max
         ? options.headStrength
         : HEAD_STRENGTH.default,
-    repaint: options?.repaint === true,
     repaintMaterials: options?.repaintMaterials !== false,
-    repaintOnTop: options?.repaintOnTop === true,
     textureSize: typeof options?.textureSize === 'number' ? options.textureSize : undefined,
     smoothing:
       typeof options?.smoothing === 'number'
@@ -212,9 +182,9 @@ export function modelOptionsParams(options: ModelOptions, fields: ModelFields, f
     ...(faces && options.count === 'custom' && { faces: options.faces }),
     ...(fields.normalMap && { normal_map: options.normalMap }),
     ...(fields.straighten && { straighten: options.straighten }),
-    // With a 3D repaint to follow, the model is not projected first: the repaint may project the
-    // picture on top of its own painting.
-    ...(fields.reproject && { reproject: options.reproject && !options.repaint }),
+    // The generation projects the picture itself when that is the first thing asked of the
+    // textures. Later in the list, the projection is a job that follows the model.
+    ...(fields.reproject && { reproject: tickedSteps(options.post)[0] === '2d' }),
     ...advancedModelOptionsParams(options, fields, forRig)
   };
 }

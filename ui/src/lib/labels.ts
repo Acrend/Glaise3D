@@ -9,8 +9,9 @@ import {
   type CharacterView,
   type PieceRole
 } from './jobs/derived-pictures';
-import { planSummary } from './jobs/chain';
+import { planSummary, type PlanKind } from './jobs/chain';
 import { formatDuration } from './format';
+import { reprojectionAccepted } from './jobs/facts';
 import { jobFileName, jobPrompt, modelJobAt, sourceJobOf } from './jobs/inspect';
 import {
   ANIMATION_TASK,
@@ -20,8 +21,10 @@ import {
   IMAGE_PIECE_TASK,
   IMAGE_VIEW_TASK,
   EXPORT_TASK,
+  HEAD_PROJECT_TASK,
   IMPORT_TASK,
   MODEL_REVIEW_TASK,
+  PROJECT_TASK,
   REPAINT_TASK,
   REVIEW_TASKS,
   RIG_TASK,
@@ -53,6 +56,7 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'shape.generate': 'taskShapeGenerate',
   'shape.export': 'taskShapeExport',
   'shape.repaint': 'taskShapeRepaint',
+  'shape.project': 'taskShapeProject',
   'shape.head_cut': 'taskShapeHeadCut',
   'image.head': 'taskImageHead',
   'shape.head_project': 'taskShapeHeadProject',
@@ -175,6 +179,12 @@ export function variantLabel(job: Job): string | null {
   const preset = presetName(job);
   if (job.task === EXPORT_TASK) return preset ? t('variantPreset', { preset }) : null;
   if (job.task === REPAINT_TASK) return t('variantRepainted');
+  if (job.task === PROJECT_TASK) {
+    // A picture that did not fit the model was left out: the version is the model as it was.
+    const left = reprojectionAccepted(job.result?.metadata.reprojection) === false;
+    return t(left ? 'variantProjectionLeftOut' : 'variantProjected');
+  }
+  if (job.task === HEAD_PROJECT_TASK) return t('variantHead');
   if (job.task !== SHAPE_TASK) return null;
   const { resolution } = job.params as { resolution?: unknown };
   if (typeof resolution !== 'number') return preset ? t('variantPreset', { preset }) : null;
@@ -203,6 +213,7 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
     return preset ? t('historyExported', { preset }) : t('historyExportedPlain');
   }
   if (job.task === REPAINT_TASK) return t('historyRepainted');
+  if (job.task === PROJECT_TASK) return t('historyProjected');
   if (job.task === RIG_TASK) {
     // Named like the model it was made from, when that model is among the loaded jobs.
     const model = modelJobAt(job.params.source_model ?? job.params.model, jobs);
@@ -235,16 +246,21 @@ export function jobSummary(job: Job, jobs: readonly Job[]): string {
   return typeof image === 'string' ? t('historyFromImagePlain') : t('historyNoPrompt');
 }
 
+/** How the summary of a chain names one or several of each kind of thing it makes. */
+const CHAIN_KEYS = {
+  model: ['chainModelOne', 'chainModelMany'],
+  projection: ['chainProjectionOne', 'chainProjectionMany'],
+  head: ['chainHeadOne', 'chainHeadMany'],
+  repaint: ['chainRepaintOne', 'chainRepaintMany'],
+  rig: ['chainRigOne', 'chainRigMany'],
+  clip: ['chainClipOne', 'chainClipMany']
+} as const satisfies Record<PlanKind, readonly [MessageKey, MessageKey]>;
+
 /** The localized continuation of a job, shared by the composer and progress displays. */
 export function chainSummary(steps?: Step[]): string | null {
-  const { models, repaints, rigs, clips } = planSummary(steps);
-  const items = [];
-  if (models) items.push(t(models === 1 ? 'chainModelOne' : 'chainModelMany', { count: models }));
-  if (repaints) {
-    items.push(t(repaints === 1 ? 'chainRepaintOne' : 'chainRepaintMany', { count: repaints }));
-  }
-  if (rigs) items.push(t(rigs === 1 ? 'chainRigOne' : 'chainRigMany', { count: rigs }));
-  if (clips) items.push(t(clips === 1 ? 'chainClipOne' : 'chainClipMany', { count: clips }));
+  const items = planSummary(steps).map(({ kind, count }) =>
+    t(CHAIN_KEYS[kind][count === 1 ? 0 : 1], { count })
+  );
   if (!items.length) return null;
   const list = new Intl.ListFormat(language.current, { type: 'unit' }).format(items);
   return t('chainSummary', { steps: list });

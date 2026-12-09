@@ -7,7 +7,9 @@ use glaise_protocol::worker::{
 };
 use serde_json::json;
 
-use crate::tasks::{animation, assembly, head, image, redraw, repaint, review, rig, shape};
+use crate::tasks::{
+    animation, assembly, head, image, project, redraw, repaint, review, rig, shape,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProfileKind {
@@ -130,6 +132,12 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     "Paint a 3D model again from its picture",
                     repaint::MODEL,
                     repaint::schema(),
+                ),
+                gpu_task(
+                    project::TASK,
+                    "Project the picture onto a 3D model",
+                    project::MODEL,
+                    project::schema(),
                 ),
                 gpu_task(
                     head::CUT_TASK,
@@ -412,7 +420,36 @@ fn shape_models() -> Vec<ModelDescriptor> {
         repaint_model(),
         mv_adapter_model(),
         head_model(),
+        projection_model(),
     ]
+}
+
+/// The projection of the picture onto a finished model, as the real shape worker declares it
+/// (ADR 0060): code, with the memory it uses, nothing to download.
+fn projection_model() -> ModelDescriptor {
+    ModelDescriptor {
+        id: project::MODEL.into(),
+        title: "Glaise3D picture projection".into(),
+        role: Some("projection".into()),
+        variant_of: None,
+        variant: None,
+        summary: Some(
+            "Projects the source picture onto a finished model, where the picture sees it. \
+             Nothing to install."
+                .into(),
+        ),
+        licence: Licence {
+            name: "Apache-2.0".into(),
+            url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
+            commercial_use: CommercialUse::Allowed,
+        },
+        memory: MemoryNeed { vram_mb: 4_096, ram_mb: 9_000 },
+        parked_ram_mb: 0,
+        reduced_memory: None,
+        needs: Vec::new(),
+        download_mb: None,
+        access_url: None,
+    }
 }
 
 /// The cut of a head and the projection of its redrawn picture, as the real shape worker
@@ -669,7 +706,7 @@ mod tests {
     fn the_repaint_offers_its_painters_and_the_shape_tasks_their_engines() {
         let manifest = Profile::new(ProfileKind::Shape).manifest;
         for task in &manifest.tasks {
-            if task.model.as_deref() == Some(head::MODEL) {
+            if matches!(task.model.as_deref(), Some(head::MODEL | project::MODEL)) {
                 continue; // one model, nothing to choose
             }
             let choices: &[_] = if task.name == repaint::TASK {

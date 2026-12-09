@@ -5,7 +5,9 @@ sidebar:
   label: "0055 Head-only projection"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-08
+**Status:** Proposed · amended by
+[0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) ·
+**Date:** 2026-12-08
 
 Builds on the projection of the source picture of the export and of a repaint ([ADR
 0049](0049-ultratex-repaints-a-model-in-the-shape-worker-for-1-0.md)) and on chained jobs ([ADR

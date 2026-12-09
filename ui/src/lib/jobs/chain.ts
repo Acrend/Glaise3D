@@ -1,10 +1,12 @@
 import type { Step } from '../api/types';
 import type { ModelOptions } from './model-settings';
+import { tickedSteps } from './post-process';
 import {
   ANIMATION_TASK,
   HEAD_CUT_TASK,
   HEAD_IMAGE_TASK,
   HEAD_PROJECT_TASK,
+  PROJECT_TASK,
   REPAINT_TASK,
   RIG_TASK,
   SHAPE_TASK,
@@ -101,22 +103,39 @@ export function headSteps(after: Step[] = [], strength?: number): Step[] {
 }
 
 /**
- * What follows a new model: its 3D repaint when the projection asks for one, then `then` on the
- * repainted model. The repaint is given the model and the cut-out picture of the job before it,
- * which a generation and an export both write.
+ * A job that writes the model of the job before it again with other textures, then `after` on
+ * the model it writes. It is given that model and the cut-out picture beside it, which every job
+ * that writes a model hands on (ADR 0060).
+ */
+function retextureStep(task: string, params: Step['params'], after: Step[]): Step {
+  return {
+    task,
+    params,
+    param: 'source_model',
+    role: 'model',
+    files: [{ param: 'source_picture', role: 'cut_out' }],
+    ...(after.length > 0 && { then: after })
+  };
+}
+
+/**
+ * What follows a new model: the post-process steps ticked in `options`, in their order, then
+ * `then` on the model of the last one (ADR 0060). Each step starts from the model of the step
+ * before it and is kept as a version.
+ *
+ * A 2D projection ticked first is not here: the generation does it while it bakes
+ * (`modelOptionsParams`). The repaint paints and nothing else: the picture on top of it is the
+ * 2D projection ticked after it.
  */
 export function afterModel(options: ModelOptions, then: Step[] = []): Step[] {
-  if (!options.repaint) return then;
-  return [
-    {
-      task: REPAINT_TASK,
-      params: { materials: options.repaintMaterials, reproject: options.repaintOnTop },
-      param: 'source_model',
-      role: 'model',
-      files: [{ param: 'source_picture', role: 'cut_out' }],
-      ...(then.length > 0 && { then })
-    }
-  ];
+  const steps = tickedSteps(options.post);
+  const jobs = steps[0] === '2d' ? steps.slice(1) : steps;
+  return jobs.reduceRight((after, step) => {
+    if (step === 'head') return headSteps(after, options.headStrength);
+    if (step === '2d') return [retextureStep(PROJECT_TASK, {}, after)];
+    const params = { materials: options.repaintMaterials, reproject: false };
+    return [retextureStep(REPAINT_TASK, params, after)];
+  }, then);
 }
 
 /** Whether a rig is asked for anywhere in `steps`. */
@@ -142,19 +161,33 @@ export function shapeStep(
   ];
 }
 
-export function planSummary(steps: readonly Step[] = []) {
-  const counts = { models: 0, repaints: 0, rigs: 0, clips: 0 };
+/** What a plan makes, as a person counts it: the three jobs of a head are one redrawn head. */
+export type PlanKind = 'model' | 'projection' | 'head' | 'repaint' | 'rig' | 'clip';
+
+const PLAN_KINDS: Readonly<Record<string, PlanKind>> = {
+  [SHAPE_TASK]: 'model',
+  [PROJECT_TASK]: 'projection',
+  [HEAD_PROJECT_TASK]: 'head',
+  [REPAINT_TASK]: 'repaint',
+  [RIG_TASK]: 'rig',
+  [ANIMATION_TASK]: 'clip'
+};
+
+/** How many of each kind a plan makes, in the order the plan first reaches each kind. */
+export function planSummary(steps: readonly Step[] = []): { kind: PlanKind; count: number }[] {
+  const counts = new Map<PlanKind, number>();
 
   function count(branch: readonly Step[]) {
     for (const step of branch) {
-      if (step.task === SHAPE_TASK) counts.models += 1;
-      if (step.task === REPAINT_TASK) counts.repaints += 1;
-      if (step.task === RIG_TASK) counts.rigs += 1;
-      if (step.task === ANIMATION_TASK) counts.clips += 1;
+      const kind = PLAN_KINDS[step.task];
+      // The head is counted where its jobs start, so that it keeps its place in the order.
+      const reached = step.task === HEAD_CUT_TASK ? 'head' : kind;
+      if (reached && !counts.has(reached)) counts.set(reached, 0);
+      if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
       if (step.then) count(step.then);
     }
   }
 
   count(steps);
-  return counts;
+  return [...counts].map(([kind, count]) => ({ kind, count }));
 }

@@ -2,7 +2,7 @@
   import type { Job } from '../api/types';
   import type { GenerateFocus } from '../stage/generate-focus';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { EXPORT_TASK, REPAINT_TASK, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
+  import { EXPORT_TASK, RETEXTURE_TASKS, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
@@ -158,7 +158,7 @@
       <span class="stage-title" {title}>{title}</span>
     </div>
     <div class="stage-state" aria-live="polite">
-      {#if reviewing || job.task === EXPORT_TASK || job.task === REPAINT_TASK}<span>
+      {#if reviewing || job.task === EXPORT_TASK || RETEXTURE_TASKS.includes(job.task)}<span>
           {taskLabel(job.task)}
         </span>{/if}
       <StateBadge {job} />

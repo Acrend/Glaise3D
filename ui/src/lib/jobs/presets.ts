@@ -2,6 +2,7 @@
 // Everything here is pure; `state/presets.svelte.ts` keeps the saved ones in the browser.
 import { RESOLUTIONS, type Preset, type Resolution } from './params';
 import { presetFaces, presetTextureSize, type ModelOptions } from './model-settings';
+import { postProcessKey, postProcessKeyOf, withPostProcessKey } from './post-process';
 
 /** A preset the user saved: a name and what it sets (a prompt text, or the settings of a model). */
 export interface OwnPreset<T> {
@@ -88,9 +89,12 @@ export interface ModelPresetValue {
   closeOpenings?: boolean;
   normalMap?: boolean;
   straighten?: boolean;
-  reproject?: boolean;
-  /** A 3D repaint after the model (its painter's own settings are left as they are). */
-  repaint?: boolean;
+  /**
+   * The post-process steps that run, in their order (`postProcessKey`): `2d`, `3d,2d`, or empty
+   * for none. The settings of each step (the painter, the strength of the head) are left as
+   * they are.
+   */
+  postProcess?: string;
   /** `null` means "the worker's own number". */
   geometrySteps?: number | null;
   geometryGuidance?: number | null;
@@ -139,8 +143,7 @@ export function modelPresetOf(
     closeOpenings: options.closeOpenings,
     normalMap: options.normalMap,
     straighten: options.straighten,
-    reproject: options.reproject,
-    repaint: options.repaint,
+    postProcess: postProcessKey(options.post),
     geometrySteps: options.geometrySteps ?? null,
     geometryGuidance: options.geometryGuidance ?? null
   };
@@ -161,10 +164,9 @@ export function applyModelPreset(value: ModelPresetValue, options: ModelOptions)
   if (value.closeOpenings !== undefined) next.closeOpenings = value.closeOpenings;
   if (value.normalMap !== undefined) next.normalMap = value.normalMap;
   if (value.straighten !== undefined) next.straighten = value.straighten;
-  if (value.reproject !== undefined) next.reproject = value.reproject;
-  if (value.repaint !== undefined) next.repaint = value.repaint;
-  // The projection onto the head only is never on with the projection onto the whole texture.
-  if (next.reproject || next.repaint) next.headProject = false;
+  if (value.postProcess !== undefined) {
+    next.post = withPostProcessKey(options.post, value.postProcess);
+  }
   if (value.geometrySteps !== undefined) next.geometrySteps = value.geometrySteps ?? undefined;
   if (value.geometryGuidance !== undefined) {
     next.geometryGuidance = value.geometryGuidance ?? undefined;
@@ -201,6 +203,16 @@ function nullableNumber(value: unknown) {
   return value === null ? null : optionalNumber(value);
 }
 
+/**
+ * What a preset saved before the post-process list says of it: it kept two flags, and a 3D
+ * repaint then ran alone whatever the other said.
+ */
+function legacyPostProcess(value: Record<string, unknown>): string | undefined {
+  if (value.repaint === true) return '3d';
+  if (typeof value.reproject !== 'boolean') return undefined;
+  return value.reproject ? '2d' : '';
+}
+
 export function parseModelPreset(raw: unknown): ModelPresetValue | undefined {
   const value = raw as Record<string, unknown> | null;
   const preset = value?.preset === 'game' || value?.preset === 'all_round' ? value.preset : null;
@@ -220,8 +232,7 @@ export function parseModelPreset(raw: unknown): ModelPresetValue | undefined {
       closeOpenings: optionalFlag(value.closeOpenings),
       normalMap: optionalFlag(value.normalMap),
       straighten: optionalFlag(value.straighten),
-      reproject: optionalFlag(value.reproject),
-      repaint: optionalFlag(value.repaint),
+      postProcess: postProcessKeyOf(value.postProcess) ?? legacyPostProcess(value),
       geometrySteps: nullableNumber(value.geometrySteps),
       geometryGuidance: nullableNumber(value.geometryGuidance)
     })

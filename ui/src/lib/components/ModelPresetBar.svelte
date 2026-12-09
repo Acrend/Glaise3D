@@ -10,7 +10,9 @@
   import type { ModelOptions } from '../jobs/model-settings';
   import type { Preset, Resolution } from '../jobs/params';
   import type { MessageKey } from '../i18n';
+  import { runnable } from '../jobs/post-process';
   import { language, t } from '../state/language.svelte';
+  import { postAbilities } from '../state/painter';
   import { modelPresets } from '../state/presets.svelte';
   import PresetBar from './PresetBar.svelte';
   import type { PresetItem } from './PresetButtons.svelte';
@@ -22,12 +24,15 @@
     resolution,
     options = $bindable(),
     hasFaces,
+    follow = true,
     onPreset,
     onResolution
   }: {
     preset: Preset;
     resolution?: Resolution;
     options: ModelOptions;
+    /** Whether a job can follow the model in this form: see `PostProcessFields`. */
+    follow?: boolean;
     /** Whether the task takes a number of faces: without it the three built-in presets blur. */
     hasFaces: boolean;
     onPreset: (preset: Preset) => void;
@@ -66,11 +71,18 @@
     }))
   );
   const items: PresetItem[] = $derived([...builtIn, ...own]);
+  // A preset keeps the post-process steps of the rows this form shows. A step with no row here
+  // (the pieces of a character show the 2D projection alone) may still be ticked in the options
+  // the forms share: it is not saved with the preset, nor compared with one.
+  const shown = $derived({
+    ...options,
+    post: runnable(options.post, { ...postAbilities(follow), project: true })
+  });
   const active = $derived(
-    [...builtIn, ...own].find((item) => matchesModelPreset(item.value, preset, resolution, options))
+    [...builtIn, ...own].find((item) => matchesModelPreset(item.value, preset, resolution, shown))
       ?.id
   );
-  const current = $derived(modelPresetOf(preset, resolution, options));
+  const current = $derived(modelPresetOf(preset, resolution, shown));
 
   function pick(id: string) {
     const value = [...builtIn, ...own].find((item) => item.id === id)?.value;

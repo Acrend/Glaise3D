@@ -26,6 +26,7 @@ const roleLabels = {
   cutout: 'modelsStageCutout',
   rasteriser: 'modelsStageRasteriser',
   head: 'modelsStageHead',
+  projection: 'modelsStageProjection',
   assembly: 'taskAssemblyMerge'
 } as const;
 

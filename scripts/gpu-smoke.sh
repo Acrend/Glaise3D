@@ -152,6 +152,35 @@ check(again.response.ok, `export job created on the latent (HTTP ${again.respons
 const third = await finish(again.body.id, 20 * 60000);
 check(third.job.state === "succeeded", `export job succeeded in ${seconds(third.seconds)}${third.job.error ? ": " + third.job.error.message : ""}`);
 
+// The export again without its own projection, and the projection as a step after it: the
+// control plane gives the step the model and the cut-out picture the export handed on.
+const projectStep = { task: "shape.project", params: {}, param: "source_model", role: "model", files: [{ param: "source_picture", role: "cut_out" }] };
+const bare = await post("/api/v1/jobs", {
+  task: "shape.export",
+  params: { latent: latent.path, preset: "game", reproject: false },
+  then: [projectStep],
+});
+check(bare.response.ok, `export job created without its projection, with the projection to follow (HTTP ${bare.response.status})`);
+const unprojected = await finish(bare.body.id, 20 * 60000);
+check(unprojected.job.state === "succeeded", `unprojected export job succeeded in ${seconds(unprojected.seconds)}${unprojected.job.error ? ": " + unprojected.job.error.message : ""}`);
+const handedOn = unprojected.job.result.artefacts.find((a) => a.role === "cut_out");
+check(Boolean(handedOn), "the export hands the cut-out picture on");
+const projectionJob = await waitFor("the projection that follows the export", 60000, async () => {
+  const { body } = await api("/api/v1/jobs");
+  const job = body.jobs.find((candidate) => candidate.parent === unprojected.job.id);
+  return { done: Boolean(job), value: job, note: "not created yet" };
+});
+check(projectionJob.task === "shape.project" && projectionJob.params.source_picture === handedOn.path, "the control plane created the projection job and gave it the model and the cut-out");
+const projection = await finish(projectionJob.id, 20 * 60000);
+check(projection.job.state === "succeeded", `projection job succeeded in ${seconds(projection.seconds)}${projection.job.error ? ": " + projection.job.error.message : ""}`);
+// A picture that does not fit the model is left out by the projection, in an export as in this
+// job: both decide on the same picture and the same mesh, so both must decide the same.
+const projected = projection.job.result.metadata;
+const inExport = third.job.result.metadata.reprojection;
+const outcome = projected.reprojection?.accepted ? `${Math.round(100 * projected.reprojection.coverage)}% of the texture taken from the picture` : `left out: ${projected.reprojection?.skipped}`;
+check(projected.face_count === unprojected.job.result.metadata.face_count && projected.reprojection?.accepted === inExport.accepted && projected.reprojection?.skipped === inExport.skipped, `it treats the picture on the same mesh as the export did (fit ${projected.picture_iou}, ${outcome})`);
+check(projection.job.result.artefacts.map((a) => a.role).join(" ") === "model views cut_out", "it writes the model and its views, and hands the cut-out on in its turn");
+
 // Once more above the all-round preset, with every fine setting away from its neutral value.
 const fineAsked = await post("/api/v1/jobs", {
   task: "shape.export",
@@ -228,7 +257,7 @@ check(sixth.job.parent === second.job.id, "the rig says it was made from the mod
 // A clip for the rig, from a sentence: the job the step became. Its model is fetched only when
 // a person agreed: asked without that agreement, the job either finds the files or says they
 // are missing.
-const line = [first.job.id, second.job.id, third.job.id, fine.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
+const line = [first.job.id, second.job.id, third.job.id, unprojected.job.id, projection.job.id, fine.job.id, fourth.job.id, fifth.job.id, sixth.job.id];
 const followed = await waitFor("the clip that follows the rig", 60000, async () => {
   const { body } = await api("/api/v1/jobs");
   const job = body.jobs.find((candidate) => candidate.parent === sixth.job.id);
@@ -271,7 +300,7 @@ if (seventh) {
 // All these jobs form one creation, read back from the library.
 const { body: creation } = await api(`/api/v1/creations/${first.job.id}`);
 const held = (creation.jobs ?? []).map((job) => job.id).join(" ");
-check(held === line.join(" "), `the library holds the image, its model, the two exports, the two reviews, the rig and what was asked of it as one creation (${line.length} jobs)`);
+check(held === line.join(" "), `the library holds the image, its model, the three exports, the projection, the two reviews, the rig and what was asked of it as one creation (${line.length} jobs)`);
 check(third.job.parent === second.job.id, "the export says it was made from the model");
 
 // 5. A second image job, cancelled while it runs. 2048x2048 lasts long enough to be caught.
@@ -287,7 +316,7 @@ const last = await finish(doomed.body.id, 10 * 60000, async () => {
 check(cancelAnswer === 200, `cancel accepted while the job ran (HTTP ${cancelAnswer})`);
 check(last.job.state === "cancelled", `the second image job ended ${last.job.state}, expected cancelled`);
 
-for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["review", fourth], ["model review", fifth], ["rig", sixth], ["animation", seventh]]) {
+for (const [name, run] of [["image", first], ["shape", second], ["export", third], ["projection", projection], ["review", fourth], ["model review", fifth], ["rig", sixth], ["animation", seventh]]) {
   if (!run) continue;
   console.log(`\nmeasures of the ${name} job:`);
   for (const [key, value] of Object.entries(run.job.result.measure ?? {})) console.log(`  ${key}: ${value}`);

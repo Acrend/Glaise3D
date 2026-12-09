@@ -311,7 +311,10 @@ impl Params {
 const CUT_OUT_STEM: &str = "cut_out";
 
 /// Copies `picture` into the job's folder as its cut-out, and describes the artefact.
-fn keep_cut_out(picture: &Path, dir: &Path, output_dir: &Path) -> io::Result<Artefact> {
+///
+/// Every task that writes a model does it, as the real worker (ADR 0060): the step after it is
+/// given the picture by its role, or reads it beside the model.
+pub(super) fn keep_cut_out(picture: &Path, dir: &Path, output_dir: &Path) -> io::Result<Artefact> {
     let extension = picture.extension().and_then(|e| e.to_str()).unwrap_or("png");
     let media_type = match extension {
         "svg" => "image/svg+xml",
@@ -333,8 +336,8 @@ fn keep_cut_out(picture: &Path, dir: &Path, output_dir: &Path) -> io::Result<Art
     })
 }
 
-/// The cut-out a generation kept beside its latent, if there is one.
-fn cut_out_beside(latent: &Path) -> Option<std::path::PathBuf> {
+/// The cut-out kept beside a latent or a model, if there is one.
+pub(super) fn cut_out_beside(latent: &Path) -> Option<std::path::PathBuf> {
     let folder = latent.parent()?;
     std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|path| {
         path.file_stem().and_then(|stem| stem.to_str()) == Some(CUT_OUT_STEM) && path.is_file()

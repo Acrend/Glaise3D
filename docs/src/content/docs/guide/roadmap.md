@@ -145,6 +145,12 @@ forward from after 1.0). [MV-Adapter](https://github.com/huanngzh/MV-Adapter) on
 choice: the colours only, in about 22 seconds of painting, and its results may be used commercially
 ([ADR 0054](../decisions/0054-mv-adapter-repaints-a-model-beside-ultratex.md)).
 
+The projection of the picture, the head of a character drawn again and this repaint are the three
+steps of the post-processing of a model: each is turned on or off before the model is made, they
+run in the order chosen, each on the result of the one before, and each keeps a version of its own
+([ADR
+0060](../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).
+
 nvdiffrast reaches the published images in the same way: its wheel, compiled once for the 3D
 worker, is downloaded from the Models window when the user accepts its licence, and the images
 stay without it ([ADR 0057](../decisions/0057-nvdiffrast-is-downloaded-like-a-model.md)).

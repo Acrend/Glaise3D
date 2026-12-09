@@ -1,8 +1,9 @@
-// The painter a 3D repaint runs with: the repaint model chosen in the interface, or the task's
-// own. Its files are downloaded from the Models window only (UltraTex asks for its licence to be
-// accepted first), so a form that would chain a repaint without them sends the person there
-// instead of asking for a job that would fail.
-import { REPAINT_TASK, repaintsMaterials } from '../jobs/params';
+// What can follow a model on this machine, and the painter a 3D repaint runs with: the repaint
+// model chosen in the interface, or the task's own. Its files are downloaded from the Models
+// window only (UltraTex asks for its licence to be accepted first), so a form that would chain a
+// repaint without them sends the person there instead of asking for a job that would fail.
+import { HEAD_TASKS, PROJECT_TASK, REPAINT_TASK, repaintsMaterials } from '../jobs/params';
+import { runnable, tickedSteps, type PostAbilities, type PostProcess } from '../jobs/post-process';
 import { modelFiles } from '../models/workflows';
 import { system } from './system.svelte';
 
@@ -18,12 +19,27 @@ export function painter() {
   };
 }
 
-/** The options as they can run now: no 3D repaint where no worker offers it. */
-export function repaintable<T extends { repaint: boolean }>(options: T): T {
-  return options.repaint && !system.offers(REPAINT_TASK) ? { ...options, repaint: false } : options;
+/**
+ * The post-process steps the workers offer. `follow` is false where no job can follow the model
+ * (the pieces of a character are assembled from their models): only the 2D projection of the
+ * generation itself is left.
+ */
+export function postAbilities(follow = true): PostAbilities {
+  return {
+    head: follow && HEAD_TASKS.every((name) => system.offers(name)),
+    repaint: follow && system.offers(REPAINT_TASK),
+    project: follow && system.offers(PROJECT_TASK)
+  };
+}
+
+/** The options as they can run now: only the post-process steps the workers offer stay ticked. */
+export function runnableOptions<T extends { post: PostProcess }>(options: T, follow = true): T {
+  return { ...options, post: runnable(options.post, postAbilities(follow)) };
 }
 
 /** Whether a 3D repaint asked for in `options` would wait for its painter's files. */
-export function painterMissing(options: { repaint: boolean }): boolean {
-  return options.repaint && system.offers(REPAINT_TASK) && painter().missing;
+export function painterMissing(options: { post: PostProcess }): boolean {
+  return (
+    tickedSteps(options.post).includes('3d') && system.offers(REPAINT_TASK) && painter().missing
+  );
 }

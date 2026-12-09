@@ -16,6 +16,7 @@
   import { readChainSettings } from '../state/chain-settings';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
+  import { runnableOptions } from '../state/painter';
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
   import ModelOptionsFields from './ModelOptionsFields.svelte';
@@ -60,8 +61,9 @@
           settings.resolution,
           settings.preset,
           [],
-          // The pieces are assembled from their models: no repaint follows them.
-          modelOptionsParams({ ...settings.options, repaint: false }, fields)
+          // The pieces are assembled from their models: no job follows them, and the 2D
+          // projection is the generation's own.
+          modelOptionsParams(runnableOptions(settings.options, false), fields)
         )
       : []
   );
@@ -216,7 +218,7 @@
           />
           <ModelOptionsFields
             task={SHAPE_TASK}
-            repaint={false}
+            follow={false}
             preset={settings.preset}
             resolution={settings.resolution}
             bind:options={settings.options}

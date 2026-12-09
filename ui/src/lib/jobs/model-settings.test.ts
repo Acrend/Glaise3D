@@ -5,12 +5,11 @@ import {
   modelFields,
   modelOptionsOf,
   modelOptionsParams,
-  projectionOf,
   validModelOptions,
-  withProjection,
   type ModelOptions
 } from './model-settings';
-import { applyModelPreset, modelPresetOf, parseModelPreset } from './presets';
+import { postProcessKey, withPostProcessKey } from './post-process';
+import { applyModelPreset, matchesModelPreset, modelPresetOf, parseModelPreset } from './presets';
 
 const exportProperties = {
   texture_size: { enum: [null, 1024, 2048, 4096] },
@@ -72,7 +71,7 @@ describe('shape options from the task manifest', () => {
   });
 
   it('loads older saved choices with neutral advanced settings', () => {
-    const stored = { count: 'custom', faces: 12000, normalMap: false, reproject: false };
+    const stored = { count: 'custom', faces: 12000, normalMap: false };
     expect(modelOptionsOf(stored)).toEqual({ ...DEFAULT_MODEL_OPTIONS, ...stored });
     expect(modelOptionsOf(null)).toEqual(DEFAULT_MODEL_OPTIONS);
     expect(modelOptionsOf(JSON.parse(JSON.stringify(advancedOptions)))).toEqual(advancedOptions);
@@ -190,38 +189,56 @@ describe('shape options from the task manifest', () => {
   });
 });
 
-describe('the projection of the picture', () => {
+describe('the post-process of the textures', () => {
   const fields = modelFields({ properties: { reproject: {} } });
-
-  it('is 2D by default, and 3D keeps the 2D choice to go back to', () => {
-    expect(projectionOf(DEFAULT_MODEL_OPTIONS)).toBe('2d');
-    const none = withProjection(DEFAULT_MODEL_OPTIONS, 'none');
-    expect(projectionOf(none)).toBe('none');
-    expect(modelOptionsParams(none, fields)).toEqual({ reproject: false });
-    const painted = withProjection(none, '3d');
-    expect(projectionOf(painted)).toBe('3d');
-    expect(painted.reproject).toBe(false);
-    expect(projectionOf(withProjection(painted, '2d'))).toBe('2d');
+  const withSteps = (key: string) => ({
+    ...DEFAULT_MODEL_OPTIONS,
+    post: withPostProcessKey(DEFAULT_MODEL_OPTIONS.post, key)
   });
 
-  it('leaves the model unprojected when a 3D repaint follows it', () => {
-    const painted = withProjection(DEFAULT_MODEL_OPTIONS, '3d');
-    expect(painted.reproject).toBe(true);
-    expect(modelOptionsParams(painted, fields)).toEqual({ reproject: false });
+  it('is the 2D projection alone by default, done by the generation itself', () => {
+    expect(postProcessKey(DEFAULT_MODEL_OPTIONS.post)).toBe('2d');
+    expect(modelOptionsParams(DEFAULT_MODEL_OPTIONS, fields)).toEqual({ reproject: true });
+    expect(modelOptionsParams(withSteps(''), fields)).toEqual({ reproject: false });
   });
 
-  it('is read back from what the browser kept and saved in a preset', () => {
-    const stored = { repaint: true, repaintMaterials: false, repaintOnTop: true };
-    expect(modelOptionsOf(stored)).toMatchObject(stored);
-    expect(modelOptionsOf({})).toMatchObject({
-      repaint: false,
-      repaintMaterials: true,
-      repaintOnTop: false
-    });
-    const painted = withProjection(DEFAULT_MODEL_OPTIONS, '3d');
-    const value = modelPresetOf('all_round', 1024, painted);
-    expect(parseModelPreset(JSON.parse(JSON.stringify(value)))?.repaint).toBe(true);
-    expect(applyModelPreset(value, DEFAULT_MODEL_OPTIONS).repaint).toBe(true);
+  it('lets the generation project only when the 2D projection is the first step', () => {
+    expect(modelOptionsParams(withSteps('2d,head,3d'), fields)).toEqual({ reproject: true });
+    // After another step the projection is a job of its own, on the model of that step.
+    for (const key of ['3d,2d', 'head,2d', '3d', 'head,3d,2d']) {
+      expect(modelOptionsParams(withSteps(key), fields), key).toEqual({ reproject: false });
+    }
+  });
+
+  it('is read back from what the browser kept, before the list as well', () => {
+    const stored = modelOptionsOf(JSON.parse(JSON.stringify(withSteps('head,3d'))));
+    expect(postProcessKey(stored.post)).toBe('head,3d');
+    expect(modelOptionsOf({}).repaintMaterials).toBe(true);
+    // One projection at a time, as the options were kept before the list.
+    const before = (saved: object) => postProcessKey(modelOptionsOf(saved).post);
+    expect(before({ reproject: false })).toBe('');
+    expect(before({ reproject: true, headProject: true })).toBe('head');
+    expect(before({ reproject: true, repaint: true })).toBe('3d');
+    expect(before({ repaint: true, repaintOnTop: true, repaintMaterials: false })).toBe('3d,2d');
+  });
+
+  it('is saved in a preset with its order, and read from a preset of before the list', () => {
+    const value = modelPresetOf('all_round', 1024, withSteps('3d,2d'));
+    const read = parseModelPreset(JSON.parse(JSON.stringify(value)));
+    expect(read?.postProcess).toBe('3d,2d');
+    const applied = applyModelPreset(read!, withSteps('head'));
+    expect(postProcessKey(applied.post)).toBe('3d,2d');
+    expect(matchesModelPreset(read!, 'all_round', 1024, applied)).toBe(true);
+    expect(matchesModelPreset(read!, 'all_round', 1024, withSteps('2d,3d'))).toBe(false);
+
+    const old = { preset: 'game', faces: 60000, textureSize: 2048 };
+    expect(parseModelPreset({ ...old, reproject: true, repaint: true })?.postProcess).toBe('3d');
+    expect(parseModelPreset({ ...old, reproject: true, repaint: false })?.postProcess).toBe('2d');
+    expect(parseModelPreset({ ...old, reproject: false, repaint: false })?.postProcess).toBe('');
+    // A preset that never named the projection leaves the list as it is.
+    const silent = parseModelPreset(old)!;
+    expect(silent).not.toHaveProperty('postProcess');
+    expect(postProcessKey(applyModelPreset(silent, withSteps('head,3d')).post)).toBe('head,3d');
   });
 });
 
@@ -258,17 +275,10 @@ describe('an emptied number field', () => {
   });
 });
 
-describe('the projection onto the head only', () => {
-  it('is off by default, never on with the projection onto the texture, never a parameter', () => {
-    expect(DEFAULT_MODEL_OPTIONS.headProject).toBe(false);
+describe('the strength of the head drawn again', () => {
+  it('keeps a value in its range and falls back on the usual one', () => {
     expect(DEFAULT_MODEL_OPTIONS.headStrength).toBe(0.985);
     expect(modelOptionsOf({ headStrength: 0.95 }).headStrength).toBe(0.95);
     expect(modelOptionsOf({ headStrength: 3 }).headStrength).toBe(0.985);
-    const stored = modelOptionsOf({ reproject: true, headProject: true });
-    expect(stored).toMatchObject({ reproject: false, headProject: true });
-    const fields = modelFields({ properties: { reproject: {} } });
-    expect(modelOptionsParams(stored, fields)).toEqual({ reproject: false });
-    const preset = { preset: 'game', faces: 60000, textureSize: 2048, reproject: true } as const;
-    expect(applyModelPreset(preset, stored)).toMatchObject({ reproject: true, headProject: false });
   });
 });

@@ -5,11 +5,10 @@ import {
   ASSEMBLY_MERGE_TASK,
   IMAGE_VIEW_TASK,
   EXPORT_TASK,
-  HEAD_PROJECT_TASK,
   IMAGE_TASKS,
   MODEL_REVIEW_TASK,
   MODEL_TASKS,
-  REPAINT_TASK,
+  RETEXTURE_TASKS,
   RIG_TASK,
   SHAPE_TASK
 } from '../jobs/params';
@@ -65,7 +64,7 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
         job.id === model?.id ||
         (variant &&
           (job.id === variant.id ||
-            ([EXPORT_TASK, REPAINT_TASK, HEAD_PROJECT_TASK].includes(job.task) &&
+            ((job.task === EXPORT_TASK || RETEXTURE_TASKS.includes(job.task)) &&
               descends(job, variant))))
     )
     .reverse();

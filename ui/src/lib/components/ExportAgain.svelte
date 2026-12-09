@@ -13,7 +13,7 @@
   import { PRESET_LABELS } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import { painterMissing, repaintable } from '../state/painter';
+  import { painterMissing, runnableOptions } from '../state/painter';
   import { system } from '../state/system.svelte';
 
   let { job }: { job: Job } = $props();
@@ -30,8 +30,9 @@
   const latent = $derived(latentOf(job));
   const offered = $derived(system.offers(EXPORT_TASK));
 
-  // A 3D projection repaints the export once it is made, with its model and its cut-out picture.
-  const modelOptions = $derived(repaintable(options));
+  // The post-process steps follow the export as they follow a generation: each is given the
+  // model and the cut-out picture of the job before it.
+  const modelOptions = $derived(runnableOptions(options));
   const waiting = $derived(painterMissing(modelOptions));
   const steps = $derived(afterModel(modelOptions));
   const overBudget = $derived(system.overBudget(EXPORT_TASK, steps));
