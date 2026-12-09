@@ -306,3 +306,28 @@ def test_the_vram_of_the_model_process_is_reported_while_it_runs(tmp_path, teapo
     assert worker.vram_used_mb() == 12000
     worker.unload()
     assert worker.vram_used_mb() == 0
+
+
+@pytest.mark.parametrize(
+    ("readings", "held"),
+    [
+        ([20000, 8000], 12000),  # measured: what the card lost
+        ([20000, 14000], 6000),  # measured, and not the declared figure
+        ([20000, 0], 20000),  # measured: a card read as full is a reading
+        ([None, 8000], 12000),  # declared: nothing to subtract from
+        ([20000, None], 12000),  # declared: a missing reading is not a card read as full
+        ([None, None], 12000),  # declared: no card could be read
+    ],
+)
+def test_a_card_that_cannot_be_read_counts_the_declared_memory(tmp_path, readings, held):
+    free = iter(readings)
+    worker = JudgeWorker(
+        server=FakeServer(),
+        find_weights=lambda _job: (tmp_path, tmp_path),
+        free_vram_mb=lambda: next(free),
+    )
+    model = worker.models[0]
+    assert model.vram_mb == 12000
+    job, _ = make_job(tmp_path)
+    worker.load(model, job)
+    assert worker.vram_used_mb() == held
