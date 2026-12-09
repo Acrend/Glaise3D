@@ -157,6 +157,16 @@ test('a running job can be cancelled', async ({ page }, testInfo) => {
   await page.goto('/');
   await openGenerate(page);
   await page.getByLabel('Prompt').fill(`To be cancelled, ${testInfo.project.name} ${Date.now()}`);
+  // The simulated picture is over in about a second, sometimes before the click on Cancel reaches
+  // it in a slow window: this one is asked to last twenty seconds.
+  await page.route('**/api/v1/jobs', async (route) => {
+    const sent = route.request();
+    const body = sent.method() === 'POST' ? sent.postDataJSON() : null;
+    if (body?.task !== 'image.generate') return route.continue();
+    await route.continue({
+      postData: JSON.stringify({ ...body, params: { ...body.params, simulate_seconds: 20 } }),
+    });
+  });
   await page.getByRole('button', { name: 'Generate image' }).click();
   await stage.getByRole('button', { name: 'Cancel' }).click();
   await expect(stage.getByText('This job was cancelled.')).toBeVisible();

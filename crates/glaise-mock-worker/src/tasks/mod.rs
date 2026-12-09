@@ -158,6 +158,14 @@ impl TaskParams {
         }
     }
 
+    /// How long the request asked the whole job to last, in seconds, if it did.
+    pub fn simulate_seconds(&self) -> Option<f64> {
+        match self {
+            Self::Image(p) => p.simulate_seconds,
+            _ => None,
+        }
+    }
+
     /// Write the task's files below `data_dir/output_dir`.
     pub fn write_outputs(&self, data_dir: &Path, output_dir: &Path) -> io::Result<Output> {
         let absolute = data_dir.join(output_dir);
