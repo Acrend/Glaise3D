@@ -101,6 +101,30 @@ def test_every_rejection_names_the_field(data, field_name):
     assert f"`{field_name}`" in str(raised.value)
 
 
+@pytest.mark.parametrize("huge", [10**400, -(10**400)], ids=["above", "below"])
+def test_a_whole_number_too_large_for_a_float_is_refused_and_names_the_field(huge):
+    @dataclass
+    class Free:
+        strength: float = 1.0
+        weights: list[float] = field(default_factory=list)
+
+    with pytest.raises(InvalidParams, match="`strength` is too large a number"):
+        parse(Free, {"strength": huge})
+    with pytest.raises(InvalidParams, match=r"`weights\[1\]` is too large a number"):
+        parse(Free, {"weights": [1, huge]})
+    # A field with a bound on that side says the bound, as before.
+    with pytest.raises(InvalidParams, match="`scale` must be at "):
+        parse(Everything, {"prompt": "a", "scale": huge})
+
+
+def test_a_large_whole_number_that_a_float_holds_is_accepted():
+    @dataclass
+    class Free:
+        strength: float = 1.0
+
+    assert parse(Free, {"strength": 10**308}).strength == 1e308
+
+
 def test_params_must_be_an_object():
     with pytest.raises(InvalidParams, match="params"):
         parse(Everything, ["prompt"])

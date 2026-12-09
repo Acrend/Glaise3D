@@ -196,6 +196,33 @@ def test_a_number_that_is_not_finite_is_written_as_null(start):
     }
 
 
+@dataclass
+class Strength:
+    strength: float = 1.0
+
+
+class Scaled(Worker):
+    """One task with a number that has no bound."""
+
+    name = "scaled"
+
+    @task("scaled.scale", title="Takes a number", lane="cpu")
+    def scale(self, params: Strength, job: Job) -> Result:
+        return job.result(metadata={"strength": params.strength})
+
+
+def test_a_whole_number_too_large_for_a_float_is_answered_invalid_params(start):
+    client = start(Scaled())
+    status, error = client.run("j", task="scaled.scale", params={"strength": 10**400})
+    assert (status, error["code"]) == (400, "invalid_params")
+    assert "`strength`" in error["message"]
+    assert client.status()["busy"] is False and client.status()["job"] is None
+
+    assert client.run("k", task="scaled.scale", params={"strength": 10**300})[0] == 200
+    job, _ = client.wait()
+    assert job["result"]["metadata"] == {"strength": 1e300}
+
+
 @pytest.mark.parametrize(
     ("task_name", "code", "text"),
     [

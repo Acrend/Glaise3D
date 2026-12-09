@@ -83,7 +83,15 @@ class _Scalar:
             raise InvalidParams(f"`{where}` must be at most {self.maximum}, got {value}")
         if self.multiple_of is not None and value % self.multiple_of:
             raise InvalidParams(f"`{where}` must be a multiple of {self.multiple_of}, got {value}")
-        return float(value) if self.kind is float else value
+        if self.kind is not float:
+            return value
+        try:
+            return float(value)
+        except OverflowError:
+            # A whole number of JSON has no limit of size; a float stops near 1.8e308.
+            raise InvalidParams(
+                f"`{where}` is too large a number: it does not fit in a 64-bit float"
+            ) from None
 
 
 @dataclass
