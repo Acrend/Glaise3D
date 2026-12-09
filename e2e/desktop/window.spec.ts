@@ -248,6 +248,9 @@ test('a control plane that cannot start gives the error page, and trying again w
   const failures = () => windowLog(home).split('error page shown: did-not-start').length - 1;
 
   await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
+  // The page gives the error the control plane ended on, in its own words, and where the
+  // logs are.
+  await expect(page.getByText(`cannot open the database ${inTheWay}`)).toBeVisible();
   await expect(page.getByText(join(libraryOf(home), 'logs'), { exact: true })).toBeVisible();
   expect(failures()).toBe(1);
   await screenshot(page, '02-error-page');
@@ -266,8 +269,63 @@ test('a control plane that cannot start gives the error page, and trying again w
   await interfaceShown(page);
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
 
+  // Killed, this control plane ends on no error of its own: the errors of the two starts
+  // before it, still in the same log, are not given as the reason.
+  process.kill(runningFrom(home).find((running) => running.name === 'glaise')!.pid, 'SIGKILL');
+  await expect(page.getByRole('heading', { name: 'Glaise3D has stopped' })).toBeVisible();
+  await expect(page.getByText('What it said when it ended')).toHaveCount(0);
+  await expect(page.getByText('cannot open the database')).toHaveCount(0);
+
   await app.close();
   await expectNothingLeft(home, 'processes left after the window was closed');
+});
+
+test('a window started on a library that another Glaise3D uses says so', async () => {
+  const home = newHome();
+  const library = libraryOf(home);
+  mkdirSync(library, { recursive: true });
+  // Another control plane on the same library, as the demo of the archive would be: the one of
+  // the package, on a port the system chooses. Its ready file, which names it, says when it
+  // holds the library.
+  const program = join(dirname(process.env.GLAISE_WINDOW!), 'resources', 'bin', 'glaise');
+  const ready = join(home, 'other-ready.json');
+  const other = spawn(
+    program,
+    ['serve', '--listen', '127.0.0.1:0', '--data-dir', library, '--ready-file', ready],
+    { stdio: 'ignore' },
+  );
+  const otherEnded = new Promise<void>((resolve) => {
+    other.once('exit', () => resolve());
+    other.once('error', () => resolve());
+  });
+  const whoIsReady = () => {
+    try {
+      return JSON.parse(readFileSync(ready, 'utf8')).pid;
+    } catch {
+      return undefined; // not written yet
+    }
+  };
+  try {
+    await expect.poll(whoIsReady).toBe(other.pid);
+    const { app, page } = await startWindow({ home });
+    await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
+    await expect(
+      page.getByText(`another Glaise3D is already running on the library ${library}`),
+    ).toBeVisible();
+    await screenshot(page, '02-error-page-library-in-use');
+
+    // The other one ran all that time. Once it is stopped, trying again works.
+    expect(other.exitCode).toBeNull();
+    other.kill('SIGTERM');
+    await otherEnded;
+    await page.getByRole('link', { name: 'Try again' }).click();
+    await interfaceShown(page);
+    await app.close();
+    await expectNothingLeft(home, 'processes left after the window was closed');
+  } finally {
+    other.kill('SIGKILL');
+    await otherEnded;
+  }
 });
 
 test('trying again twice starts one control plane, even where no log can be written', async () => {
