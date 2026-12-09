@@ -60,8 +60,17 @@ def test_run_raises_with_the_exit_code_and_the_last_lines(tmp_path):
 @pytest.mark.parametrize("exit_code", [0, 3])
 def test_run_stops_a_background_sleep_after_the_shell_exits(tmp_path, exit_code):
     pid_file = tmp_path / "sleep.pid"
-    command = ["sh", "-c", f'sleep 30 & echo "$!" > sleep.pid; echo started; exit {exit_code}']
-    alive_when_started: list[bool] = []
+    # The background process is a loop that says itself that it runs, in a file, and the shell
+    # waits for that file before it ends. Seeing the process alive from `on_line` would be a
+    # race: the lines are read by another thread, which may come after `run` has already killed
+    # the group.
+    script = (
+        "(echo ran > ran; while :; do sleep 1; done) & "
+        'echo "$!" > sleep.pid; '
+        "until [ -s ran ]; do sleep 0.01; done; "
+        f"echo started; exit {exit_code}"
+    )
+    command = ["sh", "-c", script]
 
     def is_running(pid: int) -> bool:
         try:
@@ -71,10 +80,6 @@ def test_run_stops_a_background_sleep_after_the_shell_exits(tmp_path, exit_code)
         # An orphan can already be dead while it waits for its new parent to reap it.
         return stat.rsplit(")", 1)[1].split()[0] != "Z"
 
-    def on_line(line: str) -> None:
-        if line == "started":
-            alive_when_started.append(is_running(int(pid_file.read_text())))
-
     expected = (
         pytest.raises(ChildFailed, match=r"code 3.*\nstarted")
         if exit_code
@@ -83,9 +88,9 @@ def test_run_stops_a_background_sleep_after_the_shell_exits(tmp_path, exit_code)
     start = time.monotonic()
     try:
         with expected:
-            run(command, cwd=tmp_path, check=lambda: None, on_line=on_line)
+            run(command, cwd=tmp_path, check=lambda: None, timeout_s=30)
         elapsed = time.monotonic() - start
-        assert alive_when_started == [True], "the background sleep never ran: nothing was tested"
+        assert (tmp_path / "ran").read_text() == "ran\n", "no background process: nothing tested"
         pid = int(pid_file.read_text())
         deadline = time.monotonic() + 5
         while is_running(pid) and time.monotonic() < deadline:
