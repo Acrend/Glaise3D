@@ -11,7 +11,8 @@ context, the decision, its consequences and the alternatives that lost. How reco
 accepted is described in [ADR 0001](0001-record-architecture-decisions.md).
 
 **Accepted** records reflect decisions the maintainers have taken. **Proposed** records are
-recommendations waiting for their review.
+recommendations waiting for their review. **Rejected** records keep a way that was studied and
+given up, with the reasons.
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -74,6 +75,7 @@ recommendations waiting for their review.
 | [0058](0058-the-desktop-application-is-a-window-around-the-interface.md) | The desktop application is a thin Electron window around the interface; the control plane stays a separate process, started and stopped by the shell; what the measure against Tauri 2 could not see is checked on the package | Accepted · amends 0037 |
 | [0059](0059-on-windows-the-real-workers-run-in-a-wsl-2-distribution-of-their-own.md) | On Windows the window and the demo are native; the real workers run unchanged, as the Linux application, in a WSL 2 distribution that Glaise3D imports and owns; not tried on Windows yet | Proposed · depends on 0058 |
 | [0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) | The 2D projection, the head drawn again and the 3D repaint are steps turned on one by one and run in the order chosen, each a job on the model of the step before and a kept version; every job that writes a model hands the cut-out on, and `shape.project` projects the picture onto a model that exists | Proposed · amends 0055, 0056 |
+| [0061](0061-ultratex-is-not-trained-again-on-flux-2-klein-4b.md) | UltraTex is not trained again on FLUX.2 klein base 4B: a repaint that may be used commercially stays MV-Adapter's | Rejected |
 
 ## The three choices that shape everything else
 
