@@ -28,7 +28,11 @@ PROFILE = [
 
 
 def lathe(profile, segments=SEGMENTS):
-    """Rings at each height of `profile`, joined by quads: one connected surface."""
+    """Rings at each height of `profile`, joined by quads: one connected surface.
+
+    The triangles are wound to face away from the axis, as the skin of a model faces outwards:
+    the projection leaves alone a surface that it sees from behind.
+    """
     positions, triangles = [], []
     for y, r in profile:
         for k in range(segments):
@@ -38,7 +42,7 @@ def lathe(profile, segments=SEGMENTS):
         for k in range(segments):
             a, b = ring * segments + k, ring * segments + (k + 1) % segments
             c, d = a + segments, b + segments
-            triangles += [(a, b, d), (a, d, c)]
+            triangles += [(a, d, b), (a, c, d)]
     return np.array(positions, dtype=np.float64), np.array(triangles, dtype=np.int64)
 
 
@@ -284,15 +288,22 @@ def test_the_redrawn_head_changes_the_head_only():
     assert after.positions.shape == model.positions.shape  # the mesh never changes
     assert (after.triangles == model.triangles).all()
     texture = after.base_colour[..., :3].astype(int)
-    reddish = (texture[..., 0] - texture[..., 2]) > 40
-    assert reddish.any()
-    # The texels of the body keep their grey.
-    body = np.setdiff1d(np.arange(len(model.triangles)), cut.head_faces)
     columns = math.ceil(math.sqrt(len(model.triangles)))
     side = texture.shape[0]
-    for index in body[:: max(1, len(body) // 50)]:
+
+    def redness(index):
+        """Red minus blue of a texel well inside the square `textured` gave to a triangle."""
         u = (index % columns + 0.4) / columns
         v = (index // columns + 0.4) / columns
         pixel = texture[int(v * side), int(u * side)]
-        assert abs(int(pixel[0]) - int(pixel[2])) < 10
+        return int(pixel[0]) - int(pixel[2])
+
+    # The picture reaches the part of the head that faces the camera squarely: 0.196 of its
+    # texels take most of their colour from it, and 144 of its 576 triangles are red (measured).
+    assert projected.facts["reprojection"]["coverage"] > 0.1
+    assert np.mean([redness(index) > 40 for index in cut.head_faces]) > 0.15
+    # The texels of the body keep their grey.
+    body = np.setdiff1d(np.arange(len(model.triangles)), cut.head_faces)
+    for index in body[:: max(1, len(body) // 50)]:
+        assert abs(redness(index)) < 10
     assert projected.facts["head_texel_count"] > 0

@@ -1052,7 +1052,10 @@ def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path
     after = glb.decode((tmp_path / projected.artefacts[0].path).read_bytes())
     assert len(after.triangles) == face_count
     texture = after.base_colour[..., :3].astype(int)
-    assert ((texture[..., 0] - texture[..., 2]) > 40).any()
+    # The picture and its mirror reach the head: 0.338 of its texels take most of their colour
+    # from them, and the texture holds 17 744 reddish texels, margins included (measured).
+    assert projected.metadata["reprojection"]["coverage"] > 0.1
+    assert ((texture[..., 0] - texture[..., 2]) > 40).sum() > 5000
     assert projected.metadata["source_model"] == source
     assert projected.metadata["head_picture"] == "jobs/img/head_picture.png"
 
