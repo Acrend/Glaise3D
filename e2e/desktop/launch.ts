@@ -28,8 +28,18 @@ export function newHome(): string {
   return mkdtempSync(join(tmpdir(), 'glaise-home-'));
 }
 
-export async function startWindow(options: StartOptions = {}): Promise<Started> {
-  const home = options.home ?? newHome();
+/**
+ * The arguments every test starts the application with. The test container has no GPU, and
+ * Chromium refuses WebGL on a software renderer unless told otherwise: without them the viewer
+ * shows its "cannot show 3D" message.
+ */
+export const WINDOW_ARGUMENTS = ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
+
+/** The environment of an application started in this home folder. */
+export function windowEnvironment(
+  home: string,
+  more: Record<string, string> = {},
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) {
     // The folders of the application follow HOME alone.
@@ -37,13 +47,21 @@ export async function startWindow(options: StartOptions = {}): Promise<Started> 
       env[name] = value;
     }
   }
+  // Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
+  return { ...env, HOME: home, GLAISE_MOCK_SPEED: '0.2', ...more };
+}
+
+/**
+ * Starts the application and gives its window. Playwright gives nothing before the window holds
+ * a first page, the interface or the error page: a test of what happens before that starts the
+ * program itself.
+ */
+export async function startWindow(options: StartOptions = {}): Promise<Started> {
+  const home = options.home ?? newHome();
   const app = await electron.launch({
     executablePath: process.env.GLAISE_WINDOW!,
-    // The test container has no GPU, and Chromium refuses WebGL on a software renderer unless
-    // told otherwise: without this the viewer shows its "cannot show 3D" message.
-    args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-    // Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
-    env: { ...env, HOME: home, GLAISE_MOCK_SPEED: '0.2', ...options.env },
+    args: WINDOW_ARGUMENTS,
+    env: windowEnvironment(home, options.env),
   });
   const page = await app.firstWindow();
   return { app, page, home };

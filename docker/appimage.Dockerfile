@@ -60,7 +60,7 @@ RUN built="dist/Glaise3D-$(cat ../version.txt)-x86_64.AppImage" \
  && unsquashfs -quiet -no-progress -offset "$offset" -dest /tmp/AppDir "$built" \
  && rm -r /tmp/AppDir/usr/lib \
  && cp linux/LICENSE.appimage-runtime.txt /tmp/AppDir/ \
- && mksquashfs /tmp/AppDir /tmp/files.squashfs -quiet -no-progress \
+ && mksquashfs /tmp/AppDir /tmp/files.squashfs -quiet -no-progress -exit-on-error \
         -comp zstd -b 131072 -no-fragments -no-xattrs -all-root \
  && mkdir /dist \
  && head --bytes "$offset" "$built" > "/dist/$(basename "$built")" \

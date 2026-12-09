@@ -1,7 +1,7 @@
 // The window, closed around the interface: the page gets no access to the application (no Node,
 // no preload, its own sandboxed process), may go nowhere but the control plane's address, opens
-// no window, asks nothing of any other machine, is granted no permission, and saves a download
-// where the user says.
+// no window, has every request to another address cancelled, is granted no permission, and
+// saves a download where the user says.
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, shell, type Session, type WebContents } from 'electron';
 import {
@@ -91,7 +91,10 @@ function keepInside(contents: WebContents, guard: Guard): void {
 
 /**
  * Whatever the page holds (a picture, a frame, a script, a socket), the window asks the control
- * plane it started and no other machine or program: every other request is cancelled.
+ * plane it started and no other machine or program: every other HTTP or WebSocket request is
+ * cancelled. This is a second wall behind the policy the interface is served with (ADR 0044),
+ * not a complete one: a peer connection (WebRTC), which the interface never opens, does not
+ * pass here.
  */
 function reachOnlyTheInterface(session: Session, guard: Guard): void {
   const everything = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
@@ -135,6 +138,9 @@ function answerShortcuts(window: BrowserWindow): void {
     const action = actionOf(input);
     if (action === undefined) return;
     event.preventDefault();
+    // No reload while a page is on its way: it would give the previous page back, the error
+    // page in place of an interface that is starting for instance.
+    if (action === 'reload' && contents.isLoadingMainFrame()) return;
     if (action === 'reload') contents.reload();
     else if (action === 'full-screen') window.setFullScreen(!window.isFullScreen());
     else if (action === 'quit') app.quit();

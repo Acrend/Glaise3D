@@ -81,8 +81,13 @@ async function openTheWindow(): Promise<void> {
   if (app.commandLine.hasSwitch('no-sandbox')) {
     log('started with --no-sandbox: the sandbox of Chromium is off for this window');
   }
-  // Ready files left by a window that was killed: this instance is the only one, none is in use.
-  rmSync(readyDir, { recursive: true, force: true });
+  // Ready files left by a window that was killed: this instance is the only one, none is in
+  // use. One that cannot be removed harms nothing: each start has a file of a new name.
+  try {
+    rmSync(readyDir, { recursive: true, force: true });
+  } catch (error) {
+    log(`old ready files were not removed: ${error}`);
+  }
   window = openWindow(icon, { interfaceUrl: () => interfaceUrl, asked, pageLost });
   window.on('closed', () => (window = undefined));
   await showTheInterface();
@@ -107,9 +112,12 @@ async function showTheInterface(): Promise<void> {
     await window?.loadURL(url);
     showAnyway();
   } catch (error) {
-    // A load given up for another one (a reload, the error page, the window closing) is no
-    // failure of the interface.
-    if ((error as { code?: string }).code === 'ERR_ABORTED') return;
+    // A load given up for another one (the error page, the window closing, a page of the
+    // interface that goes to another of its pages) is no failure of the interface.
+    if ((error as { code?: string }).code === 'ERR_ABORTED') {
+      log(`the first load of the interface was given up for another: ${error}`);
+      return;
+    }
     await failed(mine, 'did-not-start', String(error));
   }
 }
@@ -156,10 +164,14 @@ async function failed(mine: Attempt, problem: Problem, why: string): Promise<voi
   mine.over = true;
   log(`${problem}: ${why}`);
   interfaceUrl = undefined;
-  await mine.controlPlane
-    ?.stop()
-    .catch((error) => log(`the control plane did not stop well: ${error}`));
-  attempt = undefined;
+  try {
+    await mine.controlPlane?.stop();
+    attempt = undefined;
+  } catch (error) {
+    // It keeps its place: trying again would start a second control plane beside it. Only
+    // quitting is left, which the error page still allows.
+    log(`the control plane could not be stopped, nothing will be started again: ${error}`);
+  }
   if (quit === 'not asked') await showTheErrorPage(problem);
 }
 
@@ -205,9 +217,12 @@ function stopBeforeQuitting(event: Electron.Event): void {
   // there is one, and none is started if there was none yet.
   if (last !== undefined) last.over = true;
   void Promise.resolve(last?.controlPlane?.stop())
-    .catch((error) => log(`the control plane did not stop well: ${error}`))
+    .then(
+      // The line the tests look for ends with "stopped" only when nothing had to be killed.
+      (how) => log(how === 'killed' ? 'stopped, the control plane had to be killed' : 'stopped'),
+      (error) => log(`the control plane could not be stopped: ${error}`)
+    )
     .finally(() => {
-      log('stopped');
       quit = 'stopped';
       app.quit();
     });

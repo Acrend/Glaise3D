@@ -133,7 +133,11 @@ echo "AppImage smoke test: the window shows the interface, six workers reached"
 # Asked to quit, as the session does when it ends: nothing may be left behind.
 kill -TERM "$window"
 wait_until_none_runs "processes are left after the window was asked to quit"
-grep -q ' stopped$' "$log" || fail "the window did not stop its control plane itself"
+# The control plane ended by itself, on the end of the pipe the window held: a window that had
+# to kill it after ten seconds writes another line, and the control plane would not write this.
+grep -q ' stopped$' "$log" || fail "the window did not stop its control plane cleanly"
+grep -q 'the standard input was closed' "$(dirname "$log")/glaise.log" ||
+    fail "the control plane did not stop on the end of its standard input"
 echo "AppImage smoke test: stopped cleanly"
 
 # Killed: the control plane and its workers must end with the window, though nobody stops them.

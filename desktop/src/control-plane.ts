@@ -30,11 +30,15 @@ export interface ControlPlane {
   /** Settles when the process has ended, asked or not, or could not be run at all. */
   ended: Promise<void>;
   /**
-   * Asks for a clean stop and waits for the end; kills a process that does not end. May be
-   * called at any time, and more than once: a control plane that was still starting stops too.
+   * Asks for a clean stop and waits for the end; kills a process that does not end, and says
+   * which of the two happened. May be called at any time, and more than once: a control plane
+   * that was still starting stops too. Fails when the process is still there after it was
+   * killed: whoever started it must then not start another.
    */
-  stop(): Promise<void>;
+  stop(): Promise<Stopped>;
 }
+
+export type Stopped = 'ended by itself' | 'killed';
 
 /** Why no control plane came up. */
 export class StartFailed extends Error {}
@@ -43,6 +47,8 @@ export class StartFailed extends Error {}
 const START_PATIENCE_MS = 20_000;
 /** How long it may take to stop its workers and end, once asked. */
 const STOP_PATIENCE_MS = 10_000;
+/** How long a process that was killed may take to be gone. */
+const KILL_PATIENCE_MS = 5_000;
 const READY_POLL_MS = 100;
 
 /**
@@ -80,7 +86,7 @@ export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS):
 
   let over = false;
   let notRun: Error | undefined;
-  let stopping: Promise<void> | undefined;
+  let stopping: Promise<Stopped> | undefined;
   const ended = new Promise<void>((resolve) => {
     const end = () => {
       over = true;
@@ -99,18 +105,29 @@ export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS):
   // Closing a pipe whose reader is gone is an error nobody needs to hear about.
   child.stdin?.on('error', () => {});
 
+  const endsWithin = async (patienceMs: number): Promise<boolean> => {
+    const patience = new AbortController();
+    const late = sleep(patienceMs, 'late', { signal: patience.signal }).catch(() => 'late');
+    const first = await Promise.race([ended.then(() => 'ended'), late]);
+    patience.abort();
+    return first === 'ended';
+  };
   const stop = () => {
     stopping ??= (async () => {
       child.stdin?.end();
-      const patience = new AbortController();
-      const waited = sleep(STOP_PATIENCE_MS, 'too long', { signal: patience.signal }).catch(
-        () => {}
-      );
-      if ((await Promise.race([ended, waited])) === 'too long') child.kill('SIGKILL');
-      patience.abort();
-      await ended;
+      let how: Stopped = 'ended by itself';
+      if (!(await endsWithin(STOP_PATIENCE_MS))) {
+        how = 'killed';
+        child.kill('SIGKILL');
+        if (!(await endsWithin(KILL_PATIENCE_MS))) {
+          throw new Error(`the control plane (process ${child.pid}) is still there, though killed`);
+        }
+      }
       rmSync(start.readyFile, { force: true });
+      return how;
     })();
+    // Whoever asks twice may only wait for one of the answers.
+    stopping.catch(() => {});
     return stopping;
   };
 

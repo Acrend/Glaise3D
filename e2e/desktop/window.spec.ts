@@ -1,8 +1,8 @@
 // The desktop application: what the window does around the interface (ADR 0058). Each test
 // starts the application of the AppImage as a user who never started it, under its own home
 // folder. Screenshots go to data/shots/desktop/.
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,8 @@ import {
   newHome,
   runningFrom,
   startWindow,
+  WINDOW_ARGUMENTS,
+  windowEnvironment,
   windowLog,
 } from './launch';
 
@@ -83,6 +85,8 @@ test('the package carries the licences of what it holds, and no library it does 
 test('the window goes nowhere else, and a link to another site goes to the browser', async () => {
   const { app, page } = await startWindow();
   const url = await interfaceShown(page);
+  // Loaded, before anything is tried on it: its title is the one the interface gives itself.
+  await expect(page).toHaveTitle('Glaise3D studio');
   const whatLeft = await recordWhatLeaves(app);
 
   // Nothing is granted to the page.
@@ -105,11 +109,12 @@ test('the window goes nowhere else, and a link to another site goes to the brows
   await expect
     .poll(whatLeft)
     .toEqual(['browser: https://example.org/new-window', 'browser: https://example.org/elsewhere']);
-  const shown = await app.evaluate(({ BrowserWindow }) => {
-    const contents = BrowserWindow.getAllWindows()[0].webContents;
-    return [contents.getURL(), contents.getTitle()];
-  });
-  expect(shown).toEqual([`${url}/`, 'Glaise3D studio']);
+  const shown = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0].webContents;
+      return [contents.getURL(), contents.getTitle()];
+    });
+  await expect.poll(shown).toEqual([`${url}/`, 'Glaise3D studio']);
   expect(app.windows()).toHaveLength(1);
   await app.close();
 });
@@ -217,7 +222,7 @@ test('closing the window stops everything', async () => {
 
   await page.close(); // what the close button of the window does
   await expectNothingLeft(home, 'processes left after the window was closed');
-  expect(windowLog(home)).toContain('stopped');
+  expect(windowLog(home)).toContain(' stopped\n');
 });
 
 test('a window that is killed leaves no control plane and no worker behind', async () => {
@@ -289,13 +294,41 @@ test('trying again twice starts one control plane, even where no log can be writ
   await expectNothingLeft(home, 'processes left after the window was closed');
 });
 
-test('a window closed while it starts leaves nothing behind', async () => {
-  const { page, home } = await startWindow();
-  // The window exists before its control plane listens: closed at once, it has a control
-  // plane that is starting to stop, or none yet to start.
-  await page.close();
-  await expectNothingLeft(home, 'processes left after the window was closed while starting');
-  expect(windowLog(home)).toContain(' stopped\n');
+test('a window asked to quit while its control plane starts leaves nothing behind', async () => {
+  // A control plane that does not start before it is told to: the one of the package, behind
+  // a script that waits for a file in the home folder.
+  const program = join(dirname(process.env.GLAISE_WINDOW!), 'resources', 'bin', 'glaise');
+  renameSync(program, `${program}.real`);
+  writeFileSync(
+    program,
+    '#!/bin/sh\nwhile [ ! -e "$HOME/go" ]; do sleep 0.1; done\nexec "$0.real" "$@"\n',
+    { mode: 0o755 },
+  );
+  const home = newHome();
+  // Started as a program: Playwright only gives a window once it shows a page.
+  const window = spawn(process.env.GLAISE_WINDOW!, WINDOW_ARGUMENTS, {
+    env: windowEnvironment(home),
+    stdio: 'ignore',
+  });
+  try {
+    // The script runs: the window has a control plane, which does not listen yet.
+    await expect.poll(() => runningFrom(home).map((running) => running.name)).toContain('glaise');
+    // Asked to quit, as the session does when it ends; only then may the control plane start.
+    window.kill('SIGTERM');
+    writeFileSync(join(home, 'go'), '');
+    await expectNothingLeft(home, 'processes left after the window was asked to quit while starting');
+
+    // The window never showed it, and did not have to kill it: the control plane found its
+    // pipe closed when it started at last, and stopped by itself.
+    const log = windowLog(home);
+    expect(log).not.toContain('the control plane listens on');
+    expect(log).toContain(' stopped\n');
+    const controlPlaneLog = join(libraryOf(home), 'logs', 'glaise.log');
+    expect(readFileSync(controlPlaneLog, 'utf8')).toContain('the standard input was closed');
+  } finally {
+    window.kill('SIGKILL');
+    renameSync(`${program}.real`, program);
+  }
 });
 
 test('a control plane that ends by itself is not started again in silence', async () => {
