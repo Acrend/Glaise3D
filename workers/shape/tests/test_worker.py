@@ -252,6 +252,32 @@ def test_the_weights_are_read_once_and_not_again_after_a_park(
     assert backend.moves == ["gpu", "ram", "gpu"]
 
 
+@pytest.mark.parametrize("parked", ["shape model", "painter"])
+def test_a_park_gives_the_card_back_to_the_other_workers(worker, tmp_path, monkeypatch, parked):
+    moves = []
+
+    class FakePainter:
+        def __init__(self, found):
+            pass
+
+        def open(self):
+            pass
+
+        def to(self, device):
+            moves.append(device)
+
+    monkeypatch.setattr(worker_module, "mvadapter_folders", lambda: None)
+    monkeypatch.setattr(mvadapter, "Painter", FakePainter)
+    monkeypatch.setattr(worker_module.torch_memory, "empty_cache", lambda: moves.append("empty"))
+    model = worker.models[0] if parked == "shape model" else MV_ADAPTER
+    worker.load(model, make_job(tmp_path)[0])
+    worker.park()
+    # Emptied once the model has left the card, not before.
+    assert moves[-1] == "empty"
+    if parked == "painter":
+        assert moves[-2:] == ["cpu", "empty"]
+
+
 def test_park_before_any_load_does_nothing(worker, backend):
     worker.park()
     assert backend.moves == []
