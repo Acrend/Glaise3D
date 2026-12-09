@@ -305,6 +305,27 @@ def test_a_failure_keeps_the_bake_and_says_so(monkeypatch):
     assert result is colours and facts == {"accepted": False, "skipped": "error"}
 
 
+def test_a_failure_is_raised_as_it_is_when_the_projection_is_required(monkeypatch):
+    vertices, faces, uvs, texture, positions, normals, colours = textured_figure(32)
+
+    def broken(*_, **__):
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(reproject, "fit_and_project", broken)
+    with pytest.raises(RuntimeError, match="out of memory"):
+        reproject.reproject(
+            vertices,
+            faces,
+            uvs,
+            texture,
+            positions,
+            normals,
+            colours,
+            Image.new("RGBA", (8, 8)),
+            required=True,
+        )
+
+
 def fake_views(monkeypatch, views):
     """`fit_and_project` replaced: it returns the given views in turn and records its starts."""
     starts = []

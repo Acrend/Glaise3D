@@ -1028,6 +1028,44 @@ def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path
     assert projected.metadata["head_picture"] == "jobs/img/head_picture.png"
 
 
+def test_a_head_that_could_not_be_projected_fails_with_its_own_error(worker, tmp_path, monkeypatch):
+    from glaise_shape import glb, head, reproject
+    from glaise_worker.errors import error_info
+
+    class OutOfMemoryError(RuntimeError):  # PyTorch's, which the SDK knows by its name
+        pass
+
+    def full_card(*_, **__):
+        raise OutOfMemoryError("CUDA out of memory")
+
+    monkeypatch.setattr(worker_module, "HEAD_DEVICE", "cpu")
+    monkeypatch.setattr(worker_module, "simplified", None)
+    source, face_count = write_character(tmp_path)
+    folder = tmp_path / "jobs" / "gen"
+    model = glb.decode((folder / "model.glb").read_bytes())
+    cut = head.cut(model.positions, model.triangles)
+    (folder / "head_cut.npz").write_bytes(head.save_cut(cut, face_count))
+    Image.new("RGBA", (64, 64), (128, 128, 128, 255)).save(folder / "head.png")
+    Image.new("RGB", (64, 64), (230, 20, 20)).save(folder / "head_picture.png")
+    bundle = head.Bundle(
+        model=source,
+        cut="jobs/gen/head_cut.npz",
+        render="jobs/gen/head.png",
+        camera=[0.0] * 6,  # never used: the projection fails before it draws
+        neck_y=cut.neck_y,
+        picture="jobs/gen/head_picture.png",
+    )
+    (folder / "head.json").write_text(bundle.dumps())
+    monkeypatch.setattr(reproject, "_view", full_card)
+
+    job, _ = make_job(tmp_path)
+    # The projection is the whole job: a model written again as it was is not a result.
+    with pytest.raises(OutOfMemoryError) as raised:
+        worker.head_project(parse(HeadProjectParams, {"head": "jobs/gen/head.json"}), job)
+    assert error_info(raised.value).code == "out_of_memory"
+    assert not (job.output_dir / "model.glb").exists()
+
+
 def test_a_model_without_its_cut_out_cannot_be_cut(worker, tmp_path):
     source, _ = write_character(tmp_path)
     (tmp_path / "jobs" / "gen" / worker_module.CUT_OUT_FILE).unlink()

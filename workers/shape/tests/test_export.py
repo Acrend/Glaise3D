@@ -310,6 +310,38 @@ def test_the_projection_paints_the_colours_before_the_model_is_turned(monkeypatc
         assert painted[0].reshape(-1, 3).tolist() == [[1.0, 1.0, 1.0]] * 16
 
 
+def test_a_projection_that_fails_keeps_the_baked_colours_of_the_export(monkeypatch):
+    vertices = torch.tensor([[0.0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32)
+    fake_mesh_library(monkeypatch, vertices)
+    painted = []
+
+    def broken(*_, **__):
+        raise RuntimeError("out of memory")
+
+    def straighten(points, normals, triangles):
+        return points, normals, 0.0
+
+    def board(points, normals, uvs, triangles, texture):
+        painted.append(texture)
+        return b"preview"
+
+    monkeypatch.setattr(export.reproject, "_reproject", broken)
+    monkeypatch.setattr(export, "straighten_mesh", straighten)
+    monkeypatch.setattr(export.views, "board", board)
+    small_pictures(monkeypatch)
+    mesh = SimpleNamespace(
+        vertices=vertices,
+        faces=faces,
+        layout={"base_color": slice(3), "metallic": slice(3, 4), "roughness": slice(4, 5)},
+    )
+    settings = export.Preset(faces=100_000, texture_size=4, normal_map=False, reproject=True)
+    # The model is the result here, and the projection a finish: the export is not lost with it.
+    result = export.export_glb(mesh, 512, settings, lambda *_: None, cut_out="cut-out")
+    assert result.facts["reprojection"] == {"accepted": False, "skipped": "error"}
+    assert painted[0].reshape(-1, 3).tolist() == [[1.0, 1.0, 1.0]] * 16
+
+
 def test_an_export_runs_the_ordered_kernels_and_puts_the_setting_back(monkeypatch):
     # The straightening runs here. It draws 30,000 points on the triangles: on a square of two
     # triangles, two points about 15,000 times each, and its symmetry search took 10 s over them.

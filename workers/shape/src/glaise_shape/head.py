@@ -517,6 +517,9 @@ def project(
         known=camera.Fit(
             settings=torch.as_tensor(settings, dtype=torch.float32, device=device), iou=1.0
         ),
+        # An export keeps its baked colours when the projection fails. Here the projection is
+        # the job: the same model written again would pass for a new version of it.
+        required=True,
     )
     height = float(positions[:, 1].max() - positions[:, 1].min())
     fade = ((texel_positions[:, 1] - neck_y) / (FADE * height)).clamp(0, 1).unsqueeze(1)
