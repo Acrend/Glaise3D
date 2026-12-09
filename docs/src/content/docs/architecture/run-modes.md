@@ -175,7 +175,11 @@ A worker the control plane started is its own to look after:
 - **Stopped with the control plane.** On Ctrl-C or SIGTERM each worker is asked to stop at once,
   while the server lets its requests end, then killed if it has not stopped within five seconds;
   the control plane ends when none is left. Windows has no signal that asks a process to stop:
-  a worker is ended at once there.
+  a worker is ended at once there. The requests get five seconds too, with or without workers
+  started here: one that is still under way then (an upload whose sender went silent) is not
+  waited for any longer and ends with the process, as does a copy of files under way. So a
+  control plane asked to stop always ends, even when nobody is left to kill it, as one that is
+  killed does: what it was writing at that moment may be left half done.
 - **Stopped by closing a pipe, too.** With `--stop-when-stdin-closes`, the control plane stops
   in the same order when its standard input is closed. A program that started it and kept the
   other end of a pipe, as the desktop application will, asks for a clean stop that way on every

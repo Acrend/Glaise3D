@@ -363,6 +363,44 @@ async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }
 
+/// A request that never ends must not keep running a control plane that was asked to stop:
+/// once the program that started it is gone, nobody is left to end it.
+#[tokio::test]
+async fn a_request_that_never_ends_does_not_keep_a_stopped_control_plane_running() {
+    use std::io::{Read, Write};
+
+    let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
+    demo.six_workers().await;
+    // A request that announces a body and asks before sending it. The server answers "100
+    // Continue" when it starts to read that body: the request is then under way, and the body
+    // never comes.
+    let mut silent = std::net::TcpStream::connect(demo.ready.listen).expect("connect to glaise");
+    silent.set_read_timeout(Some(Duration::from_secs(20))).expect("a limit on the wait");
+    let request = format!(
+        "POST /api/v1/jobs HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+         Content-Length: 100\r\nExpect: 100-continue\r\n\r\n",
+        demo.ready.listen
+    );
+    silent.write_all(request.as_bytes()).expect("send the head of a request");
+    let mut answer = [0_u8; 64];
+    let read = silent.read(&mut answer).expect("an answer to the head of the request");
+    let answer = String::from_utf8_lossy(&answer[..read]);
+    assert!(answer.starts_with("HTTP/1.1 100"), "the body was not asked for: {answer}");
+
+    let asked = Instant::now();
+    drop(demo.glaise.stdin.take().expect("the pipe to glaise"));
+    let status = demo.ended().await;
+    let took = asked.elapsed();
+    assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
+    // It waited for the request, then no longer: within the ten seconds the program that
+    // starts it gives it before killing it.
+    assert!(demo.log().contains("requests were still under way"), "{}", demo.log());
+    assert!(took >= Duration::from_secs(4), "ended after {took:?}: the request held nothing");
+    assert!(took < Duration::from_secs(10), "ended after {took:?}\n{}", demo.log());
+    assert_eq!(demo.log().matches("worker stopped").count(), ROLES.len(), "{}", demo.log());
+    drop(silent);
+}
+
 #[tokio::test]
 async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
     let mut demo = Demo::start();
