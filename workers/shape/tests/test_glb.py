@@ -347,3 +347,14 @@ def test_decode_rejects_unsupported_meshes(invalid, message):
         document["accessors"][2].update(componentType=5123, normalized=True)
     with pytest.raises(ValueError, match=message):
         glb.decode(pack(document, binary))
+
+
+@pytest.mark.parametrize("invalid", ["primitive", "material"])
+def test_decode_rejects_a_document_whose_parts_are_not_objects(invalid):
+    document, binary = parse(glb.encode(textured_model()))
+    if invalid == "primitive":
+        document["meshes"][0]["primitives"] = ["ab"]
+    else:
+        document["materials"] = ["x"]
+    with pytest.raises(ValueError, match="invalid geometry or material references"):
+        glb.decode(pack(document, binary))

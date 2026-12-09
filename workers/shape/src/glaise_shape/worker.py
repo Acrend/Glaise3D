@@ -49,6 +49,7 @@ import gc
 import logging
 import math
 import secrets
+import zipfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -650,7 +651,7 @@ class ShapeWorker(Worker):
         cut_out = kept if params.reproject else None
         try:
             job.progress("decoding", "Decoding the model", fraction=0.0)
-            latent = Latent.load(source)
+            latent = _read_latent(source)
             mesh = self.backend.decode(self._pipe, latent)
             # Either engine can decode the latent. Its origin determines the mesh coordinates.
             if latent.engine == pixal.PIXAL_ID:
@@ -804,13 +805,12 @@ class ShapeWorker(Worker):
             head_faces = head.load_head_faces(
                 job.input_file(bundle.cut, "head.cut").read_bytes(), len(model.triangles)
             )
-        except (ValueError, OSError, KeyError) as error:
+        # A cut that is not an archive (`BadZipFile`) or is empty (`EOFError`) is a wrong file too.
+        except (ValueError, OSError, KeyError, EOFError, zipfile.BadZipFile) as error:
             raise InvalidParams(f"`head`: {error}") from error
-        from PIL import Image
-
         with (
-            Image.open(job.input_file(bundle.render, "head.render")) as render,
-            Image.open(job.input_file(bundle.picture, "head.picture")) as redrawn,
+            _input_picture(job, bundle.render, "head.render") as render,
+            _input_picture(job, bundle.picture, "head.picture") as redrawn,
         ):
             laid = head.with_silhouette(redrawn, render)
         job.check()
@@ -905,6 +905,33 @@ def geometry_sampling(steps: int | None, guidance: float | None) -> dict[str, An
     if guidance is not None:
         changed["guidance_strength"] = guidance
     return changed
+
+
+def _read_latent(source: Path) -> Latent:
+    """The latent of an earlier generation. A file that is not one is refused by its parameter."""
+    try:
+        return Latent.load(source)
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
+        # The error is not quoted: numpy answers a text file with the advice to load it without
+        # the guard that keeps a file from running code.
+        raise InvalidParams(f"`latent`: {source.name} is not a latent that can be read") from error
+
+
+def _input_picture(job: Job, path: str, name: str) -> Any:
+    """The picture a bundle names (`name` is its field, for the error message), read whole: a
+    file cut short opens, and fails only when its pixels are read."""
+    from PIL import Image
+
+    file = job.input_file(path, name)
+    image = None
+    try:
+        image = Image.open(file)
+        image.load()
+    except (OSError, ValueError) as error:
+        if image is not None:
+            image.close()
+        raise InvalidParams(f"`{name}`: {file.name} is not a picture that can be read") from error
+    return image
 
 
 def _cut_out_beside(latent: Path) -> Any:

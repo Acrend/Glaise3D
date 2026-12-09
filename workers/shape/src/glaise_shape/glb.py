@@ -194,7 +194,8 @@ def decode(data: bytes) -> Decoded:
     document, binary = _chunks(data)
     try:
         return _decode(document, binary)
-    except (IndexError, KeyError, TypeError, OverflowError) as error:
+    # `AttributeError`: for one, a part of the document that should be an object and is not.
+    except (IndexError, KeyError, TypeError, AttributeError, OverflowError) as error:
         raise ValueError("The GLB contains invalid geometry or material references.") from error
 
 

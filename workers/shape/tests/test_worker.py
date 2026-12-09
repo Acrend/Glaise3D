@@ -716,6 +716,35 @@ def test_export_refuses_a_path_outside_and_a_missing_file(worker, backend, tmp_p
     assert backend.decoded == [] and backend.released == 0
 
 
+# The first bytes of a zip archive, which is what an `.npz` file is, and nothing behind them.
+BROKEN_ARCHIVE = b"PK\x03\x04" + b"\0" * 40
+
+
+@pytest.mark.parametrize(
+    "content", ["text", "broken archive", "another archive", "empty", "wrong fields"]
+)
+def test_export_refuses_a_file_that_is_not_a_latent_by_its_name(worker, backend, tmp_path, content):
+    path = tmp_path / "jobs" / "old" / "latent.npz"
+    path.parent.mkdir(parents=True)
+    if content == "text":
+        path.write_text("not a latent")
+    elif content == "broken archive":
+        path.write_bytes(BROKEN_ARCHIVE)
+    elif content == "another archive":
+        np.savez(path, something=np.zeros(3))
+    elif content == "wrong fields":
+        fields = {name: np.zeros(3) for name in ("shape", "texture", "coords", "grid_size")}
+        np.savez(path, **fields)
+    else:
+        path.write_bytes(b"")
+    job, _ = make_job(tmp_path)
+    with pytest.raises(InvalidParams, match=r"`latent`: latent\.npz is not a latent") as refused:
+        worker.export(parse(ExportParams, {"latent": "jobs/old/latent.npz"}), job)
+    # numpy answers a text file with the advice to load it without its guard: not passed on.
+    assert "allow_pickle" not in str(refused.value)
+    assert backend.decoded == []
+
+
 @pytest.mark.parametrize(
     "passes",
     [(mvadapter.PAINT,), (ultratex.ALBEDO, ultratex.MATERIAL)],
@@ -1047,3 +1076,56 @@ def test_a_head_that_was_not_redrawn_is_refused(worker, tmp_path):
     (tmp_path / "other.json").write_text('{"format": "other"}')
     with pytest.raises(InvalidParams, match="`head`"):
         worker.head_project(parse(HeadProjectParams, {"head": "other.json"}), job)
+
+
+@pytest.mark.parametrize(
+    ("file", "content", "named"),
+    [
+        ("cut", BROKEN_ARCHIVE, "`head`"),
+        ("cut", b"", "`head`"),
+        ("render", b"not a picture", r"`head\.render`: head\.png is not a picture"),
+        ("picture", b"not a picture", r"`head\.picture`: head_picture\.png is not a picture"),
+        ("picture", "cut short", r"`head\.picture`: head_picture\.png is not a picture"),
+        ("render", "cut short", r"`head\.render`: head\.png is not a picture"),
+    ],
+    ids=[
+        "broken cut",
+        "empty cut",
+        "render not a picture",
+        "picture not a picture",
+        "picture cut short",
+        "render cut short",
+    ],
+)
+def test_a_head_whose_cut_or_pictures_cannot_be_read_is_refused_by_its_name(
+    worker, tmp_path, file, content, named
+):
+    from glaise_shape import glb, head
+
+    source, face_count = write_character(tmp_path)
+    folder = tmp_path / "jobs" / "gen"
+    model = glb.decode((folder / "model.glb").read_bytes())
+    cut = head.cut(model.positions, model.triangles)
+    names = {"cut": "head_cut.npz", "render": "head.png", "picture": "head_picture.png"}
+    files = {
+        "cut": head.save_cut(cut, face_count),
+        "render": _png(Image.new("RGBA", (128, 128), (128, 128, 128, 255))),
+        "picture": _png(Image.new("RGB", (128, 128), (230, 20, 20))),
+    }
+    # A picture cut short still opens: it fails when its pixels are read.
+    files[file] = files[file][: len(files[file]) // 2] if content == "cut short" else content
+    for which, data in files.items():
+        (folder / names[which]).write_bytes(data)
+    bundle = head.Bundle(
+        model=source,
+        cut="jobs/gen/head_cut.npz",
+        render="jobs/gen/head.png",
+        camera=[0.0] * 6,
+        neck_y=cut.neck_y,
+        picture="jobs/gen/head_picture.png",
+    )
+    (folder / "head.json").write_text(bundle.dumps())
+    job, _ = make_job(tmp_path)
+    with pytest.raises(InvalidParams, match=named):
+        worker.head_project(parse(HeadProjectParams, {"head": "jobs/gen/head.json"}), job)
+    assert not (job.output_dir / "model.glb").exists()
