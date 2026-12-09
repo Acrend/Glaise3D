@@ -1,6 +1,6 @@
 """The shape worker turns a picture into a textured 3D model.
 
-Two tasks share the TRELLIS.2 and Pixal3D engines:
+It has five tasks. The first two share the TRELLIS.2 and Pixal3D engines:
 
 - `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
 - `shape.export` exports a model that was generated before, with other settings, from its saved
@@ -11,7 +11,7 @@ Two tasks share the TRELLIS.2 and Pixal3D engines:
   picture onto the head only (ADR 0055, see `head.py`): the cut and the drawing of the head, then
   the redrawn head laid onto it.
 
-Both tasks take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
+The first two take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
 off. Fine settings, neutral by default, are the prototype's advanced options: `texture_size`,
 `smoothing`, `sharpness` and `crisp_metal` for both tasks, `geometry_steps` and

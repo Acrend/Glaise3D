@@ -65,8 +65,10 @@ CREATURE_WORDS = re.compile(
     r"griffin|griffon|beast|b[eê]te|panther|panth[eè]re|rat|mouse|souris|rabbit|lapin)s?\b",
     re.IGNORECASE,
 )
-# These words name a standing character. After "de", "d'" or "of" they describe an object instead
-# ("a knight's sword" is not, but "épée de chevalier" and "sword of a knight" are objects).
+# These words name a standing character, except right after "de ", "d'" or "of ", where the word
+# is not counted: in "épée de chevalier" and "sword of knight" it describes an object. With an
+# article in between it is counted again: "sword of a knight" is a character, as "a knight's
+# sword" is.
 CHARACTER_WORDS = re.compile(
     r"(?<!\bde )(?<!\bd')(?<!\bof )\b(character|personnage|humano[iï]de?|human|humaine?|wom[ae]n|"
     r"m[ae]n|girl|boy|femme|homme|fille|gar[cç]on|"
