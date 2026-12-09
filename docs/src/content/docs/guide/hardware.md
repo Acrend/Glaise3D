@@ -91,8 +91,9 @@ What these runs do not show:
 
 The models declare what was measured: the image model 20 GB, or 3.2 GB with its slowest
 placement; the shape model (TRELLIS.2) 15.5 GB since the runs below, or in reduced mode
-5800 MiB for grids up to 1024 and 9400 MiB for a 1536 grid. The planner takes the figures of
-the job's own parameters
+5800 MiB for grids up to 1024 and 9400 MiB for a 1536 grid; Pixal3D 16 GB, and 24.5 GB for a
+1536 grid (it peaked at 24,412 MiB on three pictures on 9 December 2026, against at most
+15,580 MiB at 1024). The planner takes the figures of the job's own parameters
 ([ADR 0040](../decisions/0040-a-model-declares-its-memory-per-job-parameter.md)), then the full
 need when the budget allows and the reduced one otherwise
 ([ADR 0024](../decisions/0024-the-memory-budget-is-detected-and-models-are-managed-from-the-interface.md)):

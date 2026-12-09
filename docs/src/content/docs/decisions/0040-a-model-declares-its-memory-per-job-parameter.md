@@ -73,8 +73,9 @@ on cards where they run.
 - What a job reads from a file is not a parameter. A `shape.export` of a latent made on a 1536
   grid is still planned with the model's own figures, because the grid is in the latent, not in
   the request.
-- Pixal3D declares no entry: it has one figure, 16 GiB, for every grid, and its 1536 grid has not
-  been measured.
+- Pixal3D declared no entry at first: it had one figure, 16 GiB, for every grid, and its 1536
+  grid had not been measured. Measured on 9 December 2026 at 24,412 MiB, after such a job ran
+  out of memory beside the judge's model, it now declares 24,500 MiB from 1536.
 - The interface's "fits" marks in the Models window still read the model's own figures: a model
   that fits in reduced mode may still refuse its largest jobs, with a message that names the
   figures of that job.
