@@ -33,19 +33,6 @@ from .meshes import PieceGeometry, load_piece, rotate_yaw, scene_vertices
 
 log = logging.getLogger(__name__)
 
-ROLES = (
-    "body",
-    "head_hair",
-    "head",
-    "hair",
-    "torso",
-    "legs",
-    "arm",
-    "hand",
-    "foot",
-    "garment",
-    "object",
-)
 # Pieces made once and used twice: the other one is their mirror image across the axis.
 MIRRORED_ROLES = ("arm", "hand", "foot")
 

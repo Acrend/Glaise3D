@@ -351,15 +351,6 @@ def layers(root: Any) -> list[Any]:
     return [module for module in root.modules() if isinstance(module, Int8Layer)]
 
 
-def int8_bytes(root: Any) -> int:
-    """The bytes of INT8 weights and scales under `root`, wherever they are kept."""
-    total = 0
-    for layer in layers(root):
-        q, scale = layer._int8_ram or (layer.weight_int8, layer.weight_int8_scale)
-        total += q.numel() * q.element_size() + scale.numel() * scale.element_size()
-    return total
-
-
 def stream(root: Any, device: Any, resident_bytes: int) -> int:
     """Keep the first layers under `root` on the GPU, within `resident_bytes`, and stream the rest.
 
