@@ -107,7 +107,9 @@ class JudgeWorker(Worker):
         # lost while it started is the best figure there is. Without it the control plane would
         # count this model as another program's memory.
         free_after = self._free_vram_mb()
-        measured = (free_before or 0) - (free_after or 0)
+        # A reading that failed is not a card with nothing free: with one missing, nothing was
+        # measured and the figure the model declares is counted.
+        measured = 0 if free_before is None or free_after is None else free_before - free_after
         self._held_vram_mb = measured if measured > 0 else model.vram_mb
         job.progress("loading", "Model ready", fraction=1.0)
 
