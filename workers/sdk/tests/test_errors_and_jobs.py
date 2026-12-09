@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -251,6 +252,55 @@ def test_out_of_memory_calls_unload_defensively(start):
     client.run("j", task="broken.cuda", params={})
     client.wait()
     assert worker.unloads == 1
+
+
+class Tensor:
+    """Stands for what a job holds on the GPU while it works."""
+
+
+class Hoarder(Worker):
+    """Runs out of memory while a step holds a tensor, and looks at that tensor when unloaded."""
+
+    name = "hoarder"
+    models = [Model("m", "M", Licence("MIT", "allowed"), 1, 2, 1)]
+    held: weakref.ref[Tensor] | None = None
+    alive_at_unload: bool | None = None
+
+    def load(self, model: Model, job: Job) -> None:
+        pass
+
+    def unload(self) -> None:
+        self.alive_at_unload = self.held is not None and self.held() is not None
+
+    def _step(self) -> None:
+        tensor = Tensor()
+        self.held = weakref.ref(tensor)
+        raise OutOfMemoryError("CUDA out of memory. Tried to allocate 4 GiB")
+
+    @task("hoarder.direct", title="Fails in the step that holds the tensor", model="m")
+    def direct(self, params: Nothing, job: Job) -> Result:
+        self._step()
+        return job.result()
+
+    @task("hoarder.wrapped", title="Fails with an error raised from the first one", model="m")
+    def wrapped(self, params: Nothing, job: Job) -> Result:
+        try:
+            self._step()
+        except OutOfMemoryError as error:
+            raise MemoryError("the step ran out of memory") from error
+        return job.result()
+
+
+@pytest.mark.parametrize("task_name", ["hoarder.direct", "hoarder.wrapped"])
+def test_what_a_failed_job_held_is_freed_before_its_model_is_unloaded(start, task_name):
+    worker = Hoarder()
+    client = start(worker)
+    client.run("j", task=task_name, params={})
+    job, _ = client.wait()
+    assert job["error"]["code"] == "out_of_memory"
+    # The error keeps the frames of the step, and they keep the tensor: unloading the model while
+    # it lives gives nothing back to the card.
+    assert worker.alive_at_unload is False
 
 
 @pytest.mark.parametrize(

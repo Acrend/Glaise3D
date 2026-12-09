@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import traceback
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -572,6 +573,12 @@ class Engine:
         state, info = "succeeded", None
         if error is not None:
             state, info = self._classify(error)
+            # The traceback is logged and has no reader left, but its frames still hold what the
+            # job was working on: on a GPU worker, the tensors of the step that failed. Emptied
+            # here, they can be freed by what follows. Left as they were, they lived until the
+            # caller dropped the error, after the memory was given back: a 3D job that ran out of
+            # memory kept 12 GB of the card, with no model loaded, until the next job ended.
+            _forget_frames(error)
             if info is not None and info.code == "out_of_memory" and self._placement != "none":
                 self._lose_model()  # an out-of-memory leaves the GPU in an unknown state
         memory.release_memory()
@@ -593,6 +600,22 @@ class Engine:
         # The traceback is for the log. The client gets the code and the message only.
         log.error("job failed: %s", info.message, exc_info=error)
         return "failed", info
+
+
+def _forget_frames(error: BaseException) -> None:
+    """Empty the frames that an error, and the errors it came from, keep with their variables.
+
+    A frame still running is left as it is: that is the frame of the engine that caught the error.
+    """
+    seen: set[int] = set()
+    pending: list[BaseException | None] = [error]
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        traceback.clear_frames(current.__traceback__)
+        pending += [current.__cause__, current.__context__]
 
 
 # ─── Model files ───────────────────────────────────────────────────────────────────────────────
