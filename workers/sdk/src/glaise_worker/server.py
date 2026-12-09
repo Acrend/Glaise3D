@@ -197,19 +197,38 @@ def create_server(
     return WorkerHTTPServer((host, port), Engine(worker, Path(data_dir)))
 
 
+def listen_address(listen: str) -> tuple[str, int]:
+    """The host and the port of a listening address, which must name both: `127.0.0.1:8000`.
+
+    `:8000` and `8000` are refused instead of read as "every interface": a worker has no access
+    control, so a host that is left out must not mean all of them.
+    """
+    host, _, port = listen.rpartition(":")
+    try:
+        number = int(port) if host else None
+    except ValueError:
+        number = None
+    if number is None:
+        raise ValueError(
+            f"the listening address {listen!r} must be a host and a port: write 127.0.0.1:8000 "
+            "to listen on this machine only, 0.0.0.0:8000 to listen on every interface"
+        )
+    return host, number
+
+
 def serve(worker: Worker, listen: str | None = None, data_dir: str | Path | None = None) -> None:
     """Run the worker until SIGTERM or SIGINT.
 
     `listen` defaults to `GLAISE_WORKER_LISTEN` (else `127.0.0.1:8000`), `data_dir` to
-    `GLAISE_DATA_DIR` (else `data`).
+    `GLAISE_DATA_DIR` (else `data`). An address given without a host stops the worker at once.
     """
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     listen = listen or os.environ.get("GLAISE_WORKER_LISTEN") or DEFAULT_LISTEN
     data_dir = data_dir or os.environ.get("GLAISE_DATA_DIR") or "data"
-    host, _, port = listen.rpartition(":")
-    server = create_server(worker, host or "0.0.0.0", int(port), data_dir)
+    host, port = listen_address(listen)
+    server = create_server(worker, host, port, data_dir)
 
     # `shutdown()` waits for `serve_forever()`, which runs in this very thread: ask from another.
     def stop(signum: int, _frame: Any) -> None:
