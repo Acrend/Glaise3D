@@ -8,17 +8,11 @@
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
-  import { afterModel, clipSteps, headSteps, rigStep, type CustomClip } from '../jobs/chain';
-  import {
-    HEAD_TASKS,
-    SHAPE_TASK,
-    shapeParams,
-    type Preset,
-    type Resolution
-  } from '../jobs/params';
+  import { afterModel, clipSteps, rigStep, type CustomClip } from '../jobs/chain';
+  import { SHAPE_TASK, shapeParams, type Preset, type Resolution } from '../jobs/params';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
-  import { painterMissing, repaintable } from '../state/painter';
+  import { painterMissing, runnableOptions } from '../state/painter';
   import { system } from '../state/system.svelte';
   import ModelSettings from './ModelSettings.svelte';
   import RigChainFields from './RigChainFields.svelte';
@@ -39,17 +33,12 @@
   const image = $derived(imageOf(job));
   const offered = $derived(system.offers(SHAPE_TASK));
 
-  const modelOptions = $derived(repaintable(options));
+  const modelOptions = $derived(runnableOptions(options));
   const waiting = $derived(painterMissing(modelOptions));
   const afterRig = $derived(
     rig ? rigStep(rigTries, clipSteps(clipTries, clips, custom ? customClips : [])) : []
   );
-  const onHead = $derived(
-    modelOptions.headProject && HEAD_TASKS.every((name) => system.offers(name))
-  );
-  const steps = $derived(
-    afterModel(modelOptions, onHead ? headSteps(afterRig, options.headStrength) : afterRig)
-  );
+  const steps = $derived(afterModel(modelOptions, afterRig));
   const overBudget = $derived(system.overBudget(SHAPE_TASK, steps));
 
   async function submit(event: SubmitEvent) {
@@ -78,7 +67,6 @@
   <ModelOptionsFields
     task={SHAPE_TASK}
     forRig={rig}
-    head
     preset={rig ? 'game' : preset}
     {resolution}
     bind:options

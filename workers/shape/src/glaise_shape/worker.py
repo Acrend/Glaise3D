@@ -1,12 +1,14 @@
 """The shape worker turns a picture into a textured 3D model.
 
-It has five tasks. The first two share the TRELLIS.2 and Pixal3D engines:
+It has six tasks. The first two share the TRELLIS.2 and Pixal3D engines:
 
 - `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
 - `shape.export` exports a model that was generated before, with other settings, from its saved
   latent: seconds of decoding instead of a new generation;
 - `shape.repaint` paints a finished model again from its picture with UltraTex (ADR 0049): new
   textures on every side, the same mesh (see `repaint_job.py`);
+- `shape.project` projects the picture onto a finished model, as a generation does while it
+  bakes: the same projection as a step of its own, after a repaint or a redrawn head (ADR 0060);
 - `shape.head_cut` and `shape.head_project` are the first and last jobs of the projection of the
   picture onto the head only (ADR 0055, see `head.py`): the cut and the drawing of the head, then
   the redrawn head laid onto it.
@@ -30,7 +32,9 @@ the one used.
 
 The projection needs the cut-out source picture: `shape.generate` keeps it as `cut_out.png`
 beside the latent, and `shape.export` finds it there. An export of a latent kept without it (an
-older generation) is made without the projection, and says so.
+older generation) is made without the projection, and says so. Every task that writes a model
+hands the cut-out on beside it, as its `cut_out` artefact: a repaint, a projection and a redrawn
+head can follow one another in any order (ADR 0060).
 
 Memory life cycle (the SDK calls these, the control plane decides when):
 
@@ -77,6 +81,7 @@ from .repaint_job import (
     Options,
     Painter,
     mvadapter_folders,
+    project_glb,
     repaint_glb,
     ultratex_folder,
 )
@@ -146,6 +151,24 @@ HEAD = Model(
     parked_ram_mb=0,
 )
 HEAD_DEVICE = "cuda"
+# The projection of the picture onto a model that exists (`shape.project`, ADR 0060) is code too,
+# declared as a model for the same reason. It fits the camera and projects onto the whole
+# texture, where the head's jobs work on the head alone: more memory than they take. Measured on
+# an RTX 5090 (9 December 2026): 3,232 MiB of VRAM at the peak on 930,000 triangles with a 4K
+# texture, 1,634 MiB on 58,000 triangles with a 2K texture; the process peaked at 7,214 to
+# 8,549 MiB of RAM, not counting a model parked in memory beside the job.
+PROJECTION = Model(
+    id="glaise-projection",
+    title="Glaise3D picture projection",
+    role="projection",
+    summary="Projects the source picture onto a finished model, where the picture sees it. "
+    "Nothing to install.",
+    licence=Licence("Apache-2.0", "allowed", "https://www.apache.org/licenses/LICENSE-2.0"),
+    vram_mb=4096,
+    ram_mb=9000,
+    parked_ram_mb=0,
+)
+PROJECTION_DEVICE = "cuda"
 SEED = {"minimum": 0, "maximum": 4294967295}
 # The raw surface holds 10 million triangles on a 1024 grid and 24 million on a 1536 grid, so a
 # budget above the all-round preset keeps real detail. The ceiling is the time of the UV layout,
@@ -322,14 +345,38 @@ class RepaintParams:
 
 
 @dataclass
+class ProjectParams:
+    # The model's path comes first, as in `RepaintParams` and for the same reason: the projection
+    # is a new version of the model.
+    source_model: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the 3D model to project the picture onto (a GLB artefact), relative to "
+                "the data directory."
+            ),
+        }
+    )
+    source_picture: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the picture the model was made from, relative to the data directory. "
+                "An opaque picture is cut out first."
+            ),
+        }
+    )
+    rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
+
+
+@dataclass
 class HeadCutParams:
     source_model: str = field(
         metadata={
             "min_length": 1,
             "description": (
-                "Path of the character to cut (a GLB artefact of `shape.generate` or "
-                "`shape.export`), relative to the data directory. The cut-out source picture "
-                "is read beside it."
+                "Path of the character to cut (a GLB artefact of the shape worker), relative to "
+                "the data directory. The cut-out source picture is read beside it."
             ),
         }
     )
@@ -479,6 +526,7 @@ class ShapeWorker(Worker):
         ULTRATEX,
         MV_ADAPTER,
         HEAD,
+        PROJECTION,
         *RASTERISERS.values(),
     ]
 
@@ -504,7 +552,7 @@ class ShapeWorker(Worker):
         if model.role == "cutout":
             self._cutouts.load(model.id, job)
             return
-        if model.role in ("rasteriser", "head"):
+        if model.role in ("rasteriser", "head", "projection"):
             return  # code, not weights: there is nothing to bring into memory
         if model.role == "repaint":
             self._load_painter(model, job)
@@ -661,10 +709,7 @@ class ShapeWorker(Worker):
         finally:
             self.backend.release()
         if kept is not None:
-            # Handed on with the export, so that a step after it (a repaint) is given it.
-            kept_path = job.output_dir / CUT_OUT_FILE
-            kept.save(kept_path, format="PNG")
-            files = [*files, job.artefact("cut_out", kept_path, "image/png")]
+            files = [*files, _handed_on(kept, job)]
         return job.result(
             artefacts=files,
             metadata={
@@ -730,6 +775,7 @@ class ShapeWorker(Worker):
                 job.artefact("model", model_path, "model/gltf-binary"),
                 job.artefact("views", views_path, "image/png"),
                 job.artefact("painted", painted_path, "image/png"),
+                _handed_on(cut_out, job),
             ],
             metadata={
                 "seed": seed,
@@ -737,6 +783,46 @@ class ShapeWorker(Worker):
                 "source_picture": params.source_picture,
                 "rasteriser": params.rasteriser,
                 **repainted.facts,
+            },
+        )
+
+    @task("shape.project", title="Project the picture onto a 3D model", model=PROJECTION.id)
+    def project(self, params: ProjectParams, job: Job) -> Result:
+        source = job.input_file(params.source_model, "source_model")
+        image = picture.open_picture(job.input_file(params.source_picture, "source_picture"))
+        require_rasteriser(params.rasteriser)
+
+        job.progress("preparing", "Cutting out the subject", fraction=0.0)
+        if not picture.is_cut_out(image):
+            image = self._cutouts.cut(BIREFNET.id, image, job)
+        cut_out = picture.kept_cut_out(image)
+        job.check()
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=fraction)
+
+        try:
+            with rasterise.drawing_with(params.rasteriser):
+                projected = project_glb(
+                    source.read_bytes(), cut_out, PROJECTION_DEVICE, report, simplify=simplified
+                )
+        except ValueError as error:
+            raise InvalidParams(f"`source_model`: {error}") from error
+        model_path = job.output_dir / "model.glb"
+        model_path.write_bytes(projected.glb)
+        views_path = job.output_dir / "views.png"
+        views_path.write_bytes(projected.views)
+        return job.result(
+            artefacts=[
+                job.artefact("model", model_path, "model/gltf-binary"),
+                job.artefact("views", views_path, "image/png"),
+                _handed_on(cut_out, job),
+            ],
+            metadata={
+                "source_model": params.source_model,
+                "source_picture": params.source_picture,
+                "rasteriser": params.rasteriser,
+                **projected.facts,
             },
         )
 
@@ -822,11 +908,17 @@ class ShapeWorker(Worker):
         model_path.write_bytes(projected.glb)
         views_path = job.output_dir / "views.png"
         views_path.write_bytes(projected.views)
+        artefacts = [
+            job.artefact("model", model_path, "model/gltf-binary"),
+            job.artefact("views", views_path, "image/png"),
+        ]
+        # The cut reads the cut-out beside the model it cuts: it is there unless the folder of
+        # that model changed since.
+        cut_out = _cut_out_beside(model_file)
+        if cut_out is not None:
+            artefacts.append(_handed_on(cut_out, job))
         return job.result(
-            artefacts=[
-                job.artefact("model", model_path, "model/gltf-binary"),
-                job.artefact("views", views_path, "image/png"),
-            ],
+            artefacts=artefacts,
             metadata={
                 "source_model": bundle.model,
                 "head_picture": bundle.picture,
@@ -934,8 +1026,19 @@ def _input_picture(job: Job, path: str, name: str) -> Any:
     return image
 
 
+def _handed_on(cut_out: Any, job: Job) -> Any:
+    """The cut-out source picture written beside the model of this job, as its `cut_out` artefact.
+
+    The step after this one is given it by its role (a repaint, a projection), or reads it beside
+    the model (the cut of a head): whatever wrote the model, the next step finds its picture.
+    """
+    path = job.output_dir / CUT_OUT_FILE
+    cut_out.save(path, format="PNG")
+    return job.artefact("cut_out", path, "image/png")
+
+
 def _cut_out_beside(latent: Path) -> Any:
-    """The cut-out source picture a generation kept beside its latent, or None.
+    """The cut-out source picture kept beside a latent or a model, or None.
 
     `latent` was already checked to be inside the data directory; the picture is read only if it
     is a plain file in the same folder (a symbolic link could lead anywhere).

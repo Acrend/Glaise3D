@@ -17,21 +17,19 @@
   import FacesField from './FacesField.svelte';
   import Icon from './Icon.svelte';
   import ModelPresetBar from './ModelPresetBar.svelte';
+  import PostProcessFields from './PostProcessFields.svelte';
   import PresetButtons from './PresetButtons.svelte';
-  import ProjectionFields from './ProjectionFields.svelte';
   import SliderField from './SliderField.svelte';
 
   // `onPreset` and `onResolution` let the named presets set what the form above keeps (the export
-  // preset, the resolution); a form that has no resolution leaves `resolution` out. `head` offers
-  // the projection onto the head only, which only a new generation can chain (ADR 0055);
-  // `repaint` is false where no 3D repaint can follow the model.
+  // preset, the resolution); a form that has no resolution leaves `resolution` out. `follow` is
+  // false where no job can follow the model: the post-process is then the 2D projection alone.
   let {
     task,
     preset,
     resolution,
     forRig = false,
-    head = false,
-    repaint = true,
+    follow = true,
     options = $bindable(),
     onPreset,
     onResolution
@@ -40,8 +38,7 @@
     preset: Preset;
     resolution?: Resolution;
     forRig?: boolean;
-    head?: boolean;
-    repaint?: boolean;
+    follow?: boolean;
     options: ModelOptions;
     onPreset: (preset: Preset) => void;
     onResolution?: (resolution: Resolution) => void;
@@ -103,12 +100,12 @@
   {onResolution}
 />
 <TaskModelSelect {task} />
-<!-- The rasteriser is the bake engine, chosen with the projection below. -->
+<!-- The rasteriser is the bake engine, chosen with the post-process below. -->
 {#each SECONDARY_PARAMETERS.filter(({ name }) => name !== 'rasteriser') as { name } (name)}
   <TaskModelSelect {task} field={name} />
 {/each}
 {#if fields.reproject}
-  <ProjectionFields {task} bind:options {head} {repaint} />
+  <PostProcessFields {task} bind:options {follow} />
 {/if}
 
 {#if fields.faces || fields.normalMap || fields.straighten || hasAdvanced}

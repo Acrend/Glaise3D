@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use super::rig::write_file;
 use super::shape::{
-    VIEWS_FILE, check_rasteriser, default_rasteriser, rasteriser_schema, views_svg,
+    VIEWS_FILE, check_rasteriser, default_rasteriser, keep_cut_out, rasteriser_schema, views_svg,
 };
 use super::{Output, Rng, SimulatedFailure, Stage, default_seed, hsl_to_rgb, safe_relative};
 use crate::{glb, rigged};
@@ -134,6 +134,7 @@ impl Params {
             write_file(dir, output_dir, "model", "model.glb", "model/gltf-binary", &model)?,
             write_file(dir, output_dir, "views", VIEWS_FILE, "image/svg+xml", board.as_bytes())?,
             write_file(dir, output_dir, "painted", "painted.png", "image/png", &painted)?,
+            keep_cut_out(&data_dir.join(&self.source_picture), dir, output_dir)?,
         ];
 
         let reprojection = if self.reproject {
@@ -347,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn the_result_has_three_artefacts_and_every_fact_of_the_contract() {
+    fn the_result_has_its_artefacts_the_cut_out_and_every_fact_of_the_contract() {
         let dir = data_dir();
         let output_dir = Path::new("jobs/r");
         let output = dir.path().join(output_dir);
@@ -356,10 +357,12 @@ mod tests {
         let written = params.write(dir.path(), &output, output_dir).unwrap();
 
         let roles: Vec<_> = written.artefacts.iter().map(|a| a.role.as_str()).collect();
-        assert_eq!(roles, ["model", "views", "painted"]);
+        assert_eq!(roles, ["model", "views", "painted", "cut_out"]);
         for artefact in &written.artefacts {
             assert!(dir.path().join(&artefact.path).is_file(), "{}", artefact.path);
         }
+        // The picture follows the model: a step after the repaint is given it, or finds it there.
+        assert_eq!(written.artefacts[3].path, "jobs/r/cut_out.png");
         let png = std::fs::read(output.join("painted.png")).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert_eq!(&png[16..24], [0, 0, 0, 128, 0, 0, 0, 192]);

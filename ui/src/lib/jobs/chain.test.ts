@@ -10,7 +10,19 @@ import {
   shapeStep,
   usualClip
 } from './chain';
-import { DEFAULT_MODEL_OPTIONS, withProjection } from './model-settings';
+import { DEFAULT_MODEL_OPTIONS } from './model-settings';
+import { withPostProcessKey } from './post-process';
+
+/** The options with the post-process steps of `key` ticked, in its order. */
+const withSteps = (key: string) => ({
+  ...DEFAULT_MODEL_OPTIONS,
+  post: withPostProcessKey(DEFAULT_MODEL_OPTIONS.post, key)
+});
+/** The tasks of a chain, from the first job to the last, down its first branch. */
+function tasksOf(steps: readonly { task: string; then?: unknown }[] | undefined): string[] {
+  const [first] = steps ?? [];
+  return first ? [first.task, ...tasksOf(first.then as never)] : [];
+}
 
 describe('the usual clips', () => {
   it('uses the trained captions in order, preserving tries and each loop choice', () => {
@@ -54,7 +66,10 @@ describe('the custom clips', () => {
     const both = clipSteps(1, true, custom);
     expect(both).toHaveLength(7);
     expect(both[5]?.params.prompt).toBe('An object waves its hand.');
-    expect(planSummary(rigStep(1, both))).toEqual({ models: 0, repaints: 0, rigs: 1, clips: 7 });
+    expect(planSummary(rigStep(1, both))).toEqual([
+      { kind: 'rig', count: 1 },
+      { kind: 'clip', count: 7 }
+    ]);
   });
 
   it('reads a saved list back, dropping what is not a movement', () => {
@@ -92,7 +107,11 @@ describe('chain steps', () => {
         then: rig
       }
     ]);
-    expect(planSummary(plan)).toEqual({ models: 1, repaints: 0, rigs: 1, clips: 5 });
+    expect(planSummary(plan)).toEqual([
+      { kind: 'model', count: 1 },
+      { kind: 'rig', count: 1 },
+      { kind: 'clip', count: 5 }
+    ]);
   });
 
   it('leaves unrequested steps out and keeps the selected preset without a rig', () => {
@@ -107,30 +126,102 @@ describe('chain steps', () => {
     expect(rigStep(3, clipSteps(4, false))).toEqual([
       { task: 'rig.generate', params: { tries: 3 }, param: 'source_model', role: 'model' }
     ]);
-    expect(planSummary()).toEqual({ models: 0, repaints: 0, rigs: 0, clips: 0 });
+    expect(planSummary()).toEqual([]);
   });
 
   it('follows a model with its 3D repaint, given its model and cut-out, then rigs the repaint', () => {
     const rig = rigStep(1);
+    // The 2D projection alone is the generation's own: nothing follows the model for it.
     expect(afterModel(DEFAULT_MODEL_OPTIONS, rig)).toBe(rig);
+    expect(afterModel(withSteps(''), rig)).toBe(rig);
 
-    const painted = { ...withProjection(DEFAULT_MODEL_OPTIONS, '3d'), repaintOnTop: true };
+    const painted = withSteps('3d');
     const plan = shapeStep(1024, 'all_round', afterModel(painted, rig));
     expect(plan[0]?.params.preset).toBe('game');
     expect(plan[0]?.then).toEqual([
       {
         task: 'shape.repaint',
-        params: { materials: true, reproject: true },
+        // The repaint paints and nothing else: the picture on top of it is a step of its own.
+        params: { materials: true, reproject: false },
         param: 'source_model',
         role: 'model',
         files: [{ param: 'source_picture', role: 'cut_out' }],
         then: rig
       }
     ]);
-    expect(planSummary(plan)).toEqual({ models: 1, repaints: 1, rigs: 1, clips: 0 });
+    expect(planSummary(plan)).toEqual([
+      { kind: 'model', count: 1 },
+      { kind: 'repaint', count: 1 },
+      { kind: 'rig', count: 1 }
+    ]);
     expect(afterModel(painted)[0]).not.toHaveProperty('then');
     // Without a rig after it, the repaint keeps the preset chosen for the model.
     expect(shapeStep(1024, 'all_round', afterModel(painted))[0]?.params.preset).toBe('all_round');
+    expect(afterModel({ ...painted, repaintMaterials: false })[0]?.params.materials).toBe(false);
+  });
+});
+
+describe('the post-process steps in the order asked', () => {
+  const rig = rigStep(1);
+  const head = ['shape.head_cut', 'image.head', 'shape.head_project'];
+
+  it('chains each step on the model of the step before it, and the rig on the last', () => {
+    expect(tasksOf(afterModel(withSteps('3d,2d'), rig))).toEqual([
+      'shape.repaint',
+      'shape.project',
+      'rig.generate'
+    ]);
+    expect(tasksOf(afterModel(withSteps('head,3d'), rig))).toEqual([
+      ...head,
+      'shape.repaint',
+      'rig.generate'
+    ]);
+    expect(tasksOf(afterModel(withSteps('3d,head,2d')))).toEqual([
+      'shape.repaint',
+      ...head,
+      'shape.project'
+    ]);
+  });
+
+  it('leaves a 2D projection ticked first to the generation, and makes a job of a later one', () => {
+    expect(tasksOf(afterModel(withSteps('2d,head,3d')))).toEqual([...head, 'shape.repaint']);
+    expect(tasksOf(afterModel(withSteps('head,2d')))).toEqual([...head, 'shape.project']);
+  });
+
+  it('gives the projection the model and the cut-out of the job before it', () => {
+    const [repaint] = afterModel(withSteps('3d,2d'), rig);
+    expect(repaint?.then).toEqual([
+      {
+        task: 'shape.project',
+        params: {},
+        param: 'source_model',
+        role: 'model',
+        files: [{ param: 'source_picture', role: 'cut_out' }],
+        then: rig
+      }
+    ]);
+  });
+
+  it('passes the strength of the head on, wherever the head is in the order', () => {
+    const options = { ...withSteps('3d,head'), headStrength: 0.96 };
+    const [repaint] = afterModel(options);
+    expect(repaint?.then?.[0]?.then?.[0]).toMatchObject({
+      task: 'image.head',
+      params: { strength: 0.96 }
+    });
+  });
+
+  it('is summed up in its order, the three jobs of a head counted as one', () => {
+    const plan = shapeStep(1024, 'all_round', afterModel(withSteps('head,3d,2d'), rig));
+    expect(planSummary(plan)).toEqual([
+      { kind: 'model', count: 1 },
+      { kind: 'head', count: 1 },
+      { kind: 'repaint', count: 1 },
+      { kind: 'projection', count: 1 },
+      { kind: 'rig', count: 1 }
+    ]);
+    // The rig is found under every step: the model takes the preset a rig needs.
+    expect(plan[0]?.params.preset).toBe('game');
   });
 });
 
@@ -159,7 +250,11 @@ describe('the projection onto the head only', () => {
     expect(JSON.stringify(headSteps())).not.toContain('rig.generate');
     expect(headSteps([], 0.96)[0]?.then?.[0]?.params).toEqual({ strength: 0.96 });
     const plan = shapeStep(1024, 'all_round', headSteps(rig));
-    expect(planSummary(plan)).toEqual({ models: 1, repaints: 0, rigs: 1, clips: 0 });
+    expect(planSummary(plan)).toEqual([
+      { kind: 'model', count: 1 },
+      { kind: 'head', count: 1 },
+      { kind: 'rig', count: 1 }
+    ]);
     // The rig is found under the head's jobs: the model takes the preset a rig needs.
     expect(plan[0]?.params.preset).toBe('game');
     expect(shapeStep(1024, 'all_round', headSteps())[0]?.params.preset).toBe('all_round');

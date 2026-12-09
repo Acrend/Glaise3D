@@ -5,7 +5,9 @@ sidebar:
   label: "0056 Steps given several files"
 ---
 
-**Status:** Proposed · amends [0022](0022-a-chain-is-steps-carried-by-a-job.md) · **Date:** 2026-12-08
+**Status:** Proposed · amends [0022](0022-a-chain-is-steps-carried-by-a-job.md) · amended by
+[0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) ·
+**Date:** 2026-12-08
 
 ## Context
 

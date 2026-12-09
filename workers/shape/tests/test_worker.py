@@ -19,7 +19,7 @@ import glaise_shape.worker as worker_module
 from glaise_shape import mvadapter, nvdiff, rasterise, ultratex
 from glaise_shape.backend import Latent
 from glaise_shape.export import PRESETS, Exported
-from glaise_shape.repaint_job import MV_ADAPTER, Options, Repainted
+from glaise_shape.repaint_job import MV_ADAPTER, Options, Projected, Repainted
 from glaise_shape.worker import (
     FACES,
     HEAD,
@@ -29,6 +29,7 @@ from glaise_shape.worker import (
     GenerateParams,
     HeadCutParams,
     HeadProjectParams,
+    ProjectParams,
     RepaintParams,
     SamplingProgress,
     geometry_sampling,
@@ -83,6 +84,7 @@ def test_both_tasks_offer_the_engines(worker):
         "shape.generate",
         "shape.export",
         "shape.repaint",
+        "shape.project",
         "shape.head_cut",
         "shape.head_project",
     }
@@ -96,6 +98,7 @@ def test_both_tasks_offer_the_engines(worker):
         "ultratex",
         "mv-adapter",
         "glaise-head",
+        "glaise-projection",
         "glaise",
         "nvdiffrast",
     ]
@@ -779,9 +782,9 @@ def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pa
         ("views", "views.png", "image/png", b"view board"),
         ("painted", "painted.png", "image/png", b"painted views"),
     ]
-    for artefact, (role, filename, media_type, contents) in zip(
-        result.artefacts, expected, strict=True
-    ):
+    *written, handed_on = result.artefacts
+    assert_cut_out_handed_on(handed_on, job, tmp_path)
+    for artefact, (role, filename, media_type, contents) in zip(written, expected, strict=True):
         assert (artefact.role, artefact.media_type, artefact.bytes) == (
             role,
             media_type,
@@ -809,6 +812,14 @@ def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pa
         assert painting[4].fraction == painting[5].fraction == pytest.approx(0.44)
     fractions = [p.fraction for p in seen]
     assert fractions == sorted(fractions)
+
+
+def assert_cut_out_handed_on(artefact, job, tmp_path):
+    """The cut-out is beside the model of the job, where the step after it looks for it."""
+    assert (artefact.role, artefact.media_type) == ("cut_out", "image/png")
+    assert tmp_path / artefact.path == job.output_dir / "cut_out.png"
+    with Image.open(tmp_path / artefact.path) as cut_out:
+        assert cut_out.mode == "RGBA"
 
 
 def test_a_repaint_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_path, monkeypatch):
@@ -857,6 +868,71 @@ def test_repaint_reports_a_broken_glb_as_invalid_params(worker, backend, tmp_pat
         worker.repaint(params, job)
     assert not list(job.output_dir.iterdir())
     assert not backend.cut_outs
+
+
+def test_a_projection_writes_the_model_and_hands_the_cut_out_on(worker, tmp_path, monkeypatch):
+    drawn_with = []
+
+    def fake_project(source, cut_out, device, report, simplify):
+        assert source == b"input mesh" and cut_out.mode == "RGBA"
+        assert device == "cpu"
+        drawn_with.append(rasterise.engine())
+        report("preparing", "Finding where the picture was taken from", 0.05)
+        report("writing", "Writing the file", 0.9)
+        return Projected(b"output mesh", b"view board", {"picture_iou": 0.9})
+
+    monkeypatch.setattr(worker_module, "project_glb", fake_project)
+    monkeypatch.setattr(worker_module, "PROJECTION_DEVICE", "cpu")
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: True)
+    (tmp_path / "source.glb").write_bytes(b"input mesh")
+    source_picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    asked = parse(ProjectParams, {"source_model": "source.glb", "source_picture": source_picture})
+
+    job, seen = make_job(tmp_path)
+    result = worker.project(asked, job)
+    model, views, handed_on = result.artefacts
+    assert (model.role, model.media_type) == ("model", "model/gltf-binary")
+    assert (tmp_path / model.path).read_bytes() == b"output mesh"
+    assert (views.role, (tmp_path / views.path).read_bytes()) == ("views", b"view board")
+    assert_cut_out_handed_on(handed_on, job, tmp_path)
+    assert result.metadata == {
+        "source_model": "source.glb",
+        "source_picture": source_picture,
+        "rasteriser": "glaise",
+        "picture_iou": 0.9,
+    }
+    assert [p.stage for p in seen] == ["preparing", "preparing", "writing"]
+
+    again = worker.project(replace(asked, rasteriser="nvdiffrast"), make_job(tmp_path)[0])
+    assert drawn_with == ["glaise", "nvdiffrast"]
+    assert again.metadata["rasteriser"] == "nvdiffrast" and rasterise.engine() == "glaise"
+
+
+def test_a_projection_needs_no_weights_and_plans_its_memory(worker, tmp_path):
+    task = next(spec for spec in worker.tasks() if spec.name == "shape.project")
+    assert task.lane == "gpu" and not task.starts_creation
+    assert task.model == "glaise-projection" and task.model_ids == ("glaise-projection",)
+    projection = next(model for model in worker.models if model.id == task.model)
+    assert projection.role == "projection" and projection.vram_mb > 0
+    assert not projection.repos and projection.licence.commercial_use == "allowed"
+    # Nothing to read from disk: loading it leaves the worker as it was.
+    worker.load(projection, make_job(tmp_path)[0])
+    assert worker._pipe is None and worker._painter is None
+
+
+def test_a_projection_refuses_a_broken_glb_and_a_missing_rasteriser(worker, tmp_path, monkeypatch):
+    (tmp_path / "broken.glb").write_bytes(b"broken")
+    source_picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    monkeypatch.setattr(worker_module, "PROJECTION_DEVICE", "cpu")
+    asked = parse(ProjectParams, {"source_model": "broken.glb", "source_picture": source_picture})
+    job, _ = make_job(tmp_path)
+    with pytest.raises(InvalidParams, match=r"`source_model`: The GLB"):
+        worker.project(asked, job)
+    assert not list(job.output_dir.iterdir())
+
+    monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: False)
+    with pytest.raises(ModelMissing, match="Models window"):
+        worker.project(replace(asked, rasteriser="nvdiffrast"), make_job(tmp_path)[0])
 
 
 # ─── Progress of the sampling loops ─────────────────────────────────────────────────────────────
@@ -1048,7 +1124,9 @@ def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path
 
     job, _ = make_job(tmp_path)
     projected = worker.head_project(parse(HeadProjectParams, {"head": "jobs/img/head.json"}), job)
-    assert [artefact.role for artefact in projected.artefacts] == ["model", "views"]
+    assert [artefact.role for artefact in projected.artefacts] == ["model", "views", "cut_out"]
+    # A step after the head finds the picture where the cut found it: beside the model.
+    assert_cut_out_handed_on(projected.artefacts[2], job, tmp_path)
     after = glb.decode((tmp_path / projected.artefacts[0].path).read_bytes())
     assert len(after.triangles) == face_count
     texture = after.base_colour[..., :3].astype(int)

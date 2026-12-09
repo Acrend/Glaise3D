@@ -18,6 +18,10 @@ the model from six sides at once, consistent with one another and with the pictu
 7. write the GLB with the same mesh, UVs and normal map, and the usual board of views.
 
 The model, its UV layout and its normal map are kept: only the textures change.
+
+`project_glb` is step 6 alone, what a `shape.project` job does: the picture projected onto a
+model that exists, with no painter. It lets the projection be a step of its own, after a repaint
+or a redrawn head as well as before them.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from glaise_worker import Licence, Model, ModelMissing
 from glaise_worker.weights import Repo
 
 from . import camera, glb, mvadapter, reproject, ultratex, views
-from .rasterise import spread
+from .rasterise import rasterise_uv, spread
 from .repaint import Frame, Rig, bake, combine, frame_for
 from .weights import cached_files
 
@@ -272,10 +276,8 @@ def repaint_glb(
         packed[..., 0] = 1.0  # red is free in glTF's packing; the export leaves it at "none"
         material_png = _png(packed)
         del baked_material
-    elif model.metallic_roughness is not None:
-        material_png = _png(_texture(model.metallic_roughness, size, device))
     else:
-        material_png = _png(torch.tensor(NO_MATERIAL, device=device).expand(size, size, 3))
+        material_png = _own_material_png(model, size, device)
 
     written = glb.Model(
         positions=model.positions,
@@ -299,6 +301,107 @@ def repaint_glb(
         painted=_canvas_png(painter.canvas(albedo)),
         facts=facts,
     )
+
+
+@dataclass
+class Projected:
+    glb: bytes
+    views: bytes  # the board, PNG
+    facts: dict[str, Any]
+
+
+def project_glb(
+    source: bytes,
+    cut_out: Any,
+    device: Any,
+    report: Report,
+    simplify: camera.Simplify | None = None,
+) -> Projected:
+    """Project the cut-out picture (a Pillow RGBA image) onto the model of a GLB.
+
+    Nothing is painted: where the picture does not see the surface squarely, the texture keeps
+    what it holds (the colours of a generation, a repaint, a redrawn head). Raises `ValueError`
+    when the GLB is not one model with a UV layout and a base colour.
+
+    A picture that does not fit the model closely enough is left out, as it is in an export: the
+    model is written with the texture it had and the facts say why (`reprojection.skipped`), so
+    that the steps chained after this one still run. An error of the projection itself is raised
+    as it is: it is the whole job.
+    """
+    import torch
+
+    model = glb.decode(source)
+    positions = torch.from_numpy(model.positions).to(device).float()
+    normals = torch.from_numpy(model.normals).to(device).float()
+    uvs = torch.from_numpy(model.uvs).to(device).float()
+    faces = torch.from_numpy(model.triangles).to(device).long()
+    size = max(model.base_colour.shape[:2])
+    own_colour = _texture(model.base_colour, size, device)
+
+    report("preparing", "Finding where the picture was taken from", 0.05)
+    centre, scale = camera.framing(positions)
+    surface = camera.Surface(
+        vertices=((positions - centre) * scale).contiguous(),
+        faces=faces,
+        uvs=uvs,
+        texture=own_colour,
+    )
+    fit = camera.fit_camera(surface, reproject.picture_tensor(cut_out, device), simplify=simplify)
+    del surface
+    torch.cuda.empty_cache()
+
+    report("texturing", "Projecting the source picture", 0.5)
+    face_map, weight_map = rasterise_uv(uvs, faces, size)
+    covered = face_map >= 0
+    colours, projection = reproject.reproject(
+        _to_trellis(positions),
+        faces,
+        uvs,
+        own_colour,
+        _to_trellis(_interpolate(positions, faces, face_map, weight_map)),
+        _to_trellis(_interpolate(normals, faces, face_map, weight_map)),
+        own_colour[covered],
+        cut_out,
+        simplify=simplify,
+        known=fit,
+        required=True,
+    )
+
+    report("writing", "Writing the file", 0.9)
+    base_colour = torch.zeros_like(own_colour)
+    base_colour[covered] = colours.clamp(0, 1)
+    base_colour = spread(base_colour, covered, texels=max(4, size // 128))
+    written = glb.Model(
+        positions=model.positions,
+        normals=model.normals,
+        uvs=model.uvs,
+        triangles=model.triangles,
+        base_colour_png=_png(base_colour),
+        metallic_roughness_png=_own_material_png(model, size, device),
+        double_sided=model.double_sided,
+        normal_png=model.normal_png,
+    )
+    return Projected(
+        glb=glb.encode(written),
+        views=views.board(positions, normals, uvs, faces, base_colour),
+        facts={
+            "azimuth_degrees": round(math.degrees(float(fit.settings[0])), 1),
+            "elevation_degrees": round(math.degrees(float(fit.settings[1])), 1),
+            "picture_iou": round(fit.iou, 3),
+            "reprojection": projection,
+            "texture_size": size,
+            "face_count": int(model.triangles.shape[0]),
+        },
+    )
+
+
+def _own_material_png(model: Any, size: int, device: Any) -> bytes:
+    """The metalness and roughness the model came with, or those of a model that has none."""
+    import torch
+
+    if model.metallic_roughness is not None:
+        return _png(_texture(model.metallic_roughness, size, device))
+    return _png(torch.tensor(NO_MATERIAL, device=device).expand(size, size, 3))
 
 
 def _texture(pixels: Any, size: int, device: Any) -> Any:

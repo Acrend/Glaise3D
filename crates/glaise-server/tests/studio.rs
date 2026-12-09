@@ -372,6 +372,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("shape", "shape.generate"),
             ("shape", "shape.head_cut"),
             ("shape", "shape.head_project"),
+            ("shape", "shape.project"),
             ("shape", "shape.repaint")
         ]
     );

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::rig::write_file;
-use super::shape::{VIEWS_FILE, views_svg};
+use super::shape::{VIEWS_FILE, cut_out_beside, keep_cut_out, views_svg};
 use super::{Output, SimulatedFailure, Stage, default_seed, image, safe_relative};
 use crate::{glb, rigged};
 
@@ -82,6 +82,13 @@ impl CutParams {
     pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
         let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
         existing(data_dir, "source_model", &params.source_model)?;
+        // As the real worker: the camera of the picture is found with the cut-out kept beside
+        // the model. A chain whose step before the head did not hand it on fails here too.
+        if cut_out_beside(&data_dir.join(&params.source_model)).is_none() {
+            return Err("`source_model`: no cut-out picture beside it, so the camera of the \
+                        picture cannot be found"
+                .into());
+        }
         Ok(params)
     }
 
@@ -185,10 +192,13 @@ impl BundleParams {
         let colour = [0.86, 0.66, 0.55];
         let model = glb::encode(&mesh, [colour[0], colour[1], colour[2], 1.0]);
         let board = views_svg(colour);
-        let artefacts = vec![
+        let mut artefacts = vec![
             write_file(dir, output_dir, "model", "model.glb", "model/gltf-binary", &model)?,
             write_file(dir, output_dir, "views", VIEWS_FILE, "image/svg+xml", board.as_bytes())?,
         ];
+        if let Some(cut_out) = cut_out_beside(&data_dir.join(source)) {
+            artefacts.push(keep_cut_out(&cut_out, dir, output_dir)?);
+        }
         let faces = mesh.indices.len() / 3;
         let mut metadata = Map::new();
         metadata.insert("source_model".into(), json!(source));
@@ -283,6 +293,7 @@ mod tests {
         let mesh = super::super::shape::vase(3);
         std::fs::write(dir.path().join("model.glb"), glb::encode(&mesh, [0.5, 0.5, 0.5, 1.0]))
             .unwrap();
+        std::fs::write(dir.path().join("cut_out.png"), b"cut-out").unwrap();
         dir
     }
 
@@ -313,7 +324,9 @@ mod tests {
         let bundle = &redrawn.artefacts[0].path;
         let projected = run(dir.path(), PROJECT_TASK, json!({"head": bundle}), "jobs/proj");
         let roles: Vec<_> = projected.artefacts.iter().map(|a| a.role.as_str()).collect();
-        assert_eq!(roles, ["model", "views"]);
+        assert_eq!(roles, ["model", "views", "cut_out"]);
+        // The cut-out follows the model: a step after the head finds it beside the new one.
+        assert_eq!(std::fs::read(dir.path().join("jobs/proj/cut_out.png")).unwrap(), b"cut-out");
         let (mesh, _) = rigged::read(&dir.path().join("jobs/proj/model.glb")).unwrap();
         let (source, _) = rigged::read(&dir.path().join("model.glb")).unwrap();
         assert_eq!(mesh.indices.len(), source.indices.len()); // the mesh never changes
@@ -333,6 +346,15 @@ mod tests {
         .unwrap();
         let error = params.write_outputs(dir.path(), Path::new("jobs/proj")).err().unwrap();
         assert!(error.to_string().contains("not redrawn"), "{error}");
+    }
+
+    #[test]
+    fn a_model_without_its_cut_out_cannot_be_cut() {
+        let dir = data_dir();
+        std::fs::remove_file(dir.path().join("cut_out.png")).unwrap();
+        let request = json!({"source_model": "model.glb"});
+        let error = TaskParams::parse(CUT_TASK, &request, dir.path(), None).unwrap_err();
+        assert!(error.contains("`source_model`") && error.contains("cut-out"), "{error}");
     }
 
     #[test]

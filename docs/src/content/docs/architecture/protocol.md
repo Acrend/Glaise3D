@@ -221,9 +221,19 @@ unless told otherwise. Fine settings are neutral unless given: `texture_size` (1
 on the base colour texture) and `crisp_metal` (an undecided metal map is pushed to metal or not
 metal). A generation also takes `geometry_steps` (4 to 50, the model's own is 12) and
 `geometry_guidance` (1 to 12, the model's own is 7.5); the texture keeps the model's sampling.
-Both, and `shape.repaint`, take `rasteriser`: what draws the textures, the views and the
-projection of the picture, the worker's own or nvdiffrast where the worker holds it ([ADR
-0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
+Both, and `shape.repaint` and `shape.project`, take `rasteriser`: what draws the textures, the
+views and the projection of the picture, the worker's own or nvdiffrast where the worker holds it
+([ADR 0039](../decisions/0039-nvdiffrast-may-be-added-by-who-builds-the-worker.md)).
+
+Three more tasks of the shape worker write a model again with other textures, the mesh kept:
+`shape.repaint` paints every side, `shape.project` projects the picture where it sees the
+surface, and `shape.head_project` lays the redrawn head. The first two take the model
+(`source_model`) and the picture it was made from (`source_picture`). A projection whose picture
+does not fit the model succeeds with the texture unchanged and says so in its `reprojection` fact,
+as an export does. Every task that writes a
+model also writes the cut-out picture beside it, as its `cut_out` artefact, so these tasks follow
+one another in a chain in any order
+([ADR 0060](../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).
 
 A library of the prototype is imported as finished jobs
 ([ADR 0026](../decisions/0026-a-prototype-library-is-imported-as-finished-jobs.md)). The folder
