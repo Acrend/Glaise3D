@@ -57,7 +57,7 @@ COLOUR_WEIGHT = 0.15
 # (overlap 0.0) and held at 0.92 on the same model at 60,000 triangles.
 PROXY_ABOVE, PROXY_FACES = 30_000, 20_000
 
-# The gradient-free search. One step per camera setting, in the order of `Camera`: azimuth,
+# The gradient-free search. One step per camera setting, in the order of `camera_matrix`: azimuth,
 # elevation, log distance (never searched, see START_DISTANCE), log zoom, shift x, shift y.
 COMPASS_STEPS = (0.10, 0.08, 0.0, 0.04, 0.02, 0.02)
 COMPASS_STOPS = (0.002, 0.002, 1.0, 0.0008, 0.0004, 0.0004)
