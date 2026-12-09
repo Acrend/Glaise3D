@@ -115,6 +115,8 @@ impl Demo {
     fn workers(&self) -> Vec<u32> {
         let mut workers = processes::children_of(self.pid());
         workers.retain(|pid| processes::command_line(*pid).contains(MOCK_WORKER));
+        // The same order from one call to the next, for who compares two of them.
+        workers.sort_unstable();
         workers
     }
 
@@ -373,6 +375,56 @@ async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
         !workers.iter().any(|pid| processes::runs(*pid))
     })
     .await;
+}
+
+/// Another `glaise serve` on the library of `demo`, run until it ends. Its standard input is
+/// closed from the start and it stops on that: one that does start ends by itself, well.
+fn another_on_the_library_of(demo: &Demo, launch: &[&str]) -> std::process::Output {
+    Command::new(GLAISE)
+        .args(["serve", "--listen", "127.0.0.1:0", "--stop-when-stdin-closes"])
+        .args(launch)
+        .arg("--data-dir")
+        .arg(demo.data_dir.path())
+        .env_remove("GLAISE_WORKERS")
+        .env_remove("GLAISE_LAUNCH")
+        .env_remove("GLAISE_ACCESS_TOKEN")
+        .env_remove("GLAISE_READY_FILE")
+        .stdin(Stdio::null())
+        .output()
+        .expect("run glaise")
+}
+
+/// What the demo of the archive and the desktop application would do, started one after the
+/// other: they keep the same library.
+#[tokio::test]
+async fn a_second_control_plane_on_the_same_library_refuses_to_start() {
+    let mut demo = Demo::start();
+    let workers = demo.six_workers().await;
+
+    let second = another_on_the_library_of(&demo, &["--launch", "demo"]);
+    assert!(!second.status.success(), "a second control plane ran on the same library");
+    let said = String::from_utf8_lossy(&second.stderr);
+    assert!(said.contains("another Glaise3D is already running on the library"), "{said}");
+    assert!(said.contains(&demo.data_dir.path().display().to_string()), "{said}");
+    // It started no worker of its own, and took nothing from the first one.
+    assert_eq!(demo.workers(), workers);
+    assert_eq!(demo.workers_reached().await, ROLES.len());
+
+    // The library is free once its control plane is gone, even killed, with nothing to clean:
+    // the next one starts. Windows gives the lock of a process that ended back when it gets to
+    // it, so the next one is given a few tries.
+    demo.glaise.kill().expect("kill glaise");
+    demo.ended().await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let next = another_on_the_library_of(&demo, &[]);
+        if next.status.success() {
+            break;
+        }
+        let said = String::from_utf8_lossy(&next.stderr);
+        assert!(Instant::now() < deadline, "the library was not given back: {said}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 #[test]

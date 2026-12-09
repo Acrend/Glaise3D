@@ -13,6 +13,7 @@
 //!   machine.
 //! - [`hugging_face`]: the Hugging Face token the user may enter in the interface.
 //! - [`launcher`]: who starts the workers, and the processes of those started here.
+//! - [`library_lock`]: one control plane per library.
 //! - [`app`]: shared state and start-up.
 //!
 //! The rules themselves (job states, scheduling, memory planning) are in `glaise-core`.
@@ -25,6 +26,7 @@ pub mod config;
 pub mod engine;
 pub mod hugging_face;
 pub mod launcher;
+pub mod library_lock;
 mod management;
 mod memory;
 mod prototype;

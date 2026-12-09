@@ -153,6 +153,13 @@ of the database: see [Upgrading](upgrading.md).
 control plane refuses to start and says why. Set `GLAISE_ACCESS_TOKEN` or go back to the
 loopback address: see [Remote access](remote-access.md).
 
+**Another Glaise3D already uses the library.** The control plane stops with "another Glaise3D is
+already running on the library …". Two of them on one library would each run their own queue
+over the same jobs, so the second one refuses to start. It happens when the demo of the Linux
+archive is started twice, which keeps one library (`~/.local/share/glaise3d-demo`). Stop the
+first one, or give the second a library of its own with `GLAISE_DATA_DIR`. A control plane that
+was killed holds nothing: the next start works.
+
 ## Still stuck
 
 Open an issue on the [repository](https://github.com/Acrend/Glaise3D) with the version (shown in

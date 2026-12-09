@@ -14,6 +14,7 @@ use tokio::sync::{Mutex, Notify, broadcast, watch};
 use crate::access::Access;
 use crate::config::ServeConfig;
 use crate::hugging_face::TokenStore;
+use crate::library_lock::LibraryLock;
 use crate::memory::Memory;
 use crate::store::{self, Store};
 use crate::workers::{Registry, WorkerClient};
@@ -53,6 +54,8 @@ pub struct App {
     /// An async lock, so that a request waiting for it holds no thread of the server.
     pub(crate) importing: Arc<Mutex<()>>,
     stopping: watch::Sender<bool>,
+    /// Held for as long as this control plane exists: no other one runs on the same library.
+    _library: LibraryLock,
 }
 
 /// Names of things that are being done right now, so that nobody starts them a second time.
@@ -92,6 +95,8 @@ impl App {
         let jobs_dir = config.jobs_dir();
         std::fs::create_dir_all(&jobs_dir)
             .with_context(|| format!("cannot create the data directory {}", jobs_dir.display()))?;
+        // Before the database is opened: a second control plane must not even upgrade it.
+        let library = LibraryLock::take(&config.data_dir)?;
         let database = config.database_path();
         let store = Store::open(&database)
             .with_context(|| format!("cannot open the database {}", database.display()))?;
@@ -108,6 +113,7 @@ impl App {
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
             importing: Arc::default(),
             stopping: watch::channel(false).0,
+            _library: library,
             store,
             config,
         }))
@@ -165,5 +171,7 @@ pub async fn serve(
         })
         .await;
     engine.abort();
+    // Until the engine is gone it holds the application, and with it the library.
+    let _ = engine.await;
     Ok(served?)
 }
