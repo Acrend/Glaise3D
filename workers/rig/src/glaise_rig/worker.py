@@ -55,11 +55,6 @@ class RigOptions:
 
 
 @dataclass
-class RigParams(RigOptions):
-    model: str
-
-
-@dataclass
 class GenerateParams(RigOptions):
     # The SDK reserves `model` for model selection. The control plane translates older GLB inputs.
     source_model: str = field(
@@ -129,13 +124,10 @@ class RigWorker(Worker):
         models=(MODEL_ID, unirig.MODEL.id),
     )
     def generate(self, params: GenerateParams, job: Job) -> Result:
-        return self._rig(params.source_model, params, job, input_name="source_model")
+        return self._rig(params.source_model, params, job)
 
-    def rig(self, params: RigParams, job: Job) -> Result:
-        return self._rig(params.model, params, job, input_name="model")
-
-    def _rig(self, source_name: str, params: RigOptions, job: Job, *, input_name: str) -> Result:
-        source = job.input_file(source_name, input_name)
+    def _rig(self, source_name: str, params: RigOptions, job: Job) -> Result:
+        source = job.input_file(source_name, "source_model")
         seed = params.seed if params.seed is not None else _seed_of(job.id)
         job.output_dir.mkdir(parents=True, exist_ok=True)
 

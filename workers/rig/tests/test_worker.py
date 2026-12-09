@@ -7,16 +7,16 @@ import threading
 import pytest
 from conftest import FakeTool, make_job, make_worker
 
-from glaise_rig.worker import FBX_FILE, GLB_TYPE, RIG_FILE, RigParams, RigWorker
+from glaise_rig.worker import FBX_FILE, GLB_TYPE, RIG_FILE, GenerateParams, RigWorker
 from glaise_worker import Cancelled, InvalidParams
 from glaise_worker.engine import Engine
 from glaise_worker.params import parse
 
 
 def rig(worker, tmp_path, model, cancel=None, job_id="j", **params):
-    """Run the task as the SDK would; returns the result and the progress seen."""
+    """Call the method of the task with parsed parameters; the result and the progress seen."""
     job, seen = make_job(tmp_path, cancel, job_id)
-    return worker.rig(parse(RigParams, {"model": model, **params}), job), seen
+    return worker.generate(parse(GenerateParams, {"source_model": model, **params}), job), seen
 
 
 def test_the_manifest_names_the_worker_its_models_and_its_task(tmp_path):
@@ -143,5 +143,5 @@ def test_a_cancelled_job_raises_cancelled_and_writes_no_rig(worker, tmp_path, mo
 
 
 def test_a_model_parameter_pointing_outside_data_directory_is_refused(worker, tmp_path):
-    with pytest.raises(InvalidParams):
+    with pytest.raises(InvalidParams, match="`source_model`"):
         rig(worker, tmp_path, "../outside.glb")
