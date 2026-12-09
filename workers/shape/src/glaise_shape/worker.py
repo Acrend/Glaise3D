@@ -597,6 +597,11 @@ class ShapeWorker(Worker):
             self.backend.to_ram(self._pipe)
         if self._painter is not None:
             self._painter.to("cpu")
+        # What the model held on the card is freed into PyTorch's cache, where only this process
+        # can use it. The control plane parks a model to make room for another worker's: once
+        # parked, it plans as if the card were free. Kept here, MV-Adapter's 9 GB made the image
+        # worker run out of memory.
+        torch_memory.empty_cache()
 
     def unload(self) -> None:
         self._cutouts.clear()
