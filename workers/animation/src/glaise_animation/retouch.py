@@ -30,13 +30,12 @@ from typing import Any
 
 import numpy as np
 
-from glaise_rig.measures import deform, quat_mat
+from glaise_rig.measures import deform, quat_mat, quat_mul
 
 from .measures import AnimatedGlb
 
 
 def _resample(
-    glb: AnimatedGlb,
     clip: dict[str, Any],
     fps: float = 30.0,
 ) -> tuple[np.ndarray, dict[tuple[int, str], np.ndarray]]:
@@ -94,19 +93,6 @@ def _q_conj(q: np.ndarray) -> np.ndarray:
     return np.array([-q[0], -q[1], -q[2], q[3]])
 
 
-def _q_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return np.array(
-        [
-            aw * bx + ax * bw + ay * bz - az * by,
-            aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw,
-            aw * bw - ax * bx - ay * by - az * bz,
-        ]
-    )
-
-
 def _q_rot(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return quat_mat(q) @ v
 
@@ -126,7 +112,10 @@ def _wrot(m: np.ndarray) -> np.ndarray:
 
 
 def _mat_quat(m: np.ndarray) -> np.ndarray:
-    """Convert a 3x3 rotation matrix to a quaternion (x, y, z, w)."""
+    """Convert a 3x3 rotation matrix to a quaternion (x, y, z, w).
+
+    A copy of the function of the same name in `glaise_rig.measures`, which is private there.
+    """
     t = np.trace(m)
     if t > 0:
         s = np.sqrt(t + 1) * 2
@@ -265,16 +254,16 @@ def _lock_feet(
             r2 = _q_axis(_q_rot(_q_conj(a_gr), axis1), ang(pc - pa, pt - pa))
             ta, tb, tc = tracks[(a, "rotation")], tracks[(b, "rotation")], tracks[(c, "rotation")]
             foot_world = _wrot(w[c])
-            ta[k] = _q_mul(ta[k], _q_mul(r0, r2))
-            tb[k] = _q_mul(tb[k], r1)
+            ta[k] = quat_mul(ta[k], quat_mul(r0, r2))
+            tb[k] = quat_mul(tb[k], r1)
             ta[k] /= np.linalg.norm(ta[k])
             tb[k] /= np.linalg.norm(tb[k])
             # The foot keeps its orientation in the world (it stays flat) despite the
             # recomputed leg.
             pr = glb.parent[a]
             parent_rot = _wrot(w[pr]) if pr >= 0 else np.array([0.0, 0.0, 0.0, 1.0])
-            shin_world = _q_mul(_q_mul(parent_rot, ta[k]), tb[k])
-            tc[k] = _q_mul(_q_conj(shin_world), foot_world)
+            shin_world = quat_mul(quat_mul(parent_rot, ta[k]), tb[k])
+            tc[k] = quat_mul(_q_conj(shin_world), foot_world)
             tc[k] /= np.linalg.norm(tc[k])
             moved += float(np.linalg.norm(pt - pc))
             frames += 1
@@ -298,7 +287,6 @@ def _up_axis(glb: AnimatedGlb, node: int) -> np.ndarray:
 def _write(
     src: str | Path,
     dst: str | Path,
-    glb: AnimatedGlb,
     clip_index: int,
     times: np.ndarray,
     tracks: dict[tuple[int, str], np.ndarray],
@@ -545,23 +533,18 @@ def retouch_clip(
     if not clips:
         raise ValueError("this GLB contains no animation")
     clip = clips[clip_index]
-    times, tracks = _resample(glb, clip)
+    times, tracks = _resample(clip)
     n = len(times)
     dt = float(times[1] - times[0])
     v0 = deform(sk, glb.world())
     height = float(np.ptp(v0[:, 1])) or 1.0
     floor = float(v0[:, 1].min())
-    pick = np.random.default_rng(0).choice(len(v0), min(len(v0), 8000), replace=False)
-    sub = {**sk, "v": sk["v"][pick], "j": sk["j"][pick], "w": sk["w"][pick]}
     info: dict[str, Any] = {"frames": n}
     root = _root_track(glb, sk, tracks)
 
     if smooth > 0 and n > 4:
         _smooth_tracks(tracks, n, smooth)
         info["smoothing"] = smooth
-
-    def cloud(k: int) -> np.ndarray:
-        return deform(sub, glb.world(_poses(glb, tracks, k)))
 
     if loop and n * dt >= min_loop_s + 0.2:
         tracks, n, times, loop_info = _loop_clip(
@@ -584,6 +567,6 @@ def retouch_clip(
         if ground_info is not None:
             info["ground"] = ground_info
 
-    _write(source, target, glb, clip_index, times, tracks)
+    _write(source, target, clip_index, times, tracks)
     info["duration_s"] = round(float(times[-1]), 2)
     return info
