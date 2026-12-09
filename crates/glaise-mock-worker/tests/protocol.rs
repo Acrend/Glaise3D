@@ -177,6 +177,20 @@ async fn simulated_failure_fails_the_job_with_the_requested_code() {
 }
 
 #[tokio::test]
+async fn a_job_lasts_the_seconds_asked_whatever_the_speed() {
+    let worker = start(ProfileKind::Image, FAST).await;
+    let mut params = image_params();
+    params["simulate_seconds"] = json!(1.5);
+    let started = std::time::Instant::now();
+    worker.run("j1", "image.generate", params).await;
+
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+    // At this speed the job would otherwise be over in about 0.3 s.
+    assert!(started.elapsed() >= Duration::from_millis(1400), "{:?}", started.elapsed());
+}
+
+#[tokio::test]
 async fn park_and_unload_move_the_model_and_the_next_run_loads_it_again() {
     let worker = start(ProfileKind::Image, FAST).await;
     worker.run("j1", "image.generate", image_params()).await;
@@ -227,6 +241,8 @@ async fn bad_requests_are_invalid_params() {
         ("image.generate", json!({ "prompt": "" })),
         ("image.generate", json!({ "prompt": "a", "oops": 1 })),
         ("image.generate", json!({ "prompt": "a", "width": 10 })),
+        ("image.generate", json!({ "prompt": "a", "simulate_seconds": 0 })),
+        ("image.generate", json!({ "prompt": "a", "simulate_seconds": 3600 })),
     ] {
         let (status, body) = worker.run("j", task, params).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);

@@ -173,10 +173,15 @@ impl Shared {
             self.finish(Err(Stop::Failed(error)));
             return Ok(Accepted { job_id: request.job_id });
         }
+        let speed = match params.simulate_seconds() {
+            // The request chose the length of the whole job, loading included.
+            Some(seconds) => seconds * 1000.0 / total_millis(&stages) as f64,
+            None => f64::from(self.speed),
+        };
         let job = self.clone();
         tokio::spawn(async move {
             let started = Instant::now();
-            let outcome = match job.walk(&stages, params.simulate_failure()).await {
+            let outcome = match job.walk(&stages, speed, params.simulate_failure()).await {
                 Ok(()) => job.write_outputs(params, output_dir, started).await,
                 Err(stop) => Err(stop),
             };
@@ -195,7 +200,8 @@ impl Shared {
         }
         let job = self.clone();
         tokio::spawn(async move {
-            let outcome = job.walk(&stages, None).await.map(|()| TaskResult::default());
+            let outcome =
+                job.walk(&stages, f64::from(job.speed), None).await.map(|()| TaskResult::default());
             job.finish(outcome);
         });
         Ok(Accepted { job_id: request.job_id })
@@ -218,7 +224,7 @@ impl Shared {
         )?;
         let job = self.clone();
         tokio::spawn(async move {
-            let outcome = job.walk(&stages, None).await.and_then(|()| {
+            let outcome = job.walk(&stages, f64::from(job.speed), None).await.and_then(|()| {
                 files::set_complete(&job.data_dir, &model, true)
                     .map(|()| TaskResult::default())
                     .map_err(|error| internal(format!("cannot record model files: {error}")))
@@ -336,9 +342,14 @@ impl Shared {
 
     /// Play the stages: sleep for each step, publish progress, honour cancellation and the
     /// simulated failure. The fraction is the share of the total simulated time that has passed,
-    /// so it can only grow.
-    async fn walk(&self, stages: &[Stage], failure: Option<SimulatedFailure>) -> Result<(), Stop> {
-        let total: u64 = stages.iter().map(|s| s.millis).sum();
+    /// so it can only grow. `speed` multiplies the durations of the stages.
+    async fn walk(
+        &self,
+        stages: &[Stage],
+        speed: f64,
+        failure: Option<SimulatedFailure>,
+    ) -> Result<(), Stop> {
+        let total = total_millis(stages);
         let mut elapsed = 0.0_f64;
         for stage in stages {
             let ticks = stage.steps.max(1);
@@ -347,10 +358,7 @@ impl Shared {
                 if self.cancel.load(Ordering::SeqCst) {
                     return Err(Stop::Cancelled);
                 }
-                tokio::time::sleep(Duration::from_secs_f64(
-                    tick_ms * f64::from(self.speed) / 1000.0,
-                ))
-                .await;
+                tokio::time::sleep(Duration::from_secs_f64(tick_ms * speed / 1000.0)).await;
                 elapsed += tick_ms;
                 let fraction = (elapsed / total as f64).min(1.0) as f32;
                 self.publish(Progress {
@@ -488,6 +496,11 @@ fn refuse_if_busy(inner: &Inner) -> Result<(), ApiError> {
     } else {
         Ok(())
     }
+}
+
+/// How long the stages last at speed 1, never 0 so that it can divide.
+fn total_millis(stages: &[Stage]) -> u64 {
+    stages.iter().map(|s| s.millis).sum::<u64>().max(1)
 }
 
 /// The extra first stage a job pays when the model is not on the GPU: long from nothing, short

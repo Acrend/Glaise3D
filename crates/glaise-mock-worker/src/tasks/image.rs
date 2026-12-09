@@ -19,6 +19,8 @@ const DEFAULT_SIZE: u32 = 1024;
 const SIZE_RANGE: std::ops::RangeInclusive<u32> = 256..=2048;
 /// Longest prompt drawn on the picture; the full text stays in the metadata.
 const MAX_CAPTION_CHARS: usize = 70;
+/// Longest job a request may ask for with `simulate_seconds`.
+const MAX_SIMULATED_SECONDS: f64 = 600.0;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +35,9 @@ pub struct Params {
     /// and reported here, without any effect on the drawing.
     framing: Option<Framing>,
     pub simulate_failure: Option<SimulatedFailure>,
+    /// How long the whole job lasts, whatever the speed of the worker: a test that cancels a job
+    /// needs it to be still running when the click arrives.
+    pub simulate_seconds: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -59,6 +64,13 @@ impl Params {
             if !SIZE_RANGE.contains(&size) {
                 return Err(format!("`{name}` must be between 256 and 2048, got {size}"));
             }
+        }
+        if let Some(seconds) = params.simulate_seconds
+            && !(seconds > 0.0 && seconds <= MAX_SIMULATED_SECONDS)
+        {
+            return Err(format!(
+                "`simulate_seconds` must be above 0 and at most {MAX_SIMULATED_SECONDS}, got {seconds}"
+            ));
         }
         Ok(params)
     }
@@ -112,6 +124,12 @@ pub fn schema() -> Value {
                 "description": "Mock worker only: make the job fail halfway with this error code.",
                 "type": "string",
                 "enum": ["out_of_memory", "internal"]
+            },
+            "simulate_seconds": {
+                "description": "Mock worker only: make the whole job last this long, whatever the speed of the worker.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": MAX_SIMULATED_SECONDS
             }
         }
     })
