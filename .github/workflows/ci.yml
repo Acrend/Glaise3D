@@ -188,6 +188,48 @@ jobs:
       - name: Unpack it and run the demo from it
         run: task test:archive
 
+  # The desktop application for Linux: the window (Electron) around the files of the x86_64
+  # archive, as an AppImage. Its window is driven by the browser tests on a virtual screen, then
+  # the file itself is started on clean Ubuntu, Debian and Fedora systems. The AppImage is kept
+  # with the run, to be tried on a real desktop.
+  desktop:
+    name: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - name: Types, formatting and unit tests of the window
+        run: task lint:desktop test:desktop
+      - name: Build the Linux archive, then the AppImage around it
+        run: task package:linux package:appimage
+      - name: Drive the window, then start the AppImage on clean systems
+        run: task test:appimage
+      - name: Upload screenshots and the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-test-evidence
+          path: |
+            data/shots/desktop/
+            data/shots/app/window/
+            data/playwright/desktop-report/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload the AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage-x86_64
+          path: data/dist/Glaise3D-*
+          if-no-files-found: error
+          retention-days: 7
+
   # The control plane and the simulated workers on Windows, where the desktop application will
   # run them natively. The tool containers of the Taskfile are Linux ones, so the task of this
   # job is the one that runs cargo itself, with the Rust version of the toolchain container,
@@ -230,7 +272,7 @@ jobs:
   ok:
     name: ok
     if: ${{ always() }}
-    needs: [lint, rust, ui, python, app, docs, archive, windows]
+    needs: [lint, rust, ui, python, app, docs, archive, desktop, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

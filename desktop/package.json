@@ -1,0 +1,29 @@
+{
+  "name": "@glaise3d/desktop",
+  "productName": "Glaise3D",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Local AI studio that turns a prompt or a picture into a textured, rigged and animated 3D model.",
+  "license": "Apache-2.0",
+  "author": "The Glaise3D contributors",
+  "homepage": "https://acrend.github.io/Glaise3D/",
+  "main": "build/main.js",
+  "desktopName": "glaise3d.desktop",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "check": "tsc --project tsconfig.json --noEmit",
+    "test": "npm run build && node --test build/",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "package:linux": "electron-builder --linux --publish never",
+    "package:windows": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3"
+  }
+}

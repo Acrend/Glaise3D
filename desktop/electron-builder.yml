@@ -1,0 +1,57 @@
+# How the desktop application is packaged (electron-builder): an AppImage on Linux, an installer
+# for one user on Windows. The package holds the window (Electron), and beside it, under
+# `resources/`, the control plane, the simulated worker and the built interface: on Linux those
+# of the Linux archive.
+appId: io.github.acrend.glaise3d
+productName: Glaise3D
+copyright: The Glaise3D contributors, Apache-2.0
+directories:
+  output: dist
+files:
+  - build/**/*.js
+  - '!build/**/*.test.js'
+  - assets/icon.png
+  - package.json
+extraResources:
+  - from: resources
+    to: .
+    filter:
+      - bin/**
+      - share/ui/**
+      - LICENSE
+      - NOTICE
+# The window has no dependency of its own to install or compile.
+npmRebuild: false
+# No automatic update (ADR 0058): nothing is published from here, nothing is looked for.
+publish: null
+
+toolsets:
+  # The AppImage runtime that needs no FUSE 2 library on the system (Ubuntu 24.04 has none).
+  appimage: 1.0.3
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  executableName: glaise3d
+  # The window and its entry in the menus of the desktop go by the same name.
+  syncDesktopName: true
+  icon: assets/icon.png
+  category: Graphics
+  synopsis: Local AI studio for textured, rigged and animated 3D models
+  artifactName: Glaise3D-${version}-x86_64.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.png
+  artifactName: Glaise3D-Setup-${version}.${ext}
+
+nsis:
+  # For the current user, with no administrator rights; the library is never removed with it.
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false

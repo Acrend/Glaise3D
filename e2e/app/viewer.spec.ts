@@ -3,7 +3,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
+import { expect, test } from './test';
 import { openGenerate, screenshotCanvas, watchForPolicyViolations, makeModelFromStage } from './helpers';
 
 const shotsDir = fileURLToPath(new URL('../../data/shots/app/', import.meta.url));

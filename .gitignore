@@ -42,3 +42,9 @@ docs/.astro/
 # SvelteKit (web interface)
 ui/build/
 ui/.svelte-kit/
+
+# Desktop window: compiled TypeScript, the packages electron-builder writes, and what a package
+# is filled with (the control plane, the simulated worker and the interface)
+desktop/build/
+desktop/dist/
+desktop/resources/

@@ -77,6 +77,43 @@ cette bibliothèque. Les vrais workers ne sont pas encore dans l'archive : ils
 tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sources,
 `task package:linux` construit l'archive dans `data/dist/` et `task test:archive` l'essaie.
 
+### La démo dans sa propre fenêtre, sous Linux
+
+L'application de bureau est la même démo dans une fenêtre : pas de navigateur à ouvrir, pas de
+terminal, et fermer la fenêtre arrête tout. C'est un seul fichier, une AppImage pour `x86_64`,
+qui contient la fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé et
+l'interface. Elle n'est pas encore jointe aux releases ; depuis les sources :
+
+```sh
+task package:linux package:appimage
+chmod +x data/dist/Glaise3D-0.0.0-x86_64.AppImage
+data/dist/Glaise3D-0.0.0-x86_64.AppImage
+```
+
+- La fenêtre affiche l'interface du plan de contrôle qu'elle a démarré elle-même, sur
+  `http://127.0.0.1:7900` ou, si ce port est pris, sur le premier port libre suivant, qu'elle
+  garde ensuite : l'interface retient ses réglages par adresse.
+- La bibliothèque est celle de la démo de l'archive, `~/.local/share/glaise3d-demo`
+  (`GLAISE_DATA_DIR` en choisit une autre). Son dossier `logs` contient `window.log`,
+  `glaise.log` et le journal de chaque worker. Quand le plan de contrôle ne démarre pas, ou
+  s'arrête, la fenêtre le dit et montre où sont ces journaux.
+- Un lien vers un autre site s'ouvre dans votre navigateur, et un fichier exporté est enregistré
+  là où vous le dites.
+- La lancer une seconde fois ramène la fenêtre existante au premier plan.
+- Elle a besoin de FUSE 3, que les distributions de bureau installent, et pas de l'ancienne
+  bibliothèque FUSE 2. Sans FUSE du tout (dans un conteneur), `--appimage-extract-and-run` la
+  démarre depuis un dossier temporaire.
+- Sur un système qui refuse les espaces de noms utilisateur dont le bac à sable de Chromium a
+  besoin, la fenêtre démarre sans ce bac à sable plutôt que de ne pas démarrer, et l'écrit dans
+  `window.log`. La fenêtre ne charge jamais que l'interface locale.
+- Sans GPU que Chromium accepte, le viewer 3D dit qu'il ne peut pas afficher la 3D. Les tests
+  de la fenêtre le font dessiner en logiciel en lançant le fichier avec
+  `--ignore-gpu-blocklist --enable-unsafe-swiftshader` : deux options de Chromium prévues pour
+  les tests, pas pour l'usage de tous les jours.
+
+`task test:appimage` pilote la fenêtre sur un écran virtuel, puis démarre le fichier sur des
+systèmes Ubuntu 22.04, 24.04 et 26.04, Debian 13 et Fedora 45 propres.
+
 ## Les vrais workers, avec un GPU NVIDIA
 
 `compose.gpu.yaml` est une surcouche : elle remplace les workers simulés par les vrais (FLUX.2 klein

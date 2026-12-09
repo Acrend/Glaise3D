@@ -45,6 +45,7 @@ exists.
 | `compose.build.yaml` | Overlay on `compose.yaml` that builds the application image from the sources |
 | `docker/workers/` | Images of the real model workers (GPU), built from the repository root |
 | `docker/archive.Dockerfile`, `packaging/linux/` | The Linux archive (static control plane, interface, demo launcher), attached to each release |
+| `desktop/`, `docker/appimage.Dockerfile` | The desktop application: a window (Electron, TypeScript) around the interface, which starts the control plane of its package; an AppImage for Linux, built around the files of the Linux archive ([ADR 0058](docs/src/content/docs/decisions/0058-the-desktop-application-is-a-window-around-the-interface.md)) |
 | `compose.gpu.yaml` | Overlay on `compose.yaml` that swaps the simulated workers for the real ones (released images) |
 | `compose.gpu.build.yaml` | Overlay on `compose.gpu.yaml` that builds the six worker images from the sources |
 | `docs/` | Documentation site (Astro Starlight): configuration and a small link plugin |
@@ -60,7 +61,7 @@ exists.
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
-| `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application |
+| `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application, `desktop/` for its desktop window |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |
 | `Taskfile.yml`, `compose.dev.yaml` | Developer entry point and the tool containers behind it |
 | `.github/` | Workflows, issue and pull-request templates, dependency update config |
@@ -78,16 +79,18 @@ and [Task](https://taskfile.dev) (the binary is called `go-task` on some Linux d
 | `task up` / `task down` | Build and start the application in demo mode on <http://localhost:7900>, stop it (either variant) |
 | `task up:release` | Start the released images without building (`task up:release:gpu` with the real workers; `GLAISE_VERSION=1.0.0-rc.1` for a pre-release) |
 | `task ci` | Run everything CI runs. **Run this before pushing.** |
-| `task lint` | All linters: Markdown, workflows, shell scripts, Dockerfiles, links, Rust, interface, generated protocol files, Python |
+| `task lint` | All linters: Markdown, workflows, shell scripts, Dockerfiles, links, Rust, interface, desktop window, generated protocol files, Python |
 | `task test:rust` | Rust unit tests, and the control plane driven against simulated workers |
 | `task test:windows` | The Rust checks on a Windows machine with Rust installed, outside containers, as the `windows` job of CI. Not in `task ci` |
 | `task test:ui` | Unit tests of the interface |
+| `task test:desktop` | Unit tests of the desktop window |
 | `task up:gpu` | The same with the real workers (NVIDIA GPU, 8 GB of memory or more: `scripts/build-images.sh` sizes the build to the memory; the first jobs download about 44 GB) |
 | `task test:gpu` | Smoke test through the public API of the running `task up:gpu` stack. Not in `task ci` |
 | `task test:gpu:pieces` | The same for the pieces, the assembly and the memory budget. Not in `task ci` |
 | `task test:gpu:tiers` | Measures what the image and shape models need under smaller VRAM budgets. Not in `task ci` |
 | `task test:app` | Playwright against a demo stack of its own, built from the sources (port 7909, removed after a success), screenshots in `data/shots/app/` |
 | `task package:linux` / `task test:archive` | Build the Linux archive into `data/dist/`, then try it in a bare Alpine container |
+| `task package:appimage` / `task test:appimage` | Build the desktop application around that archive as an AppImage into `data/dist/`, then drive its window and start it on clean Ubuntu, Debian and Fedora systems |
 | `task fmt` | Format Rust, interface and Python sources |
 | `task protocol:generate` | Regenerate `protocol/` and the TypeScript API types after changing a protocol type |
 | `task cargo -- <args>` | Run cargo in the toolchain container |

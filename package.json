@@ -1,10 +1,11 @@
 {
   "name": "glaise3d",
   "private": true,
-  "description": "Workspace root for the JavaScript parts of Glaise3D: the web interface, the documentation site and the end-to-end tests.",
+  "description": "Workspace root for the JavaScript parts of Glaise3D: the web interface, the desktop window, the documentation site and the end-to-end tests.",
   "license": "Apache-2.0",
   "repository": "github:Acrend/Glaise3D",
   "workspaces": [
+    "desktop",
     "docs",
     "e2e",
     "ui"
