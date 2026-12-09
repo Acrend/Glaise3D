@@ -1,5 +1,6 @@
 // The one screen of the window that is not the interface: shown when the control plane did not
-// start, or ended while the window was open. It names the logs folder and offers two actions,
+// start, or ended while the window was open. It gives the error the control plane ended on when
+// it wrote one, names the logs folder and offers two actions,
 // written as links that the window reads as requests (see links.ts): the page runs no script.
 // The links ask for a new window (`target="_blank"`) so that the page itself stays as it is.
 import { SHELL_LINK } from './links.js';
@@ -9,6 +10,7 @@ export type Problem = 'did-not-start' | 'stopped';
 interface Words {
   title: Record<Problem, string>;
   explanation: string;
+  itSaid: string;
   openLogs: string;
   tryAgain: string;
 }
@@ -17,6 +19,7 @@ const WORDS: Record<'en' | 'fr', Words> = {
   en: {
     title: { 'did-not-start': 'Glaise3D could not start', stopped: 'Glaise3D has stopped' },
     explanation: 'The program behind this window is not running. The logs of this folder say why:',
+    itSaid: 'What it said when it ended:',
     openLogs: 'Open the logs folder',
     tryAgain: 'Try again'
   },
@@ -27,15 +30,28 @@ const WORDS: Record<'en' | 'fr', Words> = {
     },
     explanation:
       'Le programme derrière cette fenêtre ne tourne pas. Les journaux de ce dossier disent pourquoi :',
+    itSaid: 'Ce qu’il a dit en s’arrêtant (en anglais) :',
     openLogs: 'Ouvrir le dossier des journaux',
     tryAgain: 'Réessayer'
   }
 };
 
-/** The page, in the language of the system when it is French, in English otherwise. */
-export function errorPage(problem: Problem, logsDir: string, locale: string): string {
+/**
+ * The page, in the language of the system when it is French, in English otherwise. `said` is
+ * the error the control plane ended on, when it wrote one: its own words, in English.
+ */
+export function errorPage(
+  problem: Problem,
+  logsDir: string,
+  locale: string,
+  said?: string
+): string {
   const language = locale.toLowerCase().startsWith('fr') ? 'fr' : 'en';
   const words = WORDS[language];
+  const itSaid =
+    said === undefined
+      ? ''
+      : `<p>${words.itSaid}</p>\n  <code lang="en">${escapeHtml(said)}</code>\n  `;
   return `<!doctype html>
 <html lang="${language}">
 <head>
@@ -65,7 +81,7 @@ export function errorPage(problem: Problem, logsDir: string, locale: string): st
 <body>
 <main>
   <h1>${words.title[problem]}</h1>
-  <p>${words.explanation}</p>
+  ${itSaid}<p>${words.explanation}</p>
   <code>${escapeHtml(logsDir)}</code>
   <a class="main" target="_blank" href="${SHELL_LINK}try-again">${words.tryAgain}</a>
   <a target="_blank" href="${SHELL_LINK}open-logs">${words.openLogs}</a>

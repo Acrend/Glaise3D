@@ -164,21 +164,25 @@ async function failed(mine: Attempt, problem: Problem, why: string): Promise<voi
   mine.over = true;
   log(`${problem}: ${why}`);
   interfaceUrl = undefined;
+  let said: string | undefined;
   try {
     await mine.controlPlane?.stop();
+    // It has ended: on an error of its own that it wrote down, if this gives one.
+    said = await mine.controlPlane?.ended;
+    if (said !== undefined) log(`the control plane ended on: ${said}`);
     attempt = undefined;
   } catch (error) {
     // It keeps its place: trying again would start a second control plane beside it. Only
     // quitting is left, which the error page still allows.
     log(`the control plane could not be stopped, nothing will be started again: ${error}`);
   }
-  if (quit === 'not asked') await showTheErrorPage(problem);
+  if (quit === 'not asked') await showTheErrorPage(problem, said);
 }
 
-async function showTheErrorPage(problem: Problem): Promise<void> {
+async function showTheErrorPage(problem: Problem, said?: string): Promise<void> {
   if (window === undefined) return;
   log(`error page shown: ${problem}`);
-  const page = errorPage(problem, logsDir, app.getLocale());
+  const page = errorPage(problem, logsDir, app.getLocale(), said);
   await window
     .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`)
     .catch((error) => log(`the error page did not load: ${error}`));

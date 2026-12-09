@@ -6,8 +6,9 @@
 // pipe that is its standard input (`--stop-when-stdin-closes`): the one clean stop Windows
 // offers, and one that also happens by itself when the window dies.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { closeSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { lastError } from './log.js';
 
 export interface Start {
   /** The `glaise` executable of the package. */
@@ -27,8 +28,12 @@ export interface Start {
 export interface ControlPlane {
   /** The address of the interface, once the control plane says that it listens. */
   listening: Promise<string>;
-  /** Settles when the process has ended, asked or not, or could not be run at all. */
-  ended: Promise<void>;
+  /**
+   * Settles when the process has ended, asked or not, or could not be run at all. Gives the
+   * error it ended on when it ended by itself, on an error, and wrote which one in its log: its
+   * own sentence, to show to the user.
+   */
+  ended: Promise<string | undefined>;
   /**
    * Asks for a clean stop and waits for the end; kills a process that does not end, and says
    * which of the two happened. May be called at any time, and more than once: a control plane
@@ -56,10 +61,13 @@ const READY_POLL_MS = 100;
  * control plane is still starting, as when the window is closed in its first second.
  */
 export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS): ControlPlane {
-  // The output goes straight to a file: no pipe to empty, and the log outlives the window.
-  const log = openSync(start.logFile, 'a');
+  // The output goes straight to a file: no pipe to empty, and the log outlives the window. The
+  // file stays open here until the process has ended, to read what it wrote there last.
+  const log = openSync(start.logFile, 'a+');
   let child: ChildProcess;
+  let logFrom: number;
   try {
+    logFrom = fstatSync(log).size;
     child = spawn(
       start.program,
       [
@@ -80,19 +88,29 @@ export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS):
         detached: process.platform === 'win32'
       }
     );
-  } finally {
+  } catch (error) {
     closeSync(log);
+    throw error;
   }
 
   let over = false;
   let notRun: Error | undefined;
   let stopping: Promise<Stopped> | undefined;
-  const ended = new Promise<void>((resolve) => {
-    const end = () => {
+  const ended = new Promise<string | undefined>((resolve) => {
+    const end = (said?: string) => {
+      if (over) return;
       over = true;
-      resolve();
+      closeSync(log);
+      resolve(said);
     };
-    child.once('exit', end);
+    // A process that was asked to stop, or that a signal ended, did not end on an error of its
+    // own: whatever its log holds is not why it ended. The process has written everything by
+    // the time it has exited: its output is the file itself, not a pipe.
+    child.once('exit', (code) =>
+      end(
+        stopping === undefined && code !== null && code !== 0 ? lastError(log, logFrom) : undefined
+      )
+    );
     child.on('error', (error) => {
       // A program that could not be run at all (missing, not executable) has no process and
       // never "exits": this error is its end, and the reason to tell. Any later error (a signal

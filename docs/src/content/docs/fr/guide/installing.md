@@ -82,13 +82,17 @@ tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sour
 L'application de bureau est la même démo dans une fenêtre : pas de navigateur à ouvrir, pas de
 terminal, et fermer la fenêtre arrête tout. C'est un seul fichier, une AppImage pour `x86_64`,
 qui contient la fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé et
-l'interface. Elle n'est pas encore jointe aux releases ; depuis les sources :
+l'interface. Chaque release la porte, à partir de la première après la 1.0.1 :
 
 ```sh
-task package:linux package:appimage
-chmod +x data/dist/Glaise3D-0.0.0-x86_64.AppImage
-data/dist/Glaise3D-0.0.0-x86_64.AppImage
+# Téléchargez Glaise3D-X.Y.Z-x86_64.AppImage et son .sha256 sur la page des releases, puis :
+sha256sum -c Glaise3D-X.Y.Z-x86_64.AppImage.sha256
+chmod +x Glaise3D-X.Y.Z-x86_64.AppImage
+./Glaise3D-X.Y.Z-x86_64.AppImage
 ```
+
+Un gestionnaire de fichiers la lance d'un double-clic une fois le fichier marqué exécutable.
+Depuis les sources, `task package:linux package:appimage` la construit dans `data/dist/`.
 
 - La fenêtre affiche l'interface du plan de contrôle qu'elle a démarré elle-même, sur
   `http://127.0.0.1:7900` ou, si ce port est pris, sur le premier port libre suivant, qu'elle
@@ -96,7 +100,10 @@ data/dist/Glaise3D-0.0.0-x86_64.AppImage
 - La bibliothèque est celle de la démo de l'archive, `~/.local/share/glaise3d-demo`
   (`GLAISE_DATA_DIR` en choisit une autre). Son dossier `logs` contient `window.log`,
   `glaise.log` et le journal de chaque worker. Quand le plan de contrôle ne démarre pas, ou
-  s'arrête, la fenêtre le dit et montre où sont ces journaux.
+  s'arrête, la fenêtre le dit, affiche l'erreur sur laquelle le plan de contrôle s'est arrêté
+  quand il en a écrit une (en anglais), et montre où sont ces journaux. Une bibliothèque sert un
+  seul Glaise3D à la fois : démarrée pendant que la démo de l'archive tourne sur la même
+  bibliothèque, la fenêtre dit qu'un autre Glaise3D tourne déjà.
 - Un lien vers un autre site s'ouvre dans votre navigateur, et un fichier exporté est enregistré
   là où vous le dites.
 - La lancer une seconde fois ramène la fenêtre existante au premier plan.
