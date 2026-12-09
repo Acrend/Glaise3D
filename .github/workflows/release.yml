@@ -1,7 +1,8 @@
 # A release is a tag: X.Y.Z (no v), pushed by the owner of the repository on a commit of main.
-# This workflow checks the tag, builds and publishes the seven images, builds the Linux archives,
-# then creates the GitHub release with notes generated from the pull requests merged since the
-# previous tag, and the archives attached (or attaches them to a release made by hand).
+# This workflow checks the tag, builds and publishes the seven images, builds the Linux archives
+# and the AppImage of the desktop application, then creates the GitHub release with notes generated
+# from the pull requests merged since the previous tag, and these files attached (or attaches them
+# to a release made by hand).
 # Nothing here creates a tag: only a person does (.github/rulesets/tags.json).
 # Run by hand with the name of an existing tag, it builds the code of that tag with this workflow:
 # the way to publish a release whose tag was pushed before a fix of the workflow (ADR 0047).
@@ -95,10 +96,49 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Last, so that a published release always has its images and its archives.
+  # The desktop application for Linux: the window around the x86_64 archive built above, the very
+  # file the release attaches, as one AppImage (docker/appimage.Dockerfile). Its window is driven
+  # and the file is started on clean systems before it is attached.
+  appimage:
+    name: appimage
+    needs: [check, archives]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+      # The sources say 0.0.0: a released package is named after, and reports, the version of its tag.
+      - name: Write the version of the tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: printf '%s\n' "$TAG" > version.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archive-x86_64
+          path: data/dist
+      - name: Build the AppImage around the archive
+        run: task package:appimage
+      - name: Drive its window, then start it on clean systems
+        run: task test:appimage
+      # The archive is already kept by the job that built it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage-x86_64
+          path: data/dist/Glaise3D-*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Last, so that a published release always has its images, its archives and its AppImage.
   release:
     name: release
-    needs: [check, images, archives]
+    needs: [check, images, archives, appimage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -112,6 +152,10 @@ jobs:
           pattern: archive-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage-x86_64
+          path: dist
       # The release may already exist: made by hand by the owner, or left as a draft by an earlier
       # attempt of this run. The script attaches what it lacks and never replaces a file.
       - name: Create or complete the release

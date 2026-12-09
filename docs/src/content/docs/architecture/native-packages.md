@@ -160,8 +160,8 @@ It is built and tried on every pull request: its window driven on a virtual scre
 started on clean Ubuntu, Debian and Fedora systems, with FUSE 3 and no FUSE 2 library. What a
 container cannot show is still to be checked on a real desktop before a release carries it: the
 GPU, Wayland, the file dialogs, and Chromium's sandbox under Ubuntu's restriction of user
-namespaces (the checks of ADR 0058). It is not attached to the releases yet, and the Windows
-installer is not built.
+namespaces (the checks of ADR 0058). The release workflow attaches the AppImage to each release,
+beside the archives; the Windows installer is not built.
 
 ### How it is tested
 
