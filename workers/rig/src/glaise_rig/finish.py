@@ -82,6 +82,10 @@ def smoothed(
 
     The candidates are written beside the raw rig: two tries may share a file name in different
     folders (UniRig writes every try as `unirig-N/rig.glb`), and must not overwrite each other.
+
+    A candidate is a whole model, textures included, and the work folder is in memory in the
+    GPU stack (its `/tmp` is a tmpfs): one that is not kept is deleted at once. The raw rig
+    never is.
     """
     if raw.measures is None:
         return raw, 0
@@ -94,9 +98,22 @@ def smoothed(
         except Exception:
             # A retouch is a bonus: one that fails costs nothing, the rig as drawn is still there.
             log.exception("smoothing %s with %d passes failed", raw.path.name, passes)
+            _discard(candidate)
             continue
         better = measures["score"] < kept.measures["score"]
         follows = follow_of(measures) > follow_of(raw.measures) - FOLLOW_LOSS_ALLOWED
         if better and follows:
+            if kept is not raw:
+                _discard(kept.path)
             kept, kept_passes = Measured(candidate, measures), passes
+        else:
+            _discard(candidate)
     return kept, kept_passes
+
+
+def _discard(candidate: Path) -> None:
+    """Delete a candidate that is not kept. One that cannot be deleted must not cost the rig."""
+    try:
+        candidate.unlink(missing_ok=True)
+    except OSError:
+        log.warning("the smoothed rig %s could not be deleted", candidate.name, exc_info=True)
