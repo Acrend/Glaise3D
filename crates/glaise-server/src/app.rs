@@ -27,9 +27,10 @@ const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
 /// Events kept for a slow subscriber before it is dropped and has to reconnect.
 const EVENT_BACKLOG: usize = 256;
 
-/// How long the requests under way get to end once a stop is asked. Whoever started the control
-/// plane gives it ten seconds before killing it (`docker stop`, the desktop application), and
-/// nobody does when that program is gone: the control plane must end by itself, and before that.
+/// How long the requests under way are waited for once a stop is asked. Whoever started the
+/// control plane gives it ten seconds before killing it (`docker stop`, the desktop
+/// application), and nobody does when that program is gone: the control plane must end by
+/// itself, and before that.
 const STOP_PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct App {
@@ -160,7 +161,9 @@ impl App {
 
 /// Serves the API on `listener` and runs the engine until `shutdown` completes, then lets the
 /// requests under way end, for [`STOP_PATIENCE`] at most: a request that never ends (an upload
-/// whose sender went silent) is cut there, so that a stop always stops.
+/// whose sender went silent) is not waited for any longer, so that a stop always stops. Such a
+/// request is not cut here: it ends with the process, which `glaise serve` ends once its
+/// workers have stopped too.
 ///
 /// Handlers may ask for the address of the connection: the access gate counts wrong tokens by it.
 pub async fn serve(
@@ -198,7 +201,8 @@ async fn serve_with_patience(
         () = out_of_patience => {
             tracing::warn!(
                 seconds = patience.as_secs(),
-                "requests were still under way that long after the stop was asked: they are cut"
+                "requests were still under way that long after the stop was asked: \
+                 they are not waited for any longer"
             );
             Ok(())
         }

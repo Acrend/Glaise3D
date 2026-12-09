@@ -62,9 +62,19 @@ struct ServeArgs {
     ready_file: Option<PathBuf>,
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    match Cli::parse().command {
+fn main() -> anyhow::Result<()> {
+    let command = Cli::parse().command;
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let result = runtime.block_on(run(command));
+    // Not dropped: dropping the runtime waits for whatever still runs on its threads (a request
+    // that did not end in time, a copy of files under way), with no limit. A control plane that
+    // was asked to stop, and has stopped its workers, ends now; the system ends the rest with it.
+    runtime.shutdown_background();
+    result
+}
+
+async fn run(command: Command) -> anyhow::Result<()> {
+    match command {
         Command::Openapi => {
             print!("{}", glaise_server::api::openapi_json());
             Ok(())
