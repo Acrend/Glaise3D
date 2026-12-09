@@ -73,5 +73,5 @@ Note for each line whether it went as written, and what you saw when it did not.
   worker), zipped.
 - A screenshot of every warning or error, and of the window with a model in the viewer.
 
-If the window says that Glaise3D could not start, or has stopped, it shows the path of
-`glaise.log` and a button that opens the logs folder: that log says why.
+If the window says that Glaise3D could not start, or has stopped, it names the logs folder and
+has a button that opens it: `glaise.log` and `window.log` say why.
