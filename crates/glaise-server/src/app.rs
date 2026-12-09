@@ -27,6 +27,11 @@ const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
 /// Events kept for a slow subscriber before it is dropped and has to reconnect.
 const EVENT_BACKLOG: usize = 256;
 
+/// How long the requests under way get to end once a stop is asked. Whoever started the control
+/// plane gives it ten seconds before killing it (`docker stop`, the desktop application), and
+/// nobody does when that program is gone: the control plane must end by itself, and before that.
+const STOP_PATIENCE: Duration = Duration::from_secs(5);
+
 pub struct App {
     pub config: ServeConfig,
     pub store: Store,
@@ -153,7 +158,9 @@ impl App {
     }
 }
 
-/// Serves the API on `listener` and runs the engine until `shutdown` completes.
+/// Serves the API on `listener` and runs the engine until `shutdown` completes, then lets the
+/// requests under way end, for [`STOP_PATIENCE`] at most: a request that never ends (an upload
+/// whose sender went silent) is cut there, so that a stop always stops.
 ///
 /// Handlers may ask for the address of the connection: the access gate counts wrong tokens by it.
 pub async fn serve(
@@ -161,15 +168,41 @@ pub async fn serve(
     listener: TcpListener,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
+    serve_with_patience(app, listener, shutdown, STOP_PATIENCE).await
+}
+
+async fn serve_with_patience(
+    app: Arc<App>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+    patience: Duration,
+) -> anyhow::Result<()> {
     let engine = tokio::spawn(engine::run(app.clone()));
     let router = api::router(app.clone());
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
-    let served = axum::serve(listener, service)
-        .with_graceful_shutdown(async move {
-            shutdown.await;
-            let _ = app.stopping.send(true);
-        })
-        .await;
+    let (say_stop_asked, stop_asked) = tokio::sync::oneshot::channel::<()>();
+    let serving = axum::serve(listener, service).with_graceful_shutdown(async move {
+        shutdown.await;
+        let _ = app.stopping.send(true);
+        let _ = say_stop_asked.send(());
+    });
+    let out_of_patience = async move {
+        // Never, when the server ends without having been asked to stop.
+        if stop_asked.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+        tokio::time::sleep(patience).await;
+    };
+    let served = tokio::select! {
+        served = serving => served,
+        () = out_of_patience => {
+            tracing::warn!(
+                seconds = patience.as_secs(),
+                "requests were still under way that long after the stop was asked: they are cut"
+            );
+            Ok(())
+        }
+    };
     engine.abort();
     // Until the engine is gone it holds the application, and with it the library.
     let _ = engine.await;

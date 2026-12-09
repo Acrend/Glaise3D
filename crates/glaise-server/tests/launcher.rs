@@ -363,6 +363,36 @@ async fn a_control_plane_whose_standard_input_closes_stops_its_workers_and_ends_
     assert!(left.is_empty(), "workers left after a clean stop: {left:?}\n{}", demo.log());
 }
 
+/// A request that never ends must not keep running a control plane that was asked to stop:
+/// once the program that started it is gone, nobody is left to end it.
+#[tokio::test]
+async fn a_request_that_never_ends_does_not_keep_a_stopped_control_plane_running() {
+    use std::io::Write;
+
+    let mut demo = Demo::start_with(&["--stop-when-stdin-closes"], Stdio::piped());
+    demo.six_workers().await;
+    // A body is announced, its first byte is sent, and nothing follows: the server waits for
+    // the rest for as long as the connection stays open, and the test keeps it open.
+    let mut silent = std::net::TcpStream::connect(demo.ready.listen).expect("connect to glaise");
+    let request = format!(
+        "POST /api/v1/jobs HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+         Content-Length: 100\r\n\r\n{{",
+        demo.ready.listen
+    );
+    silent.write_all(request.as_bytes()).expect("send the start of a request");
+    // Long enough for the server to have read it: the request is then under way.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    drop(demo.glaise.stdin.take().expect("the pipe to glaise"));
+    let status = demo.ended().await;
+    assert!(status.success(), "glaise ended with {status}\n{}", demo.log());
+    // It did wait for that request, and gave it up: without this line the request was never
+    // under way, and the test showed nothing.
+    assert!(demo.log().contains("requests were still under way"), "{}", demo.log());
+    assert_eq!(demo.log().matches("worker stopped").count(), ROLES.len(), "{}", demo.log());
+    drop(silent);
+}
+
 #[tokio::test]
 async fn workers_do_not_outlive_a_control_plane_that_is_killed() {
     let mut demo = Demo::start();
