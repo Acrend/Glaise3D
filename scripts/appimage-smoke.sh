@@ -7,12 +7,11 @@
 # killing it leaves none either. What the window does beyond starting is tested once, by the
 # browser tests of e2e/desktop.
 #
-#   scripts/appimage-smoke.sh <folder holding the AppImage and its .sha256>
+#   scripts/appimage-smoke.sh <the AppImage, with its .sha256 beside it>
 set -eu
 
-dist=$1
-cd "$dist"
-appimage=$(ls Glaise3D-*-x86_64.AppImage)
+cd "$(dirname "$1")"
+appimage=$(basename "$1")
 sha256sum -c "$appimage.sha256"
 
 # The AppImage runtime of electron-builder's first toolset needed libfuse.so.2, which current
@@ -28,9 +27,12 @@ chmod +x "$work/Glaise3D.AppImage"
 export HOME="$work/home" GLAISE_MOCK_SPEED=0.2
 mkdir "$HOME"
 log="$HOME/.local/share/glaise3d-demo/logs/window.log"
-url=http://127.0.0.1:7900
 # Chromium's own port for tools: the one way to ask the window which page it shows.
 tools=http://127.0.0.1:9222
+# No request of this test waits longer than this.
+ask() {
+    curl -fsS --max-time 5 "$@"
+}
 
 Xvfb :99 -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 &
 xvfb=$!
@@ -47,25 +49,52 @@ fail() {
     exit 1
 }
 
-# The processes of the application that still run: the window and what Chromium starts for it
-# (all named glaise3d), the control plane, its workers. One that ended and that nobody
-# collected (a zombie: this container has no init process) does not count.
-running() {
-    for pid in $(pgrep -x glaise3d || true) $(pgrep -x glaise || true) $(pgrep -f glaise-mock-worker || true); do
+# Among these processes, those that still run. One that ended and that nobody collected (a
+# zombie: this container has no init process) does not count.
+alive() {
+    for pid in "$@"; do
         grep -q '^[0-9]* ([^)]*) Z' "/proc/$pid/stat" 2>/dev/null || echo "$pid"
     done
 }
 
+# The processes of the application that still run: the file itself, which stays to hold what it
+# mounted, the window and what Chromium starts for it (all named glaise3d), the control plane,
+# its workers.
+running() {
+    # shellcheck disable=SC2046 # a list of process numbers, split on purpose
+    alive $(pgrep -f "^$work/Glaise3D.AppImage" || true) $(pgrep -x glaise3d || true) \
+        $(pgrep -x glaise || true) $(pgrep -f glaise-mock-worker || true)
+}
+
+# The window itself: the one process named glaise3d that was not started by another.
+window() {
+    # shellcheck disable=SC2046
+    for pid in $(alive $(pgrep -x glaise3d || true)); do
+        parent=$(ps -o ppid= -p "$pid" | tr -d ' ')
+        [ "$(ps -o comm= -p "$parent" 2>/dev/null)" = glaise3d ] || echo "$pid"
+    done
+}
+
+# How many times the window wrote where its control plane listens.
+times_said() {
+    grep -c ' the control plane listens on ' "$log" 2>/dev/null || true
+}
+
+# Starts the file and waits, up to 30 seconds, until the window has written where the control
+# plane it started listens (`url`) and the six workers are reached there.
 start() {
+    said=$(times_said)
     "$work/Glaise3D.AppImage" --remote-debugging-port=9222 >"$work/output" 2>&1 &
-    # Up to 30 seconds for the six workers to be reached.
-    tries=0
+    tries=0 url='' system=''
     while :; do
-        system=$(curl -fsS "$url/api/v1/system" 2>/dev/null || true)
-        reached=$(printf '%s' "$system" | grep -o '"reachable":true' | wc -l)
-        [ "$reached" -eq 6 ] && break
+        if [ "$(times_said)" -gt "${said:-0}" ]; then
+            url=$(sed -n 's/^.* the control plane listens on //p' "$log" | tail -n 1)
+            system=$(ask "$url/api/v1/system" 2>/dev/null || true)
+            reached=$(printf '%s' "$system" | grep -o '"reachable":true' | wc -l)
+            [ "$reached" -eq 6 ] && break
+        fi
         tries=$((tries + 1))
-        [ "$tries" -lt 60 ] || fail "the control plane did not reach the six workers: $system"
+        [ "$tries" -lt 60 ] || fail "no control plane that reaches the six workers (address: ${url:-none}): $system"
         sleep 0.5
     done
 }
@@ -81,16 +110,15 @@ wait_until_none_runs() {
 }
 
 start
-grep -q "the control plane listens on $url" "$log" || fail "the window does not say it started this control plane"
 # Up to 15 seconds for the page of the window to be the interface, loaded.
 tries=0
-until curl -fsS "$tools/json/list" 2>/dev/null | grep -q '"title": "Glaise3D studio"'; do
+until ask "$tools/json/list" 2>/dev/null | grep -q '"title": "Glaise3D studio"'; do
     tries=$((tries + 1))
-    [ "$tries" -lt 30 ] || fail "the window does not show the interface: $(curl -fsS "$tools/json/list" 2>&1 || true)"
+    [ "$tries" -lt 30 ] || fail "the window does not show the interface: $(ask "$tools/json/list" 2>&1 || true)"
     sleep 0.5
 done
-curl -fsS "$tools/json/list" | grep -q "\"url\": \"$url/\"" || fail "the window shows another address"
-window=$(pgrep -o -x glaise3d)
+ask "$tools/json/list" | grep -q "\"url\": \"$url/\"" || fail "the window shows another address than $url"
+window=$(window)
 case $(readlink "/proc/$window/exe") in
     /tmp/.mount_*) echo "AppImage smoke test: started from the file itself, mounted without the FUSE 2 library" ;;
     *) fail "the window does not run from the mounted AppImage: $(readlink "/proc/$window/exe")" ;;
@@ -110,7 +138,7 @@ echo "AppImage smoke test: stopped cleanly"
 
 # Killed: the control plane and its workers must end with the window, though nobody stops them.
 start
-kill -KILL "$(pgrep -o -x glaise3d)"
+kill -KILL "$(window)"
 wait_until_none_runs "processes outlived a window that was killed"
 echo "AppImage smoke test: nothing outlives a killed window"
 

@@ -1,7 +1,7 @@
 # How the desktop application is packaged (electron-builder): an AppImage on Linux, an installer
 # for one user on Windows. The package holds the window (Electron), and beside it, under
-# `resources/`, the control plane, the simulated worker and the built interface: on Linux the
-# files of the Linux archive, unchanged.
+# `resources/`, the control plane, the simulated worker and the built interface: on Linux those
+# of the Linux archive.
 appId: io.github.acrend.glaise3d
 productName: Glaise3D
 copyright: The Glaise3D contributors, Apache-2.0

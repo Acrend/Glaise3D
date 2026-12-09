@@ -10,6 +10,20 @@ export function staysInside(target: string, interfaceUrl: string): boolean {
   }
 }
 
+/**
+ * Whether a request of the page goes to the control plane: its pages and its API, or a socket
+ * opened on the same host and port. Every other request of the window is cancelled.
+ */
+export function reachesInterface(target: string, interfaceUrl: string): boolean {
+  try {
+    const asked = new URL(target);
+    const plain = asked.protocol === 'http:' || asked.protocol === 'ws:';
+    return plain && asked.host === new URL(interfaceUrl).host;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether an address may be handed to the system's browser: a web page, nothing else. */
 export function mayOpenOutside(target: string): boolean {
   try {

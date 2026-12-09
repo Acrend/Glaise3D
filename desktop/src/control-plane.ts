@@ -5,7 +5,7 @@
 // in a file whose path is new for each start (`--ready-file`), and it is stopped by closing the
 // pipe that is its standard input (`--stop-when-stdin-closes`): the one clean stop Windows
 // offers, and one that also happens by itself when the window dies.
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -25,11 +25,14 @@ export interface Start {
 }
 
 export interface ControlPlane {
-  /** The address of the interface, as the control plane gave it. */
-  url: string;
-  /** Settles when the process has ended, asked or not. */
+  /** The address of the interface, once the control plane says that it listens. */
+  listening: Promise<string>;
+  /** Settles when the process has ended, asked or not, or could not be run at all. */
   ended: Promise<void>;
-  /** Asks for a clean stop and waits for the end; kills a process that does not end. */
+  /**
+   * Asks for a clean stop and waits for the end; kills a process that does not end. May be
+   * called at any time, and more than once: a control plane that was still starting stops too.
+   */
   stop(): Promise<void>;
 }
 
@@ -42,68 +45,93 @@ const START_PATIENCE_MS = 20_000;
 const STOP_PATIENCE_MS = 10_000;
 const READY_POLL_MS = 100;
 
-export async function startControlPlane(
-  start: Start,
-  patienceMs = START_PATIENCE_MS
-): Promise<ControlPlane> {
+/**
+ * Starts the control plane and returns at once: what is returned can be stopped while the
+ * control plane is still starting, as when the window is closed in its first second.
+ */
+export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS): ControlPlane {
   // The output goes straight to a file: no pipe to empty, and the log outlives the window.
   const log = openSync(start.logFile, 'a');
-  const child = spawn(
-    start.program,
-    [
-      'serve',
-      '--launch=demo',
-      `--listen=127.0.0.1:${start.port}`,
-      `--data-dir=${start.dataDir}`,
-      `--ui-dir=${start.uiDir}`,
-      `--ready-file=${start.readyFile}`,
-      '--stop-when-stdin-closes'
-    ],
-    {
-      stdio: ['pipe', log, log],
-      windowsHide: true,
-      // On Windows, Node ends its children with itself, at once. Set apart, the control plane
-      // outlives a window that crashed just long enough to see its pipe close and stop its
-      // workers cleanly. On Linux it would only take it out of the terminal's reach.
-      detached: process.platform === 'win32'
-    }
-  );
-  closeSync(log);
+  let child: ChildProcess;
+  try {
+    child = spawn(
+      start.program,
+      [
+        'serve',
+        '--launch=demo',
+        `--listen=127.0.0.1:${start.port}`,
+        `--data-dir=${start.dataDir}`,
+        `--ui-dir=${start.uiDir}`,
+        `--ready-file=${start.readyFile}`,
+        '--stop-when-stdin-closes'
+      ],
+      {
+        stdio: ['pipe', log, log],
+        windowsHide: true,
+        // On Windows, Node ends its children with itself, at once. Set apart, the control plane
+        // outlives a window that crashed just long enough to see its pipe close and stop its
+        // workers cleanly. On Linux it would only take it out of the terminal's reach.
+        detached: process.platform === 'win32'
+      }
+    );
+  } finally {
+    closeSync(log);
+  }
 
   let over = false;
+  let notRun: Error | undefined;
+  let stopping: Promise<void> | undefined;
   const ended = new Promise<void>((resolve) => {
     const end = () => {
       over = true;
       resolve();
     };
     child.once('exit', end);
-    // A program that could not be run at all (missing, not executable) never "exits".
-    child.once('error', end);
+    child.on('error', (error) => {
+      // A program that could not be run at all (missing, not executable) has no process and
+      // never "exits": this error is its end, and the reason to tell. Any later error (a signal
+      // that could not be sent) ends nothing.
+      if (child.pid !== undefined) return;
+      notRun = error;
+      end();
+    });
   });
   // Closing a pipe whose reader is gone is an error nobody needs to hear about.
   child.stdin?.on('error', () => {});
 
-  const stop = async () => {
-    child.stdin?.end();
-    const patience = new AbortController();
-    const waited = sleep(STOP_PATIENCE_MS, 'too long', { signal: patience.signal }).catch(() => {});
-    if ((await Promise.race([ended, waited])) === 'too long') child.kill('SIGKILL');
-    patience.abort();
-    await ended;
-    rmSync(start.readyFile, { force: true });
+  const stop = () => {
+    stopping ??= (async () => {
+      child.stdin?.end();
+      const patience = new AbortController();
+      const waited = sleep(STOP_PATIENCE_MS, 'too long', { signal: patience.signal }).catch(
+        () => {}
+      );
+      if ((await Promise.race([ended, waited])) === 'too long') child.kill('SIGKILL');
+      patience.abort();
+      await ended;
+      rmSync(start.readyFile, { force: true });
+    })();
+    return stopping;
   };
 
-  const deadline = Date.now() + patienceMs;
-  while (!over && Date.now() < deadline) {
-    const listen = child.pid === undefined ? undefined : readReady(start.readyFile, child.pid);
-    if (listen !== undefined) return { url: `http://${listen}`, ended, stop };
-    await sleep(READY_POLL_MS);
-  }
-  const why = over
-    ? 'the control plane ended before it listened'
-    : `the control plane did not say that it listens within ${patienceMs / 1000} seconds`;
-  await stop();
-  throw new StartFailed(why);
+  const listening = (async () => {
+    const deadline = Date.now() + patienceMs;
+    while (!over && stopping === undefined && Date.now() < deadline) {
+      const listen = child.pid === undefined ? undefined : readReady(start.readyFile, child.pid);
+      if (listen !== undefined) return `http://${listen}`;
+      await sleep(READY_POLL_MS);
+    }
+    if (notRun !== undefined) throw new StartFailed(`${start.program} could not be run: ${notRun}`);
+    if (over) throw new StartFailed('the control plane ended before it listened');
+    if (stopping !== undefined) throw new StartFailed('stopped before the control plane listened');
+    throw new StartFailed(
+      `the control plane did not say that it listens within ${patienceMs / 1000} seconds`
+    );
+  })();
+  // Whoever stops a control plane that is starting may not be waiting for this any more.
+  listening.catch(() => {});
+
+  return { listening, ended, stop };
 }
 
 function readReady(file: string, pid: number): string | undefined {

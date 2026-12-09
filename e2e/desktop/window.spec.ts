@@ -3,8 +3,9 @@
 // folder. Screenshots go to data/shots/desktop/.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
-import { join } from 'node:path';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer, type AddressInfo, type Server } from 'node:net';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
@@ -64,6 +65,21 @@ test('the window shows the interface of the control plane it started', async () 
   await app.close();
 });
 
+test('the package carries the licences of what it holds, and no library it does not use', () => {
+  const packageDir = dirname(process.env.GLAISE_WINDOW!);
+  for (const licence of [
+    'LICENSE.electron.txt',
+    'LICENSES.chromium.html',
+    'LICENSE.appimage-runtime.txt',
+    join('resources', 'LICENSE'),
+    join('resources', 'NOTICE'),
+  ]) {
+    expect(existsSync(join(packageDir, licence)), licence).toBe(true);
+  }
+  // The libraries the packaging tool adds by itself, without their licences, are taken out.
+  expect(existsSync(join(packageDir, 'usr', 'lib'))).toBe(false);
+});
+
 test('the window goes nowhere else, and a link to another site goes to the browser', async () => {
   const { app, page } = await startWindow();
   const url = await interfaceShown(page);
@@ -98,6 +114,44 @@ test('the window goes nowhere else, and a link to another site goes to the brows
   await app.close();
 });
 
+test('the window asks the control plane it started and no other program', async () => {
+  // Another program of this machine that answers on a port of its own.
+  let asked = 0;
+  const other = createHttpServer((_request, response) => {
+    asked += 1;
+    response.end('not the control plane');
+  });
+  const otherUrl = await listening(other, 0);
+  const { app, page } = await startWindow();
+  try {
+    const url = await interfaceShown(page);
+    // Asked with the network of the window, past the rules of the page itself (the policy of
+    // the interface already keeps its scripts from asking another address).
+    const answers = await app.evaluate(
+      async ({ BrowserWindow }, addresses) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        const answers: string[] = [];
+        for (const address of addresses) {
+          answers.push(
+            await session.fetch(address).then(
+              (response) => response.text(),
+              (error) => String(error),
+            ),
+          );
+        }
+        return answers;
+      },
+      [`${url}/healthz`, otherUrl],
+    );
+    expect(answers[0].trim()).toBe('ok');
+    expect(answers[1]).toContain('ERR_BLOCKED_BY_CLIENT');
+    expect(asked, 'requests that reached the other program').toBe(0);
+  } finally {
+    await app.close();
+    await new Promise((resolve) => other.close(resolve));
+  }
+});
+
 test('a file the interface builds is saved where the user says', async () => {
   // A home folder as a desktop prepares it, with its downloads folder declared.
   const home = newHome();
@@ -108,8 +162,8 @@ test('a file the interface builds is saved where the user says', async () => {
   const chosen = join(home, 'Documents', 'teapot.stl');
   // The save dialog is the system's; the test answers in its place and keeps what it was asked.
   await app.evaluate(({ dialog }, answer) => {
-    dialog.showSaveDialogSync = ((_window: unknown, options: { defaultPath?: string }) => {
-      (globalThis as unknown as { proposed?: string }).proposed = options.defaultPath;
+    dialog.showSaveDialogSync = ((_window: unknown, options: unknown) => {
+      (globalThis as unknown as { asked?: unknown }).asked = options;
       return answer;
     }) as typeof dialog.showSaveDialogSync;
   }, chosen);
@@ -124,11 +178,13 @@ test('a file the interface builds is saved where the user says', async () => {
   });
 
   await expect.poll(() => existsSync(chosen) && readFileSync(chosen, 'utf8')).toBe('solid teapot');
-  // It was proposed in the downloads folder of the user, under the name the interface gave it.
-  const proposed = await app.evaluate(
-    () => (globalThis as unknown as { proposed?: string }).proposed,
-  );
-  expect(proposed).toBe(join(home, 'Downloads', 'teapot.stl'));
+  // It was proposed in the downloads folder of the user, under the name the interface gave it,
+  // and a file of that name is not replaced without a question (the dialog of Linux would).
+  const asked = await app.evaluate(() => (globalThis as unknown as { asked?: unknown }).asked);
+  expect(asked).toEqual({
+    defaultPath: join(home, 'Downloads', 'teapot.stl'),
+    properties: ['showOverwriteConfirmation'],
+  });
   await app.close();
 });
 
@@ -167,6 +223,10 @@ test('closing the window stops everything', async () => {
 test('a window that is killed leaves no control plane and no worker behind', async () => {
   const { app, page, home } = await startWindow();
   await interfaceShown(page);
+  // What must end is there before the window is killed: the control plane and its six workers.
+  const names = runningFrom(home).map((running) => running.name);
+  expect(names.filter((name) => name === 'glaise')).toHaveLength(1);
+  expect(names.filter((name) => name.startsWith('glaise-mock'))).toHaveLength(6);
 
   // No chance to stop anything: the control plane sees its pipe close and stops by itself.
   app.process().kill('SIGKILL');
@@ -175,30 +235,67 @@ test('a window that is killed leaves no control plane and no worker behind', asy
 
 test('a control plane that cannot start gives the error page, and trying again works', async () => {
   const home = newHome();
-  // The library cannot be created where a file is in the way.
-  const inTheWay = join(home, '.local');
-  writeFileSync(inTheWay, 'not a folder');
+  // The control plane cannot open its database where a folder is in the way.
+  const inTheWay = join(libraryOf(home), 'glaise.db');
+  mkdirSync(inTheWay, { recursive: true });
   const { app, page } = await startWindow({ home });
   const whatLeft = await recordWhatLeaves(app);
+  const failures = () => windowLog(home).split('error page shown: did-not-start').length - 1;
 
   await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
-  await expect(page.getByText(join(libraryOf(home), 'logs', 'glaise.log'))).toBeVisible();
+  await expect(page.getByText(join(libraryOf(home), 'logs'), { exact: true })).toBeVisible();
+  expect(failures()).toBe(1);
   await screenshot(page, '02-error-page');
 
   await page.getByRole('link', { name: 'Open the logs folder' }).click();
   await expect.poll(whatLeft).toEqual([`folder: ${join(libraryOf(home), 'logs')}`]);
   await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
 
-  // Trying again fails the same way while the cause is there, and works once it is gone.
+  // Trying again fails the same way while the cause is there: a second failure is written,
+  // the page is the same. It works once the cause is gone.
   await page.getByRole('link', { name: 'Try again' }).click();
+  await expect.poll(failures).toBe(2);
   await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
-  rmSync(inTheWay);
+  rmSync(inTheWay, { recursive: true });
   await page.getByRole('link', { name: 'Try again' }).click();
   await interfaceShown(page);
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
 
   await app.close();
   await expectNothingLeft(home, 'processes left after the window was closed');
+});
+
+test('trying again twice starts one control plane, even where no log can be written', async () => {
+  const home = newHome();
+  // Neither the library nor its logs can be created where a file is in the way.
+  const inTheWay = join(home, '.local');
+  writeFileSync(inTheWay, 'not a folder');
+  const { app, page } = await startWindow({ home });
+  await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
+  rmSync(inTheWay);
+
+  // Two clicks before the first has shown anything: the second one finds a start under way.
+  await page.getByRole('link', { name: 'Try again' }).dblclick();
+  await interfaceShown(page);
+  await expect(page.getByRole('list', { name: 'Workers' }).getByRole('listitem')).toHaveCount(5);
+  const names = runningFrom(home).map((running) => running.name);
+  expect(names.filter((name) => name === 'glaise')).toHaveLength(1);
+  expect(names.filter((name) => name.startsWith('glaise-mock'))).toHaveLength(6);
+  const log = windowLog(home);
+  expect(log.split('the control plane listens on').length - 1).toBe(1);
+  expect(log, 'the second click was received').toContain('a start is under way');
+
+  await app.close();
+  await expectNothingLeft(home, 'processes left after the window was closed');
+});
+
+test('a window closed while it starts leaves nothing behind', async () => {
+  const { page, home } = await startWindow();
+  // The window exists before its control plane listens: closed at once, it has a control
+  // plane that is starting to stop, or none yet to start.
+  await page.close();
+  await expectNothingLeft(home, 'processes left after the window was closed while starting');
+  expect(windowLog(home)).toContain(' stopped\n');
 });
 
 test('a control plane that ends by itself is not started again in silence', async () => {
@@ -227,18 +324,35 @@ test('a control plane that ends by itself is not started again in silence', asyn
 
 test('a taken port gives the next one, kept afterwards for the settings of the interface', async () => {
   // Something else listens on 7900, as the demo of the archive would.
-  const other: Server = createServer();
-  await new Promise<void>((resolve) => other.listen({ host: '127.0.0.1', port: 7900 }, resolve));
-  const first = await startWindow();
-  expect(await interfaceShown(first.page)).toBe('http://127.0.0.1:7901');
-  await first.page.evaluate(() => localStorage.setItem('kept-by-the-test', 'yes'));
-  await first.app.close();
-  await expectNothingLeft(first.home, 'processes left after the window was closed');
-  await new Promise((resolve) => other.close(resolve));
+  const other = createServer();
+  await listening(other, 7900);
+  const home = newHome();
+  try {
+    const first = await startWindow({ home });
+    try {
+      expect(await interfaceShown(first.page)).toBe('http://127.0.0.1:7901');
+      await first.page.evaluate(() => localStorage.setItem('kept-by-the-test', 'yes'));
+    } finally {
+      await first.app.close();
+    }
+  } finally {
+    await new Promise((resolve) => other.close(resolve));
+  }
+  await expectNothingLeft(home, 'processes left after the window was closed');
 
   // 7900 is free again: the window keeps its address, and the page what it stored there.
-  const second = await startWindow({ home: first.home });
+  const second = await startWindow({ home });
   expect(await interfaceShown(second.page)).toBe('http://127.0.0.1:7901');
   expect(await second.page.evaluate(() => localStorage.getItem('kept-by-the-test'))).toBe('yes');
   await second.app.close();
 });
+
+/** Listens on a port of the loopback address (0: any) and returns the address to ask. */
+function listening(server: Server, port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ host: '127.0.0.1', port }, () => {
+      resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    });
+  });
+}

@@ -142,7 +142,7 @@ Steps 1 to 4 put into the file a desktop user expects:
 - an AppImage first: one file, every distribution, nothing to host. A `.deb` (and a `.rpm`) later if
   users ask; it brings a clean systemd unit, but each covers one family and updates need an APT
   repository. Flatpak isolates the GPU driver in a way that fights CUDA;
-- a `.desktop` entry and an icon that start the application and open the browser;
+- a `.desktop` entry and an icon that start the application in a window of its own;
 - a systemd user unit, for those who want it running in the background.
 
 A desktop window around the interface is decided in
@@ -152,9 +152,10 @@ installer on Windows. The AppImage above carries that window, weighs more than t
 this page, and may ship in demo mode before steps 3 and 4.
 
 Where the window stands: it is built for Linux, in demo mode (`desktop/`, `task package:appimage`).
-The AppImage weighs 119 MiB and holds the files of the `x86_64` archive unchanged; its window
-starts `glaise serve --launch demo`, shows the interface that control plane serves and nothing
-else, and stops it when it closes ([installing](../guide/installing.md#the-demo-in-a-window-of-its-own-on-linux)).
+The AppImage weighs 117 MiB and holds three things of the `x86_64` archive (the control plane,
+the simulated worker and the built interface), not its launcher script; its window starts
+`glaise serve --launch demo`, shows the interface that control plane serves and nothing else, and
+stops it when it closes ([installing](../guide/installing.md#the-demo-in-a-window-of-its-own-on-linux)).
 It is built and tried on every pull request: its window driven on a virtual screen, and the file
 started on clean Ubuntu, Debian and Fedora systems, with FUSE 3 and no FUSE 2 library. What a
 container cannot show is still to be checked on a real desktop before a release carries it: the

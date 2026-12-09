@@ -358,12 +358,19 @@ tasks:
   test:appimage:
     desc: Try the AppImage of data/dist/ - its window driven by Playwright on a virtual screen, then the file itself started on clean Ubuntu, Debian and Fedora systems (run task package:linux package:appimage first); screenshots in data/shots/desktop/
     deps: [deps]
+    vars:
+      VERSION: { sh: cat version.txt }
+    preconditions:
+      # The file mounts itself with FUSE: without the device, Docker refuses to start the clean
+      # systems and says nothing a reader can use.
+      - sh: test -c /dev/fuse
+        msg: "task test:appimage needs /dev/fuse on this machine (the AppImage mounts itself with FUSE 3)"
     cmds:
       - mkdir -p data/shots/desktop data/playwright
       - "{{.RUN}} e2e-window xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' npm run test:desktop --workspace e2e -- {{.CLI_ARGS}}"
       # The file as a user downloads it, started by an ordinary user of each system.
       - for: [ubuntu-22, ubuntu-24, ubuntu-26, debian-13, fedora-45]
-        cmd: "{{.RUN}} --build appimage-{{.ITEM}} sh /scripts/appimage-smoke.sh /dist"
+        cmd: "{{.RUN}} --build appimage-{{.ITEM}} sh /scripts/appimage-smoke.sh /dist/Glaise3D-{{.VERSION}}-x86_64.AppImage"
 
   test:app:
     desc: Browser tests of the application in demo mode (Playwright), on a stack of their own built from the sources; screenshots in data/shots/app/

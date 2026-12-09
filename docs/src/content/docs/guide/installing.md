@@ -77,8 +77,8 @@ into `data/dist/` and `task test:archive` tries it.
 
 The desktop application is the same demo in a window: no browser to open, no terminal, and
 closing the window stops everything. It is one file, an AppImage for `x86_64`, which holds the
-window and the files of the archive above. It is not attached to the releases yet; from the
-sources:
+window and, from the archive above, the control plane, the simulated worker and the interface.
+It is not attached to the releases yet; from the sources:
 
 ```sh
 task package:linux package:appimage
@@ -100,8 +100,10 @@ data/dist/Glaise3D-0.0.0-x86_64.AppImage
 - On a system that refuses the user namespaces Chromium's sandbox needs, the window starts
   without that sandbox instead of not starting, and writes it in `window.log`. The window only
   ever loads the local interface.
-- Without a GPU that Chromium accepts, the 3D viewer says it cannot show 3D; starting the file
-  with `--ignore-gpu-blocklist` lets it draw in software.
+- Without a GPU that Chromium accepts, the 3D viewer says it cannot show 3D. The tests of the
+  window make it draw in software by starting the file with
+  `--ignore-gpu-blocklist --enable-unsafe-swiftshader`: two switches of Chromium meant for
+  tests, not for everyday use.
 
 `task test:appimage` drives the window on a virtual screen, then starts the file on clean Ubuntu
 22.04, 24.04 and 26.04, Debian 13 and Fedora 45 systems.

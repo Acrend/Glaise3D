@@ -81,8 +81,8 @@ tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sour
 
 L'application de bureau est la même démo dans une fenêtre : pas de navigateur à ouvrir, pas de
 terminal, et fermer la fenêtre arrête tout. C'est un seul fichier, une AppImage pour `x86_64`,
-qui contient la fenêtre et les fichiers de l'archive ci-dessus. Elle n'est pas encore jointe aux
-releases ; depuis les sources :
+qui contient la fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé et
+l'interface. Elle n'est pas encore jointe aux releases ; depuis les sources :
 
 ```sh
 task package:linux package:appimage
@@ -106,8 +106,10 @@ data/dist/Glaise3D-0.0.0-x86_64.AppImage
 - Sur un système qui refuse les espaces de noms utilisateur dont le bac à sable de Chromium a
   besoin, la fenêtre démarre sans ce bac à sable plutôt que de ne pas démarrer, et l'écrit dans
   `window.log`. La fenêtre ne charge jamais que l'interface locale.
-- Sans GPU que Chromium accepte, le viewer 3D dit qu'il ne peut pas afficher la 3D ; lancer le
-  fichier avec `--ignore-gpu-blocklist` le laisse dessiner en logiciel.
+- Sans GPU que Chromium accepte, le viewer 3D dit qu'il ne peut pas afficher la 3D. Les tests
+  de la fenêtre le font dessiner en logiciel en lançant le fichier avec
+  `--ignore-gpu-blocklist --enable-unsafe-swiftshader` : deux options de Chromium prévues pour
+  les tests, pas pour l'usage de tous les jours.
 
 `task test:appimage` pilote la fenêtre sur un écran virtuel, puis démarre le fichier sur des
 systèmes Ubuntu 22.04, 24.04 et 26.04, Debian 13 et Fedora 45 propres.

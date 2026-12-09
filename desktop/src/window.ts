@@ -1,9 +1,16 @@
 // The window, closed around the interface: the page gets no access to the application (no Node,
 // no preload, its own sandboxed process), may go nowhere but the control plane's address, opens
-// no window, is granted no permission, and saves a download where the user says.
+// no window, asks nothing of any other machine, is granted no permission, and saves a download
+// where the user says.
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, shell, type Session, type WebContents } from 'electron';
-import { mayOpenOutside, shellRequest, staysInside, type ShellRequest } from './links.js';
+import {
+  mayOpenOutside,
+  reachesInterface,
+  shellRequest,
+  staysInside,
+  type ShellRequest
+} from './links.js';
 import { actionOf, zoomAfter } from './shortcuts.js';
 
 export interface Guard {
@@ -11,6 +18,8 @@ export interface Guard {
   interfaceUrl(): string | undefined;
   /** A link of the error page was followed. */
   asked(request: ShellRequest): void;
+  /** The process that draws the page ended without being asked to. */
+  pageLost(reason: string): void;
 }
 
 export function openWindow(icon: string, guard: Guard): BrowserWindow {
@@ -32,6 +41,7 @@ export function openWindow(icon: string, guard: Guard): BrowserWindow {
   });
   window.once('ready-to-show', () => window.show());
   keepInside(window.webContents, guard);
+  reachOnlyTheInterface(window.webContents.session, guard);
   refusePermissions(window.webContents.session);
   askWhereToSave(window);
   answerShortcuts(window);
@@ -40,29 +50,55 @@ export function openWindow(icon: string, guard: Guard): BrowserWindow {
 
 /** Refuses every address but the interface's; a link to another site goes to the browser. */
 function keepInside(contents: WebContents, guard: Guard): void {
+  const inside = (target: string) => {
+    const home = guard.interfaceUrl();
+    return home !== undefined && staysInside(target, home);
+  };
+  // The error page is the one page of the window that is not served: only the page that the
+  // window shows now may ask, not one of the interface that held such a link, or that is
+  // still there while the error page loads.
+  const errorPageShown = () =>
+    guard.interfaceUrl() === undefined && contents.getURL().startsWith('data:');
   const leave = (target: string) => {
     const request = shellRequest(target);
     if (request !== undefined) {
-      // Only the error page may ask: a page of the interface that held such a link gets nothing.
-      if (guard.interfaceUrl() === undefined) guard.asked(request);
+      if (errorPageShown()) guard.asked(request);
     } else if (mayOpenOutside(target)) {
       void shell.openExternal(target);
     }
   };
   const refuseOutside = (event: Electron.Event, target: string) => {
-    const home = guard.interfaceUrl();
-    if (home !== undefined && staysInside(target, home)) return;
+    if (inside(target)) return;
     event.preventDefault();
     leave(target);
   };
   contents.on('will-navigate', refuseOutside);
   contents.on('will-redirect', refuseOutside);
+  // A frame inside the page goes nowhere else either, and takes nothing to the browser.
+  contents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && !inside(event.url)) event.preventDefault();
+  });
   // No second window, ever: what asked for one leaves, or is a request of the error page.
   contents.setWindowOpenHandler(({ url }) => {
     leave(url);
     return { action: 'deny' };
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('render-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') guard.pageLost(details.reason);
+  });
+}
+
+/**
+ * Whatever the page holds (a picture, a frame, a script, a socket), the window asks the control
+ * plane it started and no other machine or program: every other request is cancelled.
+ */
+function reachOnlyTheInterface(session: Session, guard: Guard): void {
+  const everything = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
+  session.webRequest.onBeforeRequest(everything, (request, answer) => {
+    const home = guard.interfaceUrl();
+    answer({ cancel: home === undefined || !reachesInterface(request.url, home) });
+  });
 }
 
 /** The interface asks for no permission (camera, position, notifications...): none is given. */
@@ -79,7 +115,9 @@ function askWhereToSave(window: BrowserWindow): void {
   let folder = app.getPath('downloads');
   window.webContents.session.on('will-download', (_event, item) => {
     const chosen = dialog.showSaveDialogSync(window, {
-      defaultPath: join(folder, item.getFilename())
+      defaultPath: join(folder, item.getFilename()),
+      // Asked on Linux only: there the dialog replaces a file of the same name without a word.
+      properties: ['showOverwriteConfirmation']
     });
     if (chosen === undefined) {
       item.cancel();

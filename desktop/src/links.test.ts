@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mayOpenOutside, shellRequest, staysInside } from './links.js';
+import { mayOpenOutside, reachesInterface, shellRequest, staysInside } from './links.js';
 
 const home = 'http://127.0.0.1:7900';
 
@@ -16,6 +16,20 @@ test('only the address of the control plane is inside', () => {
     'not an address'
   ]) {
     assert.equal(staysInside(outside, home), false, outside);
+  }
+});
+
+test('a request reaches the control plane or nothing', () => {
+  assert.ok(reachesInterface('http://127.0.0.1:7900/api/v1/system', home));
+  assert.ok(reachesInterface('ws://127.0.0.1:7900/api/v1/events', home));
+  for (const outside of [
+    'http://127.0.0.1:7901/api/v1/system',
+    'https://127.0.0.1:7900/',
+    'https://example.org/font.woff2',
+    'wss://example.org/socket',
+    'http://localhost:7900/'
+  ]) {
+    assert.equal(reachesInterface(outside, home), false, outside);
   }
 });
 

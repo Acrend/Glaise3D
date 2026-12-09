@@ -8,6 +8,12 @@
 # x86_64 only: the archive given must be the x86_64 one.
 
 FROM node:26.14.0-trixie-slim AS build
+# squashfs-tools: to make the AppImage again without the libraries nobody loads (see below).
+# No pinned apt versions: the mirrors drop a revision when the next one is out.
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends squashfs-tools \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 # The lock file covers every workspace, so npm needs each manifest even to install one of them.
 COPY package.json package-lock.json ./
@@ -36,9 +42,31 @@ RUN --mount=type=cache,target=/root/.cache/electron \
     --mount=type=cache,target=/root/.cache/electron-builder \
     npm run build \
  && npx electron-builder --linux --publish never \
-        --config.extraMetadata.version="$(cat ../version.txt)" \
+        --config.extraMetadata.version="$(cat ../version.txt)"
+
+# electron-builder puts six libraries of its AppImage tools into every AppImage, under usr/lib
+# (libappindicator3, libindicator3, libgconf-2, libnotify, libXss, libXtst), without their
+# licences, and has no setting to leave them out. The programs of Electron need none of them;
+# Electron looks for libnotify only to show a notification of the system, which the window never
+# does. So the AppImage is made again without them: the same runtime (the first bytes of the
+# file, up to the offset it gives itself), then its files compressed the same way. The licence
+# of that runtime, which names what it is linked with, joins those of Electron and Chromium
+# (desktop/linux/): it is the file of the runtime's sources at the commit checked here, so a new
+# runtime stops the build until its licence is read again.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN built="dist/Glaise3D-$(cat ../version.txt)-x86_64.AppImage" \
+ && "$built" --appimage-version 2>&1 | grep --fixed-strings type2-runtime/commit/dd6cebe \
+ && offset="$("$built" --appimage-offset)" \
+ && unsquashfs -quiet -no-progress -offset "$offset" -dest /tmp/AppDir "$built" \
+ && rm -r /tmp/AppDir/usr/lib \
+ && cp linux/LICENSE.appimage-runtime.txt /tmp/AppDir/ \
+ && mksquashfs /tmp/AppDir /tmp/files.squashfs -quiet -no-progress \
+        -comp zstd -b 131072 -no-fragments -no-xattrs -all-root \
  && mkdir /dist \
- && cp dist/Glaise3D-*.AppImage /dist/
+ && head --bytes "$offset" "$built" > "/dist/$(basename "$built")" \
+ && cat /tmp/files.squashfs >> "/dist/$(basename "$built")" \
+ && chmod 755 "/dist/$(basename "$built")" \
+ && rm -r /tmp/AppDir /tmp/files.squashfs
 # The checksum names the file alone, as `sha256sum -c` run beside it expects.
 WORKDIR /dist
 RUN for file in Glaise3D-*.AppImage; do sha256sum "$file" > "$file.sha256"; done

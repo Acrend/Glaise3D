@@ -2,7 +2,8 @@
 // (ADR 0058). This file is the life of the application; each thing it does is a file beside it.
 //
 //   start    one instance only; start the control plane of the package; show its interface
-//   failure  the control plane did not start, or ended: the error page, with the logs
+//   failure  the control plane did not start, ended, or its page was lost: stop what is left of
+//            it, then the error page, with the logs and a way to try again
 //   stop     the last window closes: stop the control plane, wait for its end, quit
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -15,7 +16,7 @@ import type { ShellRequest } from './links.js';
 import { openLog, setAsideWhenLarge } from './log.js';
 import { demoLibrary, programName } from './places.js';
 import { choosePort, portIsFree } from './port.js';
-import { readRemembered, writeRemembered } from './remembered.js';
+import { readRemembered, writeRemembered, type Remembered } from './remembered.js';
 import { openWindow } from './window.js';
 
 // What the package carries beside the window: the control plane, the simulated worker and the
@@ -35,11 +36,25 @@ const controlPlaneLog = join(logsDir, 'glaise.log');
 const rememberedFile = join(app.getPath('userData'), 'window.json');
 const readyDir = join(app.getPath('userData'), 'ready');
 
+/**
+ * One try at showing the interface: a control plane started for it, from the choice of its port
+ * to its end. The window follows one at a time, so that two control planes never share the
+ * library.
+ */
+interface Attempt {
+  /** The control plane, once its port is chosen. */
+  controlPlane?: ControlPlane;
+  /** Set when the attempt failed or the application quits: nothing of it is shown any more. */
+  over: boolean;
+}
+
 let window: BrowserWindow | undefined;
-/** The control plane running or starting; nothing while the error page is shown. */
-let controlPlane: Promise<ControlPlane | undefined> = Promise.resolve(undefined);
+/** The attempt that is starting or shown; nothing while the error page waits for the user. */
+let attempt: Attempt | undefined;
+/** The address of the interface shown, which is all the window may ask (see window.ts). */
 let interfaceUrl: string | undefined;
-let quitting = false;
+/** Quitting waits for the control plane to end: asked, then allowed once it has. */
+let quit: 'not asked' | 'stopping' | 'stopped' = 'not asked';
 let log = (_message: string) => {};
 
 if (app.requestSingleInstanceLock()) {
@@ -66,61 +81,101 @@ async function openTheWindow(): Promise<void> {
   if (app.commandLine.hasSwitch('no-sandbox')) {
     log('started with --no-sandbox: the sandbox of Chromium is off for this window');
   }
-  window = openWindow(icon, { interfaceUrl: () => interfaceUrl, asked });
+  // Ready files left by a window that was killed: this instance is the only one, none is in use.
+  rmSync(readyDir, { recursive: true, force: true });
+  window = openWindow(icon, { interfaceUrl: () => interfaceUrl, asked, pageLost });
   window.on('closed', () => (window = undefined));
   await showTheInterface();
 }
 
-/** Starts a control plane and shows its interface, or the error page when none comes up. */
+/** Starts a control plane and shows its interface, or the error page when that fails. */
 async function showTheInterface(): Promise<void> {
-  controlPlane = startTheControlPlane();
-  const started = await controlPlane;
-  if (quitting || window === undefined) return;
-  if (started === undefined) {
-    await showTheErrorPage('did-not-start');
+  // One attempt at a time, decided before anything is awaited: "Try again" pressed twice starts
+  // one control plane, not two.
+  if (attempt !== undefined || quit !== 'not asked' || window === undefined) {
+    log('asked to start while a start is under way or the window is leaving: nothing to do');
     return;
   }
-  interfaceUrl = started.url;
-  // A control plane that ends by itself is not started again in silence: the user is told.
-  void started.ended.then(() => {
-    if (!quitting && interfaceUrl === started.url) void showTheErrorPage('stopped');
-  });
-  await window.loadURL(started.url).catch((error) => log(`the interface did not load: ${error}`));
+  const mine: Attempt = { over: false };
+  attempt = mine;
+  try {
+    const url = await startTheControlPlane(mine);
+    if (url === undefined || mine.over) return;
+    interfaceUrl = url;
+    // A control plane that ends by itself is not started again in silence: the user is told.
+    void mine.controlPlane?.ended.then(() => failed(mine, 'stopped', 'the control plane ended'));
+    await window?.loadURL(url);
+    showAnyway();
+  } catch (error) {
+    // A load given up for another one (a reload, the error page, the window closing) is no
+    // failure of the interface.
+    if ((error as { code?: string }).code === 'ERR_ABORTED') return;
+    await failed(mine, 'did-not-start', String(error));
+  }
 }
 
-async function startTheControlPlane(): Promise<ControlPlane | undefined> {
+/** The address of the control plane started for this attempt; nothing if it was given up. */
+async function startTheControlPlane(mine: Attempt): Promise<string | undefined> {
+  mkdirSync(logsDir, { recursive: true });
+  setAsideWhenLarge(controlPlaneLog);
+  mkdirSync(readyDir, { recursive: true });
+  const remembered = readRemembered(rememberedFile);
+  const port = await choosePort(remembered.port, portIsFree);
+  if (mine.over) return undefined; // the window was closed meanwhile: nothing to start
+  mine.controlPlane = startControlPlane({
+    program: join(resources, 'bin', programName('glaise', process.platform)),
+    uiDir: join(resources, 'share', 'ui'),
+    dataDir: library,
+    port,
+    readyFile: join(readyDir, `${randomUUID()}.json`),
+    logFile: controlPlaneLog
+  });
+  const url = await mine.controlPlane.listening;
+  log(`the control plane listens on ${url}`);
+  remember(Number(new URL(url).port), remembered);
+  return url;
+}
+
+/** Keeps the port for the next start. Not being able to is no reason not to show the interface. */
+function remember(port: number, before: Remembered): void {
+  if (port === before.port) return;
   try {
-    mkdirSync(logsDir, { recursive: true });
-    setAsideWhenLarge(controlPlaneLog);
-    // Ready files left by a window that was killed: this instance is the only one, none is in use.
-    rmSync(readyDir, { recursive: true, force: true });
-    mkdirSync(readyDir, { recursive: true });
-    const remembered = readRemembered(rememberedFile);
-    const started = await startControlPlane({
-      program: join(resources, 'bin', programName('glaise', process.platform)),
-      uiDir: join(resources, 'share', 'ui'),
-      dataDir: library,
-      port: await choosePort(remembered.port, portIsFree),
-      readyFile: join(readyDir, `${randomUUID()}.json`),
-      logFile: controlPlaneLog
-    });
-    const port = Number(new URL(started.url).port);
-    if (port !== remembered.port) writeRemembered(rememberedFile, { port });
-    log(`the control plane listens on ${started.url}`);
-    return started;
+    writeRemembered(rememberedFile, { port });
   } catch (error) {
-    log(`no control plane: ${error}`);
-    return undefined;
+    log(`the port was not remembered: ${error}`);
   }
+}
+
+/**
+ * An attempt failed: its control plane did not start, ended, or its page could not be shown.
+ * What is left of the control plane is stopped first, so that trying again never starts a
+ * second one beside it; then the error page is shown.
+ */
+async function failed(mine: Attempt, problem: Problem, why: string): Promise<void> {
+  if (mine.over) return; // already failed, or the application quits: a consequence, not a cause
+  mine.over = true;
+  log(`${problem}: ${why}`);
+  interfaceUrl = undefined;
+  await mine.controlPlane
+    ?.stop()
+    .catch((error) => log(`the control plane did not stop well: ${error}`));
+  attempt = undefined;
+  if (quit === 'not asked') await showTheErrorPage(problem);
 }
 
 async function showTheErrorPage(problem: Problem): Promise<void> {
-  interfaceUrl = undefined;
-  controlPlane = Promise.resolve(undefined);
   if (window === undefined) return;
   log(`error page shown: ${problem}`);
-  const page = errorPage(problem, controlPlaneLog, app.getLocale());
-  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
+  const page = errorPage(problem, logsDir, app.getLocale());
+  await window
+    .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`)
+    .catch((error) => log(`the error page did not load: ${error}`));
+  showAnyway();
+}
+
+/** A page that never said it was ready to be shown (it failed first) is shown all the same. */
+function showAnyway(): void {
+  if (window !== undefined && !window.isVisible()) window.show();
 }
 
 /** A link of the error page was followed. */
@@ -129,16 +184,31 @@ function asked(request: ShellRequest): void {
   else void showTheInterface();
 }
 
-/** Quitting waits until the control plane has ended: closing the window leaves no process. */
+/** The process that draws the page ended by itself: the interface is not there any more. */
+function pageLost(reason: string): void {
+  if (attempt !== undefined) void failed(attempt, 'stopped', `the page was lost (${reason})`);
+  else log(`the page was lost (${reason})`);
+}
+
+/**
+ * Quitting waits until the control plane has ended: closing the window leaves no process. Every
+ * request to quit is held back until then, however many come (Ctrl+Q twice, Ctrl+Q then the
+ * close button); the last one, made here, goes through.
+ */
 function stopBeforeQuitting(event: Electron.Event): void {
-  if (quitting) return;
-  quitting = true;
+  if (quit === 'stopped') return;
   event.preventDefault();
-  void controlPlane
-    .then((running) => running?.stop())
+  if (quit === 'stopping') return;
+  quit = 'stopping';
+  const last = attempt;
+  // An attempt that is still starting is given up: its control plane is stopped as soon as
+  // there is one, and none is started if there was none yet.
+  if (last !== undefined) last.over = true;
+  void Promise.resolve(last?.controlPlane?.stop())
     .catch((error) => log(`the control plane did not stop well: ${error}`))
     .finally(() => {
       log('stopped');
+      quit = 'stopped';
       app.quit();
     });
 }

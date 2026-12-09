@@ -1,5 +1,5 @@
 // The one screen of the window that is not the interface: shown when the control plane did not
-// start, or ended while the window was open. It says where the logs are and offers two actions,
+// start, or ended while the window was open. It names the logs folder and offers two actions,
 // written as links that the window reads as requests (see links.ts): the page runs no script.
 // The links ask for a new window (`target="_blank"`) so that the page itself stays as it is.
 import { SHELL_LINK } from './links.js';
@@ -16,7 +16,7 @@ interface Words {
 const WORDS: Record<'en' | 'fr', Words> = {
   en: {
     title: { 'did-not-start': 'Glaise3D could not start', stopped: 'Glaise3D has stopped' },
-    explanation: 'The program behind this window is not running. Its log says why:',
+    explanation: 'The program behind this window is not running. The logs of this folder say why:',
     openLogs: 'Open the logs folder',
     tryAgain: 'Try again'
   },
@@ -25,14 +25,15 @@ const WORDS: Record<'en' | 'fr', Words> = {
       'did-not-start': 'Glaise3D n’a pas pu démarrer',
       stopped: 'Glaise3D s’est arrêté'
     },
-    explanation: 'Le programme derrière cette fenêtre ne tourne pas. Son journal dit pourquoi :',
+    explanation:
+      'Le programme derrière cette fenêtre ne tourne pas. Les journaux de ce dossier disent pourquoi :',
     openLogs: 'Ouvrir le dossier des journaux',
     tryAgain: 'Réessayer'
   }
 };
 
 /** The page, in the language of the system when it is French, in English otherwise. */
-export function errorPage(problem: Problem, logFile: string, locale: string): string {
+export function errorPage(problem: Problem, logsDir: string, locale: string): string {
   const language = locale.toLowerCase().startsWith('fr') ? 'fr' : 'en';
   const words = WORDS[language];
   return `<!doctype html>
@@ -65,7 +66,7 @@ export function errorPage(problem: Problem, logFile: string, locale: string): st
 <main>
   <h1>${words.title[problem]}</h1>
   <p>${words.explanation}</p>
-  <code>${escapeHtml(logFile)}</code>
+  <code>${escapeHtml(logsDir)}</code>
   <a class="main" target="_blank" href="${SHELL_LINK}try-again">${words.tryAgain}</a>
   <a target="_blank" href="${SHELL_LINK}open-logs">${words.openLogs}</a>
 </main>

@@ -1,5 +1,5 @@
 // What the window remembers from one start to the next: the port of the interface.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export interface Remembered {
@@ -27,7 +27,13 @@ export function parseRemembered(text: string): Remembered {
   return usable ? { port } : {};
 }
 
+/**
+ * Writes the file, whole or not at all: written beside, then given its name, so that a write cut
+ * short leaves what was remembered before.
+ */
 export function writeRemembered(file: string, remembered: Remembered): void {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(remembered)}\n`);
+  const beside = `${file}.new`;
+  writeFileSync(beside, `${JSON.stringify(remembered)}\n`);
+  renameSync(beside, file);
 }
