@@ -379,8 +379,13 @@ def _unfinished_in(folder: Path) -> int:
 
 @dataclass
 class _Pending:
-    """A repository that is not complete on disk, with what the Hub says it should hold."""
+    """A repository that is not complete on disk, with what the Hub says it should hold.
 
+    `index` is its place in the list that was asked for: the same repository may be there twice,
+    with two selections of its files.
+    """
+
+    index: int
     repo: Repo
     revision: str
     wanted: list[RepoFile]
@@ -410,10 +415,12 @@ def ensure(
     first: the Hub lists the files of a gated repository to anyone and only refuses to hand them
     over, so the refusal must come before gigabytes of the others, not after.
     """
-    found = {repo.id: find_local(repo) for repo in repos}
-    incomplete = [repo for repo in repos if found[repo.id] is None]
+    # By place in `repos`, not by repository: two selections of one repository are two entries,
+    # and one being complete says nothing of the other.
+    found = [find_local(repo) for repo in repos]
+    incomplete = [index for index, path in enumerate(found) if path is None]
     if incomplete and not download:
-        names = ", ".join(repo.id for repo in incomplete)
+        names = ", ".join(repos[index].id for index in incomplete)
         raise ModelMissing(
             f"The files of {names} are not on this machine. "
             "Start the task again with `download` set to true to fetch them."
@@ -422,11 +429,13 @@ def ensure(
         hub = hub or HubClient()
         job.progress("downloading", "Looking for the model's files", fraction=0.0)
         pending = []
-        for repo in incomplete:
+        for index in incomplete:
+            repo = repos[index]
             listing = hub.list_files(repo)
             job.check()  # a cancellation asked while listing wins over what the listing says
             _refuse_absent(repo, listing)
-            pending.append(_Pending(repo, listing.revision, select_files(repo, listing.files)))
+            wanted = select_files(repo, listing.files)
+            pending.append(_Pending(index, repo, listing.revision, wanted))
         expected = sum(p.expected() for p in pending) or 1
         pending.sort(key=lambda p: p.repo.access_url is None)  # stable: gated ones first
 
@@ -447,9 +456,9 @@ def ensure(
                     _write_record(p.repo, p.revision, p.wanted)
                 raise
             _write_record(p.repo, p.revision, p.wanted)
-            found[p.repo.id] = snapshot_dir(p.repo, p.revision)
+            found[p.index] = snapshot_dir(p.repo, p.revision)
         report()
-    return [path for repo in repos if (path := found[repo.id]) is not None]
+    return [path for path in found if path is not None]
 
 
 def _refuse_absent(repo: Repo, listing: Listing) -> None:
