@@ -71,11 +71,25 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _by_name(specs: list[TaskSpec]) -> dict[str, TaskSpec]:
+    """The tasks by name. Two tasks of one name are refused: one would replace the other unseen."""
+    tasks: dict[str, TaskSpec] = {}
+    for spec in specs:
+        if spec.name in tasks:
+            raise ValueError(
+                f"two tasks are named {spec.name!r} (the methods "
+                f"`{tasks[spec.name].func.__name__}` and `{spec.func.__name__}`): "
+                "the name of a task must be unique in a worker"
+            )
+        tasks[spec.name] = spec
+    return tasks
+
+
 class Engine:
     def __init__(self, worker: Worker, data_dir: Path) -> None:
         self.worker = worker
         self.data_dir = data_dir.resolve()
-        self._tasks = {spec.name: spec for spec in worker.tasks()}
+        self._tasks = _by_name(worker.tasks())
         self._models = {model.id: model for model in worker.models}
         self._manifest = self._build_manifest()  # also checks the declarations: fail at start-up
 
@@ -92,9 +106,8 @@ class Engine:
     def _build_manifest(self) -> WorkerManifest:
         if not self.worker.name:
             raise ValueError("a worker needs a `name` (for example name = 'image')")
-        names = [spec.name for spec in self._tasks.values()]
-        if len(names) != len(self._tasks) or not names:
-            raise ValueError("a worker needs at least one @task, with unique names")
+        if not self._tasks:
+            raise ValueError("a worker needs at least one @task")
         for spec in self._tasks.values():
             for model_id in spec.model_ids:
                 if model_id not in self._models:

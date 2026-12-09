@@ -316,6 +316,42 @@ def test_declarations_are_checked_at_start_up():
             create_server(worker())
 
 
+def test_two_tasks_of_the_same_name_are_refused_at_start_up(tmp_path):
+    from glaise_worker.engine import Engine
+
+    class Twice(Worker):
+        name = "twice"
+
+        @task("demo.run", title="First", lane="cpu")
+        def first(self, params: Nothing, job: Job) -> Result:
+            return job.result()
+
+        @task("demo.run", title="Second", lane="cpu")
+        def second(self, params: Nothing, job: Job) -> Result:
+            return job.result()
+
+    with pytest.raises(ValueError, match=r"two tasks are named 'demo\.run'.*`first` and `second`"):
+        Engine(Twice(), tmp_path)
+
+
+def test_a_task_redefined_by_a_subclass_under_the_same_method_name_is_one_task(tmp_path):
+    from glaise_worker.engine import Engine
+
+    class Base(Worker):
+        name = "base"
+
+        @task("demo.run", title="First", lane="cpu")
+        def run(self, params: Nothing, job: Job) -> Result:
+            return job.result()
+
+    class Derived(Base):
+        @task("demo.run", title="Second", lane="cpu")
+        def run(self, params: Nothing, job: Job) -> Result:
+            return job.result()
+
+    assert [t.title for t in Engine(Derived(), tmp_path).manifest().tasks] == ["Second"]
+
+
 def test_loading_takes_the_first_part_of_the_progress_bar(start):
     class Reading(Broken):
         def load(self, model, job):
