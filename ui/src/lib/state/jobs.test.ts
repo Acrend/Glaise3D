@@ -41,7 +41,8 @@ const job = (id: string, created_at: number, parent?: string): Job => ({
   ...(parent && { parent })
 });
 
-// Start each test from an empty list: forget what the previous one left.
+// Start each test from an empty list: forget what the previous one left. The store never
+// takes a forgotten job back, so each test uses identifiers of its own.
 const forgetEverything = () => jobs.forget(jobs.list.map((known) => known.id));
 
 // A full answer: the most recent jobs, newer than anything else the tests use.
@@ -91,7 +92,11 @@ describe('jobs.refresh after a reconnection', () => {
 });
 
 describe('jobs.cancel', () => {
-  beforeEach(forgetEverything);
+  beforeEach(() => {
+    // Never answered, until the test sets it: no test inherits the answer of another.
+    server.cancelled = new Promise(() => {});
+    forgetEverything();
+  });
 
   it('keeps the end of a job that the stream told while the cancellation was answered', async () => {
     const running: Job = { ...job('late', 1), state: 'running' };

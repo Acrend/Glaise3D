@@ -190,6 +190,8 @@ export const jobs = {
       // The answer first, the list after. The answer shows the job as the server read it, and
       // the job may end while the answer travels: a list read before the request would put that
       // older job back over what the event stream said since, and the job would stay "running".
+      // Read after it, the list holds the end the stream told, and `applyJob` never takes an
+      // ended job back to an earlier state: both are needed, the order here and that guard.
       const answered = await api.cancelJob(id, failureMessage);
       list = arrived(list, answered);
       return true;
