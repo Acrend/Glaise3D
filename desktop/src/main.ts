@@ -13,7 +13,7 @@ import { app, Menu, shell, type BrowserWindow } from 'electron';
 import { startControlPlane, type ControlPlane } from './control-plane.js';
 import { errorPage, type Problem } from './error-page.js';
 import type { ShellRequest } from './links.js';
-import { openLog, setAsideWhenLarge } from './log.js';
+import { lastError, openLog, setAsideWhenLarge, sizeOf } from './log.js';
 import { demoLibrary, programName } from './places.js';
 import { choosePort, portIsFree } from './port.js';
 import { readRemembered, writeRemembered, type Remembered } from './remembered.js';
@@ -44,6 +44,8 @@ const readyDir = join(app.getPath('userData'), 'ready');
 interface Attempt {
   /** The control plane, once its port is chosen. */
   controlPlane?: ControlPlane;
+  /** How large the log of the control plane was when this one was started. */
+  logFrom?: number;
   /** Set when the attempt failed or the application quits: nothing of it is shown any more. */
   over: boolean;
 }
@@ -130,6 +132,7 @@ async function startTheControlPlane(mine: Attempt): Promise<string | undefined> 
   const remembered = readRemembered(rememberedFile);
   const port = await choosePort(remembered.port, portIsFree);
   if (mine.over) return undefined; // the window was closed meanwhile: nothing to start
+  mine.logFrom = sizeOf(controlPlaneLog);
   mine.controlPlane = startControlPlane({
     program: join(resources, 'bin', programName('glaise', process.platform)),
     uiDir: join(resources, 'share', 'ui'),
@@ -172,13 +175,15 @@ async function failed(mine: Attempt, problem: Problem, why: string): Promise<voi
     // quitting is left, which the error page still allows.
     log(`the control plane could not be stopped, nothing will be started again: ${error}`);
   }
-  if (quit === 'not asked') await showTheErrorPage(problem);
+  // The error it ended on, if it wrote one: read once it has ended, from where its log began.
+  const said = mine.logFrom === undefined ? undefined : lastError(controlPlaneLog, mine.logFrom);
+  if (quit === 'not asked') await showTheErrorPage(problem, said);
 }
 
-async function showTheErrorPage(problem: Problem): Promise<void> {
+async function showTheErrorPage(problem: Problem, said?: string): Promise<void> {
   if (window === undefined) return;
   log(`error page shown: ${problem}`);
-  const page = errorPage(problem, logsDir, app.getLocale());
+  const page = errorPage(problem, logsDir, app.getLocale(), said);
   await window
     .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`)
     .catch((error) => log(`the error page did not load: ${error}`));

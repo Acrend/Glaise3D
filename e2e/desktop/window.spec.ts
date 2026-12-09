@@ -248,6 +248,9 @@ test('a control plane that cannot start gives the error page, and trying again w
   const failures = () => windowLog(home).split('error page shown: did-not-start').length - 1;
 
   await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
+  // The page gives the error the control plane ended on, in its own words, and where the
+  // logs are.
+  await expect(page.getByText(`cannot open the database ${inTheWay}`)).toBeVisible();
   await expect(page.getByText(join(libraryOf(home), 'logs'), { exact: true })).toBeVisible();
   expect(failures()).toBe(1);
   await screenshot(page, '02-error-page');
@@ -268,6 +271,43 @@ test('a control plane that cannot start gives the error page, and trying again w
 
   await app.close();
   await expectNothingLeft(home, 'processes left after the window was closed');
+});
+
+test('a window started on a library that another Glaise3D uses says so', async () => {
+  const home = newHome();
+  const library = libraryOf(home);
+  mkdirSync(library, { recursive: true });
+  // Another control plane on the same library, as the demo of the archive would be: the one of
+  // the package, on a port the window does not ask for.
+  const program = join(dirname(process.env.GLAISE_WINDOW!), 'resources', 'bin', 'glaise');
+  const other = spawn(program, ['serve', '--listen', '127.0.0.1:7950', '--data-dir', library], {
+    stdio: 'ignore',
+  });
+  const otherEnded = new Promise((resolve) => other.once('exit', resolve));
+  try {
+    const answers = () =>
+      fetch('http://127.0.0.1:7950/api/v1/system').then(
+        (answer) => answer.status,
+        () => 0,
+      );
+    await expect.poll(answers).toBe(200);
+    const { app, page } = await startWindow({ home });
+    await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
+    await expect(
+      page.getByText(`another Glaise3D is already running on the library ${library}`),
+    ).toBeVisible();
+    await screenshot(page, '02-error-page-library-in-use');
+
+    // Once the other one is stopped, trying again works.
+    other.kill('SIGTERM');
+    await otherEnded;
+    await page.getByRole('link', { name: 'Try again' }).click();
+    await interfaceShown(page);
+    await app.close();
+    await expectNothingLeft(home, 'processes left after the window was closed');
+  } finally {
+    other.kill('SIGKILL');
+  }
 });
 
 test('trying again twice starts one control plane, even where no log can be written', async () => {

@@ -20,3 +20,11 @@ test('a path cannot write markup into the page', () => {
   assert.match(page, /C:\\Users\\&lt;b&gt;&quot;x&quot;&amp;y\\logs/);
   assert.doesNotMatch(page, /<b>/);
 });
+
+test('the error the control plane ended on is shown in its own words, and only when there is one', () => {
+  const without = errorPage('did-not-start', '/logs', 'en');
+  assert.doesNotMatch(without, /What it said/);
+  const page = errorPage('did-not-start', '/logs', 'fr', 'another <Glaise3D> is running');
+  assert.match(page, /Ce qu’il a dit en s’arrêtant/);
+  assert.ok(page.includes('<code lang="en">another &lt;Glaise3D&gt; is running</code>'));
+});
