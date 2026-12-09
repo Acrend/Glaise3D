@@ -14,7 +14,8 @@ Animation (`measure_clip`):
   amplitude          average vertex speed, overall displacement removed: a frozen
                      clip is worth ~0.
   jerk               average acceleration relative to speed: trembling.
-  path, heading      distance travelled by the root and its direction (0° = dead
+  path, heading      horizontal distance travelled by the centre of the vertices, and
+                     the direction from its first position to its last (0° = dead
                      ahead, +Z).
   loop_gap           gap between the last and the first pose (0 = the clip loops
                      without a jolt).
@@ -97,13 +98,12 @@ def _sample_frames(
     rest_len: np.ndarray,
     pick: np.ndarray,
     root: int,
-) -> tuple[np.ndarray, np.ndarray, list[float], list[float], list[float]]:
-    """Sample the clip at a fixed step: vertices, root positions, stretching, tilt."""
+) -> tuple[np.ndarray, list[float], list[float], list[float]]:
+    """Sample the clip at a fixed step: vertices, stretching, tilt."""
     # Fixed time step: speeds (slide, jerk) stay comparable between a whole clip and an excerpt.
     frames = max(3, round(clip["duration"] * fps) + 1)
     times = np.linspace(0, clip["duration"], frames)
     v_list: list[np.ndarray] = []
-    r_list: list[np.ndarray] = []
     p99_list: list[float] = []
     torn_list: list[float] = []
     tilt_list: list[float] = []
@@ -116,11 +116,10 @@ def _sample_frames(
         p99_list.append(float(np.percentile(st, 99)))
         torn_list.append(float(((st > 2.0) | (st < 0.5)).mean()))
         v_list.append(v[pick])
-        r_list.append(w[root][:3, 3].copy())
         rt = w[root][:3, :3]
         up = (rt / np.linalg.norm(rt, axis=0)) @ r0.T @ np.array([0.0, 1.0, 0.0])
         tilt_list.append(math.degrees(math.acos(float(np.clip(up[1], -1, 1)))))
-    return np.array(v_list), np.array(r_list), p99_list, torn_list, tilt_list
+    return np.array(v_list), p99_list, torn_list, tilt_list
 
 
 def measure_clip(path: str | Path, fps: float = 30.0, clip_index: int = 0) -> dict[str, Any]:
@@ -138,7 +137,7 @@ def measure_clip(path: str | Path, fps: float = 30.0, clip_index: int = 0) -> di
     rest_len = np.maximum(np.linalg.norm(v0[e[:, 0]] - v0[e[:, 1]], axis=1), 1e-9)
     pick = np.random.default_rng(0).choice(len(v0), min(len(v0), 20000), replace=False)
     root = skin["joints"][0]
-    V, _, p99_list, torn_list, tilt_list = _sample_frames(
+    V, p99_list, torn_list, tilt_list = _sample_frames(
         glb, skin, clip, fps, e, rest_len, pick, root
     )
     low = V[..., 1].min(1)
@@ -154,7 +153,7 @@ def measure_clip(path: str | Path, fps: float = 30.0, clip_index: int = 0) -> di
     frames = V.shape[0]
     clip_duration = clip["duration"]
     times = np.linspace(0, clip_duration, frames)
-    dt = float(times[1] - times[0]) if frames > 1 else 1.0
+    dt = float(times[1] - times[0])
     vel = (V[1:] - V[:-1]) / dt
     # Slide: points less than 2 % of height above the lowest point of the frame, on two
     # consecutive frames -- and only when that point really touches the ground: mid-jump
@@ -168,9 +167,8 @@ def measure_clip(path: str | Path, fps: float = 30.0, clip_index: int = 0) -> di
     rvel = (rel[1:] - rel[:-1]) / dt
     speed = np.linalg.norm(rvel, axis=2)
     out["amplitude"] = round(float(speed.mean() / height), 4)
-    if frames > 2:
-        acc = np.linalg.norm(rvel[1:] - rvel[:-1], axis=2) / dt
-        out["jerk"] = round(float(acc.mean() / max(speed.mean(), 1e-9)), 2)
+    acc = np.linalg.norm(rvel[1:] - rvel[:-1], axis=2) / dt
+    out["jerk"] = round(float(acc.mean() / max(speed.mean(), 1e-9)), 2)
     c = V.mean(1)
     path_len = float(np.linalg.norm((c[1:] - c[:-1])[:, [0, 2]], axis=1).sum())
     net = (c[-1] - c[0])[[0, 2]]
