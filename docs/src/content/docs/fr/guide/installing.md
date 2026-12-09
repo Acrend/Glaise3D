@@ -96,7 +96,10 @@ data/dist/Glaise3D-0.0.0-x86_64.AppImage
 - La bibliothèque est celle de la démo de l'archive, `~/.local/share/glaise3d-demo`
   (`GLAISE_DATA_DIR` en choisit une autre). Son dossier `logs` contient `window.log`,
   `glaise.log` et le journal de chaque worker. Quand le plan de contrôle ne démarre pas, ou
-  s'arrête, la fenêtre le dit et montre où sont ces journaux.
+  s'arrête, la fenêtre le dit, affiche l'erreur sur laquelle le plan de contrôle s'est arrêté
+  quand il en a écrit une (en anglais), et montre où sont ces journaux. Une bibliothèque sert un
+  seul Glaise3D à la fois : démarrée pendant que la démo de l'archive tourne sur la même
+  bibliothèque, la fenêtre dit qu'un autre Glaise3D tourne déjà.
 - Un lien vers un autre site s'ouvre dans votre navigateur, et un fichier exporté est enregistré
   là où vous le dites.
 - La lancer une seconde fois ramène la fenêtre existante au premier plan.

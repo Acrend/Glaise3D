@@ -91,8 +91,10 @@ data/dist/Glaise3D-0.0.0-x86_64.AppImage
   the interface remembers its settings per address.
 - The library is the one of the archive's demo, `~/.local/share/glaise3d-demo`
   (`GLAISE_DATA_DIR` chooses another). Its `logs` folder holds `window.log`, `glaise.log` and
-  the log of each worker. When the control plane cannot start, or stops, the window says so and
-  shows where these logs are.
+  the log of each worker. When the control plane cannot start, or stops, the window says so,
+  shows the error the control plane ended on when it wrote one (in English), and where these
+  logs are. One library serves one Glaise3D at a time: started while the archive's demo runs on
+  the same library, the window says that another Glaise3D is already running.
 - A link to another site opens in your browser, and a file you export is saved where you say.
 - Starting it a second time brings the window that exists forward.
 - It needs FUSE 3, which desktop distributions install, and not the older FUSE 2 library. With

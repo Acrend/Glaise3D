@@ -269,6 +269,13 @@ test('a control plane that cannot start gives the error page, and trying again w
   await interfaceShown(page);
   await expect(page.getByRole('button', { name: 'Demo' })).toBeVisible();
 
+  // Killed, this control plane ends on no error of its own: the errors of the two starts
+  // before it, still in the same log, are not given as the reason.
+  process.kill(runningFrom(home).find((running) => running.name === 'glaise')!.pid, 'SIGKILL');
+  await expect(page.getByRole('heading', { name: 'Glaise3D has stopped' })).toBeVisible();
+  await expect(page.getByText('What it said when it ended')).toHaveCount(0);
+  await expect(page.getByText('cannot open the database')).toHaveCount(0);
+
   await app.close();
   await expectNothingLeft(home, 'processes left after the window was closed');
 });
@@ -278,19 +285,28 @@ test('a window started on a library that another Glaise3D uses says so', async (
   const library = libraryOf(home);
   mkdirSync(library, { recursive: true });
   // Another control plane on the same library, as the demo of the archive would be: the one of
-  // the package, on a port the window does not ask for.
+  // the package, on a port the system chooses. Its ready file, which names it, says when it
+  // holds the library.
   const program = join(dirname(process.env.GLAISE_WINDOW!), 'resources', 'bin', 'glaise');
-  const other = spawn(program, ['serve', '--listen', '127.0.0.1:7950', '--data-dir', library], {
-    stdio: 'ignore',
+  const ready = join(home, 'other-ready.json');
+  const other = spawn(
+    program,
+    ['serve', '--listen', '127.0.0.1:0', '--data-dir', library, '--ready-file', ready],
+    { stdio: 'ignore' },
+  );
+  const otherEnded = new Promise<void>((resolve) => {
+    other.once('exit', () => resolve());
+    other.once('error', () => resolve());
   });
-  const otherEnded = new Promise((resolve) => other.once('exit', resolve));
+  const whoIsReady = () => {
+    try {
+      return JSON.parse(readFileSync(ready, 'utf8')).pid;
+    } catch {
+      return undefined; // not written yet
+    }
+  };
   try {
-    const answers = () =>
-      fetch('http://127.0.0.1:7950/api/v1/system').then(
-        (answer) => answer.status,
-        () => 0,
-      );
-    await expect.poll(answers).toBe(200);
+    await expect.poll(whoIsReady).toBe(other.pid);
     const { app, page } = await startWindow({ home });
     await expect(page.getByRole('heading', { name: 'Glaise3D could not start' })).toBeVisible();
     await expect(
@@ -298,7 +314,8 @@ test('a window started on a library that another Glaise3D uses says so', async (
     ).toBeVisible();
     await screenshot(page, '02-error-page-library-in-use');
 
-    // Once the other one is stopped, trying again works.
+    // The other one ran all that time. Once it is stopped, trying again works.
+    expect(other.exitCode).toBeNull();
     other.kill('SIGTERM');
     await otherEnded;
     await page.getByRole('link', { name: 'Try again' }).click();
@@ -307,6 +324,7 @@ test('a window started on a library that another Glaise3D uses says so', async (
     await expectNothingLeft(home, 'processes left after the window was closed');
   } finally {
     other.kill('SIGKILL');
+    await otherEnded;
   }
 });
 

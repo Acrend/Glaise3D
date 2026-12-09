@@ -21,10 +21,13 @@ test('a path cannot write markup into the page', () => {
   assert.doesNotMatch(page, /<b>/);
 });
 
-test('the error the control plane ended on is shown in its own words, and only when there is one', () => {
+test('the error the control plane ended on is shown, and only when there is one', () => {
+  // Without one, the path of the logs is the only thing quoted.
   const without = errorPage('did-not-start', '/logs', 'en');
   assert.doesNotMatch(without, /What it said/);
+  assert.equal(without.match(/<code/g)?.length, 1);
   const page = errorPage('did-not-start', '/logs', 'fr', 'another <Glaise3D> is running');
   assert.match(page, /Ce qu’il a dit en s’arrêtant/);
+  assert.equal(page.match(/<code/g)?.length, 2);
   assert.ok(page.includes('<code lang="en">another &lt;Glaise3D&gt; is running</code>'));
 });
