@@ -123,8 +123,11 @@ async fn main() -> anyhow::Result<()> {
                 drop(ready);
                 let _ = ask_stop.send(());
             };
-            let served = app::serve(app, listener, shutdown).await;
+            let served = app::serve(app.clone(), listener, shutdown).await;
             workers_stopped.await?;
+            // Only now: the library stays this control plane's while a worker it started may
+            // still write there.
+            drop(app);
             served
         }
     }

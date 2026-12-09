@@ -171,5 +171,7 @@ pub async fn serve(
         })
         .await;
     engine.abort();
+    // Until the engine is gone it holds the application, and with it the library.
+    let _ = engine.await;
     Ok(served?)
 }

@@ -9,6 +9,10 @@
 //! So the control plane holds a lock on a file of the library for as long as it runs. The
 //! system takes the lock back when the process ends, however it ends: a control plane that was
 //! killed leaves nothing to clean before the next start.
+//!
+//! The file must stay where it is: the lock is on the file, not on its name, so a control plane
+//! started after the file was removed would lock a new one beside a control plane that still
+//! holds the old. A version of Glaise3D older than this lock does not look at it at all.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
@@ -21,16 +25,13 @@ pub const LOCK_FILE: &str = "glaise.lock";
 /// The lock on a library, held until the value is dropped.
 #[derive(Debug)]
 pub struct LibraryLock {
-    /// Never read: keeping the file open is what keeps the lock.
-    _held: Option<File>,
+    held: File,
 }
 
 impl LibraryLock {
     /// Takes the lock on the library in `data_dir`, which must exist. Refuses, with the reason,
-    /// when another control plane holds it.
-    ///
-    /// A file system that cannot lock at all (some network shares) is no reason to refuse the
-    /// library: the control plane says so in its log and runs without this protection.
+    /// when another control plane holds it, and when the lock cannot be taken at all: a library
+    /// that cannot be locked is not known to be free.
     pub fn take(data_dir: &Path) -> anyhow::Result<Self> {
         let path = data_dir.join(LOCK_FILE);
         let file = OpenOptions::new()
@@ -40,22 +41,23 @@ impl LibraryLock {
             .open(&path)
             .with_context(|| format!("cannot create {}", path.display()))?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _held: Some(file) }),
+            Ok(()) => Ok(Self { held: file }),
             Err(TryLockError::WouldBlock) => anyhow::bail!(
                 "another Glaise3D is already running on the library {}: stop it first, or give \
                  this one a library of its own (--data-dir)",
                 data_dir.display()
             ),
             Err(TryLockError::Error(error)) => {
-                tracing::warn!(
-                    %error,
-                    library = %data_dir.display(),
-                    "this library cannot be locked: nothing will stop a second Glaise3D from \
-                     running on it at the same time"
-                );
-                Ok(Self { _held: None })
+                Err(error).with_context(|| format!("cannot lock {}", path.display()))
             }
         }
+    }
+}
+
+impl Drop for LibraryLock {
+    /// Given back at once: closing the file would do it too, but Windows may take its time.
+    fn drop(&mut self) {
+        let _ = self.held.unlock();
     }
 }
 
