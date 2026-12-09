@@ -108,7 +108,9 @@
             <!-- The numbered badge of the cards (`.step`), dashed while the row is off. -->
             <span class="step" class:off={!position}>
               {#if position}
-                <span class="visually-hidden">{t('postProcessPosition', { position })}</span>
+                <span class="visually-hidden" id={`${id}-${entry.step}-position`}>
+                  {t('postProcessPosition', { position })}
+                </span>
                 <span aria-hidden="true">{position}</span>
               {/if}
             </span>
@@ -119,7 +121,7 @@
                 type="checkbox"
                 role="switch"
                 checked={entry.on}
-                aria-describedby={`${id}-${entry.step}-hint`}
+                aria-describedby={`${ordered && position ? `${id}-${entry.step}-position ` : ''}${id}-${entry.step}-hint`}
                 onchange={(event) => set(entry.step, event.currentTarget.checked)}
               />
               {name}

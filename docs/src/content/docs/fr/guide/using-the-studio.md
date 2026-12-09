@@ -135,11 +135,11 @@ options :
   Les étapes activées s'exécutent de haut en bas, et les flèches d'une ligne la montent ou la
   descendent. Chaque étape travaille sur le modèle écrit par la précédente et garde sa propre
   version : un ordre s'essaie, puis se compare. Là où deux étapes touchent la même surface, la
-  dernière recouvre la première : avec 3D puis 2D, l'image recouvre la peinture là où elle fait
-  face au modèle ; avec 2D puis 3D, la peinture recouvre la projection, et le modèle projeté
-  reste la version d'avant. Du plus large au plus fin (3D, puis 2D, puis la tête) est un bon
-  ordre de départ. Une projection 2D placée en premier se fait avec le modèle lui-même, sans
-  étape en plus ; ailleurs, c'est une étape de quelques secondes
+  dernière recouvre la première : avec 3D puis 2D, l'image recouvre la peinture là où elle fait face
+  au modèle et rapproche des siennes les couleurs des autres côtés ; avec 2D puis 3D, la peinture
+  recouvre la projection, et le modèle projeté reste la version d'avant. Du plus large au plus fin
+  (3D, puis 2D, puis la tête) est un bon ordre de départ. Une projection 2D placée en premier se
+  fait avec le modèle lui-même, sans étape en plus ; ailleurs, c'est une étape de quelques secondes
   ([ADR 0060](../../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).
   Les pièces d'un personnage ne proposent que la projection 2D.
 - **Nombre de faces** : un bouton par niveau (Rig, Jeu, Polyvalent, Élevé, Très élevé, Maximum), ou
@@ -186,7 +186,8 @@ résultat de l'étape est la peinture seule ; l'étape 2D placée après elle la
 où celle-ci fait face au modèle, dans une version à part nommée **Projection 2D**. Une tête
 redessinée s'appelle **Tête redessinée**. Les **Faits** de la version repeinte donnent
 l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes. Une
-version sans génération derrière elle (une repeinture, un personnage assemblé) a plutôt une carte
+version sans génération derrière elle (une repeinture, une projection, une tête redessinée, un
+personnage assemblé) a plutôt une carte
 **Repeindre le modèle**, avec son peintre, son propre moteur de cuisson et **Projeter aussi
 l'image par-dessus**. La visionneuse tourne
 à la souris (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour

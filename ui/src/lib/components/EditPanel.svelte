@@ -80,8 +80,9 @@
       {#if tab === 'model' && line.model}
         {#key line.model.id}
           <ExportAgain job={line.model} />
-          <!-- A model with a generation behind it is repainted by the projection of Export again;
-               this card paints the others (a repaint, an assembled character) as they are. -->
+          <!-- A model with a generation behind it is repainted by the post-processing of Export
+               again; this card paints the others (a repaint, a projection, a redrawn head, an
+               assembled character) as they are. -->
           {#if image && !latentOf(line.model)}
             <RepaintCard job={line.model} picture={image.path} />
           {/if}

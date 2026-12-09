@@ -117,6 +117,7 @@ describe('the key a preset keeps', () => {
   it('is read back with known steps only, each once', () => {
     expect(postProcessKeyOf('3d,x,2d,3d')).toBe('3d,2d');
     expect(postProcessKeyOf('')).toBe('');
+    expect(postProcessKeyOf('foo')).toBeUndefined();
     expect(postProcessKeyOf(3)).toBeUndefined();
   });
 });

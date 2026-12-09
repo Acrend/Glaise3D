@@ -96,6 +96,7 @@
   {resolution}
   bind:options
   hasFaces={!!fields.faces}
+  {follow}
   {onPreset}
   {onResolution}
 />

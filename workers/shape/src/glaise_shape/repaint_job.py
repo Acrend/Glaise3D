@@ -319,8 +319,10 @@ def project_glb(
 ) -> Projected:
     """Project the cut-out picture (a Pillow RGBA image) onto the model of a GLB.
 
-    Nothing is painted: where the picture does not see the surface squarely, the texture keeps
-    what it holds (the colours of a generation, a repaint, a redrawn head). Raises `ValueError`
+    Nothing is painted. As in an export, the picture is laid where it faces the surface, and
+    the rest of the texture keeps its detail (that of a generation, a repaint, a redrawn head)
+    while its colours are brought towards the palette of the picture
+    (`reproject.match_palette`), so that the sides agree with the front. Raises `ValueError`
     when the GLB is not one model with a UV layout and a base colour.
 
     A picture that does not fit the model closely enough is left out, as it is in an export: the

@@ -206,7 +206,7 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
         np.testing.assert_array_equal(pixels.reshape(6, 3), ALBEDO[order])
 
 
-def test_project_glb_keeps_the_mesh_and_changes_only_what_the_picture_sees(
+def test_project_glb_keeps_the_mesh_and_lays_the_picture_where_it_faces_the_surface(
     boxed_model, small_drawings
 ):
     source, picture, centres = boxed_model
@@ -227,6 +227,8 @@ def test_project_glb_keeps_the_mesh_and_changes_only_what_the_picture_sees(
     np.testing.assert_array_equal(after.metallic_roughness, before.metallic_roughness)
 
     # The charts belong to glTF +X, -X, +Y, -Y, +Z, -Z: the picture looks at +Z and sees no other.
+    # A texture this small has too few texels for the palette of the rest to be matched
+    # (`reproject.PALETTE_MIN_TEXELS`), so the other charts stay exactly as they were.
     x, y = centres.T
     np.testing.assert_allclose(after.base_colour[y[4], x[4]], brighter, atol=3)
     unseen = [0, 1, 2, 3, 5]

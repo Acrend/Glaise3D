@@ -133,7 +133,9 @@ export function postProcessKey(post: PostProcess): string {
 /** A key read back from what the browser kept: known steps only, each once. */
 export function postProcessKeyOf(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  return [...new Set(raw.split(',').filter(isStep))].join(',');
+  const steps = [...new Set(raw.split(',').filter(isStep))];
+  // Words that name no step are not "no step": the key is read as not kept at all.
+  return raw !== '' && steps.length === 0 ? undefined : steps.join(',');
 }
 
 /** The list with the steps of `key` ticked, first and in its order; the others follow, unticked. */

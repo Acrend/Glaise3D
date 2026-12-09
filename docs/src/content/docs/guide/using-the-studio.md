@@ -128,7 +128,8 @@ that can follow it; the edit panel offers the same form. The options:
   The steps that are on run from top to bottom, and the arrows of a row move it up or down. Each
   step works on the model the step before it wrote and keeps a version of its own, so an order
   can be tried and compared afterwards. Where two steps reach the same surface, the later one
-  covers the earlier: with 3D then 2D, the picture covers the painting where it faces the model;
+  covers the earlier: with 3D then 2D, the picture covers the painting where it faces the model
+  and brings the colours of the other sides towards its own;
   with 2D then 3D, the painting covers the projection, and the projected model stays as the
   version before it. From the widest to the finest (3D, then 2D, then the head) is a good order
   to start with. A 2D projection that comes first is done with the model itself and adds no
@@ -175,12 +176,12 @@ unless **Metal and roughness too** is off, the metalness and roughness; it forbi
 so it is downloaded from the **Models** window only, where its licence is accepted first.
 MV-Adapter paints the colours only, and what it makes may be used commercially within the use
 restrictions of SDXL's licence. The result of the step is the painting alone; the 2D step placed
-after it covers the painting with the picture where the picture faces the model, as a version of
-its own named **2D projection**. A redrawn head is listed as **Head redrawn**. The repainted
-version's **Facts** give how well the picture fitted the model and the share of the texture the six
-painted views cover. A version with no generation behind it (a repaint, an assembled character)
-has a **Repaint the model** card instead, with its painter, its own bake engine and **Project the
-picture on top**.
+after it covers the painting with the picture where the picture faces the model, as a version of its
+own named **2D projection**. A redrawn head is listed as **Head redrawn**. The repainted version's
+**Facts** give how well the picture fitted the model and the share of the texture the six painted
+views cover. A version with no generation behind it (a repaint, a projection, a redrawn head, an
+assembled character) has a **Repaint the model** card instead, with its painter, its own bake engine
+and **Project the picture on top**.
 The viewer turns
 with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
 model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor

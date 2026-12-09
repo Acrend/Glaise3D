@@ -48,7 +48,9 @@ Two things stood in the way.
 4. **A new task, `shape.project`, is the 2D projection of a model that exists.** It takes
    `source_model`, `source_picture` and `rasteriser`, and runs the projection of an export
    (`reproject.py`) on the texture the model has. The mesh, its UV layout, its normal map and its
-   metalness and roughness are kept: only the base colour changes. A picture that does not fit
+   metalness and roughness are kept: only the base colour changes. As in an export, the picture
+   is laid where it faces the surface and the colours of the rest are brought towards its
+   palette, so that the sides agree with the front. A picture that does not fit
    the model closely enough is left out, as it is in an export: the job succeeds, writes the
    model with the texture it had and says why in its facts, so that the steps after it still
    run; the interface names that version as not applied. It declares a model that is code,
