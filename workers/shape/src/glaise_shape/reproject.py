@@ -147,6 +147,7 @@ def reproject(
     size: int = PROJECTION_SIZE,
     fit_size: int = FIT_SIZE,
     known: Fit | None = None,
+    required: bool = False,
 ) -> tuple[Any, dict[str, Any]]:
     """The base colour of every covered texel after the projection, and the facts of it.
 
@@ -157,7 +158,10 @@ def reproject(
     `camera.fit_camera`); the two sizes are those of the drawings, smaller only in the tests.
     `known` is the camera of the picture when the caller has already found it (a repaint does,
     on the same mesh): the search, which takes seconds on a dense mesh, is not run again.
-    On any failure the baked colours come back unchanged.
+    When the projection fails the baked colours come back unchanged, unless the projection is
+    `required`: it is then the whole job of the caller (the head), and the error is raised as it
+    is. Either way, the two extras (the mirrored view, the local alignment) are only left out
+    when they fail.
     """
     try:
         return _reproject(
@@ -173,6 +177,8 @@ def reproject(
             known,
         )
     except Exception:  # a failed projection must not lose the export
+        if required:
+            raise
         log.exception("the source picture could not be projected onto the texture")
         return texel_colours, skipped("error")
 
