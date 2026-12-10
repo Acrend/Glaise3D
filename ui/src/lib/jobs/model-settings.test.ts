@@ -284,4 +284,10 @@ describe('the strength of the head drawn again', () => {
     expect(modelOptionsOf({ headStrength: 0.95 }).headStrength).toBe(0.95);
     expect(modelOptionsOf({ headStrength: 3 }).headStrength).toBe(0.985);
   });
+
+  it('smooths the eyelids unless told not to, older saved options included', () => {
+    expect(DEFAULT_MODEL_OPTIONS.smoothEyes).toBe(true);
+    expect(modelOptionsOf({}).smoothEyes).toBe(true);
+    expect(modelOptionsOf({ smoothEyes: false }).smoothEyes).toBe(false);
+  });
 });
