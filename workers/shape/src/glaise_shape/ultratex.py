@@ -72,8 +72,12 @@ FILES = (
 VIEW_COUNT = 6
 # The order of the views in UltraTex's 2 x 3 canvas, row by row.
 CANVAS = (0, 1, 3, 2, 4, 5)
-# Side of one view as the model sees it, and of the cells of its masks: one token is 16 pixels.
-DEFAULT_SIDE = 1024
+# The sides a view can be painted at, in pixels: one token is 16 pixels. 1024 is upstream's.
+# Measured on an RTX 5090 on 2026-12-09 on a character of 973,372 triangles: at 1536 and at 2048
+# the six views still agree with one another and with the picture, and are sharper each time,
+# for 5.2 GB and 12.4 GB more on the card.
+SIDES = (1024, 1536, 2048)
+DEFAULT_SIDE = SIDES[0]
 TOKEN_PIXELS = 16
 # Upstream dilates the token masks by this kernel, so that a token half on the model is painted.
 MASK_DILATION = 2
@@ -106,10 +110,12 @@ class Views:
     `repaint.py`), alpha 255 on the model and 0 elsewhere. Any side S works; twice the side the
     model works at gives soft edges, as upstream's own renders at 2048 do at 1024. `picture` is the
     reference: a square RGBA Pillow image, the subject centred on a transparent background.
+    `side` is the side the views are painted at.
     """
 
     normals: np.ndarray
     picture: Any
+    side: int = DEFAULT_SIDE
 
 
 StepReport = Callable[[int, int], None]  # (steps done, steps in all); may raise to stop
@@ -130,6 +136,7 @@ class Painter:
     """UltraTex in memory: read once, moved between RAM and the GPU, used for any number of jobs."""
 
     rig = repaint.ULTRATEX_RIG
+    sides = SIDES
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -161,12 +168,20 @@ class Painter:
         return (ALBEDO, MATERIAL) if materials else (ALBEDO,)
 
     def prepare(
-        self, positions: Any, normals: Any, faces: Any, frame: repaint.Frame, cut_out: Any
+        self,
+        positions: Any,
+        normals: Any,
+        faces: Any,
+        frame: repaint.Frame,
+        cut_out: Any,
+        side: int = DEFAULT_SIDE,
     ) -> Views:
-        """The model's normals from the six sides, and the picture centred in a square."""
+        """The model's normals from the six sides, drawn twice as large as the views will be
+        painted (`side`), and the picture centred in a square."""
         return Views(
-            repaint.render_normals(positions, normals, faces, frame),
+            repaint.render_normals(positions, normals, faces, frame, size=2 * side),
             repaint.reference(cut_out.convert("RGBA")),
+            side,
         )
 
     def canvas(self, painted: np.ndarray) -> np.ndarray:
@@ -192,15 +207,16 @@ class Painter:
         which: Pass,
         seed: int,
         on_step: StepReport | None = None,
-        side: int = DEFAULT_SIDE,
     ) -> np.ndarray:
-        """The six views painted: [6, side, side, 3] bytes, white where the model is not.
+        """The six views painted: [6, side, side, 3] bytes, white where the model is not, at the
+        side the views ask for.
 
         The LoRAs are on the card only while the model samples: the autoencoder, which needs
         gigabytes of its own at this size, runs before and after them.
         """
         import torch
 
+        side = views.side
         inputs = prepare(views, side)
         with torch.inference_mode():
             encoded = self._encode(inputs, side)

@@ -45,6 +45,23 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// A worker known by its address, not reached yet.
+    fn new(address: &WorkerAddress) -> Self {
+        Self {
+            name: address.name.clone(),
+            url: address.url.clone(),
+            manifest: None,
+            status: None,
+            unreachable_since: None,
+            last_used: TimestampMs::default(),
+            sent_budget: None,
+            sent_hugging_face: None,
+            settings_refused: None,
+            unavailable_since: None,
+            unanswered_run: None,
+        }
+    }
+
     pub fn info(&self) -> WorkerInfo {
         WorkerInfo {
             name: self.name.clone(),
@@ -70,23 +87,23 @@ pub struct Registry {
 
 impl Registry {
     pub fn new(addresses: &[WorkerAddress]) -> Self {
-        let entries = addresses
-            .iter()
-            .map(|address| Entry {
-                name: address.name.clone(),
-                url: address.url.clone(),
-                manifest: None,
-                status: None,
-                unreachable_since: None,
-                last_used: TimestampMs::default(),
-                sent_budget: None,
-                sent_hugging_face: None,
-                settings_refused: None,
-                unavailable_since: None,
-                unanswered_run: None,
-            })
-            .collect();
+        let entries = addresses.iter().map(Entry::new).collect();
         Self { entries: RwLock::new(entries) }
+    }
+
+    /// Adds a worker started while the control plane runs (its engine was just installed).
+    /// One of that name already known is replaced.
+    pub fn add(&self, address: &WorkerAddress) {
+        let mut entries = self.entries.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        entries.retain(|entry| entry.name != address.name);
+        entries.push(Entry::new(address));
+    }
+
+    /// Forgets a worker that was stopped for good (its engine is being deleted or installed
+    /// again).
+    pub fn remove(&self, name: &str) {
+        let mut entries = self.entries.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+        entries.retain(|entry| entry.name != name);
     }
 
     pub fn entries(&self) -> Vec<Entry> {

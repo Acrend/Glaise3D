@@ -6,6 +6,7 @@
 //!
 //! - [`access`]: when a token is asked for, who is kept waiting, which writes are refused.
 //! - [`chain`]: which jobs follow a job that succeeded.
+//! - [`engines`]: what the engines of the workers are in, and what may be done to them.
 //! - [`job`]: which state a job may move to.
 //! - [`schedule`]: which waiting jobs may start now.
 //! - [`memory`]: which models must leave the GPU or the RAM before another one works.
@@ -18,6 +19,7 @@
 
 pub mod access;
 pub mod chain;
+pub mod engines;
 pub mod job;
 pub mod lineage;
 pub mod memory;

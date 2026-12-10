@@ -377,6 +377,29 @@ export const en = {
   modelsEmpty: 'Model details will appear when the workers connect.',
   modelsDemoTitle: 'Mock-up, test disk.',
   modelsDemoText: 'In simulation, downloads run without fetching model weights.',
+  // The engines of the workers run without Docker (ADR 0063)
+  enginesTitle: 'Engines',
+  enginesHint:
+    'What each worker runs on: Python, PyTorch, the CUDA libraries. Installed once, from the internet; several gigabytes each.',
+  enginesDriverOld:
+    'The NVIDIA driver of this machine is version {version}; the engines that use the graphics card need {minimum} or newer. Update the driver, then start Glaise3D again.',
+  enginesDriverMissing:
+    'No NVIDIA driver was found on this machine; the engines that use the graphics card need version {minimum} or newer.',
+  engineAssembly: 'Assembly of the pieces',
+  engineMissing: 'The engine of this stage is not installed.',
+  engineOutdatedHere: 'The engine of this stage is out of date.',
+  engineInstallingHere: 'Installing the engine of this stage: step {step} of {total}.',
+  engineAbsent: 'Not installed',
+  engineInstalling: 'Installing',
+  engineInstalled: 'Installed',
+  engineOutdated: 'Out of date',
+  engineFailed: 'Installation failed',
+  engineInstall: 'Install',
+  engineUpdate: 'Update',
+  engineDelete: 'Delete',
+  engineDeleteConfirm: 'Delete this engine? Its worker stops; its models stay.',
+  engineProgress: 'Installation of the engine of {engine}',
+  engineActionFailed: 'The engine could not be changed.',
   workflowsTitle: 'Workflows',
   workflowsHint: 'Each workflow brings all the models it needs.',
   workflowDefault: 'Default chain',
@@ -660,6 +683,12 @@ export const en = {
   repaintHint: 'Paints every side of the model again from its picture and keeps its shape.',
   repaintMaterials: 'Metal and roughness too',
   repaintColoursOnly: '{model} paints the colours only: the model keeps its metal and roughness.',
+  repaintDetail: 'Painting detail',
+  repaintDetailStandard: 'Standard',
+  repaintDetailFine: 'Fine',
+  repaintDetailFinest: 'Finest',
+  repaintDetailHint:
+    'The side of each painted view and the VRAM it takes: larger views give a sharper texture.',
   repaintReproject: 'Project the picture on top',
   repaintReprojectHint:
     'Off: the painting only. On: the picture covers it where it faces the model.',
