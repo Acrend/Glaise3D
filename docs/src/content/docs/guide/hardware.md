@@ -234,6 +234,26 @@ The same fox, colours only, without the projection of the picture
 A card of 16 GB runs it, a card of 12 GB does not. 22 s of the time is painting, 18 s finding the
 picture's camera; reading the model takes 12 s more. RAM peaks at 15.7 GiB.
 
+### Larger painted views, 9 December 2026
+
+Each painted view shows the whole model, so its side limits the detail of the texture. A repaint
+can ask for larger views (`view_size`). Measured on the RTX 5090 on a character of 973,372
+triangles with a 4096 texture, without the projection of the picture, in a process of its own;
+the time is that of a second repaint in the same process, and the peak is what PyTorch reserved,
+not a run under a cap:
+
+| Painter | View side | Peak VRAM | RAM | Time |
+| --- | --- | --- | --- | --- |
+| UltraTex, both passes | 1024 (usual) | 14.8 GiB | 14.7 GiB | 24 s |
+| UltraTex, both passes | 1536 | 20.4 GiB | 14.8 GiB | 40 s |
+| UltraTex, both passes | 2048 | 25.6 GiB | 14.8 GiB | 72 s |
+| MV-Adapter | 768 (usual) | 14.0 GiB | 15.5 GiB | 32 s |
+| MV-Adapter | 1024 | 19.5 GiB | 15.5 GiB | 46 s |
+
+MV-Adapter at 1536 ran out of memory on the 32 GB card. At every size the six views agree with one
+another and with the picture; the texture is visibly sharper at each step, less so from 1536 to
+2048. A card of 24 GB paints UltraTex at 1536 and MV-Adapter at 1024; 2048 needs 32 GB.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are

@@ -32,21 +32,19 @@ def test_reference_requires_a_visible_subject():
         mvadapter.reference(Image.new("RGBA", (16, 16)))
 
 
-def test_prepare_encodes_world_positions_and_normals_on_a_half_grey_background(
-    tmp_path, monkeypatch
-):
+def test_prepare_encodes_world_positions_and_normals_on_a_half_grey_background(tmp_path):
     side = 64
-    monkeypatch.setattr(mvadapter, "SIDE", side)
     painter = mvadapter.Painter(mvadapter.Folders(tmp_path, tmp_path, tmp_path))
     positions, normals, faces, _ = cube()
     frame = repaint.frame_for(positions, 0, painter.rig)
-    shown = painter.prepare(positions, normals, faces, frame, cut_out())
+    shown = painter.prepare(positions, normals, faces, frame, cut_out(), side)
 
     control = shown.control
     assert control.shape == (6, 6, side, side)
     assert control.dtype == torch.float32 and control.device.type == "cpu"
     assert float(control.min()) == 0 and float(control.max()) == 1
-    assert shown.picture.mode == "RGB" and shown.picture.size == (768, 768)
+    # The reference is as large as the views, as upstream prepares it.
+    assert shown.picture.mode == "RGB" and shown.picture.size == (side, side)
     # The box projects inside the border in all six views.
     torch.testing.assert_close(control[:, :, 0, :], torch.full_like(control[:, :, 0, :], 0.5))
     torch.testing.assert_close(control[:, :, :, 0], torch.full_like(control[:, :, :, 0], 0.5))

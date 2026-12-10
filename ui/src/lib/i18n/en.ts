@@ -683,6 +683,12 @@ export const en = {
   repaintHint: 'Paints every side of the model again from its picture and keeps its shape.',
   repaintMaterials: 'Metal and roughness too',
   repaintColoursOnly: '{model} paints the colours only: the model keeps its metal and roughness.',
+  repaintDetail: 'Painting detail',
+  repaintDetailStandard: 'Standard',
+  repaintDetailFine: 'Fine',
+  repaintDetailFinest: 'Finest',
+  repaintDetailHint:
+    'The side of each painted view and the VRAM it takes: larger views give a sharper texture.',
   repaintReproject: 'Project the picture on top',
   repaintReprojectHint:
     'Off: the painting only. On: the picture covers it where it faces the model.',

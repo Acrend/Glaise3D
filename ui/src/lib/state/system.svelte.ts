@@ -124,7 +124,7 @@ export const system = {
     params?: Record<string, unknown>
   ): boolean {
     return (
-      fits(system.taskModel(taskName, params), info?.budget) === 'none' ||
+      fits(system.taskModel(taskName, params), info?.budget, params) === 'none' ||
       then.some((step) =>
         system.overBudget(step.task, step.then, {
           ...system.choiceParams(step.task),
