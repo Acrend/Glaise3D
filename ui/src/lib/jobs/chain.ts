@@ -80,12 +80,13 @@ export function rigStep(tries: number, clips: Step[] = []): Step[] {
 /**
  * The three jobs that lay the picture onto the head only (ADR 0055), then `after` on the model
  * they end with. Each passes the next its `head.json` bundle; the redrawing of the head takes the
- * image model the user chose, like any picture.
+ * image model the user chose, like any picture. The eyelids are smoothed unless `smoothEyes` is
+ * false (ADR 0062): only the refusal is sent, so a worker older than the switch takes the rest.
  */
-export function headSteps(after: Step[] = [], strength?: number): Step[] {
+export function headSteps(after: Step[] = [], strength?: number, smoothEyes = true): Step[] {
   const project: Step = {
     task: HEAD_PROJECT_TASK,
-    params: {},
+    params: smoothEyes ? {} : { smooth_eyes: false },
     param: 'head',
     role: 'head',
     ...(after.length > 0 && { then: after })
@@ -131,7 +132,7 @@ export function afterModel(options: ModelOptions, then: Step[] = []): Step[] {
   const steps = tickedSteps(options.post);
   const jobs = steps[0] === '2d' ? steps.slice(1) : steps;
   return jobs.reduceRight((after, step) => {
-    if (step === 'head') return headSteps(after, options.headStrength);
+    if (step === 'head') return headSteps(after, options.headStrength, options.smoothEyes);
     if (step === '2d') return [retextureStep(PROJECT_TASK, {}, after)];
     const params = {
       materials: options.repaintMaterials,
