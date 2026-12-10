@@ -76,7 +76,24 @@ pointed hat, a knight with a coarse helmet, a knight with a visor):
 
 ## Measurements
 
-<!-- Filled from the run on the five heads (B10): see the pull request. -->
+RTX 5090, the shape worker's image, `shape.head_project` through the API on the five heads of the
+prototype, once with `smooth_eyes` false and once true. "In front of the nose" counts the points
+that lie in the two windows on the picture but nearer the camera than the tip of the nose: the
+guard holds them, and none moved.
+
+| Head | Score | Eyes | Passes | Points moved | Largest move (of the height) | In front of the nose, held |
+| --- | --- | --- | --- | --- | --- | --- |
+| Anime character, fine mesh | 0.948 | 2 | 50 | 977 | 0.33 % | 0 |
+| Witch 1, hat brim over the eyes | 0.924 | 1 | 23 | 75 | 0.14 % | 1,619 |
+| Witch 2, hat brim over the eyes | 0.919 | 2 | 34 | 353 | 0.26 % | 1,198 |
+| Knight, coarse helmet | 0.950 | 2 | 7 | 185 | 0.56 % | 10 |
+| Knight, visor | 0.918 | 2 | 59 | 1,301 | 0.36 % | 333 |
+
+The ridges are gone from the geometry and from the shading of the normal map, the colours fall
+where they did, and the brims of the hats are unchanged. On the first witch, the point YuNet gives
+for one eye lies on the brim: that eye counted as covered and kept its relief. With the
+smoothing the job took 2 to 4 s more than without it (6 to 12 s against 4 to 8 s, the first job
+of the worker left out), the flattening of the normal map included.
 
 ## Consequences
 
@@ -85,9 +102,11 @@ pointed hat, a knight with a coarse helmet, a knight with a visor):
   around an eye is smoothed too. The switch turns it off.
 - A redrawn picture whose face YuNet misses (a face hidden by a mask, a muzzle that is not human)
   leaves the mesh as it was, and says so.
+- An eye that a brim hides in part can be taken for covered, and keep its relief (one eye of a
+  witch, above).
 - An eye covered by something that is not in front of the nose (a fringe lying on the face) can
   still have that thing smoothed under its window.
-- One small file more in the shape worker's image, and a little more of the CPU per head.
+- One small file more in the shape worker's image, and a few seconds more per head.
 
 ## Alternatives considered
 
