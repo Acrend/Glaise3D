@@ -1,6 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api/client';
-import type { MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
+import type { Engines, MemoryNeed, Step, SystemInfo, TaskInfo, WorkerInfo } from '../api/types';
 
 import type { TaskContext } from '../models/choices';
 import { choices } from './choices.svelte';
@@ -45,6 +45,17 @@ export const system = {
   },
   get budgetOrigin() {
     return info?.budget_origin;
+  },
+  /** The engines of the workers, when they run without Docker (`--launch local`). */
+  get engines() {
+    return info?.engines;
+  },
+  setEngines(engines: Engines) {
+    if (info) info = { ...info, engines };
+  },
+  async manageEngine(action: 'installEngine' | 'deleteEngine', worker: string, failure: string) {
+    const engines = await api[action](worker, failure);
+    system.setEngines(engines);
   },
   get panel() {
     return panel;

@@ -23,8 +23,9 @@ of the repository pushes it. The decision is recorded in
    ```
 
 3. The `Release` workflow checks the tag (its name, who pushed it, that it is on `main`), builds
-   and publishes the seven images, builds the two Linux archives and the AppImage of the desktop
-   application, then creates the GitHub release with these files attached. Its notes are generated
+   and publishes the seven images, builds the two Linux archives, the AppImage of the desktop
+   application and the parts of three engines, then creates the GitHub release with these files
+   attached. Its notes are generated
    from the pull requests merged since the previous tag.
 
 Nothing else creates a version: no bot, no release pull request, no button. The tag is pushed
@@ -120,6 +121,12 @@ last tag.
   ([ADR 0058](../decisions/0058-the-desktop-application-is-a-window-around-the-interface.md)). Its
   window is driven on a virtual screen and the file is started on clean Ubuntu, Debian and Fedora
   systems before the release is created (`task test:appimage`).
+- The parts of the shape, rig and animation engines, `glaise3d-engine-<worker>-X.Y.Z.tar.gz`
+  with their `.sha256`: what the images of those workers hold beyond what uv installs from the
+  locks (CUDA extensions compiled for the image, the code of the models), taken from the images
+  just published (`task package:engine-parts`). The installer of an engine of that version fetches
+  them from the release
+  ([ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)).
 
 The images are built by the reusable `Images` workflow (`.github/workflows/images.yml`) from the
 tagged commit, before the release is created: a published release always has its images. The

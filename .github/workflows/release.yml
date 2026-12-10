@@ -1,6 +1,6 @@
 # A release is a tag: X.Y.Z (no v), pushed by the owner of the repository on a commit of main.
-# This workflow checks the tag, builds and publishes the seven images, builds the Linux archives
-# and the AppImage of the desktop application, then creates the GitHub release with notes generated
+# This workflow checks the tag, builds and publishes the seven images, builds the Linux archives,
+# the AppImage of the desktop application and the parts of the engines, then creates the GitHub release with notes generated
 # from the pull requests merged since the previous tag, and these files attached (or attaches them
 # to a release made by hand).
 # Nothing here creates a tag: only a person does (.github/rulesets/tags.json).
@@ -135,10 +135,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Last, so that a published release always has its images, its archives and its AppImage.
+  # The parts of the shape, rig and animation engines (ADR 0063), taken from the images just
+  # published: what those images hold beyond what uv installs from the locks, compiled once.
+  # The installer of an engine fetches them from this release (docker/engine-parts.Dockerfile).
+  engine-parts:
+    name: engine parts (${{ matrix.worker }})
+    needs: [check, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        worker: [shape, rig, animation]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+      - name: Write the version of the tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: printf '%s\n' "$TAG" > version.txt
+      # The image of a worker does not fit in the 14 GB a hosted runner has free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+      - name: Build the parts from the published image
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          WORKER: ${{ matrix.worker }}
+        run: task package:engine-parts WORKERS="$WORKER" IMAGES="ghcr.io/acrend/glaise3d-worker-*:$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-parts-${{ matrix.worker }}
+          path: data/dist/glaise3d-engine-*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Last, so that a published release always has its images, its archives, its AppImage and the
+  # parts of its engines.
   release:
     name: release
-    needs: [check, images, archives, appimage]
+    needs: [check, images, archives, appimage, engine-parts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -156,6 +200,11 @@ jobs:
         with:
           name: appimage-x86_64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: engine-parts-*
+          path: dist
+          merge-multiple: true
       # The release may already exist: made by hand by the owner, or left as a draft by an earlier
       # attempt of this run. The script attaches what it lacks and never replaces a file.
       - name: Create or complete the release

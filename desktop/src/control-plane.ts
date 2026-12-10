@@ -9,10 +9,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, fstatSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { lastError } from './log.js';
+import type { Launch } from './places.js';
 
 export interface Start {
   /** The `glaise` executable of the package. */
   program: string;
+  /** The simulated workers, or the real ones from the engines installed on this machine. */
+  launch: Launch;
   /** The built interface, served by the control plane. */
   uiDir: string;
   /** The library: the database, the files of every job, the logs. */
@@ -72,7 +75,7 @@ export function startControlPlane(start: Start, patienceMs = START_PATIENCE_MS):
       start.program,
       [
         'serve',
-        '--launch=demo',
+        `--launch=${start.launch}`,
         `--listen=127.0.0.1:${start.port}`,
         `--data-dir=${start.dataDir}`,
         `--ui-dir=${start.uiDir}`,

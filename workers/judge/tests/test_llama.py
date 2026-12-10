@@ -18,6 +18,8 @@ from glaise_worker import Cancelled
 class FakeProcess:
     """A child process that runs until it is terminated, or that has already ended."""
 
+    pid = 4242
+
     def __init__(self, output: str = "", ended: bool = False) -> None:
         self.stdout = io.StringIO(output)
         self.ended = ended
@@ -66,6 +68,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+@pytest.fixture(autouse=True)
+def kept(monkeypatch):
+    """The groups given to the keeper: a fake process must never reach the real one."""
+    groups: list[str] = []
+    monkeypatch.setattr(llama.keeper, "watch", lambda group: groups.append(f"+{group}"))
+    monkeypatch.setattr(llama.keeper, "forget", lambda group: groups.append(f"-{group}"))
+    return groups
+
+
 @pytest.fixture
 def port(monkeypatch):
     monkeypatch.setattr(llama, "POLL_S", 0.01)
@@ -98,12 +109,29 @@ def test_the_command_names_both_files_and_keeps_the_server_local():
     assert command[command.index("--temp") + 1] == "0"  # the same picture, the same review
 
 
-def test_start_waits_until_the_server_answers_and_stop_ends_it(port):
+def test_start_waits_until_the_server_answers_and_stop_ends_it(port, kept):
     server, process = started(port)
     assert server.alive
+    assert kept == ["+4242"]  # killed with the worker if the worker is killed first
     server.stop()
     assert process.terminated and not server.alive
+    assert kept == ["+4242", "-4242"]
     server.stop()  # harmless when it is not running
+
+
+def test_without_a_port_each_start_takes_a_free_one():
+    seen: list[list[str]] = []
+
+    def popen(command, **_kwargs):
+        seen.append(command)
+        return FakeProcess(ended=True)
+
+    server = LlamaServer(popen=popen)
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            server.start(Path("model.gguf"), Path("mmproj.gguf"), lambda: None)
+    ports = [int(command[command.index("--port") + 1]) for command in seen]
+    assert all(port > 0 for port in ports)
 
 
 def test_a_server_that_dies_while_loading_is_an_error_with_its_last_words(port):
