@@ -252,6 +252,19 @@ tasks:
       - mkdir -p data/dist
       - docker build --file docker/archive.Dockerfile --target archive --output type=local,dest=data/dist .
 
+  package:engine-parts:
+    desc: 'Build the parts of the shape, rig and animation engines from the worker images into data/dist/ (WORKERS="shape rig animation", IMAGES=glaise3d-worker-*:local; a release gives ghcr.io/acrend/glaise3d-worker-*:X.Y.Z)'
+    vars:
+      WORKERS: '{{.WORKERS | default "shape rig animation"}}'
+      IMAGES: '{{.IMAGES | default "glaise3d-worker-*:local"}}'
+    cmds:
+      - mkdir -p data/dist
+      - for: { var: WORKERS }
+        cmd: >-
+          docker build --file docker/engine-parts.Dockerfile --target {{.ITEM}}-parts
+          --build-arg {{upper .ITEM}}_IMAGE={{replace "*" .ITEM .IMAGES}}
+          --output type=local,dest=data/dist .
+
   package:appimage:
     desc: Build the desktop application for Linux, the window around the Linux archive, as an AppImage (x86_64) into data/dist/ (run task package:linux first)
     cmds:
@@ -327,6 +340,7 @@ tasks:
       - task: test:python:rig
       - task: test:python:animation
       - task: test:python:assembly
+      - task: test:python:engines
 
   test:python:sdk:
     desc: Tests of the worker SDK alone, on the oldest and newest supported Python
@@ -363,6 +377,11 @@ tasks:
     desc: Tests of the assembly worker alone
     cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-assembly {{.UV_ASSEMBLY}} pytest -c workers/assembly/pyproject.toml workers/assembly/tests {{.CLI_ARGS}}"
+
+  test:python:engines:
+    desc: Tests of the installer of the engines (glaise_engines), with the SDK's environment of Python 3.12
+    cmds:
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-engines {{.UV}} --python 3.12 --group test pytest -c workers/engines/pyproject.toml workers/engines/tests {{.CLI_ARGS}}"
 
   test:ui:
     desc: Unit tests of the interface (Vitest)

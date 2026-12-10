@@ -25,6 +25,7 @@
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
+  import RepaintDetail from './RepaintDetail.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
 
   // `task` is the task that makes the model (a generation or an export). `follow` is false where
@@ -215,6 +216,7 @@
               {:else if paint.model}
                 <p class="hint">{t('repaintColoursOnly', { model: paint.model.title })}</p>
               {/if}
+              <RepaintDetail model={paint.model} bind:value={options.repaintViewSize} />
               {#if paint.missing && paint.model}
                 <p class="hint" role="status">
                   {t(

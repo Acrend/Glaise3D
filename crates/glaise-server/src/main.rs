@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 use glaise_server::app::{self, App};
 use glaise_server::config::ServeConfig;
-use glaise_server::launcher::{self, LOGS_DIR, LaunchConfig, Launcher};
+use glaise_server::engines::EngineManager;
+use glaise_server::launcher::{self, LOGS_DIR, Launch, LaunchConfig, Launcher};
 use glaise_server::ready::ReadyFile;
 use tokio::net::TcpListener;
 
@@ -82,19 +83,21 @@ async fn run(command: Command) -> anyhow::Result<()> {
         // Returns only when the worker could not be run.
         Command::RunWorker { parent, command } => Err(launcher::run_worker(parent, &command)),
         Command::Serve(args) => {
-            let ServeArgs {
-                mut config,
-                launch: LaunchConfig { launch },
-                stop_when_stdin_closes,
-                ready_file,
-            } = *args;
+            let ServeArgs { mut config, launch, stop_when_stdin_closes, ready_file } = *args;
             // Colours only when a person is watching: container logs stay plain text.
             let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
             tracing_subscriber::fmt()
                 .with_max_level(tracing::Level::INFO)
                 .with_ansi(colours)
                 .init();
-            let plan = launcher::plan(launch, &config)?;
+            let plan = launcher::plan(&launch, &config)?;
+            // Engines are installed from the interface only when the control plane starts its
+            // workers from them.
+            let local = match launch.launch {
+                Launch::Local => Some((launch.places(&config.data_dir)?.absolute()?, launch.uv())),
+                Launch::External | Launch::Demo => None,
+            };
+            let launch = launch.launch;
             config.workers = plan.addresses;
             let workers: Vec<String> =
                 config.workers.iter().map(|worker| worker.name.clone()).collect();
@@ -106,7 +109,10 @@ async fn run(command: Command) -> anyhow::Result<()> {
             let listener = TcpListener::bind(listen).await?;
             let listens_on = listener.local_addr()?;
             // Last, so that no worker is started by a control plane that cannot run.
-            let launcher = Launcher::start(plan.processes, &logs_dir)?;
+            let launcher = Launcher::start(plan.processes, &logs_dir, local.is_some())?;
+            if let (Some((places, uv)), Some(workers)) = (local, launcher.workers()) {
+                let _ = app.engines.set(EngineManager::new(places, uv, workers));
+            }
             // Said only now that nothing can stop the start any more: who reads the file may
             // connect at once. A control plane that cannot say it is of no use to who waits.
             let written = ready_file.as_deref().map(|path| ReadyFile::write(path, listens_on));

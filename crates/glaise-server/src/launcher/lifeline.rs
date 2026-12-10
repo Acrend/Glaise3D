@@ -100,6 +100,7 @@ impl Lifeline {
         };
         // A worker has no use for the token that opens the application to other machines.
         command.env_remove("GLAISE_ACCESS_TOKEN");
+        command.envs(worker.env.iter().map(|(name, value)| (name, value)));
         // A group of its own: Ctrl-C in a terminal is sent to every process of the group in
         // front, and the workers must not stop by themselves under a control plane that is
         // about to stop them in order.

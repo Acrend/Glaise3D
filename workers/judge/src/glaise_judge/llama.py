@@ -11,6 +11,7 @@ from __future__ import annotations
 import collections
 import json
 import logging
+import socket
 import subprocess
 import sys
 import threading
@@ -21,12 +22,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from glaise_worker import Cancelled
+from glaise_worker import Cancelled, keeper
 
 log = logging.getLogger(__name__)
 
 BINARY = "llama-server"
-PORT = 8081  # on the loopback interface of the worker's own container
 START_TIMEOUT_S = 300
 ANSWER_TIMEOUT_S = 600
 POLL_S = 0.3
@@ -43,13 +43,16 @@ class LlamaServer:
     def __init__(
         self,
         binary: str = BINARY,
-        port: int = PORT,
+        port: int | None = None,
         popen: Callable[..., Any] = subprocess.Popen,
     ) -> None:
         self._binary = binary
         self._popen = popen
-        self._url = f"http://127.0.0.1:{port}"
-        self._port = port
+        # None: a free port of the loopback interface, chosen at each start. Outside a container
+        # the worker shares the machine's ports with every other program (ADR 0063).
+        self._fixed_port = port
+        self._port = port or 0
+        self._url = f"http://127.0.0.1:{self._port}"
         self._process: Any | None = None
         self._last_lines: collections.deque[str] = collections.deque(maxlen=40)
 
@@ -88,13 +91,18 @@ class LlamaServer:
         """Start the server and wait until the model answers. `check` raises to cancel."""
         self.stop()
         self._last_lines.clear()
+        self._port = self._fixed_port or _free_local_port()
+        self._url = f"http://127.0.0.1:{self._port}"
         self._process = self._popen(
             self.command(model, projector, context_tokens=context_tokens),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             errors="replace",
+            # A group of its own, which the keeper kills if the worker is killed first.
+            start_new_session=True,
         )
+        keeper.watch(self._process.pid)
         threading.Thread(
             target=self._copy_output, args=(self._process,), name="llama-output", daemon=True
         ).start()
@@ -116,14 +124,16 @@ class LlamaServer:
     def stop(self) -> None:
         """Stop the server and wait until it is gone. Harmless when it is not running."""
         process, self._process = self._process, None
-        if process is None or process.poll() is not None:
+        if process is None:
             return
-        process.terminate()
-        try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        keeper.forget(process.pid)
 
     def chat(
         self, body: dict[str, Any], check: Callable[[], None], timeout_s: float = ANSWER_TIMEOUT_S
@@ -193,6 +203,14 @@ class LlamaServer:
         if "out of memory" in " ".join(self._last_lines).lower():
             return MemoryError(message)
         return RuntimeError(message)
+
+
+def _free_local_port() -> int:
+    """A port nobody listens on, chosen by the system. Another program could take it before the
+    server does: the server then fails to start, and says so in the error of the load."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 def _explained(error: BaseException) -> BaseException:

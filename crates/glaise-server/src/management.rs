@@ -36,6 +36,7 @@ pub(crate) fn system_info(app: &App) -> SystemInfo {
         budget: budget.map(|(budget, _)| budget.into()),
         hardware: memory.hardware(),
         budget_origin: budget.map(|(_, origin)| origin),
+        engines: app.engines.get().map(crate::engines::EngineManager::snapshot),
     }
 }
 

@@ -27,8 +27,9 @@ from .weights import RIG_CHECKPOINT, Weights
 
 log = logging.getLogger(__name__)
 
-TOOL_PYTHON = Path("/opt/tool/bin/python")
-CODE = Path("/opt/skintokens")
+# Where the image puts them; an engine installed without Docker says where it put them (ADR 0063).
+TOOL_PYTHON = Path(os.environ.get("GLAISE_SKINTOKENS_PYTHON") or "/opt/tool/bin/python")
+CODE = Path(os.environ.get("GLAISE_SKINTOKENS_CODE") or "/opt/skintokens")
 TOOLS = Path(__file__).parent / "tools"
 # What SkinTokens reads from its own folder. `experiments` and `models` are the weights.
 CODE_ENTRIES = ("demo.py", "bpy_server.py", "src", "configs")

@@ -617,10 +617,19 @@ fn repaint_model() -> ModelDescriptor {
         memory: MemoryNeed { vram_mb: 14_000, ram_mb: 16_000 },
         parked_ram_mb: 14_000,
         reduced_memory: None,
-        needs: Vec::new(),
+        // Like the real painter, larger views need more.
+        needs: vec![
+            view_size_need(1536.0, MemoryNeed { vram_mb: 21_000, ram_mb: 16_000 }),
+            view_size_need(2048.0, MemoryNeed { vram_mb: 26_500, ram_mb: 16_000 }),
+        ],
         download_mb: Some(12_124),
         access_url: None,
     }
+}
+
+/// What a repaint needs from a side of its painted views up.
+fn view_size_need(at_least: f64, memory: MemoryNeed) -> ParamNeed {
+    ParamNeed { param: "view_size".into(), at_least, memory, reduced_memory: None }
 }
 
 fn mv_adapter_model() -> ModelDescriptor {
@@ -646,7 +655,7 @@ fn mv_adapter_model() -> ModelDescriptor {
         memory: MemoryNeed { vram_mb: 14_000, ram_mb: 17_000 },
         parked_ram_mb: 9_500,
         reduced_memory: None,
-        needs: Vec::new(),
+        needs: vec![view_size_need(1024.0, MemoryNeed { vram_mb: 20_500, ram_mb: 17_000 })],
         download_mb: Some(10_215),
         access_url: None,
     }
@@ -731,6 +740,15 @@ mod tests {
         assert_eq!(painters, [repaint::MODEL, repaint::MV_ADAPTER]);
         let adapter = model(ProfileKind::Shape, repaint::MV_ADAPTER);
         assert_eq!(adapter.licence.commercial_use, CommercialUse::Conditional);
+        // Each larger side of the painted views is planned with figures of its own.
+        for (painter, sides) in
+            [(repaint::MODEL, &[1536.0, 2048.0][..]), (repaint::MV_ADAPTER, &[1024.0])]
+        {
+            let needs = model(ProfileKind::Shape, painter).needs;
+            assert!(needs.iter().all(|need| need.param == "view_size"), "{painter}");
+            let thresholds: Vec<_> = needs.iter().map(|need| need.at_least).collect();
+            assert_eq!(thresholds, sides, "{painter}");
+        }
         assert_eq!(adapter.download_mb, Some(10_215));
     }
 

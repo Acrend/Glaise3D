@@ -10,11 +10,12 @@ the model from six sides at once, consistent with one another and with the pictu
    projection of an export does), so that the painter's front view is the picture's;
 3. draw the model from the painter's six cameras (its `prepare`: normals for UltraTex,
    positions and normals for MV-Adapter);
-4. paint the six views: the base colour, then, with UltraTex, the metalness and roughness;
+4. paint the six views, at the painter's usual size or at a larger one it offers (`view_side`):
+   the base colour, then, with UltraTex, the metalness and roughness;
 5. lay them onto the model's own UV layout (`repaint.bake`); what no view sees keeps the model's
    colour, brought to the tone of the painting (`repaint.combine`);
 6. if asked, project the picture itself where it sees the surface squarely (`reproject.py`), as
-   an export does: the painters paint at 768 or 1024 pixels a side, the picture is sharper;
+   an export does: a view shows the whole model in 768 to 2048 pixels, the picture is sharper;
 7. write the GLB with the same mesh, UVs and normal map, and the usual board of views.
 
 The model, its UV layout and its normal map are kept: only the textures change.
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from glaise_worker import Licence, Model, ModelMissing
+from glaise_worker import Licence, Model, ModelMissing, Need
 from glaise_worker.weights import Repo
 
 from . import camera, glb, mvadapter, reproject, ultratex, views
@@ -65,6 +66,13 @@ ULTRATEX = Model(
     # pinned memory included; at rest, the model (9.1 GiB), the autoencoder and the LoRAs.
     vram_mb=14000,
     ram_mb=16000,
+    # Larger views, measured on the same card on 2026-12-09 on a character of 973,372 triangles,
+    # both passes, as the peak PyTorch reserved (not under a cap): 20,908 MiB at 1536 and
+    # 26,230 MiB at 2048; RAM stays at 15.1 GiB.
+    needs=(
+        Need("view_size", 1536, vram_mb=21000, ram_mb=16000),
+        Need("view_size", 2048, vram_mb=26500, ram_mb=16000),
+    ),
     parked_ram_mb=14000,
     download_mb=12124,
     repos=(Repo(ultratex.REPO_ID, files=ultratex.FILES, revision=ultratex.REVISION),),
@@ -90,6 +98,8 @@ MV_ADAPTER = Model(
     # (peak 13,822) and not under 13,500; the process peaked at 15.7 GiB of RAM; parked, 8.9 GiB.
     vram_mb=14000,
     ram_mb=17000,
+    # Views of 1024, measured on 2026-12-09 as for UltraTex: 20,004 MiB reserved, RAM unchanged.
+    needs=(Need("view_size", 1024, vram_mb=20500, ram_mb=17000),),
     parked_ram_mb=9500,
     download_mb=10215,
     repos=(
@@ -139,11 +149,12 @@ class Painter(Protocol):
 
     rig: Rig
     device: str
+    sides: Sequence[int]  # the sides a view can be painted at, the usual one first
 
     def passes(self, materials: bool) -> Sequence[PaintPass]: ...
 
     def prepare(
-        self, positions: Any, normals: Any, faces: Any, frame: Frame, cut_out: Any
+        self, positions: Any, normals: Any, faces: Any, frame: Frame, cut_out: Any, side: int
     ) -> Any: ...
 
     def paint(
@@ -153,11 +164,27 @@ class Painter(Protocol):
     def canvas(self, painted: Any) -> Any: ...
 
 
+def view_side(painter: Painter, asked: int | None) -> int:
+    """The side of the views `painter` paints for a job, in pixels: the one asked for, or the
+    painter's usual one.
+
+    Raises `ValueError` when the painter does not paint at the side asked for.
+    """
+    sides = painter.sides
+    if asked is None:
+        return sides[0]
+    if asked not in sides:
+        offered = ", ".join(str(side) for side in sides)
+        raise ValueError(f"this painter paints views of {offered} pixels, not {asked}")
+    return asked
+
+
 @dataclass(frozen=True)
 class Options:
     seed: int
     materials: bool
     reproject: bool
+    view_side: int  # side of a painted view in pixels, one the painter offers (`view_side`)
 
 
 @dataclass
@@ -206,7 +233,7 @@ def repaint_glb(
     frame = frame_for(positions, azimuth, painter.rig)
 
     report("preparing", "Drawing the model from six sides", 0.08)
-    shown = painter.prepare(positions, normals, faces, frame, cut_out)
+    shown = painter.prepare(positions, normals, faces, frame, cut_out, options.view_side)
     del surface, rgba
     torch.cuda.empty_cache()
 
@@ -292,6 +319,7 @@ def repaint_glb(
     board = views.board(positions, normals, uvs, faces, base_colour)
     facts.update(
         texture_size=size,
+        view_size=options.view_side,
         face_count=int(model.triangles.shape[0]),
         materials=material is not None,
     )

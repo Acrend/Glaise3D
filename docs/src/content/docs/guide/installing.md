@@ -69,16 +69,27 @@ Then open <http://127.0.0.1:7900>; Ctrl-C stops it. Its library is kept in
 `~/.local/share/glaise3d-demo`, apart from the real one. `glaise-demo` reads `GLAISE_LISTEN`,
 `GLAISE_DATA_DIR` and `GLAISE_MOCK_SPEED`. The control plane starts the six simulated workers
 itself, starts one again when it stops, and keeps the log of each in the `logs` folder of that
-library. The real workers are not in the archive yet: they still
-run as container images, described below. From the sources, `task package:linux` builds the archive
-into `data/dist/` and `task test:archive` tries it.
+library. From the sources, `task package:linux` builds the archive into `data/dist/` and
+`task test:archive` tries it.
+
+The archive also starts the real workers, without Docker, on an NVIDIA card with driver 570 or
+newer, a C compiler (gcc) and the OpenGL libraries of a desktop:
+`glaise3d-X.Y.Z-linux-x86_64/glaise-studio`. Its library is `~/.local/share/glaise3d`. No worker
+runs at first: each needs its engine (Python, PyTorch, the CUDA libraries, several gigabytes),
+installed once from the **Engines** section of the Models window, which then starts it; the models
+are downloaded from the same window, as with the containers. The engines of the 3D model, rig and
+animation workers also need parts that the release publishes for its version; until a release
+does, they install only from a folder given in `GLAISE_ENGINE_PARTS`.
 
 ### The demo in a window of its own, on Linux
 
-The desktop application is the same demo in a window: no browser to open, no terminal, and
-closing the window stops everything. It is one file, an AppImage for `x86_64`, which holds the
-window and, from the archive above, the control plane, the simulated worker and the interface.
-Each release carries it, from the first one after 1.0.1:
+The desktop application is the same archive in a window: no browser to open, no terminal, and
+closing the window stops everything. On a machine with an NVIDIA driver it starts the real
+workers, as `glaise-studio` does, with the library `~/.local/share/glaise3d`; elsewhere it starts
+the demo. `--demo` (or `GLAISE_DESKTOP_LAUNCH=demo`) asks for the demo on any machine. It is one
+file, an AppImage for `x86_64`, which holds the window and, from the archive above, the control
+plane, the simulated worker, the interface, uv and the code of the real workers. Each release
+carries it, from the first one after 1.0.1:
 
 ```sh
 # Download Glaise3D-X.Y.Z-x86_64.AppImage and its .sha256 from the releases page, then:
@@ -93,12 +104,13 @@ A file manager starts it with a double click once it is marked as executable. Fr
 - The window shows the interface of the control plane it started itself, on
   `http://127.0.0.1:7900` or, when that port is taken, on the next free one, which it then keeps:
   the interface remembers its settings per address.
-- The library is the one of the archive's demo, `~/.local/share/glaise3d-demo`
-  (`GLAISE_DATA_DIR` chooses another). Its `logs` folder holds `window.log`, `glaise.log` and
-  the log of each worker. When the control plane cannot start, or stops, the window says so,
-  shows the error the control plane ended on when it wrote one (in English), and where these
-  logs are. One library serves one Glaise3D at a time: started while the archive's demo runs on
-  the same library, the window says that another Glaise3D is already running.
+- The library is `~/.local/share/glaise3d` with the real workers, and the one of the archive's
+  demo, `~/.local/share/glaise3d-demo`, with the demo (`GLAISE_DATA_DIR` chooses another). Its
+  `logs` folder holds `window.log`, `glaise.log` and the log of each worker. When the control
+  plane cannot start, or stops, the window says so, shows the error the control plane ended on
+  when it wrote one (in English), and where these logs are. One library serves one Glaise3D at a
+  time: started while the archive's demo runs on the same library, the window says that another
+  Glaise3D is already running.
 - A link to another site opens in your browser, and a file you export is saved where you say.
 - Starting it a second time brings the window that exists forward.
 - It needs FUSE 3, which desktop distributions install, and not the older FUSE 2 library. With

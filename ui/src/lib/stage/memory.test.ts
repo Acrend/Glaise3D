@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelDescriptor, WorkerInfo } from '../api/types';
-import { fits, memoryMeters } from './memory';
+import { fits, jobNeed, memoryMeters } from './memory';
 
 function worker(name: string, reachable: boolean, vram: number, ram: number): WorkerInfo {
   return {
@@ -92,5 +92,47 @@ describe('fits', () => {
   it('does not prevent a job until both model and budget are known', () => {
     expect(fits(undefined, { vram_mb: 0, ram_mb: 0 })).toBe('unknown');
     expect(fits(model, null)).toBe('unknown');
+  });
+});
+
+describe('a need that depends on a parameter', () => {
+  const painter: ModelDescriptor = {
+    id: 'painter',
+    title: 'Painter',
+    licence: { name: 'MIT', commercial_use: 'allowed' },
+    parked_ram_mb: 2000,
+    memory: { vram_mb: 14000, ram_mb: 16000 },
+    reduced_memory: { vram_mb: 9000, ram_mb: 16000 },
+    needs: [
+      { param: 'view_size', at_least: 1536, memory: { vram_mb: 19000, ram_mb: 16000 } },
+      { param: 'view_size', at_least: 2048, memory: { vram_mb: 26500, ram_mb: 18000 } }
+    ]
+  };
+
+  it("keeps the model's own figures while no entry is reached", () => {
+    expect(jobNeed(painter)).toEqual({ full: painter.memory, reduced: painter.reduced_memory });
+    expect(jobNeed(painter, { view_size: 1024 }).full).toEqual(painter.memory);
+    expect(jobNeed(painter, { view_size: '2048' }).full).toEqual(painter.memory);
+  });
+
+  it('takes the largest figures among the entries reached, as the planner does', () => {
+    expect(jobNeed(painter, { view_size: 1536 }).full).toEqual({ vram_mb: 19000, ram_mb: 16000 });
+    expect(jobNeed(painter, { view_size: 2048 }).full).toEqual({ vram_mb: 26500, ram_mb: 18000 });
+  });
+
+  it('has a reduced mode only when every entry reached has one', () => {
+    expect(jobNeed(painter, { view_size: 1536 }).reduced).toBeUndefined();
+    const reduced = { vram_mb: 12000, ram_mb: 17000 };
+    const [first, second] = painter.needs ?? [];
+    const withReduced = { ...painter, needs: [{ ...first!, reduced_memory: reduced }, second!] };
+    expect(jobNeed(withReduced, { view_size: 1536 }).reduced).toEqual(reduced);
+    expect(jobNeed(withReduced, { view_size: 2048 }).reduced).toBeUndefined();
+  });
+
+  it('refuses a job whose parameters ask for more than the budget', () => {
+    const budget = { vram_mb: 24000, ram_mb: 64000 };
+    expect(fits(painter, budget)).toBe('full');
+    expect(fits(painter, budget, { view_size: 1536 })).toBe('full');
+    expect(fits(painter, budget, { view_size: 2048 })).toBe('none');
   });
 });

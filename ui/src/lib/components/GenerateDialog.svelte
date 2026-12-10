@@ -29,6 +29,7 @@
   import FramingFields from './FramingFields.svelte';
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import { onMount, tick } from 'svelte';
+  import EngineOffer from './EngineOffer.svelte';
   import Icon from './Icon.svelte';
   import ModelSettings from './ModelSettings.svelte';
   import PromptPresets from './PromptPresets.svelte';
@@ -489,6 +490,9 @@
     <div class="panel-foot">
       {#if summary}<p class="hint chain-summary" aria-live="polite">{summary}</p>{/if}
       {#if focus}
+        {#if !system.offers(focus.kind === 'rig' ? RIG_TASK : SHAPE_TASK)}
+          <EngineOffer worker={focus.kind === 'rig' ? 'rig' : 'shape'} />
+        {/if}
         <div class="foot-row">
           <p id="focus-blocker" class="hint">{focusBlocker ?? ''}</p>
           <button
@@ -504,6 +508,7 @@
           </button>
         </div>
       {:else if source === 'text'}
+        {#if !system.offers(IMAGE_TASK)}<EngineOffer worker="image" />{/if}
         <div class="foot-row">
           <p id="create-blocker" class="hint">{blocker ?? ''}</p>
           <button

@@ -124,6 +124,7 @@ def test_the_repaint_manifest_offers_the_pinned_ultratex_model(worker):
         "source_picture",
         "materials",
         "reproject",
+        "view_size",
         "seed",
         "model",
         "rasteriser",
@@ -785,13 +786,13 @@ def test_repaint_cuts_out_an_opaque_picture_writes_artefacts_and_reports_each_pa
     job, seen = make_job(tmp_path)
     (tmp_path / "source.glb").write_bytes(b"input mesh")
     source_picture = write_picture(tmp_path)
-    painter = SimpleNamespace(device="cpu", passes=lambda materials: passes)
+    painter = SimpleNamespace(device="cpu", sides=(768, 1024), passes=lambda materials: passes)
     worker._painter = painter
     monkeypatch.setattr(worker_module.secrets, "randbits", lambda bits: 42)
 
     def fake_repaint(source, cut_out, used_painter, options, report, on_step, simplify):
         assert source == b"input mesh" and cut_out.mode == "RGBA"
-        assert used_painter is painter and options == Options(42, True, True)
+        assert used_painter is painter and options == Options(42, True, True, 768)
         report("preparing", "Finding the camera", 0.02)
         for which in used_painter.passes(options.materials):
             for step in range(which.steps + 1):
@@ -857,7 +858,9 @@ def test_a_repaint_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_p
 
     monkeypatch.setattr(worker_module, "repaint_glb", fake_repaint)
     monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: True)
-    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (mvadapter.PAINT,))
+    worker._painter = SimpleNamespace(
+        device="cpu", sides=mvadapter.SIDES, passes=lambda materials: (mvadapter.PAINT,)
+    )
     (tmp_path / "source.glb").write_bytes(b"input mesh")
     picture = write_picture(tmp_path, mode="RGBA", transparent=True)
     asked = parse(RepaintParams, {"source_model": "source.glb", "source_picture": picture})
@@ -870,10 +873,48 @@ def test_a_repaint_draws_with_the_rasteriser_asked_for_and_says_so(worker, tmp_p
     assert rasterise.engine() == "glaise"
 
 
+def test_a_repaint_paints_the_views_at_the_size_asked_for_if_its_painter_offers_it(
+    worker, tmp_path, monkeypatch
+):
+    sides = []
+
+    def fake_repaint(source, cut_out, painter, options, report, on_step, simplify):
+        sides.append(options.view_side)
+        return Repainted(b"glb", b"board", b"painted", {"view_size": options.view_side})
+
+    monkeypatch.setattr(worker_module, "repaint_glb", fake_repaint)
+    worker._painter = SimpleNamespace(
+        device="cpu", sides=mvadapter.SIDES, passes=lambda materials: (mvadapter.PAINT,)
+    )
+    (tmp_path / "source.glb").write_bytes(b"input mesh")
+    picture = write_picture(tmp_path, mode="RGBA", transparent=True)
+    asked = {"source_model": "source.glb", "source_picture": picture}
+    assert json_schema(RepaintParams)["properties"]["view_size"]["enum"] == [
+        768,
+        1024,
+        1536,
+        2048,
+        None,
+    ]
+    for view_size in (None, 768, 1024):
+        params = parse(RepaintParams, {**asked, "view_size": view_size})
+        result = worker.repaint(params, make_job(tmp_path)[0])
+        assert result.metadata["view_size"] == sides[-1]
+    assert sides == [768, 768, 1024]
+    # UltraTex paints at 1536, MV-Adapter does not: refused before anything is painted.
+    with pytest.raises(InvalidParams, match="`view_size`: this painter paints views of 768, 1024"):
+        worker.repaint(parse(RepaintParams, {**asked, "view_size": 1536}), make_job(tmp_path)[0])
+    assert len(sides) == 3
+    with pytest.raises(InvalidParams):
+        parse(RepaintParams, {**asked, "view_size": 900})
+
+
 def test_a_repaint_refuses_nvdiffrast_before_it_is_downloaded(worker, tmp_path, monkeypatch):
     monkeypatch.setattr(rasterise.nvdiff, "installed", lambda: False)
     monkeypatch.setattr(worker_module, "repaint_glb", lambda *args: pytest.fail("painted"))
-    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (mvadapter.PAINT,))
+    worker._painter = SimpleNamespace(
+        device="cpu", sides=mvadapter.SIDES, passes=lambda materials: (mvadapter.PAINT,)
+    )
     (tmp_path / "source.glb").write_bytes(b"input mesh")
     picture = write_picture(tmp_path, mode="RGBA", transparent=True)
     asked = parse(
@@ -888,7 +929,9 @@ def test_repaint_reports_a_broken_glb_as_invalid_params(worker, backend, tmp_pat
     job, _ = make_job(tmp_path)
     (tmp_path / "broken.glb").write_bytes(b"broken")
     source_picture = write_picture(tmp_path, mode="RGBA", transparent=True)
-    worker._painter = SimpleNamespace(device="cpu", passes=lambda materials: (ultratex.ALBEDO,))
+    worker._painter = SimpleNamespace(
+        device="cpu", sides=ultratex.SIDES, passes=lambda materials: (ultratex.ALBEDO,)
+    )
     params = parse(RepaintParams, {"source_model": "broken.glb", "source_picture": source_picture})
     with pytest.raises(InvalidParams, match=r"`source_model`: The GLB"):
         worker.repaint(params, job)

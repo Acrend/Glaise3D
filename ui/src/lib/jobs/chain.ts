@@ -134,7 +134,11 @@ export function afterModel(options: ModelOptions, then: Step[] = []): Step[] {
   return jobs.reduceRight((after, step) => {
     if (step === 'head') return headSteps(after, options.headStrength, options.smoothEyes);
     if (step === '2d') return [retextureStep(PROJECT_TASK, {}, after)];
-    const params = { materials: options.repaintMaterials, reproject: false };
+    const params = {
+      materials: options.repaintMaterials,
+      reproject: false,
+      ...(options.repaintViewSize !== undefined && { view_size: options.repaintViewSize })
+    };
     return [retextureStep(REPAINT_TASK, params, after)];
   }, then);
 }

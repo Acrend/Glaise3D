@@ -84,6 +84,7 @@ from .repaint_job import (
     project_glb,
     repaint_glb,
     ultratex_folder,
+    view_side,
 )
 
 log = logging.getLogger(__name__)
@@ -345,6 +346,17 @@ class RepaintParams:
         metadata={"description": "Paint the metalness and roughness as well (8 more steps)."},
     )
     reproject: bool = field(default=True, metadata=REPROJECT)
+    view_size: Literal[768, 1024, 1536, 2048] | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Side of each of the six painted views, in pixels: larger views give a sharper "
+                "texture and need more GPU memory. UltraTex paints at 1024, 1536 or 2048, "
+                "MV-Adapter at 768 or 1024. Left out, the painter's usual size: the first of "
+                "its list."
+            ),
+        },
+    )
     seed: int | None = field(default=None, metadata=SEED)
     rasteriser: RasteriserId = field(default=rasterise.OWN, metadata=RASTERISER)
 
@@ -747,6 +759,10 @@ class ShapeWorker(Worker):
         image = picture.open_picture(job.input_file(params.source_picture, "source_picture"))
         require_rasteriser(params.rasteriser)
         assert self._painter is not None  # the SDK loads the task's model before it runs
+        try:
+            side = view_side(self._painter, params.view_size)
+        except ValueError as error:
+            raise InvalidParams(f"`view_size`: {error}") from error
 
         job.progress("preparing", "Cutting out the subject", fraction=0.0)
         if not picture.is_cut_out(image):
@@ -768,7 +784,9 @@ class ShapeWorker(Worker):
             label = PAINTING_LABELS[name]
             job.progress("painting", label, step=done, total=total, fraction=fraction)
 
-        options = Options(seed=seed, materials=params.materials, reproject=params.reproject)
+        options = Options(
+            seed=seed, materials=params.materials, reproject=params.reproject, view_side=side
+        )
         try:
             # The views of the painter, their bake onto the texture and the projection are all
             # drawn by the rasteriser asked for, as an export's are.
