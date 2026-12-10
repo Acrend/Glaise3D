@@ -252,6 +252,19 @@ tasks:
       - mkdir -p data/dist
       - docker build --file docker/archive.Dockerfile --target archive --output type=local,dest=data/dist .
 
+  package:engine-parts:
+    desc: 'Build the parts of the shape, rig and animation engines from the worker images into data/dist/ (WORKERS="shape rig animation", IMAGES=glaise3d-worker-*:local; a release gives ghcr.io/acrend/glaise3d-worker-*:X.Y.Z)'
+    vars:
+      WORKERS: '{{.WORKERS | default "shape rig animation"}}'
+      IMAGES: '{{.IMAGES | default "glaise3d-worker-*:local"}}'
+    cmds:
+      - mkdir -p data/dist
+      - for: { var: WORKERS }
+        cmd: >-
+          docker build --file docker/engine-parts.Dockerfile --target {{.ITEM}}-parts
+          --build-arg {{upper .ITEM}}_IMAGE={{replace "*" .ITEM .IMAGES}}
+          --output type=local,dest=data/dist .
+
   package:appimage:
     desc: Build the desktop application for Linux, the window around the Linux archive, as an AppImage (x86_64) into data/dist/ (run task package:linux first)
     cmds:
