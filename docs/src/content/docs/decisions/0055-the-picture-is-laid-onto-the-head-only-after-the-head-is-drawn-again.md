@@ -6,7 +6,8 @@ sidebar:
 ---
 
 **Status:** Proposed · amended by
-[0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) ·
+[0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) and
+[0062](0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md) ·
 **Date:** 2026-12-08
 
 Builds on the projection of the source picture of the export and of a repaint ([ADR
@@ -52,7 +53,9 @@ seam, eyes and mouth where they were.
     the model's height above the seam. The result is a new version of the model, which the rig
     steps then take.
 - **The mesh never changes.** Only the head's texels of the base colour do, so the head stays on
-  the body exactly where it was: nothing has to be put back together.
+  the body exactly where it was: nothing has to be put back together. (Amended by [ADR
+  0062](0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md): the relief of the
+  eyelids is smoothed first; the seam still never moves.)
 - **The jobs pass each other a bundle, `head.json`.** A step of a chain receives one file of its
   parent. The bundle names the others: the model, the cut (`head_cut.npz`: the head's triangles
   and the seam), the drawing, the six settings of its camera, the height of the plane, and, once

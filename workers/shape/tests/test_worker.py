@@ -1205,6 +1205,18 @@ def test_the_head_is_cut_drawn_redrawn_and_laid_back_on_the_cpu(worker, tmp_path
     assert ((texture[..., 0] - texture[..., 2]) > 40).sum() > 5000
     assert projected.metadata["source_model"] == source
     assert projected.metadata["head_picture"] == "jobs/img/head_picture.png"
+    # Outside the image of the worker there is no YuNet: the head is laid as it was (ADR 0062).
+    assert projected.metadata["eyes"] == {"smoothed": False, "skipped": "no_detector"}
+
+    # With a detector that finds no face on the red picture, and with the smoothing turned off.
+    monkeypatch.setattr(worker_module, "face_detector", lambda: lambda _: np.zeros((0, 15)))
+    for params, reason in (
+        ({"head": "jobs/img/head.json"}, "no_face"),
+        ({"head": "jobs/img/head.json", "smooth_eyes": False}, "turned_off"),
+    ):
+        job, _ = make_job(tmp_path)
+        projected = worker.head_project(parse(HeadProjectParams, params), job)
+        assert projected.metadata["eyes"] == {"smoothed": False, "skipped": reason}
 
 
 def test_a_head_that_could_not_be_projected_fails_with_its_own_error(worker, tmp_path, monkeypatch):

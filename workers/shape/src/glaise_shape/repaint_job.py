@@ -59,19 +59,22 @@ ULTRATEX = Model(
     licence=Licence(
         "FLUX Non-Commercial License, with UltraTex under MIT", "forbidden", ULTRATEX_LICENCE_URL
     ),
-    # Measured on an RTX 5090 on 2026-12-07, a whole repaint of the fox of ADR 0045 (496,165
-    # triangles, 4096 textures) with PyTorch capped as on a smaller card: it runs under a cap of
-    # 14,000 MiB (peak 13,715 MiB allocated) and fails for lack of memory under 13,500, in the
-    # autoencoder. A card of 16 GB is enough. RAM: 15.1 GiB at the peak, the LoRAs kept in
-    # pinned memory included; at rest, the model (9.1 GiB), the autoencoder and the LoRAs.
-    vram_mb=14000,
+    # Measured on an RTX 5090 on 2026-12-10, a whole repaint of a knight (488,870 triangles, 4096
+    # textures), both passes and the projection of the picture, with PyTorch capped as on a
+    # smaller card: it runs under a cap of 13,000 MiB (peak 12,820 MiB allocated) and fails for
+    # lack of memory under 12,500. The figure keeps 500 MiB more for larger models (a character of
+    # 973,372 triangles took 0.5 GiB more than the knight on 2026-12-09). Before the autoencoder
+    # was spared (`ultratex._spare_autoencoder`) it needed 14,000. A card of 16 GB is enough.
+    # RAM: 15.1 GiB at the peak, the LoRAs kept in pinned memory included; at rest, the model
+    # (9.1 GiB), the autoencoder and the LoRAs.
+    vram_mb=13500,
     ram_mb=16000,
-    # Larger views, measured on the same card on 2026-12-09 on a character of 973,372 triangles,
-    # both passes, as the peak PyTorch reserved (not under a cap): 20,908 MiB at 1536 and
-    # 26,230 MiB at 2048; RAM stays at 15.1 GiB.
+    # Larger views, measured the same way: the knight runs under a cap of 18,000 MiB at 1536
+    # (17,848 MiB reserved at the peak) and of 24,500 at 2048 (24,289 MiB reserved), with the
+    # same margin; RAM stays at 14.5 GiB. They needed 21,000 and 26,500 before.
     needs=(
-        Need("view_size", 1536, vram_mb=21000, ram_mb=16000),
-        Need("view_size", 2048, vram_mb=26500, ram_mb=16000),
+        Need("view_size", 1536, vram_mb=18500, ram_mb=16000),
+        Need("view_size", 2048, vram_mb=25000, ram_mb=16000),
     ),
     parked_ram_mb=14000,
     download_mb=12124,

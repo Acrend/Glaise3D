@@ -218,12 +218,27 @@ def test_a_second_model_is_opened_after_the_first_has_left(routed, tmp_path):
     assert backend.cache_emptied >= 1
 
 
-def test_nf4_goes_through_model_offload_and_qwen_goes_to_the_gpu_when_it_fits(routed, tmp_path):
+@pytest.mark.parametrize("model_id", ["flux-2-klein-4b-nf4", "flux-2-klein-4b-q8_0"])
+def test_a_flux2_version_is_placed_as_its_base_but_never_layer_by_layer(routed, tmp_path, model_id):
+    # The fake pipeline holds 8000 MiB of weights: on the GPU from 13120 MiB usable.
     worker, backend = routed
-    worker.load(flux2.NF4, job_for(tmp_path, flux2.NF4))
-    assert backend.pipeline.moves == ["offload"]
-    worker.unload()
-    backend.pipeline.moves.clear()
+    model = by_id(model_id)
+    for free, expected in [(24000, "cuda"), (13119, "offload"), (2000, "offload")]:
+        backend.free, backend.pipeline = free, FakePipeline()
+        worker.load(model, job_for(tmp_path, model))
+        assert backend.pipeline.moves == [expected], free
+        worker.unload()
+
+
+def test_each_flux2_version_declares_its_peak_on_the_gpu_and_taking_turns():
+    # The worker puts a version on the GPU when it fits: the planner needs both figures.
+    for model in flux2.MODELS[1:]:
+        assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None, model.id
+        assert model.reduced_vram_mb < model.vram_mb, model.id
+
+
+def test_qwen_goes_to_the_gpu_when_it_fits(routed, tmp_path):
+    worker, backend = routed
     backend.free = 80000
     worker.load(qwen.BASE, job_for(tmp_path, qwen.BASE))
     assert backend.pipeline.moves == ["cuda"]

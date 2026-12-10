@@ -127,6 +127,11 @@ options :
   qui est redessiné. Le visage est bien plus net ; l'arrière de la tête garde ses couleurs. Trois
   tâches de plus
   ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+  **Lisser les paupières**, activé par défaut, lisse d'abord le relief que le modèle 3D a donné
+  aux cils, là où un détecteur de visage trouve les yeux sur l'image redessinée : les cils peints
+  ne tombent plus à côté. Rien ne bouge devant le nez (un bord de chapeau, une visière) ni au
+  cou. Les faits de la version disent si c'est fait
+  ([ADR 0062](../../decisions/0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md)).
   **3D · tous les côtés** repeint le modèle à partir de six vues : une repeinture (plus bas),
   réglée ici avec son **Peintre**, **Métal et rugosité aussi** et sa **Finesse de la peinture**.
   Tant que les fichiers du peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les

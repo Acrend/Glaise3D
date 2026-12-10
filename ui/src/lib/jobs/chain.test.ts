@@ -214,6 +214,13 @@ describe('the post-process steps in the order asked', () => {
     });
   });
 
+  it('asks for the eyelids kept as they are only when the switch is off', () => {
+    const project = (steps: ReturnType<typeof afterModel>) => steps[0]?.then?.[0]?.then?.[0];
+    expect(project(afterModel(withSteps('head')))?.params).toEqual({});
+    const kept = project(afterModel({ ...withSteps('head'), smoothEyes: false }));
+    expect(kept).toMatchObject({ task: 'shape.head_project', params: { smooth_eyes: false } });
+  });
+
   it('is summed up in its order, the three jobs of a head counted as one', () => {
     const plan = shapeStep(1024, 'all_round', afterModel(withSteps('head,3d,2d'), rig));
     expect(planSummary(plan)).toEqual([

@@ -462,11 +462,13 @@ fn head_model() -> ModelDescriptor {
         variant_of: None,
         variant: None,
         summary: Some(
-            "Cuts the head of a character, draws it alone, and lays its redrawn picture back              onto it. Nothing to install."
+            "Cuts the head of a character, draws it alone, and lays its redrawn picture back \
+             onto it, the eyelids smoothed where the YuNet face detector finds the eyes. \
+             Nothing to install."
                 .into(),
         ),
         licence: Licence {
-            name: "Apache-2.0".into(),
+            name: "Apache-2.0, with the YuNet face detector under MIT".into(),
             url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
             commercial_use: CommercialUse::Allowed,
         },
@@ -612,13 +614,13 @@ fn repaint_model() -> ModelDescriptor {
             ),
             commercial_use: CommercialUse::Forbidden,
         },
-        memory: MemoryNeed { vram_mb: 14_000, ram_mb: 16_000 },
+        memory: MemoryNeed { vram_mb: 13_500, ram_mb: 16_000 },
         parked_ram_mb: 14_000,
         reduced_memory: None,
         // Like the real painter, larger views need more.
         needs: vec![
-            view_size_need(1536.0, MemoryNeed { vram_mb: 21_000, ram_mb: 16_000 }),
-            view_size_need(2048.0, MemoryNeed { vram_mb: 26_500, ram_mb: 16_000 }),
+            view_size_need(1536.0, MemoryNeed { vram_mb: 18_500, ram_mb: 16_000 }),
+            view_size_need(2048.0, MemoryNeed { vram_mb: 25_000, ram_mb: 16_000 }),
         ],
         download_mb: Some(12_124),
         access_url: None,
