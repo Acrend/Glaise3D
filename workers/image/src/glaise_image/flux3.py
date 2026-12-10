@@ -144,6 +144,35 @@ INT8 = replace(
 )
 
 
+# The prompt upsampler in INT8 ConvRot, from the same ComfyUI repository; only the configurations,
+# the processor and the tokenizer of the upsampler's own repository (ADR 0065).
+UPSAMPLER_FILE = "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors"
+COMFY_WITH_UPSAMPLER = replace(COMFY, files=(*COMFY.files, UPSAMPLER_FILE))
+PUP_CONFIG = replace(PUP, files=tuple(name for name in PUP.files if name != "model.safetensors"))
+
+# INT8 with the prompt rewritten, as the original and Black Forest Labs' INT8 workflow for
+# ComfyUI do, and with their 16 steps. The upsampler is the largest stage: about 8 GiB of INT8
+# layers and 1.9 GiB of embedding table rebuilt in BF16. Measured on an RTX 5090 (10 December 2026),
+# 1024 x 1024, six pictures: 10330 MiB of VRAM at the peak, 24.8 GB of RAM (parked too), 20 s
+# per picture, of which 17 s to rewrite the prompt (the original: 18264 MiB, 39.7 GB, 15 s, 8 s).
+# Under a budget of 7000 MiB the upsampler streams its layers from RAM: 6708 MiB, the same RAM,
+# and 130 s per picture, 125 s of them to rewrite the prompt.
+INT8_UPSAMPLED = replace(
+    INT8,
+    id=f"{BASE.id}-int8-pup",
+    title=f"{BASE.title} INT8 with upsampler",
+    vram_mb=11400,
+    ram_mb=27000,
+    parked_ram_mb=26500,
+    reduced_vram_mb=7000,
+    reduced_ram_mb=27000,
+    download_mb=19840,
+    repos=(INT8_CONFIG, COMFY_WITH_UPSAMPLER, PUP_CONFIG),
+    variant="int8-pup",
+    summary="INT8 transformer, encoder and prompt upsampler: rewrites prompts like the original.",
+)
+
+
 # GGUF versions (unsloth/flux-3-image-klein-GGUF, Q8_0 and Q4_K_M) were tried on a GPU on
 # 2026-12-06 and removed: both fail with "expected mat1 and mat2 to have the same dtype, but
 # got: unsigned char != c10::BFloat16", because the GGUF weights are not dequantised on the
@@ -153,6 +182,7 @@ MODELS = (
     _file_variant("nvfp4", Repo(REPO.id, files=("variants/nvfp4/model.safetensors",)), 31800),
     _file_variant("fp8r", Repo(REPO.id, files=("variants/fp8r/model.safetensors",)), 32744),
     INT8,
+    INT8_UPSAMPLED,
 )
 
 
@@ -189,17 +219,20 @@ def open_pipeline(path: Path, pup: Path, checkpoint: Path | None) -> ModularImag
     return ModularImagePipeline(pipe)
 
 
-def open_int8_pipeline(path: Path, comfy: Path) -> ModularImagePipeline:
-    """The INT8 version: the same pipeline without its prompt upsampler (ADR 0035)."""
+def open_int8_pipeline(path: Path, comfy: Path, pup: Path | None = None) -> ModularImagePipeline:
+    """The INT8 version (ADR 0035). Without `pup`, the pipeline less its prompt upsampler; with
+    the folder of the upsampler's configurations, its INT8 upsampler too (ADR 0065).
+    """
     import torch
     from diffusers import Flux3DistilledAutoBlocks, Flux3DistilledModularPipeline
 
     from . import int8
 
-    # The blocks the repository names, less the upsampler. `pipe.blocks` is a copy: the step is
-    # removed before the pipeline is made.
+    # The blocks the repository names, less the upsampler when there is none. `pipe.blocks` is a
+    # copy: the step is removed before the pipeline is made.
     blocks = Flux3DistilledAutoBlocks()
-    blocks.sub_blocks.pop("prompt_upsampler")
+    if pup is None:
+        blocks.sub_blocks.pop("prompt_upsampler")
     pipe = Flux3DistilledModularPipeline(
         blocks=blocks, pretrained_model_name_or_path=str(path), local_files_only=True
     )
@@ -207,16 +240,24 @@ def open_int8_pipeline(path: Path, comfy: Path) -> ModularImagePipeline:
         transformer=int8.flux3_transformer(path / "transformer", comfy / COMFY.files[0]),
         text_encoder=int8.qwen3vl_encoder(path / "text_encoder", comfy / COMFY.files[1]),
     )
+    names = {"tokenizer": str(path), "vae": str(path)}
+    stages = INT8_STAGES
+    if pup is not None:
+        pipe.register_components(
+            prompt_upsampler=int8.qwen35_upsampler(pup, comfy / UPSAMPLER_FILE)
+        )
+        names["prompt_upsampler_processor"] = str(pup)
+        stages = STAGES
     pipe.load_components(
-        names=["tokenizer", "vae"],
-        pretrained_model_name_or_path={"default": str(path)},
+        names=list(names),
+        pretrained_model_name_or_path={**names, "default": str(path)},
         dtype={"vae": torch.float32, "default": torch.bfloat16},
         local_files_only=True,
     )
-    missing = [name for name in (*INT8_STAGES, "tokenizer") if getattr(pipe, name, None) is None]
+    missing = [name for name in (*stages, *names) if getattr(pipe, name, None) is None]
     if missing:
         raise RuntimeError(f"FLUX 3 INT8 could not load components: {', '.join(missing)}")
-    return ModularImagePipeline(pipe, INT8_STAGES)
+    return ModularImagePipeline(pipe, stages)
 
 
 class ModularImagePipeline:

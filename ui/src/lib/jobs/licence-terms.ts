@@ -63,6 +63,8 @@ export const LICENCE_TERMS: Readonly<Record<string, LicenceTerms>> = {
   'flux-2-klein-4b': { ...FREE, read: '2026-12-02' },
   'flux-2-klein-4b-nf4': { ...FREE, read: '2026-12-02' },
   'flux-3-klein': FLUX_KOMMUNITY,
+  // The ComfyUI repository's files, under the same licence (its upsampler alone is Apache-2.0).
+  'flux-3-klein-int8-pup': FLUX_KOMMUNITY,
   'qwen-image-2.1-turbo': QWEN_RESEARCH,
   'trellis-2-4b': WITH_DINOV3,
   pixal3d: { ...WITH_DINOV3, duties: [...WITH_DINOV3.duties, 'termsPixalEu'] },

@@ -151,6 +151,33 @@ What these runs showed:
 The figures come from one run each, three for the image models: they say what to expect, not
 a distribution.
 
+### FLUX 3 Klein INT8 with upsampler, 10 December 2026
+
+On the reference machine, in the worker process (a script that calls the worker's `load` and
+`generate`), six pictures at 1024 by 1024 per version (three prompts, two seeds), without a
+budget unless said. The first picture of a process takes 39 to 43 s with rewriting, 22 s without.
+
+| Version | Download | VRAM peak | RAM peak | Per picture | Of which, rewriting the prompt |
+| --- | --- | --- | --- | --- | --- |
+| FLUX 3 Klein | 37.3 GB | 18.3 GB | 39.7 GB | 15 s | 8 s |
+| FLUX 3 Klein INT8 with upsampler | 19.8 GB | 10.3 GB | 24.8 GB | 20 s | 17 s |
+| FLUX 3 Klein INT8 (no rewriting, 8 steps) | 10.5 GB | 6.4 GB | 13.6 GB | 2.8 s | |
+
+- **The INT8 version with its upsampler draws what the original draws**: the same subject,
+  style and framing for the same prompt and seed, with details drawn differently. Without the
+  upsampler the INT8 version draws something else (a dragon in another style, a knight with his
+  face shown, a cabin in a forest instead of a diorama).
+- **Editing works the same way**: asked to make the dragon deep blue, the INT8 upsampler read the
+  picture (its vision layers are INT8 too) and wrote the same kind of caption as the original's,
+  and the two blue dragons can hardly be told apart.
+- **Rewriting is slower in INT8** (17 s against 8 s): each generated word goes through every
+  layer of the 9B upsampler, and the INT8 products are made for many rows at once.
+- **Under 12,000 MiB it runs as without a budget. Under 7,000 MiB** (an 8 GB card) it fits, at
+  6.7 GB, and takes 130 s per picture: the upsampler streams its layers from RAM for every word.
+  It needs 25 GB of RAM in every case.
+- [ADR 0065](../decisions/0065-flux-3-klein-int8-also-rewrites-the-prompt.md) has the rest,
+  and why the smaller W4A8 file of the upsampler is not read yet.
+
 ### The cleaning of an export, 6 December 2026
 
 The same generation exported with and without the removal of the hidden walls

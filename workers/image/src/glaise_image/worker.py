@@ -116,8 +116,10 @@ class ImageWorker(Worker):
         job.progress("loading", label, fraction=0.6)
         path = paths[0]
         family = model.variant_of or model.id
-        if model == flux3.INT8:
-            return self.backend.open_flux3_int8(path, paths[1])
+        if model in (flux3.INT8, flux3.INT8_UPSAMPLED):
+            return self.backend.open_flux3_int8(
+                path, paths[1], paths[2] if len(paths) > 2 else None
+            )
         if family == flux3.BASE.id:
             return self.backend.open_flux3(path, paths[1], flux3.checkpoint_path(model, paths))
         if family == qwen.BASE.id:

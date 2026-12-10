@@ -321,6 +321,32 @@ fn image_models() -> Vec<ModelDescriptor> {
             ..base.clone()
         },
         ModelDescriptor {
+            id: "flux-3-klein-int8-pup".into(),
+            title: "FLUX 3 Klein INT8 with upsampler (simulated)".into(),
+            variant_of: Some("flux-3-klein".into()),
+            variant: Some("int8-pup".into()),
+            summary: Some(
+                "INT8 transformer, encoder and prompt upsampler: rewrites prompts like the original."
+                    .into(),
+            ),
+            licence: Licence {
+                name: "FLUX Kommunity License v1.0".into(),
+                url: Some(
+                    "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+                ),
+                commercial_use: CommercialUse::Conditional,
+            },
+            // The figures the real worker declares (workers/image/src/glaise_image/flux3.py).
+            memory: MemoryNeed { vram_mb: 11_400, ram_mb: 27_000 },
+            parked_ram_mb: 26_500,
+            reduced_memory: Some(MemoryNeed { vram_mb: 7_000, ram_mb: 27_000 }),
+            download_mb: Some(19_840),
+            access_url: Some(
+                "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+            ),
+            ..base.clone()
+        },
+        ModelDescriptor {
             id: "qwen-image-2.1-turbo".into(),
             title: "Qwen-Image 2.1 Turbo (simulated)".into(),
             summary: Some("Follows prompts closely with an illustrated look.".into()),

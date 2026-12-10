@@ -37,8 +37,8 @@ class RoutingBackend(FakeBackend):
         self.opened_with.append(("flux3", (path, pup, checkpoint)))
         return self.pipeline
 
-    def open_flux3_int8(self, path: Path, comfy: Path) -> FakePipeline:
-        self.opened_with.append(("flux3-int8", (path, comfy)))
+    def open_flux3_int8(self, path: Path, comfy: Path, pup: Path | None) -> FakePipeline:
+        self.opened_with.append(("flux3-int8", (path, comfy, pup)))
         return self.pipeline
 
     def open_qwen(self, path: Path) -> FakePipeline:
@@ -147,6 +147,7 @@ def test_the_manifest_is_valid_and_the_engine_refuses_a_model_a_task_does_not_li
         ("qwen-image-2.1-turbo", "qwen"),
         ("flux-3-klein-nvfp4", "flux3"),
         ("flux-3-klein-int8", "flux3-int8"),
+        ("flux-3-klein-int8-pup", "flux3-int8"),
     ],
 )
 def test_each_model_is_opened_by_its_own_loader(routed, tmp_path, model_id, opener):
@@ -190,12 +191,40 @@ def test_the_int8_version_reads_the_comfy_files_and_skips_the_bf16_weights(route
     worker, backend = routed
     model = flux3.INT8
     worker.load(model, job_for(tmp_path, model))
-    assert backend.opened_with == [("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1"))]
+    assert backend.opened_with == [("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1", None))]
     config, comfy = model.repos
     assert config.folders == ("vae/",)
     assert not [f for f in config.files if f.endswith(".safetensors")]
     assert all("int8" in f and "convrot" in f for f in comfy.files)
     assert flux3.PUP not in model.repos  # no prompt upsampler
+
+
+def test_the_upsampled_int8_version_reads_the_int8_upsampler_and_no_bf16_weights(routed, tmp_path):
+    worker, backend = routed
+    model = by_id("flux-3-klein-int8-pup")
+    worker.load(model, job_for(tmp_path, model))
+    assert backend.opened_with == [
+        ("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1", tmp_path / "repo2"))
+    ]
+    config, comfy, pup = model.repos
+    assert config == flux3.INT8_CONFIG
+    assert all("int8" in f and "convrot" in f for f in comfy.files)
+    assert flux3.UPSAMPLER_FILE in comfy.files
+    assert pup.id == flux3.PUP.id and "model.safetensors" not in pup.files
+    assert model.licence == flux3.INT8.licence  # the ComfyUI repository's FLUX Kommunity licence
+
+
+def test_the_upsampled_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
+    model = by_id("flux-3-klein-int8-pup")
+    assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None
+    assert model.reduced_vram_mb <= 8192 - 1024
+    assert model.reduced_ram_mb <= 32768 - 4096
+    assert model.reduced_vram_mb < model.vram_mb
+
+
+def test_the_upsampled_int8_version_samples_as_the_original_does():
+    assert SAMPLING.get("flux-3-klein-int8-pup") is None  # falls back on the base model's 16 steps
+    assert by_id("flux-3-klein-int8-pup").variant_of == flux3.BASE.id
 
 
 def test_the_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
