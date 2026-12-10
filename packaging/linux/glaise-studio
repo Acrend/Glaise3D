@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts Glaise3D with its real workers, from the unpacked archive and without Docker
+# (`glaise serve --launch local`, ADR 0063). Each worker runs from an engine installed on this
+# machine: none at first. Install them from the Models window; each one starts its worker when
+# its installation ends. Needs an NVIDIA driver 570 or newer for every worker but the assembly.
+#
+#   ./glaise-studio               then open http://127.0.0.1:7900
+#
+# Settings, in the environment:
+#   GLAISE_LISTEN        address of the interface, 127.0.0.1:7900 by default. Anything but a
+#                        loopback address needs GLAISE_ACCESS_TOKEN (see the remote access guide).
+#   GLAISE_DATA_DIR      the library, by default $XDG_DATA_HOME/glaise3d (~/.local/share/glaise3d).
+#                        The engines go to its `engines` folder, the model files to `models`.
+#   GLAISE_ENGINES_DIR   another folder for the engines (several gigabytes each).
+#   GLAISE_MODELS_DIR    another folder for the model files.
+#
+# Ctrl-C stops everything.
+set -eu
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+export GLAISE_LISTEN="${GLAISE_LISTEN:-127.0.0.1:7900}"
+export GLAISE_DATA_DIR="${GLAISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/glaise3d}"
+export GLAISE_UI_DIR="$here/share/ui"
+
+echo "Glaise3D: http://$GLAISE_LISTEN (library in $GLAISE_DATA_DIR). Ctrl-C stops it."
+exec "$here/bin/glaise" serve --launch local

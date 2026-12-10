@@ -10,7 +10,12 @@ sidebar:
 > [ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes
 > [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
 > engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
-> archives. Step 2 is done for the simulated workers: `glaise serve --launch demo` starts them.
+> archives. Step 2 is done: `glaise serve --launch demo` starts the simulated workers, and
+> `glaise serve --launch local` the real ones from their engines. Step 3 has started: what an
+> engine is, how it is installed and what a release must publish for it is proposed in
+> [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md),
+> and the engines install from the Models window. The release does not publish their compiled
+> parts yet.
 > The window of step 5 exists for the demo: `task package:appimage` builds its AppImage.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
@@ -104,9 +109,9 @@ and keeps its log.
   simulated workers, and the archive of step 1 runs that one command
   ([Who starts the workers](run-modes.md#who-starts-the-workers)). On Linux a worker never
   outlives a control plane that was killed.
-- Left for step 3: the profile of the real workers, which says for each one the command of its
-  engine. A real worker also starts processes of its own (the rig and animation tools): each has
-  to end with its worker, which the kernel does not do for it.
+- Done with step 3: the profile of the real workers (`--launch local`), which reads from each
+  engine the command of its worker. The processes a real worker starts itself (llama.cpp's
+  server, the rig and animation tools) end with their worker through a keeper process of the SDK.
 
 ### Step 3: engines installed from the interface
 
@@ -114,10 +119,20 @@ Each worker's engine is installed with uv into the user's data folder
 (`~/.local/share/glaise3d/engines/<name>` by default). uv also downloads the Python version the
 worker needs.
 
-- Work: an engine state per worker in the protocol (absent, installing, installed), the
-  installation run by the control plane, the engine lines of the Models window in English and
-  French, and the release publishing the compiled parts and Blender as files.
-- Outcome: the real workers run with no Docker, on a machine that has only the NVIDIA driver.
+- Work: the release publishing the compiled parts as files, prepared
+  (`task package:engine-parts`, a job of the release workflow) and waiting for the owner's
+  decision. Blender as a module is a wheel of Blender's own index, in the locks already.
+- Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)),
+  the profile that starts the workers from their engines, and the engines in the interface: an
+  engine state per worker in the public API (absent, installing with its step, installed, out of
+  date, failed), the installation run by the control plane, which starts the worker when it ends,
+  the engine lines of the Models window, and a button to install the missing engine where a
+  stage has no worker. Measured on the maintainer's machine,
+  with an empty cache and a fast connection: the six engines install in about two minutes and take
+  about 25 GB together, against about 75 GB for the six images, because uv stores a package that
+  several engines use once.
+- Outcome: the real workers run with no Docker, on a machine that has the NVIDIA driver, a C
+  compiler for Triton and the OpenGL libraries of a desktop.
 
 ### Step 4: smaller engines
 
@@ -151,7 +166,10 @@ Electron shell that starts the control plane as a separate process, in an AppIma
 installer on Windows. The AppImage above carries that window, weighs more than the 100 MB given on
 this page, and may ship in demo mode before steps 3 and 4.
 
-Where the window stands: it is built for Linux, in demo mode (`desktop/`, `task package:appimage`).
+Where the window stands: it is built for Linux (`desktop/`, `task package:appimage`). Since step 3
+the archive carries the code of the real workers and uv, and the window starts the real workers
+when the machine has an NVIDIA driver, the demo otherwise or when asked with `--demo`. What
+follows was written of the demo window.
 The AppImage weighs 117 MiB and holds three things of the `x86_64` archive (the control plane,
 the simulated worker and the built interface), not its launcher script; its window starts
 `glaise serve --launch demo`, shows the interface that control plane serves and nothing else, and

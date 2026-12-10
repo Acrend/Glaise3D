@@ -8,6 +8,8 @@
 //! - [`store`]: jobs in SQLite.
 //! - [`workers`]: what is known of each worker, and the HTTP client that talks to them.
 //! - [`engine`]: the loop that follows running jobs and starts waiting ones.
+//! - [`engines`]: the engines of the workers started without Docker, installed from the
+//!   interface.
 //! - [`api`]: the public HTTP API and its OpenAPI document.
 //! - [`access`]: the access gate in front of the API, when the application is opened to another
 //!   machine.
@@ -24,6 +26,7 @@ pub mod app;
 mod chain;
 pub mod config;
 pub mod engine;
+pub mod engines;
 pub mod hugging_face;
 pub mod launcher;
 pub mod library_lock;

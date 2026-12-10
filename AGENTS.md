@@ -60,6 +60,7 @@ exists.
 | `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens or UniRig, run as a child process in its own locked environment (`tool/` for SkinTokens, `unirig-tool/` for UniRig); its unit tests need no GPU |
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`); its unit tests need no GPU |
 | `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
+| `workers/engines/` | The installer of the engines (`glaise_engines`): installs each worker's locked environments and files into a folder of the user's machine, for `glaise serve --launch local` without Docker ([ADR 0063](docs/src/content/docs/decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)); standard library only |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application, `desktop/` for its desktop window |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |

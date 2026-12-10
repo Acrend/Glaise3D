@@ -2,7 +2,13 @@
 // model chosen in the interface, or the task's own. Its files are downloaded from the Models
 // window only (UltraTex asks for its licence to be accepted first), so a form that would chain a
 // repaint without them sends the person there instead of asking for a job that would fail.
-import { HEAD_TASKS, PROJECT_TASK, REPAINT_TASK, repaintsMaterials } from '../jobs/params';
+import {
+  HEAD_TASKS,
+  PROJECT_TASK,
+  REPAINT_TASK,
+  repaintViewSize,
+  repaintsMaterials
+} from '../jobs/params';
 import { runnable, tickedSteps, type PostAbilities, type PostProcess } from '../jobs/post-process';
 import { modelFiles } from '../models/workflows';
 import { system } from './system.svelte';
@@ -32,9 +38,19 @@ export function postAbilities(follow = true): PostAbilities {
   };
 }
 
-/** The options as they can run now: only the post-process steps the workers offer stay ticked. */
-export function runnableOptions<T extends { post: PostProcess }>(options: T, follow = true): T {
-  return { ...options, post: runnable(options.post, postAbilities(follow)) };
+/**
+ * The options as they can run now: only the post-process steps the workers offer stay ticked,
+ * and the repaint keeps a larger view size only if the painter chosen now offers it.
+ */
+export function runnableOptions<T extends { post: PostProcess; repaintViewSize?: number }>(
+  options: T,
+  follow = true
+): T {
+  return {
+    ...options,
+    post: runnable(options.post, postAbilities(follow)),
+    repaintViewSize: repaintViewSize(painter().model?.id, options.repaintViewSize)
+  };
 }
 
 /** Whether a 3D repaint asked for in `options` would wait for its painter's files. */

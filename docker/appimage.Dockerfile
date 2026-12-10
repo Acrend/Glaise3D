@@ -42,7 +42,9 @@ RUN --mount=type=cache,target=/root/.cache/electron \
     --mount=type=cache,target=/root/.cache/electron-builder \
     npm run build \
  && npx electron-builder --linux --publish never \
-        --config.extraMetadata.version="$(cat ../version.txt)"
+        --config.extraMetadata.version="$(cat ../version.txt)" \
+ && test -x dist/linux-unpacked/resources/bin/uv \
+ && test -f dist/linux-unpacked/resources/share/glaise3d/workers/engines/src/glaise_engines/__main__.py
 
 # electron-builder puts six libraries of its AppImage tools into every AppImage, under usr/lib
 # (libappindicator3, libindicator3, libgconf-2, libnotify, libXss, libXtst), without their

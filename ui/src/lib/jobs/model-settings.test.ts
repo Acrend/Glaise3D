@@ -214,6 +214,9 @@ describe('the post-process of the textures', () => {
     const stored = modelOptionsOf(JSON.parse(JSON.stringify(withSteps('head,3d'))));
     expect(postProcessKey(stored.post)).toBe('head,3d');
     expect(modelOptionsOf({}).repaintMaterials).toBe(true);
+    expect(modelOptionsOf({}).repaintViewSize).toBeUndefined();
+    expect(modelOptionsOf({ repaintViewSize: 1536 }).repaintViewSize).toBe(1536);
+    expect(modelOptionsOf({ repaintViewSize: 'large' }).repaintViewSize).toBeUndefined();
     // One projection at a time, as the options were kept before the list.
     const before = (saved: object) => postProcessKey(modelOptionsOf(saved).post);
     expect(before({ reproject: false })).toBe('');

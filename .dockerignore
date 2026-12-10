@@ -14,6 +14,8 @@ graphify-out
 # What Python leaves beside the sources when it runs outside the tool containers. Without this
 # rule it is copied with `COPY workers/<name>/src`, and the package of the worker is built again.
 **/__pycache__
+# The environments uv makes beside a project when it runs outside the tool containers.
+**/.venv
 # Local state that must never reach a build: tokens, and the working copies of coding agents.
 .env
 .env.*

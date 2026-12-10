@@ -48,6 +48,9 @@ export function startLive(): () => void {
       jobs.forget(ids);
       library.forget(ids);
     },
+    onEngines(engines) {
+      system.setEngines(engines);
+    },
     onWorkers(workers) {
       const offers = JSON.stringify(workers.map((worker) => worker.manifest));
       system.setWorkers(workers);
