@@ -27,6 +27,7 @@ export const GARMENT_RESOLUTION = 512;
  * fractions the worker takes between 0 and 1.
  */
 export interface GarmentSettings {
+  pattern?: string;
   length: number;
   fullness: number;
   pleats: number;
@@ -86,6 +87,7 @@ const whole = (value: unknown, fallback: number) => (typeof value === 'number' ?
 export function garmentParams(slot: GarmentSlot, settings: GarmentSettings) {
   return {
     slot,
+    ...(settings.pattern ? { pattern: settings.pattern } : {}),
     length: fraction(settings.length),
     fullness: fraction(settings.fullness),
     pleats: Math.round(settings.pleats),
@@ -103,6 +105,7 @@ export function garmentParams(slot: GarmentSlot, settings: GarmentSettings) {
 export function settingsFrom(params: Record<string, unknown>): GarmentSettings {
   const d = DEFAULT_SETTINGS;
   return {
+    ...(typeof params.pattern === 'string' && params.pattern ? { pattern: params.pattern } : {}),
     length: percent(params.length, d.length),
     fullness: percent(params.fullness, d.fullness),
     pleats: whole(params.pleats, d.pleats),

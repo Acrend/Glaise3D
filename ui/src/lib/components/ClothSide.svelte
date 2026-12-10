@@ -54,6 +54,58 @@
 
   // What the simulation will use. Garments and clips are ticked by default once they exist.
   let skipped = $state<Set<string>>(new Set());
+  const previewFiles = $derived(
+    job.params.rest_preview === true && Array.isArray(job.params.garments)
+      ? job.params.garments
+      : undefined
+  );
+  let previewChoice = $state<{ jobId: string; omitted: Set<string> }>();
+  const previewOmitted = $derived(
+    previewChoice?.jobId === job.id
+      ? previewChoice.omitted
+      : new Set(
+          ready
+            .filter((g) => previewFiles && !previewFiles.includes(garmentFileOf(g.current)))
+            .map((g) => g.root.id)
+        )
+  );
+  function togglePreview(id: string) {
+    previewChoice = { jobId: job.id, omitted: toggle(previewOmitted, id) };
+  }
+  const outfit = $derived(
+    ready.flatMap((g) => {
+      const file = garmentFileOf(g.current);
+      return file && !previewOmitted.has(g.root.id) ? [file] : [];
+    })
+  );
+  let requestingPreview = $state(false);
+
+  async function previewOutfit() {
+    if (!rigJob || !rig || !outfit.length || requestingPreview) return;
+    const previous = line.all.find(
+      (entry) =>
+        entry.parent === rigJob?.id &&
+        entry.task === CLOTH_SIMULATE_TASK &&
+        entry.params.rest_preview === true &&
+        ['succeeded', 'queued', 'running'].includes(entry.state) &&
+        JSON.stringify(entry.params.garments) === JSON.stringify(outfit)
+    );
+    if (previous) return show(previous);
+    const selectedId = job.id;
+    requestingPreview = true;
+    try {
+      const result = await jobs.attach(
+        CLOTH_SIMULATE_TASK,
+        { ...simulateParams(rig.path, outfit), rest_preview: true },
+        rigJob.id,
+        t('errorCreate')
+      );
+      if (result && jobs.selected?.id === selectedId) show(result);
+    } finally {
+      requestingPreview = false;
+    }
+  }
+
   let skippedClips = $state<Set<string>>(new Set());
   let simulating = $state(false);
   const chosen = $derived(ready.filter((garment) => !skipped.has(garment.root.id)));
@@ -83,6 +135,17 @@
     );
     if (made) adding = undefined;
     return !!made;
+  }
+
+  async function previewCut(slot: GarmentSlot, settings: GarmentSettings) {
+    if (!rigJob || !rig) return;
+    const made = await jobs.attach(
+      CLOTH_GARMENT_TASK,
+      { look: '', rig: rig.path, ...garmentParams(slot, settings) },
+      rigJob.id,
+      t('errorCreate')
+    );
+    if (made) show(made);
   }
 
   async function recut(garment: Garment, settings: GarmentSettings) {
@@ -130,14 +193,32 @@
   }
 </script>
 
+{#snippet garmentPicks(omitted: Set<string>, change: (id: string) => void)}
+  <fieldset class="picks">
+    <legend class="label">{t('garmentsApplyWhich')}</legend>
+    {#each ready as garment (garment.root.id)}
+      <label class="chain-toggle">
+        <input
+          type="checkbox"
+          checked={!omitted.has(garment.root.id)}
+          onchange={() => change(garment.root.id)}
+        />
+        <span>{garment.words}</span>
+        <small class="num">{t(`garmentSlot_${garment.slot}`)}</small>
+      </label>
+    {/each}
+  </fieldset>
+{/snippet}
+
 <aside class="stage-side rig-side cloth-side">
   <div class="side-title"><b>{rigJob ? jobSummary(rigJob, jobs.list) : ''}</b></div>
-  <section class="rig-card" aria-labelledby="cloth-garments-title">
-    <div class="rig-head">
+  <details open class="rig-card" aria-labelledby="cloth-garments-title">
+    <summary class="rig-head">
       <span class="step" aria-hidden="true">1</span>
       <h3 id="cloth-garments-title">{t('garments')}</h3>
       <span class="num">{garments.length}</span>
-    </div>
+      <Icon name="chevron" />
+    </summary>
     <p class="rig-hint">{t('garmentsLead')}</p>
     {#each GARMENT_SLOTS as slot (slot)}
       {@const mine = garments.filter((garment) => garment.slot === slot)}
@@ -199,6 +280,7 @@
                 <GarmentForm
                   slot={garment.slot}
                   initial={garment.settings}
+                  preview={(settings) => previewCut(garment.slot, settings)}
                   asksWords={false}
                   submit={(_, settings) => recut(garment, settings)}
                   cancel={() => (editing = undefined)}
@@ -211,6 +293,7 @@
           <GarmentForm
             {slot}
             asksWords
+            preview={(settings) => previewCut(slot, settings)}
             blocked={drawingBlocked ? t('modelDoesNotFit') : undefined}
             submit={(words, settings) => add(slot, words, settings)}
             cancel={() => (adding = undefined)}
@@ -218,33 +301,45 @@
         {/if}
       </div>
     {/each}
-  </section>
+  </details>
 
-  <section class="rig-card" aria-labelledby="cloth-apply-title">
-    <div class="rig-head">
+  <details open class="rig-card" aria-labelledby="cloth-preview-title">
+    <summary class="rig-head">
       <span class="step" aria-hidden="true">2</span>
+      <h3 id="cloth-preview-title">{t('garmentsPreview')}</h3>
+      <span class="num">{outfit.length}</span>
+      <Icon name="chevron" />
+    </summary>
+    {#if ready.length}
+      <p class="rig-hint">{t('garmentsPreviewLead')}</p>
+      {@render garmentPicks(previewOmitted, togglePreview)}
+      <button
+        class="btn primary"
+        type="button"
+        disabled={!outfit.length || outfit.length > 12 || requestingPreview}
+        onclick={previewOutfit}
+      >
+        {t('garmentsPreviewShow')}
+      </button>
+    {:else}
+      <p class="rig-hint">{t('garmentsApplyNoGarment')}</p>
+    {/if}
+    {#if job.params.rest_preview === true}<ResultDownloads {job} />{/if}
+  </details>
+
+  <details open class="rig-card" aria-labelledby="cloth-apply-title">
+    <summary class="rig-head">
+      <span class="step" aria-hidden="true">3</span>
       <h3 id="cloth-apply-title">{t('garmentsApply')}</h3>
       <span class="num">{line.simulations.length}</span>
-    </div>
+      <Icon name="chevron" />
+    </summary>
     {#if !ready.length}
       <p class="rig-hint">{t('garmentsApplyNoGarment')}</p>
     {:else if !clips.length}
       <p class="rig-hint">{t('garmentsApplyNoClip')}</p>
     {:else}
-      <fieldset class="picks">
-        <legend class="label">{t('garmentsApplyWhich')}</legend>
-        {#each ready as garment (garment.root.id)}
-          <label class="chain-toggle">
-            <input
-              type="checkbox"
-              checked={!skipped.has(garment.root.id)}
-              onchange={() => (skipped = toggle(skipped, garment.root.id))}
-            />
-            <span>{garment.words}</span>
-            <small class="num">{t(`garmentSlot_${garment.slot}`)}</small>
-          </label>
-        {/each}
-      </fieldset>
+      {@render garmentPicks(skipped, (id) => (skipped = toggle(skipped, id)))}
       <fieldset class="picks">
         <legend class="label">{t('garmentsApplyOn')}</legend>
         {#each clips as clip (clip.id)}
@@ -284,12 +379,28 @@
         {/each}
       </div>
     {/if}
-    {#if job.task === CLOTH_SIMULATE_TASK}<ResultDownloads {job} />{/if}
-  </section>
+    {#if job.task === CLOTH_SIMULATE_TASK && !job.params.rest_preview}<ResultDownloads {job} />{/if}
+  </details>
   {#if job.task === CLOTH_SIMULATE_TASK}<FactsCard {job} />{/if}
 </aside>
 
 <style>
+  summary {
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  details:not([open]) > summary :global(svg) {
+    transform: rotate(-90deg);
+  }
+  details[open] > summary {
+    margin-bottom: var(--space-2);
+  }
+  details > :global(* + *) {
+    margin-block-start: var(--space-2);
+  }
   .slot {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -14,6 +14,8 @@
     type RangedSetting
   } from '../stage/cloth';
   import { t } from '../state/language.svelte';
+  import { bases, designFor, readDesign, suggest } from '../stage/pattern';
+  import PatternEditor from './PatternEditor.svelte';
   import ChoiceStepper from './ChoiceStepper.svelte';
   import SliderField from './SliderField.svelte';
 
@@ -22,6 +24,7 @@
     initial = DEFAULT_SETTINGS,
     asksWords,
     blocked,
+    preview,
     submit,
     cancel
   }: {
@@ -31,6 +34,7 @@
     asksWords: boolean;
     /** Why the form cannot be sent now (a model that does not fit), if it cannot. */
     blocked?: string;
+    preview: (settings: GarmentSettings) => Promise<void>;
     submit: (words: string, settings: GarmentSettings) => Promise<boolean>;
     cancel: () => void;
   } = $props();
@@ -39,9 +43,29 @@
   // svelte-ignore state_referenced_locally
   let settings = $state<GarmentSettings>({ ...initial });
   let words = $state('');
+  // svelte-ignore state_referenced_locally
+  let design = $state(initial.pattern ? readDesign(initial.pattern) : designFor(slot));
+  let advanced = $state(false);
+  let manual = $state(false);
+  let lastProposal = $state('');
+  function propose() {
+    lastProposal = words;
+    const proposal = suggest(words, slot);
+    design = proposal.design;
+    settings.length = proposal.length;
+    settings.fullness = proposal.fullness;
+  }
+  function values() {
+    return { ...$state.snapshot(settings), pattern: JSON.stringify($state.snapshot(design)) };
+  }
   let sending = $state(false);
 
-  const ready = $derived(!sending && !blocked && (!asksWords || words.trim() !== ''));
+  const ready = $derived(
+    !sending &&
+      (design.base !== 'custom' || design.panels.length > 0) &&
+      !blocked &&
+      (!asksWords || words.trim() !== '')
+  );
 
   const NAMES: Record<RangedSetting, MessageKey> = {
     length: 'garmentLength',
@@ -71,7 +95,7 @@
     if (!ready) return;
     sending = true;
     try {
-      if (await submit(words.trim(), $state.snapshot(settings))) words = '';
+      if (await submit(words.trim(), values())) words = '';
     } finally {
       sending = false;
     }
@@ -91,12 +115,63 @@
         rows="2"
         maxlength="300"
         bind:value={words}
+        onblur={() => {
+          if (!manual && words && words !== lastProposal) propose();
+        }}
         placeholder={t(`garmentWordsPlaceholder_${slot}`)}
         disabled={sending}></textarea>
       <small class="hint">{t('garmentWordsHint')}</small>
     </div>
   {/if}
-  {#each settingsOf(slot) as key (key)}
+  <label>
+    {t('cutBase')}
+    <select bind:value={design.base} onchange={() => (manual = true)}>
+      {#each bases as base}<option value={base}>{t(`cutBase_${base}`)}</option>{/each}
+    </select>
+  </label>
+  {#if asksWords}<button
+      type="button"
+      disabled={!words.trim()}
+      onclick={() => {
+        propose();
+        manual = false;
+      }}
+    >
+      {t('cutSuggest')}
+    </button>{/if}
+  {#if ['shirt', 'suit', 'coat', 'dress'].includes(design.base)}
+    <label>
+      {t('cutSleeve')}<input type="range" min="0" max="1" step=".02" bind:value={design.sleeve} />
+    </label>
+    <label><input type="checkbox" bind:checked={design.open} />{t('cutOpen')}</label>
+  {/if}
+  {#if ['shirt', 'suit', 'coat', 'dress', 'pants'].includes(design.base)}
+    {#if design.base !== 'pants'}<label>
+        <input type="checkbox" bind:checked={design.collar} />{t('cutCollar')}
+      </label>{/if}
+    <label><input type="checkbox" bind:checked={design.belt} />{t('cutBelt')}</label>
+    <label><input type="checkbox" bind:checked={design.cuffs} />{t('cutCuffs')}</label>
+  {/if}
+  {#if design.base !== 'head'}<label>
+      <input type="checkbox" bind:checked={design.hood} />{t('cutHood')}
+    </label>{/if}
+  <label><input type="checkbox" bind:checked={advanced} />{t('cutPanels')}</label>
+  {#if advanced || design.base === 'custom'}<PatternEditor bind:design />{/if}
+  <button
+    type="button"
+    disabled={sending || (design.base === 'custom' && !design.panels.length)}
+    onclick={async () => {
+      sending = true;
+      try {
+        await preview(values());
+      } finally {
+        sending = false;
+      }
+    }}
+  >
+    {t('cutPreview')}
+  </button>
+  {#each settingsOf(design.base === 'lower' || design.base === 'dress' || design.base === 'coat' ? 'lower' : design.base === 'upper' ? 'upper' : 'back') as key (key)}
     {@const range = SETTING_RANGES[key]}
     <div class="field">
       <label class="label" for={`${id}-${key}`}>{t(NAMES[key])}</label>
@@ -119,7 +194,7 @@
       <small class="hint" id={`${id}-${key}-hint`}>{t(HINTS[key])}</small>
     </div>
   {/each}
-  {#if slot === 'upper'}
+  {#if design.base === 'upper'}
     <label class="chain-toggle">
       <input type="checkbox" role="switch" bind:checked={settings.straps} disabled={sending} />
       {t('garmentStraps')}
