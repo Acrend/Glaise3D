@@ -165,7 +165,10 @@ Electron shell that starts the control plane as a separate process, in an AppIma
 installer on Windows. The AppImage above carries that window, weighs more than the 100 MB given on
 this page, and may ship in demo mode before steps 3 and 4.
 
-Where the window stands: it is built for Linux, in demo mode (`desktop/`, `task package:appimage`).
+Where the window stands: it is built for Linux (`desktop/`, `task package:appimage`). Since step 3
+the archive carries the code of the real workers and uv, and the window starts the real workers
+when the machine has an NVIDIA driver, the demo otherwise or when asked with `--demo`. What
+follows was written of the demo window.
 The AppImage weighs 117 MiB and holds three things of the `x86_64` archive (the control plane,
 the simulated worker and the built interface), not its launcher script; its window starts
 `glaise serve --launch demo`, shows the interface that control plane serves and nothing else, and
