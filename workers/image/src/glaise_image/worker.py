@@ -138,11 +138,12 @@ class ImageWorker(Worker):
             # The prototype puts the full Qwen pipeline on the GPU if it fits with the
             # activation margin. Otherwise the components take turns.
             placement = "gpu" if sum(sizes) + VRAM_MARGIN_MB <= usable else "offload"
-        elif model.variant is not None:
-            # NF4 exceeded the prototype's 6 GiB cap at VAE decode in full-GPU placement.
-            placement = "offload"
         else:
             placement = choose_placement(sum(sizes), max(sizes, default=0), usable)
+            if placement == "sequential" and model.variant is not None:
+                # Quantised layers are not known to stream one by one: the components take
+                # turns, which is how these versions always ran.
+                placement = "offload"
         log.info(
             "weights: %d MiB in all, %d MiB for the largest part; %d MiB usable: %s",
             sum(sizes),
