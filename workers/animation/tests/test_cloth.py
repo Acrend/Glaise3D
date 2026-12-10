@@ -89,17 +89,22 @@ def test_a_garment_is_cut_with_its_settings_and_returns_three_files(tmp_path):
     assert "Cutting the garment to the body" in labels
 
 
-def test_a_clip_is_simulated_with_every_garment(tmp_path):
+@pytest.mark.parametrize(
+    ("source", "options"), [("clip/animation.glb", {}), ("rig/rig.glb", {"rest_preview": True})]
+)
+def test_garments_are_simulated_on_a_clip_or_a_rest_rig(tmp_path, source, options):
     files(tmp_path)
     blender = FakeBlender({"ok": True, "frames": 48})
     job, _ = make_job(tmp_path, job_id="s1")
     params = parse(
         cloth.SimulateParams,
-        {"animation": "jobs/clip/animation.glb", "garments": ["jobs/g1/garment.blend"]},
+        {"animation": f"jobs/{source}", "garments": ["jobs/g1/garment.blend"], **options},
     )
     result = worker_with(blender).simulate(params, job)
     (request,) = blender.requests
     assert request["garments"][0].endswith("jobs/g1/garment.blend")
+    assert request["rest_preview"] == bool(options)
+    assert request["animation"].endswith(source)
     assert request["settle"] == 16
     assert [a.role for a in result.artefacts] == ["animation"]
     assert result.metadata["frames"] == 48
@@ -143,3 +148,31 @@ def test_a_crash_with_a_report_says_what_blender_said(tmp_path):
 def test_the_script_and_its_modules_are_in_the_package():
     for name in ("cloth_run", "cloth_body", "cloth_patterns", "cloth_look", "collider_repair"):
         assert (cloth.TOOLS / f"{name}.py").is_file()
+
+
+def test_pattern_preview_needs_no_look(tmp_path):
+    files(tmp_path)
+    blender = FakeBlender({"ok": True})
+    job, _ = make_job(tmp_path, job_id="preview")
+    spec = {"version": 1, "base": "pants"}
+    params = parse(
+        cloth.GarmentParams,
+        {"look": "", "rig": "jobs/rig/rig.glb", "slot": "back", "pattern": json.dumps(spec)},
+    )
+    worker_with(blender).garment(params, job)
+    assert blender.requests[0]["settings"]["pattern"] == spec
+    assert blender.requests[0]["look"] == ""
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"version": 2, "base": "pants"},
+        {"version": 1, "base": "custom", "panels": []},
+        {"version": 1, "base": "shirt", "sleeve": 7},
+        {"version": 1, "base": "coat", "seams": [[0, 0, 1, 0]]},
+    ],
+)
+def test_bad_patterns_rejected_before_blender(spec):
+    with pytest.raises(InvalidParams):
+        cloth.parse_pattern(json.dumps(spec))

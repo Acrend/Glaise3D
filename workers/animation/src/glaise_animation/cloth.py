@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 from glaise_worker import InvalidParams, Job, child
 
+from .pattern import parse_pattern
 from .unimate import TOOL_PYTHON
 
 TOOLS = Path(__file__).resolve().parent / "tools"
@@ -46,6 +47,7 @@ class GarmentParams:
     )
     rig: str = field(metadata={"description": "Path of the rigged GLB the garment is cut for"})
     slot: Slot = field(metadata={"description": "The part of the body the garment covers"})
+    pattern: str = field(default="", metadata={"description": "Versioned garment pattern JSON"})
     length: float = field(
         default=0.5,
         metadata={
@@ -100,6 +102,10 @@ class SimulateParams:
             "description": "Paths of garments written by `cloth.garment` (.blend)",
         }
     )
+    rest_preview: bool = field(
+        default=False,
+        metadata={"description": "Use the supplied rig at rest and blow a gentle breeze"},
+    )
     settle: int = field(
         default=16,
         metadata={
@@ -116,19 +122,22 @@ def settings_of(params: GarmentParams) -> dict[str, Any]:
     values = asdict(params)
     for name in ("look", "rig", "slot"):
         values.pop(name)
+    raw = values.pop("pattern")
+    if raw:
+        values["pattern"] = parse_pattern(raw)
     return values
 
 
 def cut_garment(params: GarmentParams, job: Job, run: Any = None) -> tuple[list[Any], dict]:
     """Run `cloth.garment`. Returns the artefacts and the metadata."""
-    look = job.input_file(params.look, "look")
+    look = job.input_file(params.look, "look") if params.look else None
     rig = job.input_file(params.rig, "rig")
     out = job.output_dir
     out.mkdir(parents=True, exist_ok=True)
     request = {
         "command": "garment",
         "rig": str(rig),
-        "look": str(look),
+        "look": str(look) if look else "",
         "slot": params.slot,
         "settings": settings_of(params),
         "garment": str(out / "garment.blend"),
@@ -159,6 +168,7 @@ def simulate(params: SimulateParams, job: Job, run: Any = None) -> tuple[list[An
         "animation": str(animation),
         "garments": garments,
         "settle": params.settle,
+        "rest_preview": params.rest_preview,
         "output": str(out / "animation.glb"),
     }
     report = _run(request, job, run)

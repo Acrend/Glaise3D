@@ -9,7 +9,8 @@ What is here:
                 distance below (ease, voxel size, collision margins) is in that frame.
   anatomy       which bones are the pelvis, the legs, the spine, the arms and the head, read from
                 the shape of the skeleton alone: the names of the bones mean nothing.
-  collider      ONE closed low-poly mesh of the body, made from the generated mesh itself: voxel
+  collider      A closed low-poly trunk without head or hair, or a head envelope for hoods.
+                The trunk is made from the generated mesh itself: voxel
                 remesh of 12 mm, without the arms nor the legs below the knee, ~1000 triangles,
                 swollen by 3 mm, skinned like the body with the weights of the arms removed, then
                 repaired (`collider_repair.py`). The garments are measured on it. The arms are
@@ -207,6 +208,7 @@ class Anatomy:
 
         # Arms: the branches of the spine that reach far to the side.
         self.arms = set()
+        self.upper_arms = []
         self.collars = set()
         shoulder = None
         for index, name in enumerate(spine):
@@ -222,6 +224,7 @@ class Anatomy:
                         self.collars.add(child)
                         branch = branch[1:]
                     self.arms.update(branch)
+                    self.upper_arms.extend(n for n in branch if parent[n] not in branch)
                     shoulder = index
         if shoulder is None:
             raise NotABody("No arm was found on the spine.")
@@ -295,29 +298,87 @@ def _nearest_weights(points, sources, table, count=8):
     return out
 
 
-def collider(scene, anatomy):
-    """The single collider of the body, skinned, in the rest pose. Returns it and a report."""
-    body = scene.body
-    rest = world(body)
-    table, group_of = weights(body)
+class Surfaces:
+    """Select the fitting geometry before voxelization can weld hair onto the shoulders."""
 
-    def share(names):
-        columns = [group_of[n] for n in names if n in group_of]
-        return table[:, columns].sum(1) if columns else np.zeros(len(table))
+    def __init__(self, scene, anatomy):
+        body = scene.body
+        self.rest = world(body)
+        self.table, self.groups = weights(body)
+        self.faces = [tuple(p.vertices) for p in body.data.polygons]
+        z = self.rest[:, 2]
+        neck = anatomy.head_of[anatomy.neck_and_head[0]][2]
+        skull = anatomy.head_of[anatomy.neck_and_head[-1]][2]
+        split = (neck + skull) / 2
+        # The rig may have one mesh but still contain the original assembly pieces. UV seams
+        # duplicate points, so find connected components using welded positions.
+        _, vertex = np.unique(self.rest.round(6), axis=0, return_inverse=True)
+        parent = list(range(int(vertex.max()) + 1))
 
-    # 1. A closed volume of the whole body (hair included, so that a hood rests on it), welded.
-    obj, voxels = _voxel_body(body, rest, "Collider", VOXEL)
-    points = np.array([v.co for v in voxels.vertices])
+        def root(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
 
-    # 2. Without the arms and the lower legs; the largest piece left; the cuts closed.
-    at = _nearest_weights(points, rest, np.c_[share(anatomy.arms), share(anatomy.lower_leg)])
-    cut = (at[:, 0] > ARM_CUT) | (at[:, 1] > LOWER_LEG_CUT)
+        for edge in body.data.edges:
+            i, j = edge.vertices
+            parent[root(vertex[i])] = root(vertex[j])
+        component = np.array([root(i) for i in vertex])
+        head_share = self.share(anatomy.head)
+        # A separate piece mostly attached to the head follows it in its entirety, including
+        # long locks weighted to the chest. The connected torso is split at the neck instead.
+        count = np.bincount(component)
+        high = np.bincount(component, weights=(z > split) | (head_share > 0.5))
+        hair = high[component] > count[component] * 0.5
+        arms = self.share(anatomy.arms)
+        cranial = (arms < ARM_CUT) & ((z > split) | (head_share > 0.6))
+        self.masks = {"body": ~(hair | cranial), "head": hair | cranial}
+        self.arm_share = arms
+
+    def share(self, names):
+        columns = [self.groups[n] for n in names if n in self.groups]
+        return self.table[:, columns].sum(1)
+
+    def geometry(self, region):
+        mask = self.masks[region]
+        index = np.cumsum(mask) - 1
+        faces = [tuple(index[i] for i in face) for face in self.faces if all(mask[i] for i in face)]
+        if not faces:
+            raise NotABody(f"The rig has no usable {region} surface.")
+        return self.rest[mask], faces
+
+
+def collider(scene, anatomy, surfaces, region):
+    """Build and skin the collider of just the selected part at rest."""
+    surface_region = "body" if region == "fitted" else region
+    rest, faces = surfaces.geometry(surface_region)
+    mask = surfaces.masks[surface_region]
+    table, group_of = surfaces.table[mask], surfaces.groups
     bm = bmesh.new()
-    bm.from_mesh(voxels)
-    bm.verts.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(cut)[0]], context="VERTS")
-    _keep_largest_piece(bm)
-    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    if region == "head":
+        voxels = bpy.data.meshes.new("Collider_head")
+        obj = bpy.data.objects.new("Collider_head", voxels)
+        bpy.context.scene.collection.objects.link(obj)
+        for point in np.unique(rest, axis=0):
+            bm.verts.new(point)
+        # A hood spans the outer locks. Include detached locks and bridge the empty space
+        # between them instead of allowing the cloth to catch on internal hair surfaces.
+        bmesh.ops.convex_hull(bm, input=bm.verts[:])
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    else:
+        obj, voxels = _voxel_body(faces, rest, "Collider_body", VOXEL)
+        bm.from_mesh(voxels)
+        points = np.array([v.co for v in voxels.vertices])
+        at = _nearest_weights(
+            points, rest, np.c_[surfaces.arm_share[mask], surfaces.share(anatomy.lower_leg)[mask]]
+        )
+        if region != "fitted":
+            cut = (at[:, 0] > ARM_CUT) | (at[:, 1] > LOWER_LEG_CUT)
+            bm.verts.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(cut)[0]], context="VERTS")
+            _keep_largest_piece(bm)
+            bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.to_mesh(voxels)
@@ -325,13 +386,13 @@ def collider(scene, anatomy):
     obj.data = voxels
 
     # 3. Down to about a thousand triangles, then swollen by 3 mm.
-    low = _reduce_and_swell(obj, COLLIDER_TRIANGLES)
+    low = _reduce_and_swell(obj, 4500 if region == "fitted" else COLLIDER_TRIANGLES)
 
     # 4. Skinned like the body, without the arms: the flank must not follow the arm.
     co = np.array([v.co for v in low.vertices])
     skin = _nearest_weights(co, rest, table)
     for name in anatomy.arms:
-        if name in group_of:
+        if region != "fitted" and name in group_of:
             skin[:, group_of[name]] = 0
     skin /= np.maximum(skin.sum(1, keepdims=True), 1e-9)
     for name, column in sorted(group_of.items(), key=lambda item: item[1]):
@@ -347,7 +408,7 @@ def collider(scene, anatomy):
     return obj, report
 
 
-def arm_collider(scene, anatomy):
+def arm_collider(scene, anatomy, surfaces, include_legs=False):
     """The arms of the body down to the fingertips, as a collider of their own, skinned to the arms.
 
     The body collider leaves the arms out (see `collider`), so a cape or a hood went through a
@@ -356,13 +417,13 @@ def arm_collider(scene, anatomy):
     None when the body has no arm to speak of. `join` makes the two one collider afterwards: the
     measures of the garments are taken on the trunk alone.
     """
-    body = scene.body
-    rest = world(body)
-    table, group_of = weights(body)
-    columns = [group_of[n] for n in anatomy.arms if n in group_of]
+    rest, faces = surfaces.geometry("body")
+    table, group_of = surfaces.table[surfaces.masks["body"]], surfaces.groups
+    limbs = anatomy.arms | (anatomy.lower_leg if include_legs else set())
+    columns = [group_of[n] for n in limbs if n in group_of]
     if not columns:
         return None
-    obj, voxels = _voxel_body(body, rest, "Collider_arms", ARM_VOXEL)
+    obj, voxels = _voxel_body(faces, rest, "Collider_arms", ARM_VOXEL)
     points = np.array([v.co for v in voxels.vertices])
     share = _nearest_weights(points, rest, table)[:, columns].sum(1)
     bm = bmesh.new()
@@ -381,7 +442,7 @@ def arm_collider(scene, anatomy):
     bm.free()
     obj.data = voxels
     segments = np.array(
-        [(anatomy.head_of[n], anatomy.tail_of[n]) for n in anatomy.arms if n in anatomy.head_of]
+        [(anatomy.head_of[n], anatomy.tail_of[n]) for n in limbs if n in anatomy.head_of]
     )
     low = _reduce_and_swell(obj, ARM_TRIANGLES, outward=lambda bm: _face_away(bm, segments))
     co = np.array([v.co for v in low.vertices])
@@ -411,10 +472,19 @@ def join(collider_obj, arms_obj):
     return collider_obj
 
 
-def _voxel_body(body, rest, name, size):
+def _voxel_body(faces, rest, name, size):
     """A new object holding the body at rest, and the mesh of its voxel remesh at `size`."""
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(rest.tolist(), [], [tuple(p.vertices) for p in body.data.polygons])
+    mesh.from_pydata(rest.tolist(), [], faces)
+    # Seal the cut at the neck before the volume remesh. An open torso can voxelize
+    # to a sliver inside the pelvis. Weld the glTF UV seams before filling the rim.
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
+    bmesh.ops.holes_fill(bm, edges=[edge for edge in bm.edges if edge.is_boundary], sides=0)
+    bmesh.ops.triangulate(bm, faces=[face for face in bm.faces if len(face.verts) > 3])
+    bm.to_mesh(mesh)
+    bm.free()
     mesh.update()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)

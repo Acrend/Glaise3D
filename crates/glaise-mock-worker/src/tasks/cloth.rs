@@ -73,6 +73,8 @@ pub struct GarmentParams {
     look: String,
     rig: String,
     slot: String,
+    #[serde(default)]
+    pattern: String,
     #[serde(default = "half")]
     length: f64,
     #[serde(default = "half")]
@@ -99,10 +101,26 @@ pub struct GarmentParams {
 impl GarmentParams {
     pub fn parse(value: &Value, data_dir: &Path) -> Result<Self, String> {
         let params: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
-        existing("look", &params.look, data_dir)?;
+        if !params.look.is_empty() {
+            existing("look", &params.look, data_dir)?;
+        }
         existing("rig", &params.rig, data_dir)?;
         if !SLOTS.contains(&params.slot.as_str()) {
             return Err(format!("`slot` must be one of {SLOTS:?}, got {:?}", params.slot));
+        }
+        if !params.pattern.is_empty() {
+            let pattern: Value =
+                serde_json::from_str(&params.pattern).map_err(|e| e.to_string())?;
+            let bases = [
+                "upper", "lower", "head", "back", "shirt", "pants", "coat", "dress", "suit",
+                "custom",
+            ];
+            if params.pattern.len() > 32768
+                || pattern["version"] != 1
+                || !pattern["base"].as_str().is_some_and(|base| bases.contains(&base))
+            {
+                return Err("Invalid garment pattern".into());
+            }
         }
         for (name, value) in [
             ("length", params.length),
@@ -202,6 +220,8 @@ impl GarmentParams {
 pub struct SimulateParams {
     animation: String,
     garments: Vec<String>,
+    #[serde(default)]
+    rest_preview: bool,
     #[serde(default = "sixteen")]
     settle: u32,
     pub simulate_failure: Option<SimulatedFailure>,
@@ -243,7 +263,7 @@ impl SimulateParams {
         let rig = rigged::rig_for(&mesh);
         let clip = rigged::sway(&rig, CLIP_SECONDS, u64::from(default_seed(&self.animation)));
         let dressed = [colour[0] * 0.7, colour[1] * 0.5, colour[2] * 0.9, colour[3]];
-        let glb = rigged::encode(&mesh, dressed, &rig, Some(&clip));
+        let glb = rigged::encode(&mesh, dressed, &rig, (!self.rest_preview).then_some(&clip));
         let artefacts = vec![write_file(dir, output_dir, "animation", "animation.glb", GLB, &glb)?];
         let mut metadata = Map::new();
         metadata.insert("frames".into(), json!((CLIP_SECONDS * 24.0) as u32));
@@ -279,6 +299,7 @@ pub fn garment_schema() -> Value {
         "properties": {
             "look": path("Path of the generated 3D model of the garment (GLB): its colours"),
             "rig": path("Path of the rigged GLB the garment is cut for"),
+            "pattern": { "type": "string", "default": "", "description": "Versioned garment pattern JSON" },
             "slot": { "type": "string", "enum": SLOTS,
                       "description": "The part of the body the garment covers" },
             "length": unit_schema(0.5, "From the shortest cut of the slot (0) to the longest (1)"),
@@ -302,7 +323,8 @@ pub fn simulate_schema() -> Value {
         "required": ["animation", "garments"],
         "additionalProperties": false,
         "properties": {
-            "animation": path("Path of the clip (GLB) to dress"),
+            "animation": path("Path of the clip or rest rig (GLB) to dress"),
+            "rest_preview": { "type": "boolean", "default": false },
             "garments": { "type": "array", "items": { "type": "string" }, "minItems": 1,
                           "maxItems": MAX_GARMENTS,
                           "description": "Paths of garments written by `cloth.garment` (.blend)" },

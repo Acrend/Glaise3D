@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bpy
 import cloth_body
+import cloth_design
 import cloth_look
 import cloth_patterns
 import numpy as np
@@ -49,26 +50,60 @@ def progress(fraction, label):
     print(f"GLAISE_PROGRESS {fraction:.3f} {label}", flush=True)
 
 
-def collider_table(obj):
+def collider_table(obj, evaluated=False):
     mesh = obj.data
-    co = cloth_body.world(obj, evaluated=False)
+    co = cloth_body.world(obj, evaluated=evaluated)
     edges = np.array([e.vertices[:] for e in mesh.edges])
     triangles = np.array([p.vertices[:] for p in mesh.polygons])
     return cloth_patterns.Collider(co, edges, triangles)
 
 
-def body_shares(scene, anatomy):
-    body = cloth_body.world(scene.body)
-    table, group_of = cloth_body.weights(scene.body)
+def rigid_weights(obj, matrix):
+    for group in obj.vertex_groups:
+        if group.name.startswith("RigidPanel_"):
+            indices = [
+                v.index for v in obj.data.vertices if any(g.group == group.index for g in v.groups)
+            ]
+            if indices:
+                bone = matrix[indices].sum(axis=0).argmax()
+                matrix[indices] = 0
+                matrix[indices, bone] = 1
 
-    def share(names):
-        columns = [group_of[n] for n in names if n in group_of]
-        return table[:, columns].sum(1) if columns else np.zeros(len(table))
 
-    return body, share(anatomy.arms), share(anatomy.head)
+SKIN = "Skin:"
 
 
-# ─── garment ─────────────────────────────────────────────────────────────────────────────────
+def save_fitted_skin(obj, pattern):
+    """Keep the weights of a fitted cut in the garment file, under names the armature ignores."""
+    for column, name in enumerate(pattern.skin_bones):
+        rows = np.flatnonzero(pattern.fitted_skin[:, column] > 1e-4)
+        if len(rows):
+            group = obj.vertex_groups.new(name=SKIN + name)
+            for i in rows:
+                group.add([int(i)], float(pattern.fitted_skin[i, column]), "REPLACE")
+
+
+def use_fitted_skin(obj, matrix, bones):
+    """Replace the nearest-body weights of the fitted part by those saved when it was cut."""
+    saved = {g.index: g.name[len(SKIN) :] for g in obj.vertex_groups if g.name.startswith(SKIN)}
+    count = obj.get("glaise_fitted_count", 0)
+    if not saved or not count:
+        return
+    column = {name: k for k, name in enumerate(bones)}
+    rows = np.zeros((count, len(bones)))
+    for vertex in obj.data.vertices[:count]:
+        for g in vertex.groups:
+            name = saved.get(g.group)
+            if name in column:
+                rows[vertex.index, column[name]] = g.weight
+    total = rows.sum(axis=1)
+    known = total > 1e-6
+    fitted = matrix[:count]
+    fitted[known] = rows[known] / total[known, None]
+
+
+def region_of(slot):
+    return "head" if slot == "head" else "body"
 
 
 def garment(request):
@@ -79,15 +114,42 @@ def garment(request):
     scene = cloth_body.Scene(request["rig"])
     anatomy = cloth_body.Anatomy(scene)
     progress(0.08, "Building the collider")
-    col_obj, repair = cloth_body.collider(scene, anatomy)
+    surfaces = cloth_body.Surfaces(scene, anatomy)
+    design = settings.get("pattern")
+    region = region_of(design["base"] if design else slot)
+    if design and (
+        design["base"] in ("shirt", "pants", "suit", "coat", "dress")
+        or any(p.get("region", "body") not in ("head", "body") for p in design.get("panels", []))
+    ):
+        region = "fitted"
+    col_obj, repair = cloth_body.collider(scene, anatomy, surfaces, region)
     col = collider_table(col_obj)
     progress(0.20, "Cutting the garment to the body")
-    if slot == "upper":
-        pattern = cloth_patterns.upper(col, anatomy, body_shares(scene, anatomy), settings)
+    if design:
+        trunk = col
+        if design["base"] in ("coat", "dress"):
+            torso, _ = cloth_body.collider(scene, anatomy, surfaces, "body")
+            trunk = collider_table(torso)
+            bpy.data.objects.remove(torso, do_unlink=True)
+        pattern = cloth_design.build(design, col, anatomy, surfaces, settings, trunk)
+        if design.get("panels") and design["base"] != "custom":
+            cloth_design.append(
+                pattern, cloth_design.panels(col, anatomy, design, settings, surfaces)
+            )
+        if design.get("hood"):
+            head, _ = cloth_body.collider(scene, anatomy, surfaces, "head")
+            cloth_design.append(
+                pattern, cloth_patterns.head(collider_table(head), anatomy, settings)
+            )
+            bpy.data.objects.remove(head, do_unlink=True)
+    elif slot == "upper":
+        mask = surfaces.masks["body"]
+        skin = surfaces.rest[mask], surfaces.arm_share[mask]
+        pattern = cloth_patterns.upper(col, anatomy, skin, settings)
     elif slot == "lower":
         pattern = cloth_patterns.lower(col, anatomy, settings)
     elif slot == "back":
-        pattern = cloth_patterns.back(col, anatomy, settings)
+        pattern = cloth_patterns.back(col, anatomy, surfaces.geometry("body"), settings)
     else:
         pattern = cloth_patterns.head(col, anatomy, settings)
     mesh = bpy.data.meshes.new("Garment")
@@ -99,13 +161,40 @@ def garment(request):
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     obj = bpy.data.objects.new(f"Garment_{slot}", mesh)
     bpy.context.scene.collection.objects.link(obj)
-    obj.vertex_groups.new(name="Pins").add(pattern.pins, 1.0, "REPLACE")
+    pins = obj.vertex_groups.new(name="Pins")
+    if hasattr(pattern, "fitted_count"):
+        pins.add(list(range(pattern.fitted_count)), 0.32, "REPLACE")
+    pins.add(pattern.pins, 1.0, "REPLACE")
+    for index, indices in enumerate(getattr(pattern, "rigid", [])):
+        obj.vertex_groups.new(name=f"RigidPanel_{index}").add(indices, 1, "REPLACE")
+    if hasattr(pattern, "fitted_count"):
+        obj["glaise_fitted_count"] = pattern.fitted_count
+        save_fitted_skin(obj, pattern)
     clearance = col.clearance(np.array(pattern.vertices))
 
+    if design and request["look"]:
+        # Pack islands for the complete garment after assembling its pieces. The fitted front
+        # and back need distinct texels, as do an attached hood and the fabric underneath.
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(island_margin=0.012)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
     progress(0.30, "Painting the garment from its model")
-    look = cloth_look.paint(obj, request["look"], settings["roughness"], settings["sheen"])
-    nodes = obj.data.materials[0].node_tree.nodes
-    image = next(n.image for n in nodes if n.type == "TEX_IMAGE")
+    if request["look"]:
+        look = cloth_look.paint(obj, request["look"], settings["roughness"], settings["sheen"])
+        nodes = obj.data.materials[0].node_tree.nodes
+        image = next(n.image for n in nodes if n.type == "TEX_IMAGE")
+    else:
+        material = bpy.data.materials.new("Pattern preview")
+        material.diffuse_color = (0.25, 0.48, 0.67, 1)
+        obj.data.materials.append(material)
+        image = bpy.data.images.new("Pattern preview", 1, 1)
+        image.pixels[:] = material.diffuse_color[:]
+        look = {"preview": True}
     image.filepath_raw = request["texture"]
     image.file_format = "PNG"
     image.save()
@@ -113,6 +202,7 @@ def garment(request):
     progress(0.85, "Writing the garment")
     low, high = scene.bounds()
     obj["glaise_slot"] = slot
+    obj["glaise_region"] = region
     obj["glaise_settings"] = json.dumps(settings)
     obj["glaise_body_low"] = [float(x) for x in low]
     obj["glaise_body_high"] = [float(x) for x in high]
@@ -123,14 +213,19 @@ def garment(request):
     kept.modifiers.clear()
     kept.parent = None
     kept.name = "Glaise_collider"
+    kept["glaise_region"] = region
     kept["glaise_collider"] = repair["verdict"]
     bpy.data.libraries.write(request["garment"], {obj, kept}, fake_user=True, compress=True)
     bpy.data.objects.remove(kept, do_unlink=True)
 
     # The preview: the character at rest, the garment skinned to the bones it follows.
     matrix, bones = cloth_body.bone_weights(
-        np.array(pattern.vertices), col_obj, anatomy.followed_by(slot)
+        np.array(pattern.vertices),
+        scene.body if design else col_obj,
+        list(anatomy.head_of) if design else anatomy.followed_by(slot),
     )
+    use_fitted_skin(obj, matrix, bones)
+    rigid_weights(obj, matrix)
     cloth_body.skin_to(obj, matrix, bones, scene.armature)
     obj.parent = scene.root
     obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
@@ -281,30 +376,96 @@ def _kept_collider(kept, scene, low, high, garment):
     return kept
 
 
+def _fit_over_skirt(top, skirt, start, release):
+    """Give the rest pattern enough circumference to fall over the waistband and pleats."""
+    shell = collider_table(skirt)
+    points = cloth_body.world(top, evaluated=False)
+    low, high = shell.points[:, 2].min(), shell.points[:, 2].max()
+    centre = (shell.points[:, :2].min(axis=0) + shell.points[:, :2].max(axis=0)) / 2
+    step = cloth_patterns.RING
+    for band in np.unique(np.floor(points[:, 2] / step).astype(int)):
+        z = (band + 0.5) * step
+        if z < low - step or z > high + 0.04:
+            continue
+        sample = np.clip(z, low + 0.0001, high - 0.0001)
+        hull = cloth_patterns.hull2d(shell.cut(2, sample)[:, :2])
+        if len(hull) < 3:
+            continue
+        indices = np.flatnonzero(np.floor(points[:, 2] / step) == band)
+        delta = points[indices, :2] - centre
+        radius = np.linalg.norm(delta, axis=1)
+        directions = delta / np.maximum(radius[:, None], 1e-8)
+        outside = cloth_patterns.ray_hull(hull, centre, directions) + 0.014
+        fade = 1 - cloth_patterns.smoothstep((points[indices, 2] - high) / 0.04)
+        points[indices, :2] += directions * (fade * np.maximum(outside - radius, 0))[:, None]
+    inverse = np.array(top.matrix_world.inverted())
+    top.data.vertices.foreach_set("co", (points @ inverse[:3, :3].T + inverse[:3, 3]).ravel())
+    top.data.update()
+    # Guide the hem past the belt during settling. A weaker spring during
+    # playback lets it ride up and recover towards its fitted shape.
+    pins = top.vertex_groups["Pins"]
+    guide = top.vertex_groups.new(name="Waistband fitting")
+    for i in np.flatnonzero((points[:, 2] >= low) & (points[:, 2] < high + 0.03)):
+        if any(group.group == pins.index for group in top.data.vertices[int(i)].groups):
+            continue
+        weight = 0.68 * cloth_patterns.smoothstep((high + 0.03 - points[i, 2]) / 0.05)
+        guide.add([int(i)], weight, "REPLACE")
+    blend = top.modifiers.new("Elastic recovery of the fitted hem", "VERTEX_WEIGHT_MIX")
+    blend.vertex_group_a = pins.name
+    blend.vertex_group_b = guide.name
+    blend.mix_set = "B"
+    blend.mix_mode = "MAX"
+    blend.driver_add(
+        "mask_constant"
+    ).driver.expression = (
+        f"0.55 + 0.45 * min(1, max(0, ({release} - frame) / {max(1, release - start)}))"
+    )
+
+
 def simulate(request):
     started = time.monotonic()
     settle = int(request.get("settle", 16))
     progress(0.02, "Reading the clip")
-    scene = cloth_body.Scene(request["animation"], keep_animation=True)
+    rest_preview = request.get("rest_preview", False)
+    scene = cloth_body.Scene(request["animation"], keep_animation=not rest_preview)
     armature = scene.armature
-    if not armature.animation_data or not armature.animation_data.action:
+    if not rest_preview and (not armature.animation_data or not armature.animation_data.action):
         raise cloth_body.NotABody("The file has no clip.")
     anatomy = cloth_body.Anatomy(scene)
     progress(0.06, "Building the collider")
     low, high = scene.bounds()
     loaded = [_append_garment(path) for path in request["garments"]]
-    col_obj = None
+    surfaces = cloth_body.Surfaces(scene, anatomy)
+    colliders, reports = {}, {}
     for obj, kept in loaded:
-        if col_obj is None:
-            col_obj = _kept_collider(kept, scene, low, high, obj)
-            if col_obj is not None:
-                repair = {"verdict": kept["glaise_collider"], "after": {}}
-                repair["after"]["triangles"] = len(col_obj.data.polygons)
+        region = obj.get("glaise_region", region_of(obj["glaise_slot"]))
+        if kept is None:
+            continue
+        if region not in colliders and kept.get("glaise_region") == region:
+            collider = _kept_collider(kept, scene, low, high, obj)
+            if collider is not None:
+                colliders[region] = collider
+                reports[region] = {
+                    "verdict": kept["glaise_collider"],
+                    "triangles": len(kept.data.polygons),
+                }
                 continue
-        if kept is not None:
-            bpy.data.objects.remove(kept, do_unlink=True)
-    if col_obj is None:
-        col_obj, repair = cloth_body.collider(scene, anatomy)
+        bpy.data.objects.remove(kept, do_unlink=True)
+    has_hood = any(
+        json.loads(obj["glaise_settings"]).get("pattern", {}).get("hood") for obj, _ in loaded
+    )
+    for region in {
+        "body",
+        *(["head"] if has_hood else []),
+        *(obj.get("glaise_region", region_of(obj["glaise_slot"])) for obj, _ in loaded),
+    }:
+        if region not in colliders:
+            collider, repair = cloth_body.collider(scene, anatomy, surfaces, region)
+            colliders[region] = collider
+            reports[region] = {
+                "verdict": repair["verdict"],
+                "triangles": repair["after"]["triangles"],
+            }
     garments = []
     for obj, _ in loaded:
         slot = obj["glaise_slot"]
@@ -312,9 +473,15 @@ def simulate(request):
         # The garment was cut on the rig; the clip carries the same body, maybe moved.
         co = _realign(obj, low, high)
         for group in list(obj.vertex_groups):
-            if group.name != "Pins":
+            if group.name != "Pins" and not group.name.startswith(("RigidPanel_", SKIN)):
                 obj.vertex_groups.remove(group)
-        matrix, bones = cloth_body.bone_weights(co, col_obj, anatomy.followed_by(slot))
+        matrix, bones = cloth_body.bone_weights(
+            co,
+            scene.body if settings.get("pattern") else colliders[region_of(slot)],
+            list(anatomy.head_of) if settings.get("pattern") else anatomy.followed_by(slot),
+        )
+        use_fitted_skin(obj, matrix, bones)
+        rigid_weights(obj, matrix)
         cloth_body.skin_to(obj, matrix, bones, armature)
         obj.parent = scene.root
         obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
@@ -322,23 +489,97 @@ def simulate(request):
 
     # The garments were weighted on the trunk; the cloth collides with the arms as well.
     progress(0.08, "Adding the arms to the collider")
-    cloth_body.join(col_obj, cloth_body.arm_collider(scene, anatomy))
-    collision = col_obj.modifiers.new("Collision", "COLLISION")
-    del collision
-    col_obj.collision.thickness_outer = 0.005
-    col_obj.collision.thickness_inner = 0.003
-    col_obj.collision.cloth_friction = 0.5
-    col_obj.collision.damping = 0.1
+    cloth_body.join(
+        colliders["body"],
+        cloth_body.arm_collider(
+            scene, anatomy, surfaces, include_legs=any(s.get("pattern") for _, _, s in garments)
+        ),
+    )
+    collections = {}
+    for region, collider in colliders.items():
+        group = bpy.data.collections.new(f"Cloth collisions {region}")
+        bpy.context.scene.collection.children.link(group)
+        group.objects.link(collider)
+        if region == "head":
+            group.objects.link(colliders["body"])
+        collections[region] = group
+        collider.modifiers.new("Collision", "COLLISION")
+        collider.collision.thickness_outer = 0.005
+        collider.collision.thickness_inner = 0.003
+        collider.collision.cloth_friction = 0.5
+        collider.collision.damping = 0.1
 
-    original, working, start, end, before = _settle(armature, settle)
+    if rest_preview:
+        start, end, before = 1, 73, 2 * settle
+        bpy.ops.object.effector_add(type="WIND", rotation=(0, math.radians(78), 0))
+        breeze = bpy.context.object
+        for frame in range(start, end + before + 1):
+            breeze.field.strength = 100 + 65 * math.sin((frame - before - start) * math.tau / 48)
+            breeze.field.keyframe_insert(data_path="strength", frame=frame)
+    else:
+        original, working, start, end, before = _settle(armature, settle)
     count = end - start + 1
     last = start + before + count - 1
     bpy.context.scene.frame_start, bpy.context.scene.frame_end = start, last
-    for obj, slot, settings in garments:
+    # Each outer garment sees the deformed cloth below it. The dependency
+    # runs in one direction so two cloth modifiers never wait on each other.
+    ordered = sorted(
+        garments,
+        key=lambda item: (
+            item[2].get("layer", 0)
+            + (0 if item[2].get("pattern") else cloth_patterns.SLOT_LAYER[item[1]]),
+            cloth_patterns.SLOT_LAYER[item[1]],
+        ),
+    )
+    inner = []
+    references = {}
+    for obj, slot, settings in ordered:
+        region = obj.get("glaise_region", region_of(slot))
+        group = collections[region].copy()
+        bpy.context.scene.collection.children.link(group)
+        if settings.get("pattern", {}).get("hood") and region != "head":
+            group.objects.link(colliders["head"])
+        for surface in inner:
+            group.objects.link(surface)
+        skirts = [
+            surface
+            for surface in inner
+            if json.loads(surface["glaise_settings"])
+            .get("pattern", {})
+            .get("base", surface["glaise_slot"])
+            == "lower"
+        ]
+        if slot == "upper" and not settings.get("pattern"):
+            for skirt in skirts:
+                _fit_over_skirt(obj, skirt, start, start + before // 2)
+        count_fitted = obj.get("glaise_fitted_count", 0)
+        if count_fitted:
+            reference = obj.copy()
+            reference.name = "Fitted rest surface"
+            bpy.context.scene.collection.objects.link(reference)
+            references[id(obj)] = (reference, count_fitted)
         cloth = _apply_cloth(obj, settings, slot)
+        if (slot == "upper" and skirts) or settings.get("pattern", {}).get("base") in (
+            "shirt",
+            "pants",
+            "suit",
+            "coat",
+            "dress",
+        ):
+            cloth.collision_settings.use_self_collision = True
+            cloth.collision_settings.self_distance_min = 0.003
+        cloth.collision_settings.collection = group
         cloth.point_cache.frame_start = start
         cloth.point_cache.frame_end = last
-    scene.rest(False)
+        if obj != ordered[-1][0]:
+            obj.modifiers.new("Outer garment contact", "COLLISION")
+            obj.collision.thickness_outer = 0.003
+            obj.collision.thickness_inner = 0.003
+            obj.collision.use_culling = False
+            if slot == "lower":
+                obj.collision.cloth_friction = 0.5
+            inner.append(obj)
+    scene.rest(rest_preview)
 
     step = max(1, math.ceil(count / MAX_TARGETS))
     kept = list(range(0, count, step))
@@ -352,23 +593,52 @@ def simulate(request):
         timings.append(time.perf_counter() - tick)
         index = frame - start - before
         if index >= 0 and index in kept:
+            fitted_shell = (
+                collider_table(colliders["fitted"], evaluated=True)
+                if "fitted" in colliders
+                else None
+            )
             for obj, _, _ in garments:
-                frames[id(obj)].append(cloth_body.world(obj))
+                positions = cloth_body.world(obj)
+                if id(obj) in references:
+                    reference, n = references[id(obj)]
+                    fitted = cloth_body.world(reference)[:n]
+                    # The tight part of a shirt or trousers has only its ease available for
+                    # wrinkles. Cap the solver displacement relative to the moving rig, leaving
+                    # the loose skirt, hood and custom panels free to swing.
+                    delta = positions[:n] - fitted
+                    length = np.linalg.norm(delta, axis=1, keepdims=True)
+                    positions[:n] = fitted + delta * np.minimum(
+                        0.35, 0.008 / np.maximum(length, 1e-8)
+                    )
+                if obj.get("glaise_region") == "fitted" and fitted_shell is not None:
+                    for i, point in enumerate(positions):
+                        hit, normal, _, _ = fitted_shell.tree.find_nearest(point, 0.025)
+                        if hit is not None and (cloth_patterns.vector(point) - hit).dot(normal) < 0:
+                            positions[i] = hit + normal * 0.002
+                frames[id(obj)].append(positions)
         if (frame - start) % 5 == 0:
             done = (frame - start + 1) / (last - start + 1)
             progress(0.10 + 0.75 * done, f"Simulating the cloth, frame {frame - start + 1}")
 
     progress(0.88, "Writing the clip")
-    armature.animation_data.action = original
-    bpy.data.actions.remove(working)
+    if rest_preview:
+        bpy.data.objects.remove(breeze, do_unlink=True)
+    else:
+        armature.animation_data.action = original
+        bpy.data.actions.remove(working)
+    for reference, _ in references.values():
+        bpy.data.objects.remove(reference, do_unlink=True)
     inside = {}
-    col = collider_table(col_obj)
+    tables = {region: collider_table(obj) for region, obj in colliders.items()}
     for obj, slot, _ in garments:
+        col = tables[obj.get("glaise_region", region_of(slot))]
         positions = frames[id(obj)]
         inside[obj.name] = int(max((col.clearance(p[::7]) < -0.003).sum() for p in positions[-3:]))
         _to_morph_targets(obj, positions, [start + k for k in kept], scene)
         obj.name = f"Garment_{slot}"
-    bpy.data.objects.remove(col_obj, do_unlink=True)
+    for collider in colliders.values():
+        bpy.data.objects.remove(collider, do_unlink=True)
     scene.unscale()
     _export(request["output"], animated=True)
     seconds = np.array(timings)
@@ -379,7 +649,8 @@ def simulate(request):
         "morph_targets": len(kept),
         "ms_per_frame": round(float(seconds.mean()) * 1000, 1),
         "inside_collider_end": inside,
-        "collider": {"verdict": repair["verdict"], "triangles": repair["after"]["triangles"]},
+        "collider": reports["body"],
+        "colliders": reports,
         "seconds": round(time.monotonic() - started, 1),
     }
 
@@ -387,6 +658,8 @@ def simulate(request):
 def _to_morph_targets(obj, positions, frames, scene):
     """Replace the cloth of `obj` by one shape key per kept frame, keyed in turn."""
     for modifier in list(obj.modifiers):
+        if modifier.type == "VERTEX_WEIGHT_MIX":
+            modifier.driver_remove("mask_constant")
         obj.modifiers.remove(modifier)
     for group in list(obj.vertex_groups):
         obj.vertex_groups.remove(group)

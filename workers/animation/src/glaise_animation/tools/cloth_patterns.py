@@ -1,17 +1,17 @@
 """The garments, cut to the measures of the collider. Runs with Blender as a Python module.
 
-Every garment is a grid of rings around the body, one centimetre apart, each ring pushed out to
-the outline of the collider at its height (a tape measure: the convex hull of a horizontal cut),
-plus the ease. The generated 3D model of the garment only gives its colours (`cloth_look.py`):
-it is never the cloth, since a mesh made for the eye is not a mesh a solver can drape.
+Garments are grids of rings fitted to the body. The hanging rings are spaced about one
+centimetre apart and follow the outline of the collider at their height (the convex hull
+of a horizontal cut), plus the ease. The generated 3D model only gives the garment its colours
+(`cloth_look.py`): a mesh made for the eye is not a mesh a solver can drape.
 
   upper   from a band under the armpits (length 0) to a tunic over the hips (length 1); the top
           edge dips under each armpit, where the skin of the arm is welded to the chest; two
           straps over the shoulders if asked.
   lower   a skirt from the waist, from just under the hips (length 0) to the knee (length 1),
           pleated or not, flared or not. Below the hips it hangs from the widest part above it.
-  back    a cape gathered at the base of the neck, from mid-back (length 0) to the knee
-          (length 1), over the back and the sides.
+  back    a cape fastened at the base of the neck, draped over the shoulders and upper arms,
+          from mid-back (length 0) to the knee (length 1).
   head    a hood from the crown, from a cap over the forehead (length 0) to the base of the
           neck (length 1), open on the face below the brow.
 
@@ -163,6 +163,8 @@ def lower(col, anatomy, settings):
     waist_z, _ = _waist(col, anatomy)
     ease = ease_of(settings, "lower")
     hem_z = hip_z - (0.15 + 0.75 * settings["length"]) * (hip_z - knee_z)
+    if settings.get("pattern", {}).get("base") in ("dress", "coat"):
+        hem_z = hip_z - (0.12 + 0.82 * settings["length"]) * (hip_z - anatomy.floor)
     cut = col.cut(2, waist_z)
     cx = float((cut[:, 0].min() + cut[:, 0].max()) / 2)
     cy = float((cut[:, 1].min() + cut[:, 1].max()) / 2)
@@ -208,7 +210,7 @@ def lower(col, anatomy, settings):
 
 
 def upper(col, anatomy, skin, settings):
-    """A band or a top. `skin` holds the body's points and its arm and head shares."""
+    """A band or a top. `skin` holds the headless body's points and arm shares."""
     waist_z, _ = _waist(col, anatomy)
     ease = ease_of(settings, "upper")
     points = col.points
@@ -232,8 +234,8 @@ def upper(col, anatomy, skin, settings):
     rings = max(3, round((top_z - bottom_z) / RING) + 1)
     zs = np.linspace(top_z, bottom_z, rings)
     _, dirs = angle_dirs(seg)
-    body, arm_share, head_share = skin
-    chest_skin = (arm_share < 0.3) & (head_share < 0.5)
+    body, arm_share = skin
+    chest_skin = arm_share < 0.3
     cache = {}
 
     def band_radius(z):
@@ -334,41 +336,87 @@ def _straps(pattern, col, anatomy, body, chest_skin, bcx, bcy, top_z, ease):
         pattern.pins.extend(range(base, base + count * width))
 
 
-def back(col, anatomy, settings):
-    """A cape, gathered at the base of the neck, over the back and the sides."""
+def back(col, anatomy, skin, settings):
+    """An open front collar, a shoulder yoke, and cloth hanging from its outer edge."""
     ease = ease_of(settings, "back")
-    # Gathered at the base of the neck, where the neck bone starts.
-    top_z = float(anatomy.head_of[anatomy.neck_and_head[0]][2]) - 0.01
-    lowest = anatomy.knee_z + 0.03
+    neck = anatomy.head_of[anatomy.neck_and_head[0]]
+    centre = neck[:2]
+    top_z = float(neck[2]) + 0.02
     reach = top_z - 0.25
-    bottom_z = reach - settings["length"] * max(0.0, reach - lowest)
-    chest = col.cut(2, anatomy.shoulder_z)
-    cx = float((chest[:, 0].min() + chest[:, 0].max()) / 2)
-    cy = float((chest[:, 1].min() + chest[:, 1].max()) / 2)
+    bottom_z = reach - settings["length"] * max(0.0, reach - anatomy.knee_z - 0.03)
     columns = 72
-    spread = math.radians(85 + 15 * settings["fullness"])
-    angles, dirs = angle_dirs(columns, math.pi / 2 - spread, math.pi / 2 + spread, closed=False)
-    rings = max(3, round((top_z - bottom_z) / RING) + 1)
-    zs = np.linspace(top_z, bottom_z, rings)
-    above = np.zeros((0, 2))
-    profile = np.zeros((rings, columns))
-    for i, z in enumerate(zs):
-        for zz in np.linspace(z, z + RING, 3):
-            pts = col.cut(2, zz)
-            if len(pts):
-                above = np.vstack([above, pts[:, :2]])
-        above = hull2d(above)
-        profile[i] = ray_hull(above, np.array([cx, cy]), dirs)
-    t = np.linspace(0, 1, rings)[:, None]
-    radius = profile + ease + 0.05 * settings["fullness"] * t**1.25
-    rows = [
-        [(cx + radius[i, s] * math.cos(angles[s]), cy + radius[i, s] * math.sin(angles[s]), z)
-         for s in range(columns)]
-        for i, z in enumerate(zs)
-    ]  # fmt: skip
+    across = np.linspace(-1, 1, columns)
+    collar_spread = math.radians(168)
+    shoulder_spread = math.radians(121)
+    hem_spread = math.radians(75 + 12 * settings["fullness"])
+
+    def directions(spread):
+        angles = math.pi / 2 + across * spread
+        return np.stack((np.cos(angles), np.sin(angles)), axis=1)
+
+    neck_cut = hull2d(col.cut(2, top_z)[:, :2])
+    if len(neck_cut) >= 3:
+        collar = ray_hull(neck_cut, centre, directions(collar_spread))
+    else:
+        collar = np.zeros(columns)
+    # A shoulder can reach higher than the neck joint. Limit the neckline to the neck
+    # itself; the wider shoulder contour belongs to the free cloth below the attachment.
+    collar = np.clip(collar, 0.035, 0.075) + ease
+
+    body, faces = skin
+    shoulder_z = top_z - 0.11
+    shoulder_band = body[(body[:, 2] >= shoulder_z) & (body[:, 2] <= top_z + 0.04)]
+    # Include the proximal upper arms even on a T-posed rig without using the forearms
+    # to set the width of the cape.
+    max_width = max(
+        (
+            abs(anatomy.head_of[n][0] - centre[0])
+            + 0.35 * np.linalg.norm(anatomy.tail_of[n] - anatomy.head_of[n])
+            for n in anatomy.upper_arms
+        ),
+        default=0.20,
+    )
+    shoulder_band = shoulder_band[np.abs(shoulder_band[:, 0] - centre[0]) <= max_width]
+    cuts = [col.cut(2, z) for z in np.arange(shoulder_z, bottom_z - RING, -RING)]
+    outline = hull2d(np.vstack([shoulder_band, *cuts])[:, :2])
+    surface = BVHTree.FromPolygons(body.tolist(), [tuple(map(int, face)) for face in faces])
+
+    def shoulder_height(xy):
+        point = (float(xy[0]), float(xy[1]), top_z + 0.10)
+        heights = []
+        # The repaired collider can extend above the original skin near the neck opening.
+        for tree in (surface, col.tree):
+            hit, _, _, _ = tree.ray_cast(point, (0, 0, -1), 0.22)
+            if hit is not None:
+                heights.append(float(hit.z) + ease)
+        return max(heights, default=shoulder_z)
+
+    rows = []
+    spans = max(3, round((max_width - collar.min()) / RING))
+    for t in np.linspace(0, 1, spans + 1):
+        dirs = directions(collar_spread + t * (shoulder_spread - collar_spread))
+        outer = ray_hull(outline, centre, dirs) + ease
+        xy = centre + dirs * ((1 - t) * collar + t * outer)[:, None]
+        heights = np.array([shoulder_height(p) for p in xy])
+        # Ease into the shoulder and keep unsupported parts from sagging inward.
+        heights = np.maximum(heights, (1 - t) * top_z + t * shoulder_z)
+        rows.append(np.column_stack((xy, heights)))
+
+    shoulder_heights = rows[-1][:, 2]
+    drop = float(shoulder_heights.max() - bottom_z)
+    rings = max(3, round(drop / RING))
+    for t in np.linspace(0, 1, rings + 1)[1:]:
+        # Open behind the arms before the long section falls down the back.
+        turn = smoothstep(t * drop / 0.11)
+        dirs = directions(shoulder_spread + turn * (hem_spread - shoulder_spread))
+        radius = ray_hull(outline, centre, dirs) + ease + 0.05 * settings["fullness"] * t**1.25
+        xy = centre + dirs * radius[:, None]
+        z = (1 - t) * shoulder_heights + t * bottom_z
+        rows.append(np.column_stack((xy, z)))
+
     pattern = Pattern()
     pattern.grid(rows, closed=False)
-    pattern.pins = list(range(2 * columns))
+    pattern.pins = list(range(columns))
     pattern.report = {"top_z": round(top_z, 3), "bottom_z": round(bottom_z, 3)}
     return pattern
 

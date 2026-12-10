@@ -246,11 +246,36 @@ body at rest and coloured from that model. A garment shows the step it is at; on
 click shows the body dressed. The pencil opens its settings again and **Cut again** makes a new
 cut from the same model, without drawing it again.
 
+Tops, skirts and capes are fitted to the body with the head and hair removed. A cape fastens
+at the base of the neck and drapes over the shoulders and upper arms. Hoods use the head with
+its hair and can also touch the shoulders during simulation. Use **Cut again** to refit an
+existing cape or the straps of a top.
+
+Each card folds independently. In **Outfit preview**, choose the garments and click **Preview in
+3D**. The studio simulates a light breeze with the skeleton at rest and plays the result in the
+viewer.
+
 **Apply to animations** lists the garments that are cut and the clips of the rig: tick the ones
 you want, then **Simulate the cloth** asks for one simulation per clip. Each simulation is the
-clip again, with the garments moving; it plays and downloads like a clip. Garments are cut from
+clip again, with the garments moving; it plays and downloads like a clip. An inner garment acts
+as a moving collision surface for the garments worn over it. When a top overlaps a skirt
+worn underneath, the simulation fits the top around the waistband and pleats before
+the first frame. A soft spring helps the hem fall back after the wearer moves.
+Existing cuts can be simulated again. Garments are cut from
 the body, never from the generated model: see [ADR
 0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
+### Compose a cut
+
+Describe the garment and check the suggested **Cut**. Adjust sleeves, front opening, hood,
+length or fullness. **Preview cut on rig** fits a plain garment before generating its appearance.
+The selected body region groups the garment in the outfit. Edit an existing garment to cut
+it again using its saved appearance.
+
+Under **Custom panels**, draw the vertices of each outline in order. The horizontal midpoint
+faces the front of the character. Adjust coordinates and anchors, or anchor a whole panel.
+Join two edges by their panel number and starting vertex. Export the pattern JSON to use it
+on another rig.
 
 ## Downloads
 

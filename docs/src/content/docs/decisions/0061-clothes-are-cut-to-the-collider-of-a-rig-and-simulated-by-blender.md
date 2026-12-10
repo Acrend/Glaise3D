@@ -56,6 +56,11 @@ A prototype outside this repository tried several methods on one generated manne
 5. **While simulating, the arms join the collider, down to the fingertips.** They are made the
    same way at 8 mm, their faces turned away from the arm bones, and joined to the collider of the
    trunk; the measures of the garments stay on the trunk alone.
+   Body garments use the headless surface for both pattern measurements and collisions. The rig
+   retains connected pieces of an assembly, so locks can be removed before voxelization even
+   where they touch the shoulders. The neck and skin weights split a continuous mesh. Hoods use
+   the head and hair for fitting and both regional colliders during simulation. Saved colliders
+   carry their region. Older garments keep their cut and rebuild their collider on the clip.
 6. **A garment belongs to the creation of its rig.** `CreateJob` gains `attach_to`: a job that
    names no file of another job joins the creation of the job given, as its child. The picture of
    a garment is attached to the rig, so the whole chain stays in the character's creation; the
@@ -68,7 +73,20 @@ A prototype outside this repository tried several methods on one generated manne
   arms.
 - Morph targets make the clip heavy (about 40 MB for four garments over 48 frames). Baking the
   cloth into bones, or keeping fewer targets, would make it lighter; not done.
-- Sleeves are not cut: a garment caught between an arm and the chest explodes, and the band of a
-  top stays under the armpit.
+- The original four patterns have no sleeves: earlier tests caught fabric between the arm and chest.
+  The band of a top stays under the armpit.
 - The garments are cut for a standing character with two legs, a spine, two arms and a head. Any
   other rig is refused with a message.
+
+## Modular patterns
+
+An optional versioned pattern on `cloth.garment` describes the cut independently of the library
+slot. Missing patterns retain the original four cuts. Version 1 combines fitted bodices and
+trousers cut across a voxelized rest surface, skirt panels, a hood, or user-drawn panels.
+Coordinates on a custom panel wrap horizontally around the rig and increase from foot to crown.
+Edges identify a panel and its starting vertex. The worker validates the description before
+starting Blender. A plain preview uses the same cutter and requires no generated look.
+The fitted part of a cut takes its skin weights from the body surface it was grown from, before
+the ease pushes it out, and a point loses the weights of the limb on the other side of the body.
+Weighted from its eased position instead, the inside of a trouser leg followed both legs and tore
+apart in a walk. The garment file keeps these weights for the simulation.

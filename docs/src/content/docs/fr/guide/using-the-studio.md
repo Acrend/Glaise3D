@@ -256,11 +256,35 @@ modèle. Un vêtement montre l'étape où il en est ; une fois coupé, un clic m
 Le crayon rouvre ses réglages et **Couper à nouveau** fait une nouvelle coupe à partir du même
 modèle, sans le redessiner.
 
+Les hauts, les jupes et les capes sont ajustés sur le corps sans la tête ni les cheveux. Les
+capuches épousent la tête et sa coiffure et peuvent aussi toucher les épaules pendant la simulation.
+Pour ajuster les bretelles d’un haut existant sur les épaules, choisis **Couper à nouveau**.
+
+Chaque carte se replie indépendamment. Dans **Aperçu de la tenue**, cochez les vêtements puis
+cliquez sur **Voir en 3D**. Le studio simule une brise légère sur le personnage au repos et
+affiche le résultat dans le lecteur.
+
 **Appliquer aux animations** liste les vêtements coupés et les clips du rig : coche ceux que tu
 veux, puis **Simuler le tissu** demande une simulation par clip. Chaque simulation est le clip à
-nouveau, avec les vêtements qui bougent ; elle se joue et se télécharge comme un clip. Les
+nouveau, avec les vêtements qui bougent ; elle se joue et se télécharge comme un clip. Chaque
+vêtement intérieur sert de surface de collision mobile aux vêtements portés par-dessus.
+Lorsqu'un haut recouvre une jupe, la simulation ajuste le haut autour de la ceinture et des
+plis avant la première image. Un rappel souple aide l'ourlet à retomber après le mouvement.
+Tu peux relancer la simulation avec les coupes existantes. Les
 vêtements sont coupés d'après le corps, jamais d'après le modèle généré : voir l'[ADR
 0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
+### Composer une coupe
+
+Décris le vêtement, puis vérifie la **Coupe** proposée. Corrige les manches, l’ouverture,
+la capuche, la longueur ou l’ampleur. **Prévisualiser la coupe sur le rig** lance une coupe
+unie avant la génération de l’apparence. La zone choisie sert au classement dans la tenue.
+Pour corriger un vêtement déjà généré, ouvre ses réglages et coupe-le à nouveau.
+
+Dans **Panneaux personnalisés**, dessine les sommets de chaque panneau dans l’ordre du contour.
+Le milieu horizontal correspond au devant du personnage. Ajuste les coordonnées, coche les
+attaches ou fixe tout le panneau. Une couture relie deux bords identifiés par le numéro du
+panneau et celui de son premier sommet. Exporte le patron JSON pour le réutiliser sur un autre rig.
 
 ## Téléchargements
 

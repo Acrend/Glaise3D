@@ -4,8 +4,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use glaise_mock_worker::{Config, ProfileKind, serve};
-use glaise_protocol::common::{ErrorCode, Lane};
 use glaise_protocol::common::ErrorInfo;
+use glaise_protocol::common::{ErrorCode, Lane};
 use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerManifest, WorkerStatus};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -666,6 +666,12 @@ async fn a_garment_is_cut_then_simulated_on_a_clip() {
     assert_eq!(result.artefacts[0].role, "animation");
     let bytes = std::fs::read(worker.dir.path().join(&result.artefacts[0].path)).expect("clip");
     assert!(glb_json(&bytes).get("animations").is_some(), "the dressed clip moves");
+
+    let design = json!({"version": 1, "base": "pants"}).to_string();
+    let preview = json!({"look": "", "rig": rig, "slot": "upper", "pattern": design});
+    assert_eq!(worker.run("preview", "cloth.garment", preview).await.0, StatusCode::OK);
+    let (preview, _) = worker.wait().await;
+    assert_eq!(preview.state, WorkerJobState::Succeeded);
 
     // A garment must be a file `cloth.garment` wrote, and a slot one of the four.
     let (status, _) =
