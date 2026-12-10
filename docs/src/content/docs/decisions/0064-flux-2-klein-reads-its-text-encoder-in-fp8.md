@@ -1,8 +1,8 @@
 ---
-title: "ADR 0063: FLUX.2 klein 4B reads its text encoder in FP8 from unsloth's file"
+title: "ADR 0064: FLUX.2 klein 4B reads its text encoder in FP8 from unsloth's file"
 description: A version of FLUX.2 klein 4B pairs the Q8_0 transformer with the FP8 text encoder that unsloth publishes, kept in FP8 in memory and cut to the layers the pipeline reads, so that it takes turns in 5 GB of VRAM and fits an 8 GB card.
 sidebar:
-  label: "0063 FLUX.2 klein FP8 encoder"
+  label: "0064 FLUX.2 klein FP8 encoder"
 ---
 
 **Status:** Proposed · measured on an RTX 5090 only · **Date:** 2026-12-10

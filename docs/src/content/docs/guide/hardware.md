@@ -182,7 +182,7 @@ seeds), without a budget. The first picture of a process takes 16 to 21 s whatev
 
 The same series for **FLUX.2 klein 4B Q8_0 + FP8**, whose text encoder is read in FP8 and cut to
 the layers the pipeline reads
-([ADR 0063](../decisions/0063-flux-2-klein-reads-its-text-encoder-in-fp8.md)), whole and under a
+([ADR 0064](../decisions/0064-flux-2-klein-reads-its-text-encoder-in-fp8.md)), whole and under a
 budget of 7,000 MiB, what an 8 GB card leaves:
 
 | Version | Download | Next pictures, turns / whole | VRAM peak, turns / whole | RAM peak, turns / whole |

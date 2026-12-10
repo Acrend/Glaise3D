@@ -174,7 +174,7 @@ Each item that is not done is a hypothesis until its measurement exists.
 | 5 | Make restarting a worker a normal action of the control plane | No stuck state after a leftover allocation | Not done |
 | 6 | Test for leaks in the worker SDK: memory returns to its baseline after repeated load, run and unload cycles | Leaks caught in review instead of overnight | Not done |
 | 7 | Bring the freely licensed rasteriser to the speed of the restricted one | A fully open chain that costs nothing in time | Mostly done: the textures bake as fast; the search of the hidden walls is 4 to 6 times slower, a few seconds per export |
-| 8 | Offer quantised variants of the models where quality holds | The 8 and 12 GB tiers of the [hardware](../guide/hardware.md) page | Done for the image models (NF4, GGUF files, and an FP8 text encoder for FLUX.2 klein, [ADR 0063](../decisions/0063-flux-2-klein-reads-its-text-encoder-in-fp8.md)); the other roles have none |
+| 8 | Offer quantised variants of the models where quality holds | The 8 and 12 GB tiers of the [hardware](../guide/hardware.md) page | Done for the image models (NF4, GGUF files, and an FP8 text encoder for FLUX.2 klein, [ADR 0064](../decisions/0064-flux-2-klein-reads-its-text-encoder-in-fp8.md)); the other roles have none |
 | 9 | Push progress as events instead of polling | A more responsive interface; negligible on total time | Done towards the interface (server-sent events); workers are polled, by design |
 
 ## How it is measured
