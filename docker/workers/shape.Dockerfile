@@ -206,6 +206,16 @@ ADD --checksum=sha256:b68ed41344b1f55e2b52fd54fc6a5849604f1ab929e221935051bce535
     https://github.com/SHI-Labs/NATTEN/releases/download/v0.21.6/natten-0.21.6%2Btorch2110cu128-cp312-cp312-linux_x86_64.whl \
     /wheels/natten-0.21.6+torch2110cu128-cp312-cp312-linux_x86_64.whl
 
+# ── YuNet: the face detector that finds the eyes of a redrawn head ─────────────
+# YuNet (MIT, 230 kB, run by OpenCV's FaceDetectorYN, already in the environment) finds the eyes
+# and the tip of the nose on the redrawn picture of a head, so that the eyelids can be smoothed
+# before it is laid (ADR 0062). Pinned to a commit of opencv_zoo; the build fails if the file
+# ever changes.
+FROM scratch AS yunet
+ADD --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 \
+    https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
+    /yunet/face_detection_yunet_2023mar.onnx
+
 # ── Dependencies: the virtual environment, exactly as locked, plus the wheels ─
 FROM python:3.12.16-slim-trixie AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
@@ -264,6 +274,7 @@ COPY --from=deps /opt/pixal3d /opt/pixal3d
 COPY --from=deps /opt/naf /opt/naf
 COPY --from=deps /opt/ultratex /opt/ultratex
 COPY --from=deps /opt/mvadapter /opt/mvadapter
+COPY --from=yunet /yunet /opt/yunet
 # The lock file already holds their dependencies, hence `--no-deps`.
 RUN --mount=type=bind,from=deps,source=/usr/local/bin/uv,target=/usr/local/bin/uv \
     --mount=type=bind,from=ours,source=/wheels,target=/wheels \

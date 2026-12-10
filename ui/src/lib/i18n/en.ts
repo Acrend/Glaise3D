@@ -207,6 +207,9 @@ export const en = {
   headStrength: 'Head redrawing strength',
   headStrengthHint:
     'Higher follows the source picture more (eyes hidden by the model show again); lower keeps the shape of the model more. 1 ignores the shape of the model',
+  smoothEyes: 'Smooth the eyelids',
+  smoothEyesHint:
+    'The relief the 3D model gave the eyelashes is smoothed before the face is laid, so the painted lashes do not fall beside it. Nothing in front of the nose moves: a hat brim, a visor.',
   bakeTitle: 'Bake',
   bakeHint: 'What draws the textures, the views of the model and the projection of the picture.',
   postProcessTitle: 'Post-processing',
@@ -788,6 +791,7 @@ export const en = {
   metaRawFaces: 'Faces before simplification',
   metaRequestedFaces: 'Faces requested',
   metaYaw: 'Rotation applied',
+  metaEyes: 'Eyelids smoothed',
   metaReprojection: 'Picture projected onto the texture',
   metaAtlas: 'Texture atlas',
   metaSmoothingPasses: 'Smoothing passes',

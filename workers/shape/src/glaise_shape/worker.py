@@ -71,7 +71,7 @@ from glaise_worker import (
     torch_memory,
 )
 
-from . import glb, head, mvadapter, nvdiff, picture, pixal, rasterise, ultratex, weights
+from . import eyes, glb, head, mvadapter, nvdiff, picture, pixal, rasterise, ultratex, weights
 from .backend import Latent, TrellisBackend, TrellisInt8Backend
 from .cutout import BIREFNET, RMBG, CutoutId, Cutouts
 from .export import PRESETS, export_glb, simplified
@@ -144,8 +144,13 @@ HEAD = Model(
     title="Glaise3D head projection",
     role="head",
     summary="Cuts the head of a character, draws it alone, and lays its redrawn picture back "
-    "onto it. Nothing to install.",
-    licence=Licence("Apache-2.0", "allowed", "https://www.apache.org/licenses/LICENSE-2.0"),
+    "onto it, the eyelids smoothed where the YuNet face detector finds the eyes. Nothing to "
+    "install.",
+    licence=Licence(
+        "Apache-2.0, with the YuNet face detector under MIT",
+        "allowed",
+        "https://www.apache.org/licenses/LICENSE-2.0",
+    ),
     vram_mb=1024,
     ram_mb=6000,
     parked_ram_mb=0,
@@ -392,6 +397,16 @@ class HeadProjectParams:
                 "it names the model, its cut, the camera and the redrawn head."
             ),
         }
+    )
+    smooth_eyes: bool = field(
+        default=True,
+        metadata={
+            "description": (
+                "Smooth the relief of the eyelids where the redrawn picture shows the eyes, "
+                "before the picture is laid (ADR 0062): the painted lashes then do not fall "
+                "beside ridges of the mesh. Nothing in front of the tip of the nose moves."
+            ),
+        },
     )
 
 
@@ -907,7 +922,15 @@ class ShapeWorker(Worker):
         job.check()
         job.progress("projecting", "Laying the redrawn head onto the model", fraction=0.1)
         projected = head.project(
-            model, head_faces, bundle.neck_y, bundle.camera, laid, HEAD_DEVICE, simplify=simplified
+            model,
+            head_faces,
+            bundle.neck_y,
+            bundle.camera,
+            laid,
+            HEAD_DEVICE,
+            simplify=simplified,
+            smooth_eyes=params.smooth_eyes,
+            detector=face_detector() if params.smooth_eyes else None,
         )
         model_path = job.output_dir / "model.glb"
         model_path.write_bytes(projected.glb)
@@ -1065,3 +1088,19 @@ def _within(span: tuple[float, float], fraction: float) -> float:
     """Place a fraction of a part on the scale of the whole job."""
     low, high = span
     return low + (high - low) * min(max(fraction, 0.0), 1.0)
+
+
+def face_detector() -> eyes.Detector | None:
+    """YuNet, which finds the eyes of a redrawn head (ADR 0062), or None outside the image of the
+    worker: the head is then laid without its eyelids smoothed, and its facts say why."""
+    global _FACE_DETECTOR
+    if _FACE_DETECTOR is None:
+        if not eyes.YUNET_FILE.is_file():
+            log.warning("no face detector at %s: the eyelids are not smoothed", eyes.YUNET_FILE)
+            return None
+        _FACE_DETECTOR = eyes.yunet(eyes.YUNET_FILE)
+    return _FACE_DETECTOR
+
+
+# Loaded once, on the first head that asks for it: 230 kB, on the CPU.
+_FACE_DETECTOR: eyes.Detector | None = None

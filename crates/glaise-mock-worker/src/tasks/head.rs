@@ -49,6 +49,8 @@ pub struct BundleParams {
     seed: Option<u32>,
     /// `image.head` only: how much of the drawing is drawn again (ADR 0055).
     strength: Option<f64>,
+    /// `shape.head_project` only: the eyelids smoothed before the head is laid (ADR 0062).
+    smooth_eyes: Option<bool>,
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
@@ -207,6 +209,14 @@ impl BundleParams {
         metadata.insert("head_texel_count".into(), json!(faces * 40));
         metadata.insert("texture_size".into(), json!(2048));
         metadata.insert("reprojection".into(), json!({"accepted": true}));
+        // The mesh is kept as it is here; the facts are those of the real worker.
+        let eyes = if self.smooth_eyes == Some(false) {
+            json!({"smoothed": false, "skipped": "turned_off"})
+        } else {
+            json!({"smoothed": true, "eyes": 2, "vertices": faces / 50, "passes": 24,
+                   "largest_move": 0.0012, "score": 0.93})
+        };
+        metadata.insert("eyes".into(), eyes);
         Ok(Output { artefacts, metadata })
     }
 }
@@ -279,6 +289,12 @@ pub fn bundle_schema(with_seed: bool) -> Value {
             "maximum": 1.0,
             "default": 0.985
         });
+    } else {
+        schema["properties"]["smooth_eyes"] = json!({
+            "description": "Smooth the relief of the eyelids where the redrawn picture shows the eyes, before the picture is laid (ADR 0062).",
+            "type": "boolean",
+            "default": true
+        });
     }
     schema
 }
@@ -331,6 +347,11 @@ mod tests {
         let (source, _) = rigged::read(&dir.path().join("model.glb")).unwrap();
         assert_eq!(mesh.indices.len(), source.indices.len()); // the mesh never changes
         assert_eq!(projected.metadata["source_model"], "model.glb");
+        assert_eq!(projected.metadata["eyes"]["smoothed"], true);
+
+        let request = json!({"head": bundle, "smooth_eyes": false});
+        let kept = run(dir.path(), PROJECT_TASK, request, "jobs/kept");
+        assert_eq!(kept.metadata["eyes"], json!({"smoothed": false, "skipped": "turned_off"}));
     }
 
     #[test]

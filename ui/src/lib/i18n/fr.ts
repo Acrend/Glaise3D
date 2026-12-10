@@ -210,6 +210,9 @@ const fr: Messages = {
   headStrength: 'Force du redessin de la tête',
   headStrengthHint:
     'Plus haut, suit davantage l’image d’origine (les yeux cachés par le modèle réapparaissent) ; plus bas, garde mieux la forme du modèle. À 1, la forme du modèle est ignorée',
+  smoothEyes: 'Lisser les paupières',
+  smoothEyesHint:
+    'Le relief que le modèle 3D a donné aux cils est lissé avant que le visage soit posé : les cils peints ne tombent plus à côté. Rien ne bouge devant le nez : un bord de chapeau, une visière.',
   bakeTitle: 'Cuisson',
   bakeHint: 'Ce qui dessine les textures, les vues du modèle et la projection de l’image.',
   postProcessTitle: 'Post-traitement',
@@ -798,6 +801,7 @@ const fr: Messages = {
   metaRawFaces: 'Faces avant simplification',
   metaRequestedFaces: 'Faces demandées',
   metaYaw: 'Rotation appliquée',
+  metaEyes: 'Paupières lissées',
   metaReprojection: 'Image projetée sur la texture',
   metaAtlas: 'Atlas de textures',
   metaSmoothingPasses: 'Passes de lissage',

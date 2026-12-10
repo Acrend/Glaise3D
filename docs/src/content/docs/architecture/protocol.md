@@ -211,7 +211,10 @@ their other files: `shape.head_cut` takes a model (`source_model`) and writes th
 cut (`head_cut`) and the drawing of the head (`head_render`); `image.head` and
 `shape.head_project` take the bundle (`head`). The first adds the redrawn picture
 (`head_picture`), the second writes the model again, with the same mesh
-([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md))
+but for the eyelids: unless `smooth_eyes` is false, their relief is smoothed where the picture
+shows the eyes, and the fact `eyes` says whether it was done, or why not
+([ADR 0062](../decisions/0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md)).
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and

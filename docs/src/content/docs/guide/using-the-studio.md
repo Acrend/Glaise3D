@@ -120,6 +120,11 @@ that can follow it; the edit panel offers the same form. The options:
   model, which does not move; **Head redrawing strength** sets how much is drawn again. The face
   is much sharper; the back of the head keeps its colours. It adds three jobs
   ([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+  **Smooth the eyelids**, on by default, first smooths the relief the 3D model gave the
+  eyelashes, where a face detector finds the eyes on the redrawn picture, so that the painted
+  lashes do not fall beside it; nothing in front of the nose (a hat brim, a visor) and nothing at
+  the neck moves. The facts of the version say whether it was done
+  ([ADR 0062](../decisions/0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md)).
   **3D · every side** paints the model again from six views: a repaint (below), set here with its
   **Painter** and **Metal and roughness too**. While the painter's files are missing, the form
   sends you to the **Models** window. With the three switches off, the model keeps the colours of

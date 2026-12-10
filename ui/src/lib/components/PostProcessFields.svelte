@@ -186,6 +186,16 @@
                 aria-describedby={`${id}-head-strength-hint`}
               />
               <p class="hint" id={`${id}-head-strength-hint`}>{t('headStrengthHint')}</p>
+              <label class="chain-toggle">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  bind:checked={options.smoothEyes}
+                  aria-describedby={`${id}-smooth-eyes-hint`}
+                />
+                {t('smoothEyes')}
+              </label>
+              <p class="hint" id={`${id}-smooth-eyes-hint`}>{t('smoothEyesHint')}</p>
             </div>
           {:else if entry.on && entry.step === '3d'}
             <div class="settings">
