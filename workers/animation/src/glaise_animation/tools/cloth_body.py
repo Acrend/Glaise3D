@@ -1,0 +1,434 @@
+"""The body that clothes are fitted to and simulated on. Runs with Blender as a Python module.
+
+Read by `cloth_run.py`, in the tool's environment, never by the worker itself.
+
+What is here:
+
+  load          a rigged or animated GLB in an empty scene, scaled so that the character is as
+                tall as the mannequin the method was measured on (`REFERENCE_HEIGHT`): every
+                distance below (ease, voxel size, collision margins) is in that frame.
+  anatomy       which bones are the pelvis, the legs, the spine, the arms and the head, read from
+                the shape of the skeleton alone: the names of the bones mean nothing.
+  collider      ONE closed low-poly mesh of the body, made from the generated mesh itself: voxel
+                remesh of 12 mm, without the arms nor the legs below the knee, ~1000 triangles,
+                swollen by 3 mm, skinned like the body with the weights of the arms removed, then
+                repaired (`collider_repair.py`). The arms are left out because a sleeve-less
+                garment caught between an arm and the chest explodes; the lower legs because no
+                garment goes below the knee.
+  bone_weights  skin weights for a garment, copied from the nearest points of the collider and
+                limited to the bones a garment may follow (the trunk, or the head): pins on the
+                collar bones made the cloth explode.
+"""
+
+from __future__ import annotations
+
+import math
+
+import bmesh
+import bpy
+import collider_repair
+import numpy as np
+from mathutils import Vector
+from mathutils.kdtree import KDTree
+
+# Height of the mannequin the method was tuned on, in metres. Every character is simulated at
+# this size, then written back at its own: gravity and the margins of the cloth are absolute.
+REFERENCE_HEIGHT = 1.537
+VOXEL = 0.012
+COLLIDER_TRIANGLES = 1300
+COLLIDER_SWELL = 0.003
+# A point of the collider leaves with the arm, the lower leg, when that much of its weight goes
+# to bones of that part.
+ARM_CUT = 0.2
+LOWER_LEG_CUT = 0.35
+
+
+class NotABody(Exception):
+    """The rig is not a standing character with two legs, a spine and a head."""
+
+
+def world(obj, evaluated=True):
+    """Positions of the vertices of `obj` in the world, after its modifiers when `evaluated`."""
+    if evaluated:
+        graph = bpy.context.evaluated_depsgraph_get()
+        holder = obj.evaluated_get(graph)
+        mesh = holder.to_mesh()
+    else:
+        mesh = obj.data
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", co)
+    if evaluated:
+        holder.to_mesh_clear()
+    m = np.array(obj.matrix_world)
+    return co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+
+
+def weights(obj):
+    """The skin weights of `obj`: one column per vertex group, in the order of the groups."""
+    names = [g.name for g in obj.vertex_groups]
+    table = np.zeros((len(obj.data.vertices), len(names)))
+    for v in obj.data.vertices:
+        for g in v.groups:
+            table[v.index, g.group] = g.weight
+    return table, {name: i for i, name in enumerate(names)}
+
+
+class Scene:
+    """A rig in an empty scene: its armature, its body, and the scale it was brought to."""
+
+    def __init__(self, path, keep_animation=False):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(path))
+        self.armature = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+        if self.armature is None:
+            raise NotABody("The file has no skeleton.")
+        meshes = [
+            o
+            for o in bpy.data.objects
+            if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)
+        ]
+        if not meshes:
+            raise NotABody("The file has no skinned mesh.")
+        self.body = max(meshes, key=lambda o: len(o.data.vertices))
+        if not keep_animation and self.armature.animation_data:
+            self.armature.animation_data_clear()
+        # Everything hangs from one empty at the origin: scaling it scales the whole character,
+        # its animation included, and setting it back to 1 restores the file's own size.
+        self.root = bpy.data.objects.new("Glaise_scale", None)
+        bpy.context.scene.collection.objects.link(self.root)
+        for o in list(bpy.data.objects):
+            if o is not self.root and o.parent is None:
+                o.parent = self.root
+        self.rest(True)
+        low, high = self.bounds()
+        height = float(high[2] - low[2])
+        if height <= 0:
+            raise NotABody("The body has no height.")
+        self.scale = REFERENCE_HEIGHT / height
+        self.root.scale = (self.scale,) * 3
+        bpy.context.view_layer.update()
+
+    def rest(self, on):
+        """Put the skeleton in its rest pose (`on`), or back in its animated pose."""
+        self.armature.data.pose_position = "REST" if on else "POSE"
+        bpy.context.view_layer.update()
+
+    def bounds(self):
+        points = world(self.body)
+        return points.min(0), points.max(0)
+
+    def unscale(self):
+        """Back to the size of the file, before it is written."""
+        self.root.scale = (1.0, 1.0, 1.0)
+        bpy.context.view_layer.update()
+
+
+# ─── The skeleton read from its shape ────────────────────────────────────────────────────────
+
+
+class Anatomy:
+    """Bones by role. Built at rest; positions are in the world (scaled scene)."""
+
+    def __init__(self, scene):
+        arm = scene.armature
+        bones = arm.data.bones
+        m = arm.matrix_world
+        self.head_of = {b.name: np.array(m @ b.head_local) for b in bones}
+        self.tail_of = {b.name: np.array(m @ b.tail_local) for b in bones}
+        parent = {b.name: b.parent.name if b.parent else None for b in bones}
+        children = {b.name: [c.name for c in b.children] for b in bones}
+        body = world(scene.body)
+        centre_x = float(np.median(body[:, 0]))
+        height = float(body[:, 2].max() - body[:, 2].min())
+        self.floor = float(body[:, 2].min())
+        self.height = height
+
+        def up(name):
+            path = []
+            while name is not None:
+                path.append(name)
+                name = parent[name]
+            return path
+
+        def end_z(name):
+            return min(self.head_of[name][2], self.tail_of[name][2])
+
+        leaves = [b.name for b in bones if not b.children]
+        left = [n for n in leaves if self.tail_of[n][0] > centre_x]
+        right = [n for n in leaves if self.tail_of[n][0] < centre_x]
+        if not left or not right:
+            raise NotABody("No pair of legs was found in the skeleton.")
+        foot_left = min(left, key=end_z)
+        foot_right = min(right, key=end_z)
+        low_line = self.floor + 0.2 * height
+        if end_z(foot_left) > low_line or end_z(foot_right) > low_line:
+            raise NotABody("The skeleton has no feet near the ground.")
+        path_left, path_right = up(foot_left), up(foot_right)
+        common = [n for n in path_left if n in set(path_right)]
+        if not common:
+            raise NotABody("The legs are not joined by a pelvis.")
+        self.pelvis = common[0]
+        self.legs = []
+        for path in (path_left, path_right):
+            below = path[: path.index(self.pelvis)][::-1]  # pelvis' child first, foot last
+            if len(below) < 2:
+                raise NotABody("A leg has fewer than two bones.")
+            self.legs.append(below)
+        self.thighs = [leg[0] for leg in self.legs]
+        self.hip_z = float(np.mean([self.head_of[t][2] for t in self.thighs]))
+        self.knee_z = float(np.mean([self.head_of[leg[1]][2] for leg in self.legs]))
+        lower_leg = set()
+        for leg in self.legs:
+            lower_leg.update(self._subtree(leg[1], children))
+        self.lower_leg = lower_leg
+        leg_bones = set(lower_leg) | set(self.thighs)
+
+        # The spine leads from the pelvis to the highest end of the skeleton: the top of the head.
+        others = [n for n in leaves if n not in leg_bones]
+        top = max(others, key=lambda n: max(self.head_of[n][2], self.tail_of[n][2]))
+        top_path = up(top)
+        below_pelvis = set(up(self.pelvis))
+        spine = []
+        for name in top_path:  # head first
+            if name in below_pelvis:
+                break
+            spine.append(name)
+        spine.reverse()  # first spine bone first, head last
+        if len(spine) < 2:
+            raise NotABody("The skeleton has no spine above the pelvis.")
+        on_chain = set(spine) | below_pelvis | leg_bones
+
+        # Arms: the branches of the spine that reach far to the side.
+        self.arms = set()
+        self.collars = set()
+        shoulder = None
+        for index, name in enumerate(spine):
+            for child in children[name]:
+                if child in on_chain:
+                    continue
+                branch = self._subtree(child, children)
+                reach = max(abs(self.tail_of[n][0] - centre_x) for n in branch)
+                if reach > 0.18 * height:
+                    # A collar bone stays with the trunk: cutting away all that it moves took the
+                    # top of the chest off the collider.
+                    if abs(self.tail_of[child][0] - centre_x) < 0.12 * height:
+                        self.collars.add(child)
+                        branch = branch[1:]
+                    self.arms.update(branch)
+                    shoulder = index
+        if shoulder is None:
+            raise NotABody("No arm was found on the spine.")
+        self.trunk = up(self.pelvis) + spine[: shoulder + 1]
+        self.neck_and_head = spine[shoulder + 1 :]
+        if not self.neck_and_head:
+            # The arms hang from the last bone: the head is that bone.
+            self.neck_and_head = spine[-1:]
+        self.head = set()
+        for name in self.neck_and_head:
+            self.head.add(name)
+            for child in children[name]:
+                if child not in on_chain:
+                    self.head.update(self._subtree(child, children))
+        self.spine = spine
+        self.shoulder = spine[shoulder]
+        self.shoulder_z = float(self.head_of[self.shoulder][2])
+        self.head_top = float(body[:, 2].max())
+        self.centre_x = centre_x
+
+    @staticmethod
+    def _subtree(name, children):
+        found, stack = [], [name]
+        while stack:
+            n = stack.pop()
+            found.append(n)
+            stack.extend(children[n])
+        return found
+
+    def followed_by(self, slot):
+        """The bones a garment of `slot` may follow: its pins move with them only."""
+        if slot == "head":
+            return list(self.neck_and_head)
+        below = self.trunk[: self.trunk.index(self.pelvis) + 2]  # the pelvis and its parent
+        if slot == "lower":
+            return [*dict.fromkeys(below), *self.spine[:1]]
+        # The chest: the spine up to the shoulders, and the neck when there is one.
+        neck = self.neck_and_head[:1] if len(self.neck_and_head) > 1 else []
+        return [self.pelvis, *self.spine[: self.spine.index(self.shoulder) + 1], *neck]
+
+    def describe(self):
+        return {
+            "pelvis": self.pelvis,
+            "thighs": self.thighs,
+            "spine": self.spine,
+            "shoulder": self.shoulder,
+            "head": sorted(self.neck_and_head),
+            "arm_bones": len(self.arms),
+            "collars": sorted(self.collars),
+            "hip_z": round(self.hip_z, 3),
+            "knee_z": round(self.knee_z, 3),
+            "shoulder_z": round(self.shoulder_z, 3),
+        }
+
+
+# ─── The collider ────────────────────────────────────────────────────────────────────────────
+
+
+def _nearest_weights(points, sources, table, count=8):
+    """Skin weights at `points`, by inverse distance to the `count` nearest `sources`."""
+    tree = KDTree(len(sources))
+    for i, p in enumerate(sources):
+        tree.insert(p, i)
+    tree.balance()
+    out = np.zeros((len(points), table.shape[1]))
+    for i, p in enumerate(points):
+        total = np.zeros(table.shape[1])
+        for _, j, d in tree.find_n(p, count):
+            total += table[j] / (d + 0.003)
+        out[i] = total / max(total.sum(), 1e-9)
+    return out
+
+
+def collider(scene, anatomy):
+    """The single collider of the body, skinned, in the rest pose. Returns it and a report."""
+    body = scene.body
+    rest = world(body)
+    table, group_of = weights(body)
+
+    def share(names):
+        columns = [group_of[n] for n in names if n in group_of]
+        return table[:, columns].sum(1) if columns else np.zeros(len(table))
+
+    # 1. A closed volume of the whole body (hair included, so that a hood rests on it), welded.
+    mesh = bpy.data.meshes.new("Collider")
+    mesh.from_pydata(rest.tolist(), [], [tuple(p.vertices) for p in body.data.polygons])
+    mesh.update()
+    obj = bpy.data.objects.new("Collider", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    remesh = obj.modifiers.new("Voxel", "REMESH")
+    remesh.mode = "VOXEL"
+    remesh.voxel_size = VOXEL
+    graph = bpy.context.evaluated_depsgraph_get()
+    voxels = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    obj.modifiers.clear()
+    points = np.array([v.co for v in voxels.vertices])
+
+    # 2. Without the arms and the lower legs; the largest piece left; the cuts closed.
+    at = _nearest_weights(points, rest, np.c_[share(anatomy.arms), share(anatomy.lower_leg)])
+    cut = (at[:, 0] > ARM_CUT) | (at[:, 1] > LOWER_LEG_CUT)
+    bm = bmesh.new()
+    bm.from_mesh(voxels)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(cut)[0]], context="VERTS")
+    _keep_largest_piece(bm)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(voxels)
+    bm.free()
+    obj.data = voxels
+
+    # 3. Down to about a thousand triangles, then swollen by 3 mm.
+    decimate = obj.modifiers.new("Reduce", "DECIMATE")
+    decimate.decimate_type = "COLLAPSE"
+    decimate.ratio = min(1.0, COLLIDER_TRIANGLES / max(1, len(voxels.polygons)))
+    graph = bpy.context.evaluated_depsgraph_get()
+    low = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    obj.modifiers.clear()
+    bm = bmesh.new()
+    bm.from_mesh(low)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * COLLIDER_SWELL
+    bm.to_mesh(low)
+    bm.free()
+    obj.data = low
+
+    # 4. Skinned like the body, without the arms: the flank must not follow the arm.
+    co = np.array([v.co for v in low.vertices])
+    skin = _nearest_weights(co, rest, table)
+    for name in anatomy.arms:
+        if name in group_of:
+            skin[:, group_of[name]] = 0
+    skin /= np.maximum(skin.sum(1, keepdims=True), 1e-9)
+    for name, column in sorted(group_of.items(), key=lambda item: item[1]):
+        group = obj.vertex_groups.new(name=name)
+        for vi in np.nonzero(skin[:, column] > 1e-4)[0]:
+            group.add([int(vi)], float(skin[vi, column]), "REPLACE")
+    # 5. Repaired: a fin folded on a buttock lifted the hem of a skirt by 30 cm.
+    report = collider_repair.repair(obj)
+    obj.modifiers.new("Armature", "ARMATURE").object = scene.armature
+    obj.hide_render = True
+    obj.parent = scene.root
+    obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
+    return obj, report
+
+
+def _keep_largest_piece(bm):
+    seen, best = set(), []
+    for v in bm.verts:
+        if v in seen:
+            continue
+        piece, stack = [], [v]
+        seen.add(v)
+        while stack:
+            x = stack.pop()
+            piece.append(x)
+            for e in x.link_edges:
+                y = e.other_vert(x)
+                if y not in seen:
+                    seen.add(y)
+                    stack.append(y)
+        if len(piece) > len(best):
+            best = piece
+    keep = set(best)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in keep], context="VERTS")
+
+
+def bone_weights(points, collider_obj, allowed):
+    """Skin weights for garment `points` (world, rest pose), on the `allowed` bones only."""
+    co = world(collider_obj, evaluated=False)
+    table, group_of = weights(collider_obj)
+    allowed = [b for b in allowed if b in group_of]
+    if not allowed:
+        raise NotABody("None of the bones a garment follows is in the collider.")
+    columns = table[:, [group_of[b] for b in allowed]]
+    tree = KDTree(len(co))
+    for i, p in enumerate(co):
+        tree.insert(p, i)
+    tree.balance()
+    out = np.zeros((len(points), len(allowed)))
+    for i, p in enumerate(points):
+        total = np.zeros(len(allowed))
+        for _, j, d in tree.find_n(p, 8):
+            total += columns[j] / (d + 0.005)
+        if total.sum() > 0:
+            out[i] = total / total.sum()
+        else:
+            out[i, min(1, len(allowed) - 1)] = 1.0
+    return out, allowed
+
+
+def skin_to(obj, matrix, bones, armature):
+    """Give `obj` vertex groups from `matrix` (vertices x bones) and an Armature modifier."""
+    for column, name in enumerate(bones):
+        group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        for vi in np.nonzero(matrix[:, column] > 1e-4)[0]:
+            group.add([int(vi)], float(matrix[vi, column]), "REPLACE")
+    modifier = obj.modifiers.new("Armature", "ARMATURE")
+    modifier.object = armature
+    return modifier
+
+
+def angle_dirs(count, start=-math.pi, end=math.pi, closed=True):
+    """`count` unit directions in the ground plane, from angle `start` to `end`."""
+    if closed:
+        a = start + (np.arange(count) + 0.5) / count * (end - start)
+    else:
+        a = np.linspace(start, end, count)
+    return a, np.stack([np.cos(a), np.sin(a)], 1)
+
+
+def vector(p):
+    return Vector(tuple(float(x) for x in p))
