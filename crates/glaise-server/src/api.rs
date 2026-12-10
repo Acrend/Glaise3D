@@ -258,9 +258,17 @@ async fn create_job(
         let message = format!("no reachable worker offers the task {:?}", step.task);
         return Err(Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, message));
     }
+    if let Some(id) = &request.attach_to
+        && app.store.get(id)?.is_none()
+    {
+        let message = format!("no job {id:?} to attach the new job to");
+        return Err(Failure::new(StatusCode::BAD_REQUEST, ErrorCode::InvalidParams, message));
+    }
     let job = chain::new_job(request.task, request.params, request.then, offer.worker);
     // A job given a file of another job joins the creation of that job: the store links it.
-    let job = app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?;
+    let attach_to = request.attach_to.as_deref();
+    let job =
+        app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation, attach_to)?;
     app.announce(Event::Job { job: Box::new(job.clone()) });
     app.wake.notify_one();
     Ok((StatusCode::CREATED, Json(job)))

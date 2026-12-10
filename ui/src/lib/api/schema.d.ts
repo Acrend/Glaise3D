@@ -396,6 +396,11 @@ export interface components {
         CommercialUse: "allowed" | "conditional" | "forbidden";
         /** @description Body of `POST /api/v1/jobs`. */
         CreateJob: {
+            /**
+             * @description A job whose creation this one joins when its parameters name no file of a job: the
+             *     picture of a garment drawn for a rigged character belongs with that character.
+             */
+            attach_to?: string | null;
             params: Record<string, unknown>;
             task: string;
             /** @description Jobs to create when this one succeeds, each given a file of it. */

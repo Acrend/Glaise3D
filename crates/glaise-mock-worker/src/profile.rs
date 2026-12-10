@@ -8,7 +8,7 @@ use glaise_protocol::worker::{
 use serde_json::json;
 
 use crate::tasks::{
-    animation, assembly, head, image, project, redraw, repaint, review, rig, shape,
+    animation, assembly, cloth, head, image, project, redraw, repaint, review, rig, shape,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -182,16 +182,37 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
             )],
             rig_models(),
         ),
-        ProfileKind::Animation => (
-            "animation",
-            vec![gpu_task(
-                animation::TASK,
-                "Animate a rigged model from a sentence",
-                animation::MODEL,
-                animation::schema(),
-            )],
-            vec![animation_model()],
-        ),
+        ProfileKind::Animation => {
+            // The clothes need no model and run on the CPU, like the real worker's.
+            let cpu_task = |name: &str, title: &str, params_schema| TaskDescriptor {
+                name: name.into(),
+                title: title.into(),
+                lane: Lane::Cpu,
+                model: None,
+                models: Vec::new(),
+                params_schema,
+                starts_creation: false,
+            };
+            let tasks = vec![
+                gpu_task(
+                    animation::TASK,
+                    "Animate a rigged model from a sentence",
+                    animation::MODEL,
+                    animation::schema(),
+                ),
+                cpu_task(
+                    cloth::GARMENT_TASK,
+                    "Cut a garment to the body of a rigged model",
+                    cloth::garment_schema(),
+                ),
+                cpu_task(
+                    cloth::SIMULATE_TASK,
+                    "Simulate garments on a clip",
+                    cloth::simulate_schema(),
+                ),
+            ];
+            ("animation", tasks, vec![animation_model()])
+        }
         ProfileKind::Assembly => {
             let cpu_task = |name: &str, title: &str, params_schema| TaskDescriptor {
                 name: name.into(),

@@ -235,6 +235,10 @@ pub struct CreateJob {
     pub task: String,
     #[schema(value_type = Object)]
     pub params: Value,
+    /// A job whose creation this one joins when its parameters name no file of a job: the
+    /// picture of a garment drawn for a rigged character belongs with that character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attach_to: Option<String>,
     /// Jobs to create when this one succeeds, each given a file of it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub then: Vec<Step>,
