@@ -671,6 +671,12 @@ const fr: Messages = {
   repaintMaterials: 'Métal et rugosité aussi',
   repaintColoursOnly:
     '{model} ne peint que les couleurs : le modèle garde son métal et sa rugosité.',
+  repaintDetail: 'Finesse de la peinture',
+  repaintDetailStandard: 'Standard',
+  repaintDetailFine: 'Fine',
+  repaintDetailFinest: 'Très fine',
+  repaintDetailHint:
+    'Le côté de chaque vue peinte et la VRAM qu’elle demande : des vues plus grandes donnent une texture plus nette.',
   repaintReproject: 'Projeter aussi l’image par-dessus',
   repaintReprojectHint:
     'Éteint : la peinture seule. Allumé : l’image la recouvre là où elle fait face au modèle.',

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 from functools import partial
 
 import numpy as np
@@ -26,16 +27,19 @@ MATERIAL = np.array([[255, 65 + 20 * view, 175 - 20 * view] for view in range(6)
 class FlatPainter:
     device = "cpu"
     rig = repaint.ULTRATEX_RIG
+    sides = (SIDE, 2 * SIDE)
     passes = ultratex.Painter.passes
     canvas = ultratex.Painter.canvas
 
     def __init__(self):
         self.calls = []
 
-    def prepare(self, positions, normals, faces, frame, cut_out):
+    def prepare(self, positions, normals, faces, frame, cut_out, side):
+        self.side = side
         return ultratex.Views(
             repaint.render_normals(positions, normals, faces, frame, size=SIDE),
             repaint.reference(cut_out),
+            side,
         )
 
     def paint(self, views, which, seed, on_step):
@@ -58,8 +62,9 @@ class FlatMVAdapter(FlatPainter):
     passes = mvadapter.Painter.passes
     canvas = mvadapter.Painter.canvas
 
-    def prepare(self, positions, normals, faces, frame, cut_out):
-        return mvadapter.Painter.prepare(self, positions, normals, faces, frame, cut_out)
+    def prepare(self, positions, normals, faces, frame, cut_out, side):
+        self.side = side
+        return mvadapter.Painter.prepare(self, positions, normals, faces, frame, cut_out, side)
 
     def paint(self, views, which, seed, on_step):
         assert views.control.shape == (6, 6, SIDE, SIDE)
@@ -77,7 +82,6 @@ def limit_threads():
 
 @pytest.fixture
 def small_drawings(monkeypatch):
-    monkeypatch.setattr(mvadapter, "SIDE", SIDE)
     monkeypatch.setattr(repaint_job, "bake", partial(repaint_job.bake, depth_size=SIDE))
     monkeypatch.setattr(
         camera, "fit_camera", partial(camera.fit_camera, starts=((0.0, 0.0),), size=SIDE)
@@ -157,7 +161,7 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
         source,
         picture,
         painter,
-        repaint_job.Options(7, materials, reprojection),
+        repaint_job.Options(7, materials, reprojection, SIDE),
         lambda *args: progress.append(args),
         lambda *args: steps.append(args),
     )
@@ -177,6 +181,7 @@ def test_repaint_glb_keeps_the_mesh_and_bakes_the_painted_views(
 
     assert result.facts["materials"] is materials_painted
     assert type(result.facts["texture_size"]) is int and result.facts["texture_size"] == SIDE
+    assert painter.side == SIDE and result.facts["view_size"] == SIDE
     assert type(result.facts["face_count"]) is int and result.facts["face_count"] == 192
     for key in ("azimuth_degrees", "picture_iou", "coverage"):
         assert type(result.facts[key]) is float
@@ -278,11 +283,37 @@ def test_repaint_refuses_a_mesh_without_uvs(boxed_model):
             pack(document, binary),
             picture,
             painter,
-            repaint_job.Options(7, True, True),
+            repaint_job.Options(7, True, True, SIDE),
             lambda *args: None,
             lambda *args: None,
         )
     assert not painter.calls
+
+
+def test_a_painter_paints_at_its_usual_side_unless_one_it_offers_is_asked_for():
+    painter = FlatPainter()
+    assert repaint_job.view_side(painter, None) == SIDE
+    assert repaint_job.view_side(painter, 2 * SIDE) == 2 * SIDE
+    with pytest.raises(ValueError, match=f"views of {SIDE}, {2 * SIDE} pixels, not 1536"):
+        repaint_job.view_side(painter, 1536)
+
+
+def test_the_painters_offer_larger_views_and_plan_the_memory_they_take():
+    assert ultratex.Painter.sides == (1024, 1536, 2048)
+    assert mvadapter.Painter.sides == (768, 1024)
+    for model, painter in (
+        (repaint_job.ULTRATEX, ultratex.Painter),
+        (repaint_job.MV_ADAPTER, mvadapter.Painter),
+    ):
+        # Every side above the usual one is planned with figures of its own, larger each time.
+        assert [need.param for need in model.needs] == ["view_size"] * (len(painter.sides) - 1)
+        assert tuple(need.at_least for need in model.needs) == painter.sides[1:]
+        figures = [(model.vram_mb, model.ram_mb)]
+        figures += [(need.vram_mb, need.ram_mb) for need in model.needs]
+        assert all(
+            larger[0] > smaller[0] and larger[1] >= smaller[1]
+            for smaller, larger in itertools.pairwise(figures)
+        )
 
 
 def test_ultratex_requires_a_download_from_the_models_window(tmp_path, monkeypatch):
