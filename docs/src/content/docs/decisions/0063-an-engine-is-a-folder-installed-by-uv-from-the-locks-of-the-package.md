@@ -108,8 +108,10 @@ the workers nor llama.cpp's server running.
    indexes, llama.cpp, natten and flash-attn from their authors' releases.
 8. **What the user's machine must have**: the NVIDIA driver (570 or newer); a C compiler (`gcc`)
    for the image and shape workers, which Triton calls; the OpenGL and X11 libraries a desktop
-   has, for Blender as a module; a glibc at least as recent as PyTorch's wheels require. The
-   interface names what is missing.
+   has, for Blender as a module; GCC's OpenMP runtime (`libgomp.so.1`, installed with `gcc`) and
+   OpenSSL 3, which llama.cpp's server loads (missing from bare Ubuntu, Debian and Fedora
+   containers: a judge engine installed there starts its worker, whose server then cannot run);
+   a glibc at least as recent as PyTorch's wheels require. The interface names what is missing.
 
 ## Consequences
 
