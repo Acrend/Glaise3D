@@ -283,6 +283,19 @@ fn image_models() -> Vec<ModelDescriptor> {
             ..base.clone()
         },
         ModelDescriptor {
+            id: "flux-2-klein-4b-q8_0-fp8".into(),
+            title: "FLUX.2 klein 4B Q8_0 + FP8 (simulated)".into(),
+            variant_of: Some(image::MODEL.into()),
+            variant: Some("q8_0-fp8".into()),
+            summary: Some("Q8_0 transformer and FP8 text encoder.".into()),
+            // The figures the real worker declares (workers/image/src/glaise_image/flux2.py).
+            memory: MemoryNeed { vram_mb: 11_700, ram_mb: 9_900 },
+            parked_ram_mb: 11_800,
+            reduced_memory: Some(MemoryNeed { vram_mb: 5_500, ram_mb: 11_800 }),
+            download_mb: Some(9_226),
+            ..base.clone()
+        },
+        ModelDescriptor {
             id: "flux-3-klein".into(),
             title: "FLUX 3 Klein (simulated)".into(),
             summary: Some("Draws clean areas of colour that give sharper 3D textures.".into()),

@@ -25,8 +25,8 @@ class TorchBackend:
     def open_nf4(self, path: Path, vram_budget_mb: int | None) -> Any:
         return flux2.open_nf4(path, vram_budget_mb)
 
-    def open_flux2_variant(self, path: Path, checkpoint: Path) -> Any:
-        return flux2.open_file_variant(path, checkpoint)
+    def open_flux2_variant(self, path: Path, checkpoint: Path, encoder: Path | None) -> Any:
+        return flux2.open_file_variant(path, checkpoint, encoder)
 
     def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> Any:
         return flux3.open_pipeline(path, pup, checkpoint)
