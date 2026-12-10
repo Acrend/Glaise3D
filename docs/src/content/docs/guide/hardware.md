@@ -136,8 +136,10 @@ the worker does not see.
 
 What these runs showed:
 
-- **The lighter versions of FLUX.2 klein save memory, not time** on a card that holds the
-  original: they are three to five times slower per picture.
+- **The lighter versions of FLUX.2 klein saved memory, not time** on a card that holds the
+  original: they were three to five times slower per picture, because their components always
+  took turns on the GPU. Since 10 December 2026 they go on the GPU whole when they fit, as the
+  original does (below).
 - **The versions of FLUX 3 Klein differ little** in time and not at all in VRAM: the files are
   smaller on disk, and the pipeline holds the same working set.
 - **One TRELLIS.2 job of three ran out of memory**, beside a judge that the planner had let
@@ -150,6 +152,31 @@ What these runs showed:
 
 The figures come from one run each, three for the image models: they say what to expect, not
 a distribution.
+
+### The versions of FLUX.2 klein on the GPU, 10 December 2026
+
+A version of FLUX.2 klein 4B now goes on the GPU whole when its weights and 5 GiB fit in what is
+usable, as the original does, and its components take turns only otherwise; before, they always
+took turns. Measured on the reference machine in the worker process (a script that calls the
+worker's `load` and `generate`), six pictures at 1024 by 1024 per version (three prompts, two
+seeds), without a budget. The first picture of a process takes 16 to 21 s whatever the version.
+
+| Version | Next pictures, taking turns | Next pictures, whole on the GPU | VRAM peak, turns / whole | RAM peak, turns / whole |
+| --- | --- | --- | --- | --- |
+| FLUX.2 klein 4B | | 1.1 s | / 18.1 GB | / 8.5 GB |
+| NF4 | 2.2 s | 1.2 s | 3.0 / 7.9 GB | 8.9 / 8.8 GB |
+| Q8_0 | 4.6 s | 1.2 s | 8.0 / 14.8 GB | 16.1 / 9.9 GB |
+| Q4_K_M | 4.2 s | 1.3 s | 8.0 / 13.2 GB | 14.4 / 8.3 GB |
+
+- **Where they fit whole, the versions are as fast as the original** and still need less VRAM.
+  Whole means their weights and 5 GiB usable: about 9.4 GB for NF4 (a 12 GB card), 15.1 GB for
+  Q4_K_M and 16.7 GB for Q8_0 (a 20 or 24 GB card). Below that they take turns as before: under
+  a 12,000 MiB budget Q8_0 took turns (8.0 GB, 5.6 s) and NF4 went whole (7.9 GB, 1.2 s).
+- **The pictures do not change** with the placement: the same prompt and seed give the same
+  picture taking turns or whole.
+- The versions declare both figures, so that the planner reserves the larger one only when the
+  budget allows it: NF4 8.7 GB whole and 3.4 GB taking turns, Q8_0 16.3 and 8.5 GB, Q4_K_M 14.5
+  and 8.5 GB.
 
 ### The cleaning of an export, 6 December 2026
 
