@@ -31,8 +31,8 @@ class TorchBackend:
     def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> Any:
         return flux3.open_pipeline(path, pup, checkpoint)
 
-    def open_flux3_int8(self, path: Path, comfy: Path) -> Any:
-        return flux3.open_int8_pipeline(path, comfy)
+    def open_flux3_int8(self, path: Path, comfy: Path, pup: Path | None) -> Any:
+        return flux3.open_int8_pipeline(path, comfy, pup)
 
     def open_qwen(self, path: Path) -> Any:
         return qwen.open_pipeline(path)

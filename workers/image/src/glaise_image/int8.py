@@ -92,6 +92,39 @@ def qwen3vl_encoder(config: Path, file: Path) -> Any:
     return model
 
 
+def qwen35_upsampler(config: Path, file: Path) -> Any:
+    """`Qwen3_5ForConditionalGeneration`, the prompt upsampler, with its INT8 layers.
+
+    The file names its tensors as transformers does, and adds the multi-token prediction head
+    (`mtp.`), which generation does not use: it is left out. Its embedding table is quantised
+    too, and rebuilt in BF16 once (1.9 GiB), as the encoder's is; its output head, which is not
+    tied to the table, stays in INT8.
+    """
+    import torch
+    from accelerate import init_empty_weights
+    from safetensors import safe_open
+    from transformers import AutoConfig, Qwen3_5ForConditionalGeneration
+
+    with safe_open(str(file), framework="pt", device="cpu") as handle:
+        plain, quantised = int8_convrot.read(int8_convrot.lazy(handle))
+    plain = {key: tensor for key, tensor in plain.items() if not key.startswith(UNUSED)}
+    quantised = {key: weight for key, weight in quantised.items() if not key.startswith(UNUSED)}
+    with init_empty_weights():
+        model = Qwen3_5ForConditionalGeneration._from_config(
+            AutoConfig.from_pretrained(str(config), local_files_only=True),
+            dtype=torch.bfloat16,
+        )
+    embeddings = model.get_input_embeddings()
+    for key in list(quantised):
+        if model.get_submodule(key.removesuffix(".weight")) is embeddings:
+            plain[key] = quantised.pop(key).plain(torch.bfloat16)
+    return _fill(model, plain, quantised, torch.bfloat16, "Qwen3.5 prompt upsampler")
+
+
+# The multi-token prediction head of the upsampler's file.
+UNUSED = ("mtp.",)
+
+
 def _fill(
     model: Any,
     state: dict[str, Any],
