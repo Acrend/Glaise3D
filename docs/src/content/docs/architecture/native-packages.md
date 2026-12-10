@@ -119,8 +119,9 @@ Each worker's engine is installed with uv into the user's data folder
 (`~/.local/share/glaise3d/engines/<name>` by default). uv also downloads the Python version the
 worker needs.
 
-- Work: the release publishing the compiled parts as files (Blender as a module is a wheel of
-  Blender's own index, in the locks already).
+- Work: the release publishing the compiled parts as files, prepared
+  (`task package:engine-parts`, a job of the release workflow) and waiting for the owner's
+  decision. Blender as a module is a wheel of Blender's own index, in the locks already.
 - Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)),
   the profile that starts the workers from their engines, and the engines in the interface: an
   engine state per worker in the public API (absent, installing with its step, installed, out of

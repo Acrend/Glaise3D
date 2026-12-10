@@ -103,9 +103,12 @@ the workers nor llama.cpp's server running.
    workers target CUDA 12.8, which needs driver 570 or newer. An older one is said plainly in the
    interface, and their engines are not offered.
 7. **What a release publishes in addition** (owner decision): the three parts archives and their
-   checksums, built by a stage of each worker Dockerfile from the very commits, patches and lock
-   files of its image. Nothing else: PyTorch, the CUDA libraries and Blender come from their
-   indexes, llama.cpp, natten and flash-attn from their authors' releases.
+   checksums, taken from the worker images the same release publishes
+   (`docker/engine-parts.Dockerfile`): the compiled packages of the image are packed back into
+   wheels, its code folders copied as they are. So an engine runs what the image runs, compiled
+   once, and no Dockerfile of a worker changes. Nothing else: PyTorch, the CUDA libraries and
+   Blender come from their indexes, llama.cpp, natten and flash-attn from their authors'
+   releases.
 8. **What the user's machine must have**: the NVIDIA driver (570 or newer); a C compiler (`gcc`)
    for the image and shape workers, which Triton calls; the OpenGL and X11 libraries a desktop
    has, for Blender as a module; GCC's OpenMP runtime (`libgomp.so.1`, installed with `gcc`) and
