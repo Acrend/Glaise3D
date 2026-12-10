@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# The Linux archive: the control plane (`glaise`), the simulated worker, the interface and the
-# demo launcher, as one .tar.gz that runs without Docker (step 1 of the native packages plan,
-# docs/src/content/docs/architecture/native-packages.md).
+# The Linux archive: the control plane (`glaise`), the simulated worker, the interface, the demo
+# launcher, and what installs the engines of the real workers (their code and uv, ADR 0063), as
+# one .tar.gz that runs without Docker (docs/src/content/docs/architecture/native-packages.md).
 #
 #   task package:linux      (writes data/dist/glaise3d-<version>-linux-<arch>.tar.gz)
 #
@@ -43,13 +43,23 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && mkdir /out \
  && cp "target/$target/release/glaise" "target/$target/release/glaise-mock-worker" /out/
 
+# ── uv: installs the engines (a static binary, MIT or Apache-2.0) ───────────
+# The version the images of the workers use.
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+
 # ── The archive ─────────────────────────────────────────────────────────────
 FROM debian:13.8-slim AS package
 WORKDIR /pkg
 COPY version.txt LICENSE NOTICE ./
-COPY packaging/linux/README.txt packaging/linux/glaise-demo ./
+COPY packaging/linux/README.txt packaging/linux/glaise-demo packaging/linux/glaise-studio ./
 COPY --from=build /out/ bin/
+COPY --from=uv /uv bin/uv
 COPY --from=ui /src/ui/build share/ui/
+# The code of the real workers and their locks, which their engines are installed from; where
+# `glaise --launch local` looks by default (`--workers-dir`). Their tests stay out.
+COPY workers share/glaise3d/workers/
+RUN rm -rf share/glaise3d/workers/examples \
+ && find share/glaise3d/workers -depth -type d -name tests -exec rm -rf {} +
 # One top folder named after the version and the architecture, the usual shape of a release
 # archive; owned by nobody in particular, so that unpacking it as a user gives the user's files.
 # A cd for the length of this RUN only: WORKDIR would move every instruction below.
@@ -57,7 +67,7 @@ COPY --from=ui /src/ui/build share/ui/
 RUN version="$(cat version.txt)" \
  && name="glaise3d-${version}-linux-$(uname -m)" \
  && mkdir "/stage" && mv /pkg "/stage/$name" \
- && chmod 0755 "/stage/$name/glaise-demo" "/stage/$name/bin/"* \
+ && chmod 0755 "/stage/$name/glaise-demo" "/stage/$name/glaise-studio" "/stage/$name/bin/"* \
  && mkdir /dist \
  && tar --create --gzip --owner=0 --group=0 --numeric-owner --sort=name \
         --file "/dist/$name.tar.gz" --directory /stage "$name" \

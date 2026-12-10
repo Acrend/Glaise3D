@@ -4,7 +4,8 @@
 # the checksum, unpacks the archive as a user would, starts the demo, waits until the control
 # plane reaches the six simulated workers it started and serves the interface, then stops it and
 # checks that no worker is left running. It then starts the demo again and kills the control
-# plane, which gets no chance to stop anything: no worker may outlive it either.
+# plane, which gets no chance to stop anything: no worker may outlive it either. Last, it starts
+# the studio, with no engine installed, and checks that it lists the engines it can install.
 #
 #   scripts/archive-smoke.sh <folder holding the archive and its .sha256>
 set -eu
@@ -98,3 +99,24 @@ wait_for_its_end
 wait "$demo" || true
 wait_until_none_runs "workers outlived a control plane that was killed"
 echo "archive smoke test: no worker outlives a killed control plane"
+
+# The studio, with no engine installed: the control plane starts no worker and tells which
+# engines can be installed, and the uv that installs them runs here, with no C library to lean
+# on. Nothing is installed: that needs the internet, and a GPU for most engines.
+"$root/bin/uv" --version >/dev/null || fail "the uv of the archive does not run"
+[ -f "$root/share/glaise3d/workers/engines/src/glaise_engines/__main__.py" ] \
+    || fail "the installer of the engines is not in the archive"
+"$root/glaise-studio" &
+demo=$!
+tries=0
+while :; do
+    system=$(wget -qO- "$url/api/v1/system" 2>/dev/null || true)
+    case "$system" in *'"engines":{'*'"worker":"assembly","state":"absent"'*) break ;; esac
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "the studio does not list its engines: $system"
+    sleep 0.5
+done
+kill -TERM "$demo"
+wait_for_its_end
+wait "$demo" || true
+echo "archive smoke test: the studio lists its engines"
