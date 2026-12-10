@@ -200,7 +200,9 @@ mod tests {
         let inherited = Inherited { path: Some("/usr/bin:/bin".into()), library_path: None };
         let worker = process("judge", &launch(), &places(), "127.0.0.1:4003", &inherited);
 
-        let engine = "/home/u/.local/share/glaise3d/engines/judge";
+        // Joined as the system joins paths: the same test passes on Windows.
+        let engine = places().engines.join("judge");
+        let engine = engine.display();
         assert_eq!(worker.name, "judge");
         assert_eq!(worker.program, PathBuf::from(format!("{engine}/venv/bin/python")));
         assert_eq!(worker.args, ["-m", "glaise_judge"]);
