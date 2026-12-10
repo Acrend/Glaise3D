@@ -116,7 +116,16 @@ def garment(request):
     obj["glaise_settings"] = json.dumps(settings)
     obj["glaise_body_low"] = [float(x) for x in low]
     obj["glaise_body_high"] = [float(x) for x in high]
-    bpy.data.libraries.write(request["garment"], {obj}, fake_user=True, compress=True)
+    # The repaired collider of the rig travels with the garment: the clip carries the same body,
+    # and a repair made again on another export of it did not always succeed (Blender 4.0).
+    kept = col_obj.copy()
+    kept.data = col_obj.data.copy()
+    kept.modifiers.clear()
+    kept.parent = None
+    kept.name = "Glaise_collider"
+    kept["glaise_collider"] = repair["verdict"]
+    bpy.data.libraries.write(request["garment"], {obj, kept}, fake_user=True, compress=True)
+    bpy.data.objects.remove(kept, do_unlink=True)
 
     # The preview: the character at rest, the garment skinned to the bones it follows.
     matrix, bones = cloth_body.bone_weights(
@@ -228,14 +237,48 @@ def _apply_cloth(obj, settings, slot):
 
 
 def _append_garment(path):
+    """The garment of a `.blend`, linked to the scene, and the collider it was cut on, if kept."""
     with bpy.data.libraries.load(str(path), link=False) as (source, target):
         target.objects = list(source.objects)
-    found = [o for o in target.objects if o is not None and "glaise_slot" in o]
+    loaded = [o for o in target.objects if o is not None]
+    found = [o for o in loaded if "glaise_slot" in o]
     if not found:
         raise ValueError(f"No garment in {Path(path).name}.")
     obj = found[0]
     bpy.context.scene.collection.objects.link(obj)
-    return obj
+    collider = next((o for o in loaded if "glaise_collider" in o), None)
+    return obj, collider
+
+
+def _realign(obj, low, high):
+    """Move a mesh made on the rig onto the body of the clip: the same body, maybe moved."""
+    mesh = obj.data
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    was_low = np.array(obj["glaise_body_low"])
+    was_high = np.array(obj["glaise_body_high"])
+    span = np.where(was_high - was_low > 1e-6, was_high - was_low, 1.0)
+    co = low + (co - was_low) / span * (high - low)
+    mesh.vertices.foreach_set("co", co.ravel())
+    mesh.update()
+    return co
+
+
+def _kept_collider(kept, scene, low, high, garment):
+    """The collider cut with a garment, skinned to the clip, or None when it does not fit it."""
+    bones = {b.name for b in scene.armature.data.bones}
+    if kept is None or not {g.name for g in kept.vertex_groups} <= bones:
+        return None
+    kept["glaise_body_low"] = garment["glaise_body_low"]
+    kept["glaise_body_high"] = garment["glaise_body_high"]
+    _realign(kept, low, high)
+    bpy.context.scene.collection.objects.link(kept)
+    kept.modifiers.new("Armature", "ARMATURE").object = scene.armature
+    kept.hide_render = True
+    kept.parent = scene.root
+    kept.matrix_parent_inverse = scene.root.matrix_world.inverted()
+    return kept
 
 
 def simulate(request):
@@ -248,24 +291,26 @@ def simulate(request):
         raise cloth_body.NotABody("The file has no clip.")
     anatomy = cloth_body.Anatomy(scene)
     progress(0.06, "Building the collider")
-    col_obj, repair = cloth_body.collider(scene, anatomy)
     low, high = scene.bounds()
+    loaded = [_append_garment(path) for path in request["garments"]]
+    col_obj = None
+    for obj, kept in loaded:
+        if col_obj is None:
+            col_obj = _kept_collider(kept, scene, low, high, obj)
+            if col_obj is not None:
+                repair = {"verdict": kept["glaise_collider"], "after": {}}
+                repair["after"]["triangles"] = len(col_obj.data.polygons)
+                continue
+        if kept is not None:
+            bpy.data.objects.remove(kept, do_unlink=True)
+    if col_obj is None:
+        col_obj, repair = cloth_body.collider(scene, anatomy)
     garments = []
-    for path in request["garments"]:
-        obj = _append_garment(path)
+    for obj, _ in loaded:
         slot = obj["glaise_slot"]
         settings = json.loads(obj["glaise_settings"])
         # The garment was cut on the rig; the clip carries the same body, maybe moved.
-        mesh = obj.data
-        co = np.empty(len(mesh.vertices) * 3)
-        mesh.vertices.foreach_get("co", co)
-        co = co.reshape(-1, 3)
-        was_low = np.array(obj["glaise_body_low"])
-        was_high = np.array(obj["glaise_body_high"])
-        span = np.where(was_high - was_low > 1e-6, was_high - was_low, 1.0)
-        co = low + (co - was_low) / span * (high - low)
-        mesh.vertices.foreach_set("co", co.ravel())
-        mesh.update()
+        co = _realign(obj, low, high)
         for group in list(obj.vertex_groups):
             if group.name != "Pins":
                 obj.vertex_groups.remove(group)

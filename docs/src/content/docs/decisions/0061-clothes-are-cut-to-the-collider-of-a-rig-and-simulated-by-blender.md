@@ -41,7 +41,9 @@ A prototype outside this repository tried several methods on one generated manne
    straps, a cape from the base of the neck, a hood), and colours it from a 3D model of the
    garment, projected texel by texel. It writes the garment as a `.blend`, a preview of the
    dressed body and the texture. Its settings are length, fullness, pleats, straps, ease, layer,
-   roughness, sheen, stiffness and weight.
+   roughness, sheen, stiffness and weight. The repaired collider is written into the same
+   `.blend`: the simulation uses it again rather than repairing another export of the body, which
+   Blender 4.0 (the version of the tool's environment) did not always manage.
 3. **The look comes from the image and shape workers.** The interface sends one chain: a picture
    drawn by FLUX 3 Klein from a wrapped sentence (the garment alone, front view, on white), its
    3D model by TRELLIS.2 at 512, then `cloth.garment`. Both models are the INT8 variants that fit

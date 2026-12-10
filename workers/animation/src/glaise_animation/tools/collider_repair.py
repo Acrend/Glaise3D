@@ -30,6 +30,10 @@ BLOCKING = ("folds", "non_manifold", "borders", "crushed", "normals", "intersect
 FOLD = -0.3  # dot product of the normals of the two faces of an edge
 
 
+# The share of the triangles a repair may remove before it is stopped.
+MIN_KEPT = 0.85
+
+
 def _folded(e):
     faces = e.link_faces
     return len(faces) == 2 and faces[0].normal.dot(faces[1].normal) < FOLD
@@ -184,10 +188,23 @@ def repair(obj, passes=6):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     before = measure(bm)
+    start = len(bm.faces)
+    best, best_defects = bm.copy(), _defects(bm)
     for _ in range(passes):
         _one_pass(bm)
-        if _defects(bm) == 0:
+        # A pass that cannot close what it opened eats the mesh a little more each time (seen
+        # with Blender 4.0 on one body: 1300 triangles down to 431). Keep the best state that
+        # still holds most of the body.
+        if len(bm.faces) < MIN_KEPT * start:
             break
+        defects = _defects(bm)
+        if defects < best_defects:
+            best.free()
+            best, best_defects = bm.copy(), defects
+        if defects == 0:
+            break
+    bm.free()
+    bm = best
     weighed = _weigh_new_vertices(bm)
     after = measure(bm)
     bm.to_mesh(obj.data)
