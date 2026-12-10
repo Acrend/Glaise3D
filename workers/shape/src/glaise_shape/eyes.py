@@ -234,7 +234,9 @@ def smooth(
     if len(moving) == 0:
         return Smoothed(positions.copy(), normals.copy(), 0, 0, 0.0)
 
+    # Only the triangles around the points that move: their edges are all the smoothing reads.
     corners = welded[triangles]
+    corners = corners[(weight[corners] > 0).any(axis=1)]
     edges = np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [2, 0]]])
     edges = np.unique(np.sort(edges, axis=1), axis=0)
     edges = edges[edges[:, 0] != edges[:, 1]]
@@ -244,8 +246,7 @@ def smooth(
     of_moving = neighbours[moving]
     degree = np.asarray(of_moving.sum(axis=1)).ravel()
 
-    near = (weight[edges[:, 0]] > 0) | (weight[edges[:, 1]] > 0)
-    edge = float(np.median(np.linalg.norm(points[edges[near, 0]] - points[edges[near, 1]], axis=1)))
+    edge = float(np.median(np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)))
     passes = PASSES[1] if edge <= 0 else math.ceil((REACH * eyes_apart / edge) ** 2)
     passes = min(PASSES[1], max(PASSES[0], passes))
 
@@ -257,9 +258,7 @@ def smooth(
 
     # Normals: each moved vertex's own normal turned by what the smoothing changed in the normal
     # of its point, so that a normal the export wrote its own way keeps that way elsewhere.
-    touching = np.isin(corners, moving).any(axis=1)
-    turned = _point_normals(points, corners[touching], count)
-    turned -= _point_normals(before, corners[touching], count)
+    turned = _point_normals(points, corners, count) - _point_normals(before, corners, count)
     vertex_moves = weight[welded] > 0
     new_normals = normals.astype(np.float64)
     new_normals[vertex_moves] += turned[welded[vertex_moves]]
