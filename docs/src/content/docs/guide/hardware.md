@@ -198,6 +198,7 @@ budget of 7,000 MiB, what an 8 GB card leaves:
   Q8_0 alone 36.9 dB, Q4_K_M alone 24.4 dB, NF4 20.7 dB, whose dragons changed shape.
 - Casting FP8 weights back to BF16 needs no FP8 arithmetic, so it is expected to run on RTX 30
   cards; no card other than the RTX 5090 has run it.
+
 ### FLUX 3 Klein INT8 with upsampler, 10 December 2026
 
 On the reference machine, in the worker process (a script that calls the worker's `load` and
