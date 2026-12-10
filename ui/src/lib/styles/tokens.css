@@ -545,9 +545,9 @@
 [data-kind='rig'] {
   --k: var(--c-rig);
 }
-/* Textile: a warm thread colour, apart from the rig's, readable on every theme. */
+/* Textile: a dyed-thread rose, apart from the accent and the rig, readable on every theme. */
 :root {
-  --c-cloth: #f0a35c;
+  --c-cloth: #ef7aa3;
 }
 [data-theme='porcelaine'],
 [data-theme='sable'],
@@ -555,10 +555,10 @@
 [data-theme='papier'],
 [data-theme='terracotta'],
 [data-theme='solaire'] {
-  --c-cloth: #b25a12;
+  --c-cloth: #b8336a;
 }
 [data-theme='minuit'] {
-  --c-cloth: #f2b766;
+  --c-cloth: #f28ab0;
 }
 [data-theme='neon'] {
   --c-cloth: #ff8ad8;

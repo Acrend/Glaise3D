@@ -241,6 +241,27 @@ Le modèle d'animation, UniMate, interdit l'usage commercial. S'il n'est pas sur
 l'interface affiche « Le modèle d'animation doit d'abord être téléchargé » et le bouton
 « Télécharger et animer ». Le télécharger est votre choix ; voyez [Installation](installing.md).
 
+## Animation de textile
+
+Dès qu'un rig existe, l'onglet **Animation de textile**, à droite de **Rig et animation**, habille
+le personnage. Il a une liste par partie du corps : **Haut du corps**, **Bas du corps**, **Tête**
+et **Dos**, chacune avec autant de vêtements que tu veux. **Ajouter** demande quel est le
+vêtement, en quelques mots (« une jupe plissée écossaise, marine et rouge »), puis sa coupe et le
+comportement du tissu : **Longueur**, **Ampleur**, **Plis** (bas du corps), **Bretelles sur les
+épaules** (haut du corps), **Aisance** (l'espace entre le corps et le tissu), **Rugosité**,
+**Lustre**, **Raideur**, **Poids** et **Couche** (une couche plus haute se porte par-dessus les
+autres de sa partie). Le studio fait le reste : FLUX 3 Klein dessine le vêtement seul sur fond
+blanc, TRELLIS.2 le modélise, puis le vêtement est coupé au corps au repos et coloré d'après ce
+modèle. Un vêtement montre l'étape où il en est ; une fois coupé, un clic montre le corps habillé.
+Le crayon rouvre ses réglages et **Couper à nouveau** fait une nouvelle coupe à partir du même
+modèle, sans le redessiner.
+
+**Appliquer aux animations** liste les vêtements coupés et les clips du rig : coche ceux que tu
+veux, puis **Simuler le tissu** demande une simulation par clip. Chaque simulation est le clip à
+nouveau, avec les vêtements qui bougent ; elle se joue et se télécharge comme un clip. Les
+vêtements sont coupés d'après le corps, jamais d'après le modèle généré : voir l'[ADR
+0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
 ## Téléchargements
 
 | Bouton | Ce que vous obtenez |

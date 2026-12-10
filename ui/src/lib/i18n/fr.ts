@@ -363,7 +363,7 @@ const fr: Messages = {
   garmentsApplyWhich: 'Vêtements',
   garmentsApplyOn: 'Sur les clips',
   garmentsSimulate: 'Simuler le tissu ({count})',
-  simulationTitle: '{clip} · {count} vêtements',
+  simulationTitle: '{clip} · vêtements : {count}',
   unitMillimetre: 'mm',
   variantIndex: 'V{number}',
   libraryGrid: 'Afficher en grille',

@@ -286,12 +286,14 @@
     {/if}
     {#if job.task === CLOTH_SIMULATE_TASK}<ResultDownloads {job} />{/if}
   </section>
-  <FactsCard {job} />
+  {#if job.task === CLOTH_SIMULATE_TASK}<FactsCard {job} />{/if}
 </aside>
 
 <style>
   .slot {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-2);
     padding-top: var(--space-2);
     border-top: 1px solid var(--line);
@@ -309,13 +311,25 @@
   }
 
   .slot-head .btn {
+    flex: none;
+    width: auto;
     margin-inline-start: auto;
+    padding: 4px 10px;
+    min-height: 0;
+    font-size: 12px;
   }
 
   .garment-row {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 4px;
+  }
+
+  .garment-row :global(.compact-delete) {
+    flex: none;
+    width: 28px;
+    height: 28px;
   }
 
   .garment-row .rig-row {
@@ -332,6 +346,8 @@
   }
 
   .picks small {
+    margin-inline-start: auto;
     color: var(--muted);
+    white-space: nowrap;
   }
 </style>

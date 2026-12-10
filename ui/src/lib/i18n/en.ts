@@ -357,7 +357,7 @@ export const en = {
   garmentsApplyWhich: 'Garments',
   garmentsApplyOn: 'On the clips',
   garmentsSimulate: 'Simulate the cloth ({count})',
-  simulationTitle: '{clip} · {count} garments',
+  simulationTitle: '{clip} · garments: {count}',
   unitMillimetre: 'mm',
   variantIndex: 'V{number}',
   libraryGrid: 'Show as grid',

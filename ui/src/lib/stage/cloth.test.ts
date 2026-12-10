@@ -83,7 +83,7 @@ describe('garments of a rig', () => {
 
   it('chains the picture, its 3D model and the cut', () => {
     expect(request.params.model).toBe('flux-3-klein-int8');
-    const shape = request.then[0];
+    const shape = request.then[0]!;
     expect(shape).toMatchObject({ task: SHAPE_TASK, param: 'image', role: 'image' });
     expect(shape.params).toMatchObject({ resolution: 512, model: 'trellis-2-4b-int8' });
     expect(shape.then?.[0]).toMatchObject({
@@ -103,7 +103,7 @@ describe('garments of a rig', () => {
   });
 
   it('groups a garment, uses its newest cut that succeeded and shows the newest at work', () => {
-    const [garment] = garmentsOf(rig, all);
+    const garment = garmentsOf(rig, all)[0]!;
     expect(garment.slot).toBe('lower');
     expect(garment.words).toBe('a pleated skirt');
     expect(garment.look).toBe(garmentModel);

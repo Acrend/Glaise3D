@@ -232,6 +232,26 @@ The animation model, UniMate, forbids commercial use. If it is not on the comput
 shows "The animation model must be downloaded first" and the button "Download and animate".
 Downloading it is your choice; see [Installing](installing.md).
 
+## Textile animation
+
+Once a rig exists, the **Textile animation** tab, to the right of **Rig & animation**, dresses the
+character. It has a list per part of the body: **Upper body**, **Lower body**, **Head** and
+**Back**, each holding as many garments as you want. **Add** asks what the garment is, in a few
+words ("a pleated tartan skirt, navy and red"), and how it is cut and how the cloth behaves:
+**Length**, **Fullness**, **Pleats** (lower body), **Straps over the shoulders** (upper body),
+**Ease** (the room between body and cloth), **Roughness**, **Sheen**, **Stiffness**, **Weight**
+and **Layer** (a higher layer is worn over the others of its part). The studio does the rest:
+FLUX 3 Klein draws the garment alone on white, TRELLIS.2 models it, and the garment is cut to the
+body at rest and coloured from that model. A garment shows the step it is at; once it is cut, a
+click shows the body dressed. The pencil opens its settings again and **Cut again** makes a new
+cut from the same model, without drawing it again.
+
+**Apply to animations** lists the garments that are cut and the clips of the rig: tick the ones
+you want, then **Simulate the cloth** asks for one simulation per clip. Each simulation is the
+clip again, with the garments moving; it plays and downloads like a clip. Garments are cut from
+the body, never from the generated model: see [ADR
+0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
 ## Downloads
 
 | Button | What you get |
