@@ -14,9 +14,10 @@ from glaise_worker.weights import Repo
 
 log = logging.getLogger(__name__)
 
-TOOL_BIN = Path("/opt/unirig-tool/bin")
+# Where the image puts them; an engine installed without Docker says where it put them (ADR 0063).
+TOOL_BIN = Path(os.environ.get("GLAISE_UNIRIG_BIN") or "/opt/unirig-tool/bin")
 CUDA_PACKAGES = TOOL_BIN.parent / "lib/python3.11/site-packages/nvidia"
-CODE = Path("/opt/unirig")
+CODE = Path(os.environ.get("GLAISE_UNIRIG_CODE") or "/opt/unirig")
 CODE_ENTRIES = ("run.py", "launch", "src", "configs")
 
 # The checkpoints contain Python objects. Use the exact snapshot the prototype cached.
