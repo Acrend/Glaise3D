@@ -178,6 +178,27 @@ seeds), without a budget. The first picture of a process takes 16 to 21 s whatev
   budget allows it: NF4 8.7 GB whole and 3.4 GB taking turns, Q8_0 16.3 and 8.5 GB, Q4_K_M 14.5
   and 8.5 GB.
 
+### FLUX.2 klein with an FP8 text encoder, 10 December 2026
+
+The same series for **FLUX.2 klein 4B Q8_0 + FP8**, whose text encoder is read in FP8 and cut to
+the layers the pipeline reads
+([ADR 0064](../decisions/0064-flux-2-klein-reads-its-text-encoder-in-fp8.md)), whole and under a
+budget of 7,000 MiB, what an 8 GB card leaves:
+
+| Version | Download | Next pictures, turns / whole | VRAM peak, turns / whole | RAM peak, turns / whole |
+| --- | --- | --- | --- | --- |
+| Q8_0 + FP8 | 9.2 GB | 3.7 / 1.25 s | 5.0 / 10.6 GB | 10.7 / 9.0 GB |
+| Q4_K_M + FP8 (not offered) | 7.6 GB | 2.9 / 1.6 s | 3.7 / 9.0 GB | 9.7 / 7.0 GB |
+
+- **It is the first version of FLUX.2 klein beside NF4 that fits an 8 GB card**: Q8_0 and
+  Q4_K_M peak at 8.0 GB when they take turns, because their encoder stays in BF16.
+- **Its pictures keep the subject, the framing and the light** of the original's for the same
+  prompt and seed; some details are drawn differently (an armour skirt darker, the shape of a
+  roof). Against the original's six pictures: 24.8 dB of PSNR on average, Q4_K_M + FP8 23.2 dB,
+  Q8_0 alone 36.9 dB, Q4_K_M alone 24.4 dB, NF4 20.7 dB, whose dragons changed shape.
+- Casting FP8 weights back to BF16 needs no FP8 arithmetic, so it is expected to run on RTX 30
+  cards; no card other than the RTX 5090 has run it.
+
 ### The cleaning of an export, 6 December 2026
 
 The same generation exported with and without the removal of the hidden walls
