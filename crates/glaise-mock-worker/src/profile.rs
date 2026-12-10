@@ -475,11 +475,13 @@ fn head_model() -> ModelDescriptor {
         variant_of: None,
         variant: None,
         summary: Some(
-            "Cuts the head of a character, draws it alone, and lays its redrawn picture back              onto it. Nothing to install."
+            "Cuts the head of a character, draws it alone, and lays its redrawn picture back \
+             onto it, the eyelids smoothed where the YuNet face detector finds the eyes. \
+             Nothing to install."
                 .into(),
         ),
         licence: Licence {
-            name: "Apache-2.0".into(),
+            name: "Apache-2.0, with the YuNet face detector under MIT".into(),
             url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
             commercial_use: CommercialUse::Allowed,
         },

@@ -69,6 +69,7 @@ export const FACT_LABELS: Readonly<Record<string, MessageKey>> = {
   requested_face_count: 'metaRequestedFaces',
   yaw_degrees: 'metaYaw',
   reprojection: 'metaReprojection',
+  eyes: 'metaEyes',
   uv_coverage: 'metaUvCoverage',
   pieces: 'pieces',
   atlas: 'metaAtlas',
@@ -233,4 +234,13 @@ export function factText(key: string, value: unknown, language: Language): strin
 export function reprojectionAccepted(value: unknown): boolean | undefined {
   if (!value || typeof value !== 'object' || !('accepted' in value)) return undefined;
   return value.accepted === true;
+}
+
+/**
+ * Whether the eyelids of a redrawn head were smoothed before it was laid (ADR 0062). The shape
+ * worker reports an object (`smoothed`, and why not or how much); the card only says yes or no.
+ */
+export function eyesSmoothed(value: unknown): boolean | undefined {
+  if (!value || typeof value !== 'object' || !('smoothed' in value)) return undefined;
+  return value.smoothed === true;
 }
