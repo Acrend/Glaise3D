@@ -254,6 +254,31 @@ MV-Adapter at 1536 ran out of memory on the 32 GB card. At every size the six vi
 another and with the picture; the texture is visibly sharper at each step, less so from 1536 to
 2048. A card of 24 GB paints UltraTex at 1536 and MV-Adapter at 1024; 2048 needs 32 GB.
 
+### A leaner UltraTex autoencoder, 10 December 2026
+
+At the larger sides, UltraTex's peak is not its 9B model but its autoencoder, which runs in FP32
+on each whole view. Two changes to upstream's code lower it: the activation is computed in place,
+and the encoder no longer keeps every activation it has computed until it ends. The same knight
+(488,870 triangles, 4096 textures), both passes, without the projection of the picture, one process
+per run; the peak is what PyTorch reserved, the time includes the first compilation of the
+attention kernels, and the difference is that of the painted base colour views to those of the
+previous code:
+
+| View side | Peak VRAM before | Peak VRAM after | RAM | Time before | Time after | Views |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1024 | 14.3 GiB | 13.1 GiB | 14.5 GiB | 44 s | 44 s | PSNR 51.6 dB |
+| 1536 | 20.2 GiB | 17.4 GiB | 14.5 GiB | 59 s | 60 s | PSNR 57.1 dB |
+| 2048 | 25.6 GiB | 23.7 GiB | 14.5 GiB | | 93 s | |
+
+The views differ by more than 8 levels on 0.1 % of the pixels at 1024 and 0.01 % at 1536, and look
+the same. The previous code ran out of memory at 2048 on this card, beside the 6 GB other programs
+held; its peak is that of 9 December, on a free card and the larger character. With the
+projection of the picture and PyTorch capped as on a smaller card, the repaint at 1024 now runs
+under 13,000 MiB and fails under 12,500 (it needed 14,000 before), at 1536 it runs under
+18,000 MiB and at 2048 under 24,500. The painter declares 13,500 MiB, 18,500 MiB at 1536 and
+25,000 MiB at 2048, which keeps room for larger models: a card of 20 GB can now paint at 1536, and
+2048 still needs more than 24 GB.
+
 ## What stands between the prototype and the minimum tier
 
 At 8 + 16 GB, only animation fits in the prototype's default configuration. The obstacles are
