@@ -241,6 +241,118 @@
         }
       }
     },
+    "/api/v1/engines/{worker}": {
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Delete the engine of a worker, which is stopped first. Refused while it runs a job.",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "name": "worker",
+            "in": "path",
+            "description": "Worker name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Engines"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown engine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engines are not managed here, it is being installed, absent, or its worker is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The engine could not be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/{worker}/install": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Install the engine of a worker, or bring it up to date. Follow it in the engines of the\nsystem information and in the event stream; the worker starts once it is done.",
+        "operationId": "install",
+        "parameters": [
+          {
+            "name": "worker",
+            "in": "path",
+            "description": "Worker name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Engines"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown engine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engines are not managed here, one is being installed, or the NVIDIA driver cannot run it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events": {
       "get": {
         "tags": [
@@ -1404,6 +1516,125 @@
           }
         }
       },
+      "EngineInfo": {
+        "type": "object",
+        "description": "The engine of one worker.",
+        "required": [
+          "worker",
+          "state",
+          "gpu"
+        ],
+        "properties": {
+          "disk_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Space it takes on disk, in mebibytes, once installed. A package that several engines\nshare is counted in each.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last installation failed."
+          },
+          "gpu": {
+            "type": "boolean",
+            "description": "Whether it runs on the GPU, and so needs a supported NVIDIA driver."
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EngineProgress",
+                "description": "Where an installation under way stands."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/EngineState"
+          },
+          "worker": {
+            "type": "string",
+            "description": "The worker that runs on it."
+          }
+        }
+      },
+      "EngineProgress": {
+        "type": "object",
+        "description": "One step of an installation: `step` of `steps`, what it does.",
+        "required": [
+          "step",
+          "steps",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What the step installs, as the installer names it (a package set, a file)."
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "EngineState": {
+        "type": "string",
+        "enum": [
+          "absent",
+          "installing",
+          "installed",
+          "outdated",
+          "failed"
+        ]
+      },
+      "Engines": {
+        "type": "object",
+        "description": "The engines of the workers: what each worker runs on when it is started without Docker\n(Python, PyTorch, the CUDA libraries, compiled parts). ADR 0063.",
+        "required": [
+          "driver_supported",
+          "driver_minimum",
+          "engines"
+        ],
+        "properties": {
+          "driver": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version of the NVIDIA driver, when one was found."
+          },
+          "driver_minimum": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The oldest major version of the driver the engines run on, for example 570.",
+            "minimum": 0
+          },
+          "driver_supported": {
+            "type": "boolean",
+            "description": "False when no NVIDIA driver was found or it is too old for the engines that use the GPU\n(the oldest one they run on is `driver_minimum`): those are not offered."
+          },
+          "engines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineInfo"
+            },
+            "description": "One per worker, in the order of the application's stages."
+          }
+        }
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -1498,6 +1729,25 @@
                 "type": "string",
                 "enum": [
                   "deleted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An engine was installed, deleted, or moved on in its installation.",
+            "required": [
+              "engines",
+              "type"
+            ],
+            "properties": {
+              "engines": {
+                "$ref": "#/components/schemas/Engines"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "engines"
                 ]
               }
             }
@@ -2351,6 +2601,17 @@
               {
                 "$ref": "#/components/schemas/BudgetOrigin",
                 "description": "Where the active budget came from, if there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engines": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Engines",
+                "description": "The engines of the workers, when this control plane starts its workers from engines of\nthis machine (`--launch local`). Absent otherwise: Docker or the demo brings the workers."
               },
               {
                 "type": "null"

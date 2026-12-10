@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChoiceStepper from './ChoiceStepper.svelte';
+  import EngineOffer from './EngineOffer.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
   // Offered under a rig and under a clip: describes a movement and asks for a clip for that rig.
   // After a clip it starts filled with that clip's settings, to try another movement.
@@ -101,6 +102,8 @@
       </p>
     {/if}
   </form>
+{:else}
+  <EngineOffer worker="animation" />
 {/if}
 
 <style>

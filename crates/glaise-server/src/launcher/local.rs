@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use serde::Deserialize;
 
-use super::demo::{ROLES, free_local_ports};
+pub use super::demo::{ROLES, free_local_ports};
 use super::{Plan, WorkerProcess};
 use crate::config::WorkerAddress;
 
@@ -62,12 +62,7 @@ struct LaunchFile {
 }
 
 pub fn plan(places: &Places) -> anyhow::Result<Plan> {
-    let places = Places {
-        data: absolute(&places.data)?,
-        engines: absolute(&places.engines)?,
-        workers: absolute(&places.workers)?,
-        models: absolute(&places.models)?,
-    };
+    let places = places.absolute()?;
     if !places.workers.join("sdk").is_dir() {
         bail!(
             "--launch local needs the code of the workers, and {} does not hold it: \
@@ -75,29 +70,57 @@ pub fn plan(places: &Places) -> anyhow::Result<Plan> {
             places.workers.display()
         );
     }
-    let mut installed = Vec::new();
-    for role in ROLES {
-        let engine = places.engines.join(role);
-        if !engine.join(INSTALLED).is_file() {
-            tracing::info!(worker = role, engine = %engine.display(), "no engine installed: the worker is not started");
-            continue;
-        }
-        let file = engine.join(LAUNCH);
-        let text = std::fs::read_to_string(&file)
-            .with_context(|| format!("cannot read {}", file.display()))?;
-        let launch: LaunchFile = serde_json::from_str(&text)
-            .with_context(|| format!("{} is not a launch file", file.display()))?;
-        installed.push((role, launch));
-    }
+    let installed: Vec<&str> = ROLES
+        .into_iter()
+        .filter(|role| {
+            let complete = places.complete(role);
+            if !complete {
+                tracing::info!(worker = role, "no engine installed: the worker is not started");
+            }
+            complete
+        })
+        .collect();
     let ports = free_local_ports(installed.len()).context("cannot find free local ports")?;
     let mut plan = Plan { addresses: Vec::new(), processes: Vec::new() };
-    for ((role, launch), port) in installed.into_iter().zip(ports) {
-        let listen = format!("127.0.0.1:{port}");
-        plan.addresses
-            .push(WorkerAddress { name: role.to_owned(), url: format!("http://{listen}") });
-        plan.processes.push(process(role, &launch, &places, &listen, &current_env()));
+    for (role, port) in installed.into_iter().zip(ports) {
+        let (address, process) = worker(role, &places, port)?;
+        plan.addresses.push(address);
+        plan.processes.push(process);
     }
     Ok(plan)
+}
+
+/// Where the worker of an installed engine listens, and its process, on `port` of this machine.
+pub fn worker(
+    role: &str,
+    places: &Places,
+    port: u16,
+) -> anyhow::Result<(WorkerAddress, WorkerProcess)> {
+    let file = places.engines.join(role).join(LAUNCH);
+    let text = std::fs::read_to_string(&file)
+        .with_context(|| format!("cannot read {}", file.display()))?;
+    let launch: LaunchFile = serde_json::from_str(&text)
+        .with_context(|| format!("{} is not a launch file", file.display()))?;
+    let listen = format!("127.0.0.1:{port}");
+    let address = WorkerAddress { name: role.to_owned(), url: format!("http://{listen}") };
+    Ok((address, process(role, &launch, places, &listen, &current_env())))
+}
+
+impl Places {
+    /// The same places as absolute paths: a worker reads them from another folder.
+    pub fn absolute(&self) -> anyhow::Result<Self> {
+        Ok(Self {
+            data: absolute(&self.data)?,
+            engines: absolute(&self.engines)?,
+            workers: absolute(&self.workers)?,
+            models: absolute(&self.models)?,
+        })
+    }
+
+    /// Whether the engine of `role` is complete: the installer wrote its last file.
+    pub fn complete(&self, role: &str) -> bool {
+        self.engines.join(role).join(INSTALLED).is_file()
+    }
 }
 
 /// The variables of the control plane a worker's own are put in front of.

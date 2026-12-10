@@ -330,6 +330,14 @@ once. A stage can still be given another model where it is asked for: the **Mode
 the button of a picture, a 3D model, a review, a rig or a clip. The **Hugging Face account** section
 takes the token that some models ask for ([installing](installing.md#the-hugging-face-token)).
 
+When Glaise3D runs its workers without Docker, the Models window also lists their **Engines**:
+what each worker runs on (Python, PyTorch, the CUDA libraries), installed once from the internet,
+several gigabytes each. **Install** fetches one and starts its worker; **Update** appears when a
+new version of Glaise3D changed what an engine holds; **Delete** stops the worker and gives the
+disk space back, and keeps its models. A stage whose engine is missing says so under its button
+and offers to install it there. The engines that use the graphics card need NVIDIA driver 570 or
+newer; with an older one the window says so and does not offer them.
+
 The **Colour palette** button opens the looks: three skins (Atelier, Planche, Galet) for the
 shapes and the headings, twenty palettes for the colours, and **Custom**, a palette of your own
 made from five colours, which can be shared as text.

@@ -26,12 +26,15 @@ pub mod local;
 mod logs;
 mod supervisor;
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use anyhow::{Context, bail};
 use glaise_core::restart::Policy;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
 
 use crate::config::{ServeConfig, WorkerAddress};
 
@@ -76,9 +79,25 @@ pub struct LaunchConfig {
     /// when absent.
     #[arg(long, env = "GLAISE_MODELS_DIR", value_name = "DIR")]
     pub models_dir: Option<PathBuf>,
+
+    /// With `--launch local`: the uv program that installs the engines. The `uv` beside the
+    /// executable when there is one, where the packages put it; else `uv` on the PATH.
+    #[arg(long, env = "GLAISE_UV", value_name = "PATH")]
+    pub uv: Option<PathBuf>,
 }
 
 impl LaunchConfig {
+    /// The uv program that installs the engines.
+    pub fn uv(&self) -> PathBuf {
+        if let Some(uv) = &self.uv {
+            return uv.clone();
+        }
+        let beside = std::env::current_exe()
+            .ok()
+            .map(|own| own.with_file_name(format!("uv{}", std::env::consts::EXE_SUFFIX)));
+        beside.filter(|path| path.is_file()).unwrap_or_else(|| PathBuf::from("uv"))
+    }
+
     /// Where the local profile finds engines, code and models.
     pub fn places(&self, data_dir: &Path) -> anyhow::Result<local::Places> {
         let workers = match &self.workers_dir {
@@ -138,38 +157,84 @@ pub fn plan(launch: &LaunchConfig, config: &ServeConfig) -> anyhow::Result<Plan>
 /// The worker processes of this control plane, from their start to their end.
 pub struct Launcher {
     stop: watch::Sender<bool>,
-    /// Completes when every worker has stopped. Absent when there was nothing to start.
+    /// Absent when nothing is started here (the external launch).
+    workers: Option<Workers>,
+    /// Completes when every worker has stopped. Absent when nothing is started here.
     stopped: Option<oneshot::Receiver<()>>,
+}
+
+/// Starts and stops one worker while the control plane runs: the local profile starts a worker
+/// once its engine is installed, and stops it before its engine is deleted or installed again.
+#[derive(Clone)]
+pub struct Workers {
+    orders: mpsc::UnboundedSender<Order>,
+}
+
+enum Order {
+    Start(WorkerProcess),
+    Stop(String, oneshot::Sender<()>),
+}
+
+impl Workers {
+    /// Starts a worker and watches it as the others. Nothing happens when one of that name
+    /// already runs.
+    pub fn start(&self, worker: WorkerProcess) {
+        let _ = self.orders.send(Order::Start(worker));
+    }
+
+    /// Stops a worker, if it runs, and returns once it has stopped.
+    pub async fn stop(&self, name: &str) {
+        let (done, stopped) = oneshot::channel();
+        if self.orders.send(Order::Stop(name.to_owned(), done)).is_ok() {
+            let _ = stopped.await;
+        }
+    }
 }
 
 impl Launcher {
     /// Starts every process of a plan and watches it until [`Launcher::stop`]. Their logs go to
-    /// `logs_dir`. With no process (the external launch) this does nothing.
-    pub fn start(processes: Vec<WorkerProcess>, logs_dir: &Path) -> anyhow::Result<Self> {
+    /// `logs_dir`. With `more_later`, more workers may be started afterwards through
+    /// [`Launcher::workers`]. With no process and nothing to start later (the external launch)
+    /// this does nothing.
+    pub fn start(
+        processes: Vec<WorkerProcess>,
+        logs_dir: &Path,
+        more_later: bool,
+    ) -> anyhow::Result<Self> {
         let (stop, stopping) = watch::channel(false);
-        if processes.is_empty() {
-            return Ok(Self { stop, stopped: None });
+        if processes.is_empty() && !more_later {
+            return Ok(Self { stop, workers: None, stopped: None });
         }
         std::fs::create_dir_all(logs_dir)
             .with_context(|| format!("cannot create the log directory {}", logs_dir.display()))?;
         let lifeline = lifeline::Lifeline::new().context("cannot prepare the worker processes")?;
         let logs_dir = logs_dir.to_path_buf();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let (orders, received) = mpsc::unbounded_channel();
         let (done, stopped) = oneshot::channel();
         // One thread starts every worker and lives until the last one has stopped. It must not
         // be a thread that may end earlier: Linux ties a child to the thread that started it,
         // not to the process (see `lifeline`).
         std::thread::Builder::new().name("glaise-launcher".into()).spawn(move || {
-            runtime.block_on(futures_util::future::join_all(processes.iter().map(|worker| {
-                let policy = Policy::default();
-                supervisor::watch(worker, &lifeline, &logs_dir, policy, stopping.clone())
-            })));
+            let lifeline = Rc::new(lifeline);
+            let local = tokio::task::LocalSet::new();
+            local.block_on(
+                &runtime,
+                run(processes, Rc::clone(&lifeline), logs_dir, received, stopping),
+            );
+            drop(local);
             // Before anyone is told that the workers are stopped: on Windows this closes the
             // job, which ends what a worker may have left running.
             drop(lifeline);
             let _ = done.send(());
         })?;
-        Ok(Self { stop, stopped: Some(stopped) })
+        Ok(Self { stop, workers: Some(Workers { orders }), stopped: Some(stopped) })
+    }
+
+    /// Starts and stops single workers while the control plane runs; absent when nothing is
+    /// started here.
+    pub fn workers(&self) -> Option<Workers> {
+        self.workers.clone()
     }
 
     /// Stops every worker and returns once none is left: each is asked to stop, then killed if
@@ -179,5 +244,58 @@ impl Launcher {
         if let Some(stopped) = self.stopped {
             let _ = stopped.await;
         }
+    }
+}
+
+/// The launcher's thread: watches each worker, carries out the orders, stops everything when
+/// asked to.
+async fn run(
+    processes: Vec<WorkerProcess>,
+    lifeline: Rc<lifeline::Lifeline>,
+    logs_dir: PathBuf,
+    mut orders: mpsc::UnboundedReceiver<Order>,
+    mut stopping: watch::Receiver<bool>,
+) {
+    let mut running: HashMap<String, (watch::Sender<bool>, JoinHandle<()>)> = HashMap::new();
+    let start = |worker: WorkerProcess,
+                 running: &mut HashMap<_, (watch::Sender<bool>, JoinHandle<()>)>| {
+        if running.get(&worker.name).is_some_and(|(_, watched)| !watched.is_finished()) {
+            return;
+        }
+        let (stop, stopped) = watch::channel(false);
+        let lifeline = Rc::clone(&lifeline);
+        let logs_dir = logs_dir.clone();
+        let name = worker.name.clone();
+        let watched = tokio::task::spawn_local(async move {
+            supervisor::watch(&worker, &lifeline, &logs_dir, Policy::default(), stopped).await;
+        });
+        running.insert(name, (stop, watched));
+    };
+    for worker in processes {
+        start(worker, &mut running);
+    }
+    loop {
+        tokio::select! {
+            biased;
+            _ = stopping.wait_for(|stop| *stop) => break,
+            order = orders.recv() => match order {
+                Some(Order::Start(worker)) => start(worker, &mut running),
+                Some(Order::Stop(name, done)) => {
+                    if let Some((stop, watched)) = running.remove(&name) {
+                        let _ = stop.send(true);
+                        let _ = watched.await;
+                    }
+                    let _ = done.send(());
+                }
+                // Every sender is gone: the control plane is ending.
+                None => break,
+            },
+        }
+    }
+    for (stop, _) in running.values() {
+        let _ = stop.send(true);
+    }
+    for (_, (_, watched)) in running {
+        let _ = watched.await;
     }
 }

@@ -152,15 +152,13 @@ def test_uv_syncs_the_lock_without_our_packages_then_installs_the_parts_wheels(s
     assert wheels[-1].endswith("x-1-py3-none-any.whl")
 
 
-def test_the_state_follows_the_lock_files(setup):
-    engines, workers = setup["engines"], setup["workers"]
-    assert installer.state(engines, workers, "demo")["state"] == "absent"
+def test_the_engine_keeps_the_locks_it_was_installed_from_and_its_size(setup):
     run_install(setup)
-    installed = installer.state(engines, workers, "demo")
-    assert installed["state"] == "installed" and installed["bytes"] > 0
-    # A new version of the application with another lock: the engine must be brought up to date.
-    (workers / "demo" / "uv.lock").write_text("version = 2\n")
-    assert installer.state(engines, workers, "demo")["state"] == "outdated"
+    engine = setup["engines"] / "demo"
+    # At the path they have in the workers folder: the control plane compares the two.
+    copy = engine / "locks" / "demo" / "uv.lock"
+    assert copy.read_text() == (setup["workers"] / "demo" / "uv.lock").read_text()
+    assert json.loads((engine / "installed.json").read_text())["bytes"] > 0
 
 
 def test_a_file_that_is_not_the_one_pinned_fails_the_installation_and_says_so(setup):
@@ -169,8 +167,9 @@ def test_a_file_that_is_not_the_one_pinned_fails_the_installation_and_says_so(se
     with pytest.raises(installer.InstallError, match="SHA-256"):
         run_install(setup, report=events.append)
     assert "SHA-256" in events[-1]["error"]
-    state = installer.state(setup["engines"], setup["workers"], "demo")
-    assert state["state"] == "failed" and "SHA-256" in state["error"]
+    engine = setup["engines"] / "demo"
+    assert "SHA-256" in json.loads((engine / "failed.json").read_text())["error"]
+    assert not (engine / "installed.json").exists()
 
 
 def test_parts_missing_from_a_release_are_explained(setup):
@@ -182,11 +181,3 @@ def test_a_failed_uv_fails_the_installation_with_its_last_words(setup, monkeypat
     monkeypatch.setenv("FAKE_UV_FAILS", "1")
     with pytest.raises(installer.InstallError, match="uv sync failed"):
         run_install(setup)
-
-
-def test_removing_the_last_engine_removes_the_shared_cache_too(setup):
-    run_install(setup)
-    (setup["engines"] / ".uv-cache").mkdir()
-    installer.remove("demo", setup["engines"], uv=setup["uv"])
-    assert not (setup["engines"] / "demo").exists()
-    assert not (setup["engines"] / ".uv-cache").exists()
