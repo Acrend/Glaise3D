@@ -158,6 +158,9 @@ describe('chain steps', () => {
     // Without a rig after it, the repaint keeps the preset chosen for the model.
     expect(shapeStep(1024, 'all_round', afterModel(painted))[0]?.params.preset).toBe('all_round');
     expect(afterModel({ ...painted, repaintMaterials: false })[0]?.params.materials).toBe(false);
+    // The views are painted larger only when asked.
+    expect(afterModel(painted)[0]?.params).not.toHaveProperty('view_size');
+    expect(afterModel({ ...painted, repaintViewSize: 1536 })[0]?.params.view_size).toBe(1536);
   });
 });
 

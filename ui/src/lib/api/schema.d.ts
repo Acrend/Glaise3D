@@ -68,6 +68,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engines/{worker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the engine of a worker, which is stopped first. Refused while it runs a job. */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engines/{worker}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install the engine of a worker, or bring it up to date. Follow it in the engines of the
+         *     system information and in the event stream; the worker starts once it is done.
+         */
+        post: operations["install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -452,6 +489,54 @@ export interface components {
             /** @description The jobs that no longer exist: the one asked for and every job made from it. */
             jobs: string[];
         };
+        /** @description The engine of one worker. */
+        EngineInfo: {
+            /**
+             * Format: int64
+             * @description Space it takes on disk, in mebibytes, once installed. A package that several engines
+             *     share is counted in each.
+             */
+            disk_mb?: number | null;
+            /** @description Why the last installation failed. */
+            error?: string | null;
+            /** @description Whether it runs on the GPU, and so needs a supported NVIDIA driver. */
+            gpu: boolean;
+            progress?: components["schemas"]["EngineProgress"] | null;
+            state: components["schemas"]["EngineState"];
+            /** @description The worker that runs on it. */
+            worker: string;
+        };
+        /** @description One step of an installation: `step` of `steps`, what it does. */
+        EngineProgress: {
+            /** @description What the step installs, as the installer names it (a package set, a file). */
+            label: string;
+            /** Format: int32 */
+            step: number;
+            /** Format: int32 */
+            steps: number;
+        };
+        /** @enum {string} */
+        EngineState: "absent" | "installing" | "installed" | "outdated" | "failed";
+        /**
+         * @description The engines of the workers: what each worker runs on when it is started without Docker
+         *     (Python, PyTorch, the CUDA libraries, compiled parts). ADR 0063.
+         */
+        Engines: {
+            /** @description The version of the NVIDIA driver, when one was found. */
+            driver?: string | null;
+            /**
+             * Format: int32
+             * @description The oldest major version of the driver the engines run on, for example 570.
+             */
+            driver_minimum: number;
+            /**
+             * @description False when no NVIDIA driver was found or it is too old for the engines that use the GPU
+             *     (the oldest one they run on is `driver_minimum`): those are not offered.
+             */
+            driver_supported: boolean;
+            /** @description One per worker, in the order of the application's stages. */
+            engines: components["schemas"]["EngineInfo"][];
+        };
         /** @enum {string} */
         ErrorCode: "invalid_params" | "not_found" | "conflict" | "busy" | "out_of_memory" | "model_missing" | "worker_unavailable" | "interrupted" | "unauthorized" | "forbidden" | "too_many_attempts" | "internal";
         /** @description Why something failed, as a stable code for programs and a message for people. */
@@ -472,6 +557,10 @@ export interface components {
             jobs: string[];
             /** @enum {string} */
             type: "deleted";
+        } | {
+            engines: components["schemas"]["Engines"];
+            /** @enum {string} */
+            type: "engines";
         };
         /**
          * @description Availability of the model files on disk.
@@ -827,6 +916,7 @@ export interface components {
         SystemInfo: {
             budget?: components["schemas"]["MemoryNeed"] | null;
             budget_origin?: components["schemas"]["BudgetOrigin"] | null;
+            engines?: components["schemas"]["Engines"] | null;
             hardware?: components["schemas"]["Hardware"] | null;
             mode: components["schemas"]["Mode"];
             /** @description Version of the control plane, for example `0.1.0`. */
@@ -1069,6 +1159,95 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Worker name */
+                worker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Engines"];
+                };
+            };
+            /** @description Unknown engine */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engines are not managed here, it is being installed, absent, or its worker is busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engine could not be deleted */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Worker name */
+                worker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Engines"];
+                };
+            };
+            /** @description Unknown engine */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engines are not managed here, one is being installed, or the NVIDIA driver cannot run it */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

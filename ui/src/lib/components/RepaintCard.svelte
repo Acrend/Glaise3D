@@ -7,12 +7,13 @@
   import type { Job } from '../api/types';
   import { modelOf } from '../jobs/inspect';
   import { selectableChoiceField } from '../models/choices';
-  import { REPAINT_TASK, repaintParams, repaintsMaterials } from '../jobs/params';
+  import { REPAINT_TASK, repaintParams, repaintViewSize, repaintsMaterials } from '../jobs/params';
   import { modelFiles } from '../models/workflows';
   import { jobs } from '../state/jobs.svelte';
   import { t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
+  import RepaintDetail from './RepaintDetail.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
 
   /** `job` is the model to paint again, `picture` the `path` of the picture it was made from. */
@@ -22,11 +23,12 @@
   // Off by default: the repaint is the model's painting alone. On, the picture is projected over
   // it where it sees the surface squarely, as the projection of an export does.
   let reproject = $state(false);
+  // The side of the painted views when larger than the painter's usual one.
+  let viewSize = $state<number | undefined>(undefined);
   let sending = $state(false);
 
   const file = $derived(modelOf(job));
   const offered = $derived(system.offers(REPAINT_TASK));
-  const overBudget = $derived(system.overBudget(REPAINT_TASK));
   // The licence and the files come from the manifest and the status of the worker, not from here.
   const context = $derived(system.taskContext(REPAINT_TASK));
   const model = $derived(system.taskModel(REPAINT_TASK));
@@ -35,6 +37,14 @@
   );
   const missing = $derived(filesState === 'missing' || filesState === 'partial');
   const paintsMaterials = $derived(repaintsMaterials(model?.id));
+  const askedSize = $derived(repaintViewSize(model?.id, viewSize));
+  // Larger views need more memory than the painter's own figures say.
+  const overBudget = $derived(
+    system.overBudget(REPAINT_TASK, [], {
+      ...system.choiceParams(REPAINT_TASK),
+      ...(askedSize !== undefined && { view_size: askedSize })
+    })
+  );
   // With a choice of models, the drop-down shows the licence and the download button of the one
   // chosen; the card shows them itself only when there is nothing to choose.
   const choosing = $derived(!!selectableChoiceField(context, 'model'));
@@ -46,7 +56,7 @@
     sending = true;
     await jobs.create(
       REPAINT_TASK,
-      repaintParams(file.path, picture, materials && paintsMaterials, reproject),
+      repaintParams(file.path, picture, materials && paintsMaterials, reproject, askedSize),
       t('errorCreate')
     );
     sending = false;
@@ -67,6 +77,7 @@
     {:else if model}
       <p class="hint">{t('repaintColoursOnly', { model: model.title })}</p>
     {/if}
+    <RepaintDetail {model} bind:value={viewSize} disabled={sending} />
     <label class="chain-toggle">
       <input
         type="checkbox"

@@ -18,7 +18,7 @@ What is ported rather than imported: upstream's inference lives in its training 
 also import Accelerate, Diffusers, PEFT and Transformers 5, none of which the worker has or
 needs. The parts of `train_flux2.inference` and of `FluxPairedDatasetV2.__getitem__` that
 inference uses are written again here (UltraTex, Copyright (c) 2026 Yibo Zhang, MIT License: see
-`/opt/ultratex/LICENSE` in the image), with four differences:
+`/opt/ultratex/LICENSE` in the image), with five differences:
 
 - one branch instead of two: upstream runs the conditional and unconditional branches of
   classifier-free guidance as a batch of two, but with an empty prompt both branches receive the
@@ -26,10 +26,12 @@ inference uses are written again here (UltraTex, Copyright (c) 2026 Yibo Zhang, 
 - the target picture is never encoded: only its size matters, and it is all background;
 - the LoRAs are applied beside the INT8 weights, not merged into them, so that the two passes
   share one copy of the model;
-- the inputs come from memory, and the sampling loop reports each step and can be cancelled.
+- the inputs come from memory, and the sampling loop reports each step and can be cancelled;
+- the autoencoder spends less memory on the card (`_spare_autoencoder`).
 
 The model, the autoencoder, the token layout and the sparse attention are upstream's own code,
-imported from its package (`/opt/ultratex` on the `PYTHONPATH` of the image).
+imported from its package (`/opt/ultratex` on the `PYTHONPATH` of the image); two functions of
+the autoencoder are replaced, for memory only (`_spare_autoencoder`).
 
 Like the rest of the package, nothing here imports torch or UltraTex at the top of the module.
 """
@@ -72,8 +74,12 @@ FILES = (
 VIEW_COUNT = 6
 # The order of the views in UltraTex's 2 x 3 canvas, row by row.
 CANVAS = (0, 1, 3, 2, 4, 5)
-# Side of one view as the model sees it, and of the cells of its masks: one token is 16 pixels.
-DEFAULT_SIDE = 1024
+# The sides a view can be painted at, in pixels: one token is 16 pixels. 1024 is upstream's.
+# Measured on an RTX 5090 on 2026-12-09 on a character of 973,372 triangles: at 1536 and at 2048
+# the six views still agree with one another and with the picture, and are sharper each time;
+# since 2026-12-10 (`_spare_autoencoder`), for 4.4 GiB and 10.7 GiB more on the card.
+SIDES = (1024, 1536, 2048)
+DEFAULT_SIDE = SIDES[0]
 TOKEN_PIXELS = 16
 # Upstream dilates the token masks by this kernel, so that a token half on the model is painted.
 MASK_DILATION = 2
@@ -106,10 +112,12 @@ class Views:
     `repaint.py`), alpha 255 on the model and 0 elsewhere. Any side S works; twice the side the
     model works at gives soft edges, as upstream's own renders at 2048 do at 1024. `picture` is the
     reference: a square RGBA Pillow image, the subject centred on a transparent background.
+    `side` is the side the views are painted at.
     """
 
     normals: np.ndarray
     picture: Any
+    side: int = DEFAULT_SIDE
 
 
 StepReport = Callable[[int, int], None]  # (steps done, steps in all); may raise to stop
@@ -130,6 +138,7 @@ class Painter:
     """UltraTex in memory: read once, moved between RAM and the GPU, used for any number of jobs."""
 
     rig = repaint.ULTRATEX_RIG
+    sides = SIDES
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -161,12 +170,20 @@ class Painter:
         return (ALBEDO, MATERIAL) if materials else (ALBEDO,)
 
     def prepare(
-        self, positions: Any, normals: Any, faces: Any, frame: repaint.Frame, cut_out: Any
+        self,
+        positions: Any,
+        normals: Any,
+        faces: Any,
+        frame: repaint.Frame,
+        cut_out: Any,
+        side: int = DEFAULT_SIDE,
     ) -> Views:
-        """The model's normals from the six sides, and the picture centred in a square."""
+        """The model's normals from the six sides, drawn twice as large as the views will be
+        painted (`side`), and the picture centred in a square."""
         return Views(
-            repaint.render_normals(positions, normals, faces, frame),
+            repaint.render_normals(positions, normals, faces, frame, size=2 * side),
             repaint.reference(cut_out.convert("RGBA")),
+            side,
         )
 
     def canvas(self, painted: np.ndarray) -> np.ndarray:
@@ -192,15 +209,16 @@ class Painter:
         which: Pass,
         seed: int,
         on_step: StepReport | None = None,
-        side: int = DEFAULT_SIDE,
     ) -> np.ndarray:
-        """The six views painted: [6, side, side, 3] bytes, white where the model is not.
+        """The six views painted: [6, side, side, 3] bytes, white where the model is not, at the
+        side the views ask for.
 
         The LoRAs are on the card only while the model samples: the autoencoder, which needs
         gigabytes of its own at this size, runs before and after them.
         """
         import torch
 
+        side = views.side
         inputs = prepare(views, side)
         with torch.inference_mode():
             encoded = self._encode(inputs, side)
@@ -508,12 +526,65 @@ def _read_autoencoder(path: Path) -> Any:
     """The FLUX.2 autoencoder with UltraTex's decoder, in FP32 as upstream runs it."""
     import torch
     from safetensors.torch import load_file
-    from ultratex.backbones.flux2.autoencoder import AutoEncoder, AutoEncoderParams
+    from ultratex.backbones.flux2 import autoencoder as upstream
 
+    _spare_autoencoder(upstream)
     with torch.device("meta"):
-        autoencoder = AutoEncoder(AutoEncoderParams())
+        autoencoder = upstream.AutoEncoder(upstream.AutoEncoderParams())
     autoencoder.load_state_dict(load_file(str(path)), strict=True, assign=True)
     return autoencoder.float().eval().requires_grad_(False)
+
+
+def _spare_autoencoder(upstream: Any) -> None:
+    """Replace two functions of upstream's autoencoder module with ones that need less memory.
+
+    The autoencoder runs in FP32 on each whole view: at 2048 pixels one activation of its first
+    level is 2 GiB (128 channels of 2048 x 2048 floats). It, not the 9B model, sets the peak of a
+    repaint at the larger sides. Measured on an RTX 5090 on 2026-12-10 (both passes, PyTorch's
+    reserved peak), the two changes take a repaint from 14.3 to 13.1 GiB at 1024, from 20.2 to
+    17.4 GiB at 1536 and from 25.6 to 23.7 GiB at 2048:
+
+    - the activation (`swish`) is computed in place. Upstream's `x * sigmoid(x)` makes two more
+      tensors of the size of `x`; every call of it is on the fresh output of a GroupNorm that
+      nothing else reads, so overwriting it is safe. The fused kernel rounds differently: the
+      painted views differ from upstream's by a PSNR of 51 to 57 dB;
+    - the encoder keeps only the activation it works on. Upstream's `Encoder.forward` appends
+      every activation to a list it only ever reads the last element of, so the activations of
+      every level stay on the card until the encoder ends (2.9 GiB at 2048). It does the same
+      operations in the same order: alone, this change leaves the output the same, bit for bit.
+
+    The module is changed, not one autoencoder: in the worker, only UltraTex imports it. Calling
+    this twice changes nothing more. Both functions are for inference only: an in-place
+    activation would break a gradient.
+    """
+    upstream.swish = _swish_in_place
+    upstream.Encoder.forward = _encoder_forward
+
+
+def _swish_in_place(x: Any) -> Any:
+    import torch
+
+    return torch.nn.functional.silu(x, inplace=True)
+
+
+def _encoder_forward(self: Any, x: Any) -> Any:
+    """Upstream's `Encoder.forward` (UltraTex, MIT), each activation dropped once the next one is
+    computed instead of kept in a list."""
+    h = self.conv_in(x)
+    for i_level in range(self.num_resolutions):
+        for i_block in range(self.num_res_blocks):
+            h = self.down[i_level].block[i_block](h)
+            if len(self.down[i_level].attn) > 0:
+                h = self.down[i_level].attn[i_block](h)
+        if i_level != self.num_resolutions - 1:
+            h = self.down[i_level].downsample(h)
+    h = self.mid.block_1(h)
+    h = self.mid.attn_1(h)
+    h = self.mid.block_2(h)
+    h = self.norm_out(h)
+    h = _swish_in_place(h)
+    h = self.conv_out(h)
+    return self.quant_conv(h)
 
 
 # LoRA files come in two namings: PEFT's (`base_model.model.<layer>.lora_A.default.weight`,

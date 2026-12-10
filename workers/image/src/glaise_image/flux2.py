@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -39,37 +39,44 @@ BASE = Model(
     summary="Fast four-step generation and editing.",
 )
 
-# Prototype REFERENCE: 2.97 GiB typical allocated VRAM, 4.88 GiB maximum and 2.3 s warm,
-# at 1024 square under a 6 GiB cap. Full GPU placement exceeded the cap at VAE decode.
-# RAM was not measured. Allow the same cold-load RAM as the prototype BF16 offload path,
-# with about 6 GiB parked for the quantized weights, unquantized layers and VAE.
+# Measured on 2026-12-10 on an RTX 5090, 1024 x 1024, 4 steps, six pictures, in the worker
+# process: on the GPU, 7902 MiB of VRAM at the peak and 1.2 s per picture; taking turns,
+# 3040 MiB and 2.2 s. RAM peaked at 8.9 GB either way (the quantization runs on the GPU), and
+# 7.1 to 8.5 GB stayed parked. Figures rounded up by about 10%.
 NF4 = replace(
     BASE,
     id=f"{BASE.id}-nf4",
     title=f"{BASE.title} NF4",
-    vram_mb=6000,
-    ram_mb=21000,
-    parked_ram_mb=6500,
-    reduced_vram_mb=None,
-    reduced_ram_mb=None,
+    vram_mb=8700,
+    ram_mb=9800,
+    parked_ram_mb=9000,
+    reduced_vram_mb=3400,
+    reduced_ram_mb=9800,
     variant_of=BASE.id,
     variant="nf4",
     summary="Quantizes the transformer and text encoder from the original weights on load.",
 )
 
 
-def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
-    # Measured on 2026-12-06 at 1024 x 1024 (RTX 5090): 8.0 GiB of VRAM at the peak, 17.5 GiB of
-    # RAM. Parked RAM is estimated from the selected weights.
+@dataclass(frozen=True)
+class Memory:
+    """What a version takes with every component on the GPU, rounded up by about 10%."""
+
+    vram_mb: int
+    ram_mb: int
+    parked_ram_mb: int
+
+
+def _file_variant(variant: str, checkpoint: Repo, download_mb: int, memory: Memory) -> Model:
     return replace(
         BASE,
         id=f"{BASE.id}-{variant}",
         title=f"{BASE.title} {variant.upper()}",
-        vram_mb=8500,
-        ram_mb=21000,
-        parked_ram_mb=download_mb,
-        reduced_vram_mb=None,
-        reduced_ram_mb=None,
+        vram_mb=memory.vram_mb,
+        ram_mb=memory.ram_mb,
+        parked_ram_mb=memory.parked_ram_mb,
+        reduced_vram_mb=8500,
+        reduced_ram_mb=21000,
         download_mb=download_mb,
         repos=(weights.without_transformer_weights(weights.REPO), checkpoint),
         variant_of=BASE.id,
@@ -78,16 +85,27 @@ def _file_variant(variant: str, checkpoint: Repo, download_mb: int) -> Model:
     )
 
 
+# Measured on 2026-12-10 on an RTX 5090, 1024 x 1024, six pictures, in the worker process. On the
+# GPU: Q8_0 14784 MiB of VRAM at the peak, 9.9 GB of RAM, 1.2 s per picture; Q4_K_M 13184 MiB,
+# 8.3 GB, 1.3 s. Taking turns (the reduced figures, measured on 2026-12-06 and again on
+# 2026-12-10): 7952 MiB for both, the BF16 text encoder alone, 14.4 to 17.5 GB of RAM, 4.2 to
+# 5.5 s per picture. Parked: 14.1 to 15.9 GB for Q8_0, 12.5 to 14.1 GB for Q4_K_M.
 MODELS = (
     BASE,
     NF4,
     # The NVFP4 file (black-forest-labs/FLUX.2-klein-4b-nvfp4) was tried on 2026-12-06: it loads
     # and runs, and every picture is noise. Not offered until its layers are read as intended.
     _file_variant(
-        "q8_0", weights.gguf_repo("unsloth/FLUX.2-klein-4B-GGUF", BASE.id, "Q8_0"), 11950
+        "q8_0",
+        weights.gguf_repo("unsloth/FLUX.2-klein-4B-GGUF", BASE.id, "Q8_0"),
+        11950,
+        Memory(vram_mb=16300, ram_mb=11000, parked_ram_mb=16500),
     ),
     _file_variant(
-        "q4_k_m", weights.gguf_repo("unsloth/FLUX.2-klein-4B-GGUF", BASE.id, "Q4_K_M"), 10329
+        "q4_k_m",
+        weights.gguf_repo("unsloth/FLUX.2-klein-4B-GGUF", BASE.id, "Q4_K_M"),
+        10329,
+        Memory(vram_mb=14500, ram_mb=9500, parked_ram_mb=14800),
     ),
 )
 

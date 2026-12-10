@@ -84,7 +84,8 @@ times_said() {
 # plane it started listens (`url`) and the six workers are reached there.
 start() {
     said=$(times_said)
-    "$work/Glaise3D.AppImage" --remote-debugging-port=9222 >"$work/output" 2>&1 &
+    # The demo, even where the container sees the NVIDIA driver of its host.
+    "$work/Glaise3D.AppImage" --demo --remote-debugging-port=9222 >"$work/output" 2>&1 &
     tries=0 url='' system=''
     while :; do
         if [ "$(times_said)" -gt "${said:-0}" ]; then

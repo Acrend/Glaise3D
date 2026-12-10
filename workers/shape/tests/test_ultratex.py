@@ -1,4 +1,4 @@
-"""UltraTex's schedule, input layout and LoRAs with small CPU tensors."""
+"""UltraTex's schedule, input layout, LoRAs and spared autoencoder with small CPU tensors."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from copy import deepcopy
 from itertools import pairwise
 
 import numpy as np
+import pytest
 import torch
+import upstream_autoencoder
 from PIL import Image
 from safetensors.torch import save_file
 from torch import nn
@@ -182,3 +184,71 @@ def test_loading_and_wearing_loras_matches_merged_weights_and_restores_the_model
         torch.testing.assert_close(model(inputs), originals, rtol=0, atol=0)
         for name, value in model.named_parameters():
             torch.testing.assert_close(value, original_parameters[name], rtol=0, atol=0)
+
+
+# ─── The autoencoder, spared ────────────────────────────────────────────────────────────────────
+
+
+def tiny_encoder():
+    """Upstream's encoder at a size the CPU runs in a moment: two levels, a resnet block whose
+    channels change, the asymmetric downsampling."""
+    torch.manual_seed(0)
+    encoder = upstream_autoencoder.Encoder(
+        in_channels=3, ch=32, ch_mult=[1, 2], num_res_blocks=2, z_channels=4
+    )
+    with torch.no_grad():
+        for parameter in encoder.parameters():
+            parameter.normal_(0, 0.2)
+    return encoder.eval().requires_grad_(False)
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    """Upstream's module, put back as it was after the test."""
+    monkeypatch.setattr(upstream_autoencoder, "swish", upstream_autoencoder.swish)
+    monkeypatch.setattr(
+        upstream_autoencoder.Encoder, "forward", upstream_autoencoder.Encoder.forward
+    )
+    return upstream_autoencoder
+
+
+def test_the_spared_autoencoder_computes_what_upstream_does(upstream):
+    encoder = tiny_encoder()
+    picture = torch.rand(1, 3, 32, 32) * 2 - 1
+    with torch.inference_mode():
+        expected = encoder(picture)
+        ultratex._spare_autoencoder(upstream)
+        ultratex._spare_autoencoder(upstream)  # twice changes nothing more
+        spared = encoder(picture)
+        block = encoder.down[1].block[0]  # 32 channels in, 64 out
+        inputs = torch.randn(1, 32, 8, 8)
+        kept = inputs.clone()
+        block(inputs)
+
+    assert upstream.swish is ultratex._swish_in_place
+    assert spared.shape == expected.shape == (1, 8, 16, 16)
+    # The fused activation rounds differently from upstream's product, never by more.
+    torch.testing.assert_close(spared, expected, rtol=1e-5, atol=1e-5)
+    # In place on what the GroupNorm makes, never on the block's input, which the sum reads.
+    torch.testing.assert_close(inputs, kept, rtol=0, atol=0)
+
+
+def test_the_lean_encoder_gives_upstreams_output_bit_for_bit(upstream):
+    encoder = tiny_encoder()
+    picture = torch.rand(1, 3, 32, 32) * 2 - 1
+    # Both with the same activation, so that only the list of activations differs.
+    upstream.swish = ultratex._swish_in_place
+    with torch.inference_mode():
+        listed = encoder(picture)
+        lean = ultratex._encoder_forward(encoder, picture)
+    torch.testing.assert_close(lean, listed, rtol=0, atol=0)
+
+
+def test_the_activation_in_place_overwrites_its_input_with_silu():
+    values = torch.linspace(-6, 6, 97)
+    expected = values * torch.sigmoid(values)
+    with torch.inference_mode():
+        x = values.clone()
+        result = ultratex._swish_in_place(x)
+    assert result.data_ptr() == x.data_ptr()
+    torch.testing.assert_close(result, expected)

@@ -29,6 +29,10 @@ pub const MV_ADAPTER: &str = "mv-adapter";
 /// Steps of the painting stage: the base colour, then as many again for metalness and roughness.
 const COLOUR_STEPS: u32 = 8;
 const TEXTURE_SIZE: u32 = 2048;
+/// The sides each painter paints its six views at, in pixels, its usual one first: those of the
+/// real worker.
+const ULTRATEX_SIDES: [u32; 3] = [1024, 1536, 2048];
+const MV_ADAPTER_SIDES: [u32; 2] = [768, 1024];
 /// The canvas of the six painted views: two columns, three rows.
 const TILE: usize = 64;
 
@@ -45,6 +49,8 @@ pub struct Params {
     materials: bool,
     #[serde(default = "yes")]
     reproject: bool,
+    /// Side of the six painted views, in pixels. Absent: the painter's usual one.
+    view_size: Option<u32>,
     seed: Option<u32>,
     #[serde(default = "default_rasteriser")]
     rasteriser: String,
@@ -69,6 +75,14 @@ impl Params {
             return Err(format!("unknown repaint model {:?}", params.model));
         }
         check_rasteriser(&params.rasteriser)?;
+        if let Some(asked) = params.view_size
+            && !params.sides().contains(&asked)
+        {
+            return Err(format!(
+                "`view_size`: this painter paints views of {:?} pixels, not {asked}",
+                params.sides()
+            ));
+        }
         for (name, path) in
             [("source_model", &params.source_model), ("source_picture", &params.source_picture)]
         {
@@ -94,6 +108,11 @@ impl Params {
             };
             ErrorInfo::new(ErrorCode::ModelMissing, message)
         })
+    }
+
+    /// The sides the chosen painter paints at, its usual one first.
+    fn sides(&self) -> &'static [u32] {
+        if self.model == MV_ADAPTER { &MV_ADAPTER_SIDES } else { &ULTRATEX_SIDES }
     }
 
     fn paints_materials(&self) -> bool {
@@ -152,6 +171,7 @@ impl Params {
         metadata.insert("picture_iou".into(), json!(round(0.9 + rng.unit() * 0.08, 1000.0)));
         metadata.insert("coverage".into(), json!(round(0.93 + rng.unit() * 0.06, 1000.0)));
         metadata.insert("texture_size".into(), json!(TEXTURE_SIZE));
+        metadata.insert("view_size".into(), json!(self.view_size.unwrap_or(self.sides()[0])));
         metadata.insert("face_count".into(), json!(mesh.indices.len() / 3));
         metadata.insert("reprojection".into(), reprojection);
         Ok(Output { artefacts, metadata })
@@ -189,6 +209,11 @@ pub fn schema() -> Value {
                 "description": "Then project the picture itself where it sees the surface squarely.",
                 "type": "boolean",
                 "default": true
+            },
+            "view_size": {
+                "description": "Side of each of the six painted views, in pixels: larger views give a sharper texture and need more GPU memory. UltraTex paints at 1024, 1536 or 2048, MV-Adapter at 768 or 1024. Left out, the painter's usual size: the first of its list.",
+                "type": "integer",
+                "enum": [768, 1024, 1536, 2048]
             },
             "seed": {
                 "description": "Same seed, same model, same picture: the same painting.",
@@ -378,8 +403,33 @@ mod tests {
             "picture_iou",
             "coverage",
             "texture_size",
+            "view_size",
         ] {
             assert!(written.metadata.contains_key(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn the_views_are_painted_at_a_side_the_painter_offers() {
+        let dir = data_dir();
+        let output_dir = Path::new("jobs/r");
+        let output = dir.path().join(output_dir);
+        std::fs::create_dir_all(&output).unwrap();
+        for (model, asked, painted) in [
+            (MODEL, json!({}), 1024),
+            (MODEL, json!({"view_size": 2048}), 2048),
+            (MV_ADAPTER, json!({}), 768),
+            (MV_ADAPTER, json!({"view_size": 1024}), 1024),
+            (MV_ADAPTER, json!({"view_size": null}), 768),
+        ] {
+            let params = Params::parse(&request(asked), dir.path(), Some(model)).unwrap();
+            let metadata = params.write(dir.path(), &output, output_dir).unwrap().metadata;
+            assert_eq!(metadata["view_size"], painted, "{model}");
+        }
+        for (model, asked) in [(MV_ADAPTER, 1536), (MODEL, 768), (MODEL, 900)] {
+            let request = request(json!({"view_size": asked}));
+            let error = Params::parse(&request, dir.path(), Some(model)).unwrap_err();
+            assert!(error.contains("`view_size`"), "{error}");
         }
     }
 

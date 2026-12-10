@@ -128,9 +128,9 @@ options :
   tâches de plus
   ([ADR 0055](../../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
   **3D · tous les côtés** repeint le modèle à partir de six vues : une repeinture (plus bas),
-  réglée ici avec son **Peintre** et **Métal et rugosité aussi**. Tant que les fichiers du
-  peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les trois interrupteurs
-  éteints, le modèle garde les seules couleurs du modèle 3D.
+  réglée ici avec son **Peintre**, **Métal et rugosité aussi** et sa **Finesse de la peinture**.
+  Tant que les fichiers du peintre manquent, le formulaire renvoie à la fenêtre **Modèles**. Les
+  trois interrupteurs éteints, le modèle garde les seules couleurs du modèle 3D.
 
   Les étapes activées s'exécutent de haut en bas, et les flèches d'une ligne la montent ou la
   descendent. Chaque étape travaille sur le modèle écrit par la précédente et garde sa propre
@@ -174,25 +174,28 @@ Chaque nouveau modèle 3D d'une création est une variante (V1, V2…). **Nouvel
 géométrie**. **Exporter à nouveau** reconstruit le fichier à partir de la même génération, avec un
 autre réglage d'export ou un autre post-traitement. Tant que le worker 3D tourne, les mêmes réglages
 donnent le même fichier : deux exports ne diffèrent que par ce que change le réglage modifié ; après
-un redémarrage du worker, le fichier et son nombre de triangles peuvent changer. L'étape 3D
-repeint le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme,
-aux textures neuves, rangée après le modèle sous le nom **Repeint**. Le dos et les côtés sortent
-aussi nets que la face, là où le modèle 3D les devinait. Deux modèles le font, au choix comme
-**Peintre**. UltraTex, par défaut, peint les couleurs et, sauf si **Métal et rugosité aussi** est
-décoché, le métal et la rugosité ; il interdit l'usage commercial, et ne se télécharge que depuis la
-fenêtre **Modèles**, où sa licence s'accepte d'abord. MV-Adapter ne peint que les couleurs, et ce
-qu'il produit peut servir à un usage commercial dans les limites d'usage de la licence de SDXL. Le
+un redémarrage du worker, le fichier et son nombre de triangles peuvent changer. L'étape 3D repeint
+le modèle à partir de son image, de tous les côtés : une nouvelle version, de même forme, aux
+textures neuves, rangée après le modèle sous le nom **Repeint**. Le dos et les côtés sortent aussi
+nets que la face, là où le modèle 3D les devinait. Deux modèles le font, au choix comme **Peintre**.
+UltraTex, par défaut, peint les couleurs et, sauf si **Métal et rugosité aussi** est décoché, le
+métal et la rugosité ; il interdit l'usage commercial, et ne se télécharge que depuis la fenêtre
+**Modèles**, où sa licence s'accepte d'abord. MV-Adapter ne peint que les couleurs, et ce qu'il
+produit peut servir à un usage commercial dans les limites d'usage de la licence de SDXL. Chacune
+des six vues montre le modèle entier : le côté d'une vue limite donc la netteté de la texture.
+**Finesse de la peinture** les peint plus grandes (UltraTex en 1024, 1536 ou 2048 pixels, MV-Adapter
+en 768 ou 1024), pour une texture plus nette et plus de VRAM, que chaque choix affiche ; un choix
+qui dépasse le budget mémoire change le bouton en **Modèle trop grand pour le budget mémoire**. Le
 résultat de l'étape est la peinture seule ; l'étape 2D placée après elle la recouvre de l'image là
 où celle-ci fait face au modèle, dans une version à part nommée **Projection 2D**. Une tête
-redessinée s'appelle **Tête redessinée**. Les **Faits** de la version repeinte donnent
-l'accord de l'image avec le modèle et la part de la texture que couvrent les six vues peintes. Une
-version sans génération derrière elle (une repeinture, une projection, une tête redessinée, un
-personnage assemblé) a plutôt une carte
-**Repeindre le modèle**, avec son peintre, son propre moteur de cuisson et **Projeter aussi
-l'image par-dessus**. La visionneuse tourne
-à la souris (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser pour
-déplacer) et montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ; elle
-peut aussi montrer la grille au sol et le squelette.
+redessinée s'appelle **Tête redessinée**. Les **Faits** de la version repeinte donnent l'accord de
+l'image avec le modèle et la part de la texture que couvrent les six vues peintes. Une version sans
+génération derrière elle (une repeinture, une projection, une tête redessinée, un personnage
+assemblé) a plutôt une carte **Repeindre le modèle**, avec son peintre, son propre moteur de
+cuisson, sa **Finesse de la peinture** et **Projeter aussi l'image par-dessus**. La visionneuse
+tourne à la souris (glissez pour tourner, faites défiler pour zoomer, clic droit ou Maj et glisser
+pour déplacer) et montre le modèle **Texturé**, en **Couleur**, en **Argile** ou en **Fil de fer** ;
+elle peut aussi montrer la grille au sol et le squelette.
 
 La fiche d'identité du résultat indique le modèle qui l'a produit, sa licence, le coût mesuré
 (durée, pic de mémoire GPU, pic de RAM) et si l'usage commercial est autorisé. Cette dernière

@@ -10,15 +10,15 @@ What upstream's `scripts/inference_ig2mv_sdxl.py` does, kept as it is:
 
 - SDXL base in fp16 with the fp16-fix autoencoder, the scheduler shifted by `ShiftSNRScheduler`
   (interpolated, scale 8), the custom adapter with row and column multi-view attention;
-- six orthographic views 768 pixels square (the rig in `repaint.py`), the model in a box of side
-  1; the control image is the position map (+0.5) beside the normal map ((n + 1) / 2), both 0.5
-  where the model is not;
+- six orthographic views 768 pixels square by default (the rig in `repaint.py`), the model in a
+  box of side 1; the control image is the position map (+0.5) beside the normal map
+  ((n + 1) / 2), both 0.5 where the model is not;
 - the reference picture: the subject's bounding box, its long side 0.9 of the view, on grey;
 - 50 steps, guidance 3, the prompt "high quality" and upstream's negative prompt.
 
 Upstream then enlarges the views with Real-ESRGAN and fills unseen texels with LaMa; here the
 bake of `repaint.py` lays the views onto the model's own UV layout, and unseen texels keep the
-model's colour, as for UltraTex.
+model's colour, as for UltraTex. For more detail the views are painted larger instead (`SIDES`).
 
 Upstream's package is copied into the shape image at a pinned commit (Apache-2.0) and imported
 from there: its pipeline, adapter loader, attention processors and scheduler need only diffusers,
@@ -65,7 +65,12 @@ ADAPTER_REVISION = "6de4033df6b53366f3c009d22f5ec434bb55e59f"
 ADAPTER_FILE = "mvadapter_ig2mv_sdxl.safetensors"
 
 VIEW_COUNT = 6
-SIDE = 768
+# The sides a view can be painted at, in pixels. 768 is upstream's and what the adapter was
+# trained at. 1024 is SDXL's own size: measured on an RTX 5090 on 2026-12-09 on a character of
+# 973,372 triangles, its views agree as well with one another and with the picture and are
+# visibly sharper, for 5.5 GB more on the card; 1536 ran out of memory on 32 GB.
+SIDES = (768, 1024)
+DEFAULT_SIDE = SIDES[0]
 STEPS = 50
 GUIDANCE = 3.0
 PROMPT = "high quality"
@@ -107,6 +112,7 @@ class Painter:
     """MV-Adapter in memory: read once, moved between RAM and the GPU, used for many jobs."""
 
     rig = repaint.MV_ADAPTER_RIG
+    sides = SIDES
 
     def __init__(self, folders: Folders) -> None:
         self.folders = folders
@@ -162,20 +168,27 @@ class Painter:
         return (PAINT,)
 
     def prepare(
-        self, positions: Any, normals: Any, faces: Any, frame: repaint.Frame, cut_out: Any
+        self,
+        positions: Any,
+        normals: Any,
+        faces: Any,
+        frame: repaint.Frame,
+        cut_out: Any,
+        side: int = DEFAULT_SIDE,
     ) -> Views:
-        """The position and normal maps of the six views, and the reference picture."""
+        """The position and normal maps of the six views, `side` pixels square, and the
+        reference picture at the same size, as upstream prepares them."""
         import torch
 
-        control = torch.empty((VIEW_COUNT, 6, SIDE, SIDE), dtype=torch.float32)
-        views = repaint.geometry_views(positions, normals, faces, frame, SIDE, self.rig)
+        control = torch.empty((VIEW_COUNT, 6, side, side), dtype=torch.float32)
+        views = repaint.geometry_views(positions, normals, faces, frame, side, self.rig)
         for view, (mask, point, normal) in enumerate(views):
-            maps = torch.zeros((SIDE, SIDE, 6), dtype=torch.float32, device=point.device)
+            maps = torch.zeros((side, side, 6), dtype=torch.float32, device=point.device)
             maps[mask] = torch.cat((point, normal), dim=1)
             maps[..., :3] += 0.5
             maps[..., 3:] = maps[..., 3:] / 2 + 0.5
             control[view] = maps.clamp(0, 1).permute(2, 0, 1).cpu()
-        return Views(control, reference(cut_out))
+        return Views(control, reference(cut_out, side))
 
     def canvas(self, painted: np.ndarray) -> np.ndarray:
         """The six painted views in two rows of three, in the rig's order."""
@@ -191,8 +204,11 @@ class Painter:
         seed: int,
         on_step: Callable[[int, int], None] | None = None,
     ) -> np.ndarray:
-        """Paint the six views: [6, S, S, 3] bytes, in the rig's order."""
+        """Paint the six views at the size of their control maps: [6, S, S, 3] bytes, in the
+        rig's order."""
         import torch
+
+        side = views.control.shape[-1]
 
         def step(pipe: Any, index: int, timestep: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
             del pipe, timestep
@@ -205,8 +221,8 @@ class Painter:
             images = self.pipe(
                 prompt=None,
                 **prompt,
-                height=SIDE,
-                width=SIDE,
+                height=side,
+                width=side,
                 num_inference_steps=which.steps,
                 guidance_scale=GUIDANCE,
                 num_images_per_prompt=VIEW_COUNT,
@@ -245,7 +261,7 @@ def _encode_prompt(pipe: Any) -> dict[str, Any]:
     }
 
 
-def reference(cut_out: Any, side: int = SIDE) -> Any:
+def reference(cut_out: Any, side: int = DEFAULT_SIDE) -> Any:
     """Upstream's `preprocess_image`: the subject's bounding box, its long side `REFERENCE_FILL`
     of the view, centred on grey (0.5)."""
     from PIL import Image
