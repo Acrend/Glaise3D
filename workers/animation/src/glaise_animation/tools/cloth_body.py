@@ -12,9 +12,11 @@ What is here:
   collider      ONE closed low-poly mesh of the body, made from the generated mesh itself: voxel
                 remesh of 12 mm, without the arms nor the legs below the knee, ~1000 triangles,
                 swollen by 3 mm, skinned like the body with the weights of the arms removed, then
-                repaired (`collider_repair.py`). The arms are left out because a sleeve-less
-                garment caught between an arm and the chest explodes; the lower legs because no
-                garment goes below the knee.
+                repaired (`collider_repair.py`). The garments are measured on it. The arms are
+                left out of it because a sleeve-less garment caught between an arm and the chest
+                explodes; the lower legs because no garment goes below the knee.
+  arm_collider  the arms down to the fingertips (8 mm voxels), joined to that collider only to
+                simulate, so that a cape or a hood does not pass through a hand.
   bone_weights  skin weights for a garment, copied from the nearest points of the collider and
                 limited to the bones a garment may follow (the trunk, or the head): pins on the
                 collar bones made the cloth explode.
@@ -41,6 +43,11 @@ COLLIDER_SWELL = 0.003
 # to bones of that part.
 ARM_CUT = 0.2
 LOWER_LEG_CUT = 0.35
+# The arms, down to the fingertips, are a finer part of the collider used only while simulating:
+# a point is kept with the arm from this share of arm weight, so that arm and trunk overlap.
+ARM_VOXEL = 0.008
+ARM_TRIANGLES = 1600
+ARM_KEEP = 0.1
 
 
 class NotABody(Exception):
@@ -299,17 +306,7 @@ def collider(scene, anatomy):
         return table[:, columns].sum(1) if columns else np.zeros(len(table))
 
     # 1. A closed volume of the whole body (hair included, so that a hood rests on it), welded.
-    mesh = bpy.data.meshes.new("Collider")
-    mesh.from_pydata(rest.tolist(), [], [tuple(p.vertices) for p in body.data.polygons])
-    mesh.update()
-    obj = bpy.data.objects.new("Collider", mesh)
-    bpy.context.scene.collection.objects.link(obj)
-    remesh = obj.modifiers.new("Voxel", "REMESH")
-    remesh.mode = "VOXEL"
-    remesh.voxel_size = VOXEL
-    graph = bpy.context.evaluated_depsgraph_get()
-    voxels = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
-    obj.modifiers.clear()
+    obj, voxels = _voxel_body(body, rest, "Collider", VOXEL)
     points = np.array([v.co for v in voxels.vertices])
 
     # 2. Without the arms and the lower legs; the largest piece left; the cuts closed.
@@ -328,22 +325,7 @@ def collider(scene, anatomy):
     obj.data = voxels
 
     # 3. Down to about a thousand triangles, then swollen by 3 mm.
-    decimate = obj.modifiers.new("Reduce", "DECIMATE")
-    decimate.decimate_type = "COLLAPSE"
-    decimate.ratio = min(1.0, COLLIDER_TRIANGLES / max(1, len(voxels.polygons)))
-    graph = bpy.context.evaluated_depsgraph_get()
-    low = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
-    obj.modifiers.clear()
-    bm = bmesh.new()
-    bm.from_mesh(low)
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bm.normal_update()
-    for v in bm.verts:
-        v.co += v.normal * COLLIDER_SWELL
-    bm.to_mesh(low)
-    bm.free()
-    obj.data = low
+    low = _reduce_and_swell(obj, COLLIDER_TRIANGLES)
 
     # 4. Skinned like the body, without the arms: the flank must not follow the arm.
     co = np.array([v.co for v in low.vertices])
@@ -363,6 +345,133 @@ def collider(scene, anatomy):
     obj.parent = scene.root
     obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
     return obj, report
+
+
+def arm_collider(scene, anatomy):
+    """The arms of the body down to the fingertips, as a collider of their own, skinned to the arms.
+
+    The body collider leaves the arms out (see `collider`), so a cape or a hood went through a
+    hand or a forearm. The arms are made the same way, finer (fingers are about 15 mm thick), and
+    overlap the trunk a little at the shoulder so that no gap opens there. Returns the object, or
+    None when the body has no arm to speak of. `join` makes the two one collider afterwards: the
+    measures of the garments are taken on the trunk alone.
+    """
+    body = scene.body
+    rest = world(body)
+    table, group_of = weights(body)
+    columns = [group_of[n] for n in anatomy.arms if n in group_of]
+    if not columns:
+        return None
+    obj, voxels = _voxel_body(body, rest, "Collider_arms", ARM_VOXEL)
+    points = np.array([v.co for v in voxels.vertices])
+    share = _nearest_weights(points, rest, table)[:, columns].sum(1)
+    bm = bmesh.new()
+    bm.from_mesh(voxels)
+    bm.verts.ensure_lookup_table()
+    away = np.nonzero(share <= ARM_KEEP)[0]
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in away], context="VERTS")
+    if not bm.verts:
+        bm.free()
+        bpy.data.objects.remove(obj, do_unlink=True)
+        return None
+    # Left open at the shoulder: a cap there would sit inside the trunk, facing nowhere useful.
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(voxels)
+    bm.free()
+    obj.data = voxels
+    segments = np.array(
+        [(anatomy.head_of[n], anatomy.tail_of[n]) for n in anatomy.arms if n in anatomy.head_of]
+    )
+    low = _reduce_and_swell(obj, ARM_TRIANGLES, outward=lambda bm: _face_away(bm, segments))
+    co = np.array([v.co for v in low.vertices])
+    skin = _nearest_weights(co, rest, table)
+    for name, column in sorted(group_of.items(), key=lambda item: item[1]):
+        group = obj.vertex_groups.new(name=name)
+        for vi in np.nonzero(skin[:, column] > 1e-4)[0]:
+            group.add([int(vi)], float(skin[vi, column]), "REPLACE")
+    obj.modifiers.new("Armature", "ARMATURE").object = scene.armature
+    obj.hide_render = True
+    obj.parent = scene.root
+    obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
+    return obj
+
+
+def join(collider_obj, arms_obj):
+    """Make the arms part of the one collider of the body; their vertex groups merge by name."""
+    if arms_obj is None:
+        return collider_obj
+    with bpy.context.temp_override(
+        active_object=collider_obj,
+        object=collider_obj,
+        selected_objects=[collider_obj, arms_obj],
+        selected_editable_objects=[collider_obj, arms_obj],
+    ):
+        bpy.ops.object.join()
+    return collider_obj
+
+
+def _voxel_body(body, rest, name, size):
+    """A new object holding the body at rest, and the mesh of its voxel remesh at `size`."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(rest.tolist(), [], [tuple(p.vertices) for p in body.data.polygons])
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    remesh = obj.modifiers.new("Voxel", "REMESH")
+    remesh.mode = "VOXEL"
+    remesh.voxel_size = size
+    graph = bpy.context.evaluated_depsgraph_get()
+    voxels = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    obj.modifiers.clear()
+    return obj, voxels
+
+
+def _face_away(bm, segments):
+    """Turn every face of `bm` away from the nearest bone of `segments` (pairs of points).
+
+    The arms cut from the body are not one closed volume where the hand touches the thigh, so
+    `recalc_face_normals` cannot tell their outside; the bones inside them can.
+    """
+    a, b = segments[:, 0], segments[:, 1]
+    ab = b - a
+    length = np.maximum((ab * ab).sum(1), 1e-12)
+    flip = []
+    for face in bm.faces:
+        c = np.array(face.calc_center_median())
+        t = np.clip(((c - a) * ab).sum(1) / length, 0.0, 1.0)
+        near = a + t[:, None] * ab
+        nearest = near[np.argmin(((near - c) ** 2).sum(1))]
+        if np.dot(np.array(face.normal), c - nearest) < 0:
+            flip.append(face)
+    bmesh.ops.reverse_faces(bm, faces=flip)
+    bm.normal_update()
+
+
+def _reduce_and_swell(obj, triangles, outward=None):
+    """Decimate the mesh of `obj` to about `triangles`, then swell it by `COLLIDER_SWELL`.
+
+    `outward(bm)` turns the faces outward when the mesh is not one closed volume.
+    """
+    decimate = obj.modifiers.new("Reduce", "DECIMATE")
+    decimate.decimate_type = "COLLAPSE"
+    decimate.ratio = min(1.0, triangles / max(1, len(obj.data.polygons)))
+    graph = bpy.context.evaluated_depsgraph_get()
+    low = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    obj.modifiers.clear()
+    bm = bmesh.new()
+    bm.from_mesh(low)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    if outward:
+        outward(bm)
+    for v in bm.verts:
+        v.co += v.normal * COLLIDER_SWELL
+    bm.to_mesh(low)
+    bm.free()
+    obj.data = low
+    return low
 
 
 def _keep_largest_piece(bm):

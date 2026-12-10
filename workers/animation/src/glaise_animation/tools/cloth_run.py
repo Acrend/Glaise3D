@@ -275,6 +275,9 @@ def simulate(request):
         obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
         garments.append((obj, slot, settings))
 
+    # The garments were weighted on the trunk; the cloth collides with the arms as well.
+    progress(0.08, "Adding the arms to the collider")
+    cloth_body.join(col_obj, cloth_body.arm_collider(scene, anatomy))
     collision = col_obj.modifiers.new("Collision", "COLLISION")
     del collision
     col_obj.collision.thickness_outer = 0.005

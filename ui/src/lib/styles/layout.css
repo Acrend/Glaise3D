@@ -78,6 +78,12 @@
   --accent-soft: color-mix(in srgb, var(--c-rig) 15%, transparent);
   --accent-ink: var(--surface);
 }
+#panel-edit[data-tab='cloth'] {
+  --accent: var(--c-cloth);
+  --accent-hover: color-mix(in srgb, var(--c-cloth) 86%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--c-cloth) 15%, transparent);
+  --accent-ink: var(--surface);
+}
 #panel-edit .rig-card {
   backdrop-filter: none;
   background: var(--surface-2);

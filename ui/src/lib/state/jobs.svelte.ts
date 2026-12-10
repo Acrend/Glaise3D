@@ -141,6 +141,35 @@ export const jobs = {
   },
 
   /**
+   * Creates a job that joins the creation of `attachTo` (a garment drawn for a rig), without
+   * selecting it: the user stays on what they were looking at. Returns the job, if it was made.
+   */
+  async attach(
+    task: string,
+    params: Record<string, unknown>,
+    attachTo: string,
+    failureMessage: string,
+    then?: Step[]
+  ): Promise<Job | undefined> {
+    failure = null;
+    const steps = then && withStepChoices(then, system.choiceParams);
+    try {
+      const job = await api.createJob(
+        task,
+        { ...system.choiceParams(task), ...params },
+        failureMessage,
+        steps,
+        attachTo
+      );
+      list = arrived(list, job);
+      return job;
+    } catch (error) {
+      fail(error, failureMessage);
+      return undefined;
+    }
+  },
+
+  /**
    * Creates several jobs of one task, in order, and selects the first unless told not to.
    * Stops at the first refusal: the jobs already created stay. Returns the jobs created.
    */

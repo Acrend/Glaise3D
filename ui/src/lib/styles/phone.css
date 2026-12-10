@@ -439,7 +439,8 @@
     scrollbar-width: none;
   }
   .view-model .canvas-wrap,
-  .view-rig .canvas-wrap {
+  .view-rig .canvas-wrap,
+  .view-cloth .canvas-wrap {
     position: sticky;
     inset: 0 auto auto auto;
     z-index: 3;
@@ -524,14 +525,16 @@
     padding: 6px 12px;
   }
   .view-model,
-  .view-rig {
+  .view-rig,
+  .view-cloth {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(280px, 42%);
     grid-template-rows: minmax(0, 1fr) max-content;
     overflow: hidden;
   }
   .view-model .canvas-wrap,
-  .view-rig .canvas-wrap {
+  .view-rig .canvas-wrap,
+  .view-cloth .canvas-wrap {
     position: relative;
     height: auto;
     grid-column: 1 / -1;

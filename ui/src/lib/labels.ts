@@ -63,7 +63,9 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'image.review': 'taskImageReview',
   'model.review': 'taskModelReview',
   'rig.generate': 'taskRigGenerate',
-  'animation.generate': 'taskAnimationGenerate'
+  'animation.generate': 'taskAnimationGenerate',
+  'cloth.garment': 'taskClothGarment',
+  'cloth.simulate': 'taskClothSimulate'
 };
 
 export const FRAMING_LABELS: Record<Framing, MessageKey> = {

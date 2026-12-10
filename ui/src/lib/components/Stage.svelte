@@ -2,7 +2,13 @@
   import type { Job } from '../api/types';
   import type { GenerateFocus } from '../stage/generate-focus';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { EXPORT_TASK, RETEXTURE_TASKS, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
+  import {
+    CLOTH_GARMENT_TASK,
+    EXPORT_TASK,
+    RETEXTURE_TASKS,
+    REVIEW_TASKS,
+    RIG_TASK
+  } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
@@ -11,6 +17,7 @@
   import { sources } from '../state/sources.svelte';
   import { stageTab } from '../state/stage-tab.svelte';
   import { system } from '../state/system.svelte';
+  import ClothSide from './ClothSide.svelte';
   import CreationLine from './CreationLine.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
@@ -41,9 +48,10 @@
   const labels = {
     image: 'taskImageGenerate',
     model: 'taskShapeGenerate',
-    rig: 'stageRig'
+    rig: 'stageRig',
+    cloth: 'stageCloth'
   } as const;
-  const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig' } as const;
+  const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig', cloth: 'k-cloth' } as const;
   const job = $derived(jobs.selected);
   const tab = $derived(job ? stageTab.of(job) : 'image');
   const line = $derived(job && stageLine(job, jobs.list));
@@ -53,7 +61,7 @@
       ? undefined
       : tab === 'model'
         ? line?.model
-        : tab === 'rig'
+        : tab === 'rig' || tab === 'cloth'
           ? job
           : undefined
   );
@@ -101,6 +109,8 @@
   function tabTarget(next: StageTab) {
     const target = line?.jobForTab(next);
     if (next === 'rig' && target && tabOf(target) !== 'rig' && !system.offers(RIG_TASK)) return;
+    // Clothes are cut and simulated by the animation worker, for a rig that exists.
+    if (next === 'cloth' && !system.offers(CLOTH_GARMENT_TASK)) return;
     return target;
   }
 
@@ -135,6 +145,10 @@
             <Icon name={option} />
             {#if option === 'rig'}
               <span>{t('taskRigGenerate')}<span class="tab-long">{t('stageRigSuffix')}</span></span>
+            {:else if option === 'cloth'}
+              <span>
+                {t('stageClothShort')}<span class="tab-long">{t('stageClothSuffix')}</span>
+              </span>
             {:else}
               {t(labels[option])}
             {/if}
@@ -169,6 +183,7 @@
     {#snippet children(play)}
       {#if preview && line}
         {#if tab === 'rig'}<RigSide job={preview} {line} {play} />
+        {:else if tab === 'cloth'}<ClothSide job={preview} {line} {play} />
         {:else}<ModelSide
             model={preview}
             {line}

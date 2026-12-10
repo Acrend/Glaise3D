@@ -298,3 +298,9 @@ export function isHeavyForRig(faceCount: unknown): boolean {
 export function isOpenForRig(openEdgeCount: unknown): boolean {
   return typeof openEdgeCount === 'number' && openEdgeCount > 0;
 }
+
+/** Cuts one garment to a rig at rest, coloured from a generated 3D model of it (ADR 0061). */
+export const CLOTH_GARMENT_TASK = 'cloth.garment';
+/** Drapes garments on the character of a clip and writes the clip again with them. */
+export const CLOTH_SIMULATE_TASK = 'cloth.simulate';
+export const CLOTH_TASKS: readonly string[] = [CLOTH_GARMENT_TASK, CLOTH_SIMULATE_TASK];

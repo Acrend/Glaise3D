@@ -545,6 +545,31 @@
 [data-kind='rig'] {
   --k: var(--c-rig);
 }
+/* Textile: a warm thread colour, apart from the rig's, readable on every theme. */
+:root {
+  --c-cloth: #f0a35c;
+}
+[data-theme='porcelaine'],
+[data-theme='sable'],
+[data-theme='cerise'],
+[data-theme='papier'],
+[data-theme='terracotta'],
+[data-theme='solaire'] {
+  --c-cloth: #b25a12;
+}
+[data-theme='minuit'] {
+  --c-cloth: #f2b766;
+}
+[data-theme='neon'] {
+  --c-cloth: #ff8ad8;
+}
+[data-theme='lavande'] {
+  --c-cloth: #a8455f;
+}
+.k-cloth,
+[data-kind='cloth'] {
+  --k: var(--c-cloth);
+}
 :root,
 [data-theme] {
   --c-vram: var(--accent);
