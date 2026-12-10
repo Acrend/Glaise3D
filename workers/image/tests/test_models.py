@@ -29,8 +29,10 @@ class RoutingBackend(FakeBackend):
         self.opened_with.append(("nf4", (path, vram_budget_mb)))
         return self.pipeline
 
-    def open_flux2_variant(self, path: Path, checkpoint: Path) -> FakePipeline:
-        self.opened_with.append(("flux2-file", (path, checkpoint)))
+    def open_flux2_variant(
+        self, path: Path, checkpoint: Path, encoder: Path | None
+    ) -> FakePipeline:
+        self.opened_with.append(("flux2-file", (path, checkpoint, encoder)))
         return self.pipeline
 
     def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> FakePipeline:
@@ -169,9 +171,25 @@ def test_a_file_version_gets_the_checkpoint_of_its_own_repository(routed, tmp_pa
     worker, backend = routed
     model = by_id("flux-2-klein-4b-q4_k_m")
     worker.load(model, job_for(tmp_path, model))
-    _, (path, checkpoint) = backend.opened_with[0]
+    _, (path, checkpoint, encoder) = backend.opened_with[0]
     assert path == tmp_path / "repo0"
     assert checkpoint == tmp_path / "repo1" / "flux-2-klein-4b-Q4_K_M.gguf"
+    assert encoder is None  # the original BF16 encoder, from the first repository
+
+
+def test_an_fp8_version_gets_its_encoder_and_none_of_the_original_weights(routed, tmp_path):
+    worker, backend = routed
+    model = by_id("flux-2-klein-4b-q8_0-fp8")
+    worker.load(model, job_for(tmp_path, model))
+    _, (path, checkpoint, encoder) = backend.opened_with[0]
+    assert (path, checkpoint.name) == (tmp_path / "repo0", "flux-2-klein-4b-Q8_0.gguf")
+    assert encoder == tmp_path / "repo2" / "FLUX.2-klein-4B-text_encoder-FP8.safetensors"
+    config, _, fp8_repo = model.repos
+    assert not config.wants("text_encoder/model-00001-of-00002.safetensors")
+    assert not config.wants("transformer/diffusion_pytorch_model.safetensors")
+    assert config.wants("text_encoder/config.json") and config.wants("vae/config.json")
+    assert fp8_repo.revision  # the loader knows this file's layout only
+    assert model.licence == flux2.BASE.licence  # Apache-2.0, as unsloth's repository says
 
 
 def test_flux3_checkpoints_come_from_the_variant_folder(routed, tmp_path):
@@ -234,6 +252,14 @@ def test_the_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
     assert model.reduced_vram_mb <= 8192 - 1024
     assert model.reduced_ram_mb <= 32768 - 4096
     assert model.parked_ram_mb < model.ram_mb
+
+
+def test_the_fp8_version_is_planned_for_an_8_gb_card():
+    # The control plane's budget there: 8 GB less 1 GB of VRAM, 32 GB less 4 GB of RAM at most.
+    model = by_id("flux-2-klein-4b-q8_0-fp8")
+    assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None
+    assert model.reduced_vram_mb <= 8192 - 1024
+    assert model.reduced_ram_mb <= 32768 - 4096
 
 
 def test_a_second_model_is_opened_after_the_first_has_left(routed, tmp_path):
