@@ -5,7 +5,7 @@ sidebar:
   label: "0063 Engines without Docker"
 ---
 
-**Status:** Proposed · **Date:** 2026-12-10
+**Status:** Accepted · **Date:** 2026-12-10
 
 Carries out step 3 of the [native packages plan](../architecture/native-packages.md), within
 [ADR 0037](0037-linux-packages-come-first-and-stay-small.md) (engines and models are fetched,
