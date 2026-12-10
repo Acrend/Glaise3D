@@ -41,15 +41,15 @@ repository makes (the compiled extensions, the patched code, the headers).
 On the maintainer's machine (Fedora, RTX 5090, driver 620), into an empty folder with an empty
 uv cache, by the installer this record describes, with parts made from the released images:
 
-| Engine | Installed in | On disk |
+| Engine | Installed in | On disk, alone |
 | --- | --- | --- |
 | assembly | 2 s | 0.2 GB |
-| judge | 11 s | 1.1 GB |
-| image | 24 s | 6.8 GB |
-| shape | (see the pull request) | 7.1 GB, most of it shared with the image's |
-| rig | about 1 min | 9.5 GB, two environments sharing one PyTorch |
-| animation | 17 s | 8.5 GB |
-| all six | | about 22 GB, each package stored once |
+| judge | 11 s | 1.2 GB |
+| image | 24 s | 7.3 GB |
+| shape | 17 s | 8.2 GB, most of it the PyTorch the image's engine has too |
+| rig | 58 s | 11.5 GB, two environments sharing one PyTorch |
+| animation | 14 s | 9.1 GB |
+| all six | about 2 min | 25 GB, each package stored once |
 
 The six images take about 75 GB. The difference is uv's cache: an environment is made of hard
 links into it, so one version of PyTorch and of the CUDA libraries is stored once however many
@@ -114,7 +114,7 @@ the workers nor llama.cpp's server running.
 ## Consequences
 
 - The real workers run without Docker, on a machine with the driver and the few system
-  libraries above. The first start downloads about 22 GB of engines before the models.
+  libraries above. The first start downloads about 25 GB of engines before the models.
 - Each worker now has two recipes, its Dockerfile and its entry in `glaise_engines`. A test
   checks what can be checked (the projects, the Python versions, the `blender` stand-in); the
   rest is reviewed together.
