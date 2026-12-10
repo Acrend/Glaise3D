@@ -80,6 +80,8 @@ const PAGE_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'
         management::unload,
         management::download,
         management::delete_files,
+        crate::engines::install,
+        crate::engines::remove,
         tasks,
         list_jobs,
         create_job,
@@ -128,6 +130,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/v1/system", get(system))
         .merge(management::routes())
         .merge(crate::hugging_face::routes())
+        .merge(crate::engines::routes())
         .route("/api/v1/tasks", get(tasks))
         .route("/api/v1/jobs", get(list_jobs).post(create_job))
         .route("/api/v1/jobs/{id}", get(get_job).delete(delete_job))
@@ -567,6 +570,7 @@ fn server_sent(event: &Event) -> SseEvent {
         Event::Job { .. } => "job",
         Event::Workers { .. } => "workers",
         Event::Deleted { .. } => "deleted",
+        Event::Engines { .. } => "engines",
     };
     SseEvent::default().event(name).json_data(event).unwrap_or_default()
 }

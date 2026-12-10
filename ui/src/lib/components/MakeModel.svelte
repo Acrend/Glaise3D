@@ -5,6 +5,7 @@
     modelOptionsParams,
     validModelOptions
   } from '../jobs/model-settings';
+  import EngineOffer from './EngineOffer.svelte';
   import ModelOptionsFields from './ModelOptionsFields.svelte';
   import type { Job } from '../api/types';
   import { imageOf } from '../jobs/inspect';
@@ -85,4 +86,5 @@
   <p id="make-blocker" class="hint">
     {offered ? (waiting ? t('projection3dMissing') : '') : t('noWorkerForModel')}
   </p>
+  {#if !offered}<EngineOffer worker="shape" />{/if}
 </form>

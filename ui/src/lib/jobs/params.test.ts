@@ -16,6 +16,8 @@ import {
   otherPreset,
   parseSeed,
   repaintParams,
+  repaintViewSize,
+  repaintViewSizes,
   repaintsMaterials,
   reviewLanguage,
   rigParams,
@@ -242,6 +244,32 @@ describe('repaintParams', () => {
 
   it('asks for the picture on top only when the switch says so', () => {
     expect(repaintParams('m.glb', 'p.png', true, true)).toMatchObject({ reproject: true });
+  });
+
+  it('asks for a view size only when one is given', () => {
+    expect(repaintParams('m.glb', 'p.png', true, false)).not.toHaveProperty('view_size');
+    expect(repaintParams('m.glb', 'p.png', true, false, 1536)).toMatchObject({ view_size: 1536 });
+  });
+});
+
+describe('repaintViewSize', () => {
+  it('lists the sizes of each painter, its usual one first, and none for an unknown one', () => {
+    expect(repaintViewSizes('ultratex')).toEqual([1024, 1536, 2048]);
+    expect(repaintViewSizes('mv-adapter')).toEqual([768, 1024]);
+    expect(repaintViewSizes('another')).toEqual([]);
+    expect(repaintViewSizes(undefined)).toEqual([]);
+  });
+
+  it('asks for a larger size the painter offers, and leaves its usual one unsaid', () => {
+    expect(repaintViewSize('ultratex', 2048)).toBe(2048);
+    expect(repaintViewSize('mv-adapter', 1024)).toBe(1024);
+    expect(repaintViewSize('ultratex', 1024)).toBeUndefined();
+    expect(repaintViewSize('ultratex', undefined)).toBeUndefined();
+  });
+
+  it('drops a size kept from another painter', () => {
+    expect(repaintViewSize('mv-adapter', 2048)).toBeUndefined();
+    expect(repaintViewSize(undefined, 1536)).toBeUndefined();
   });
 });
 

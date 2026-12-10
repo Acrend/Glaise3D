@@ -46,4 +46,5 @@ known-first-party = [
   "glaise_rig",
   "glaise_animation",
   "glaise_assembly",
+  "glaise_engines",
 ]

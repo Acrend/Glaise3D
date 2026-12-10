@@ -35,6 +35,8 @@ export interface ModelOptions extends AdvancedModelOptions {
   headStrength: number;
   /** For a painter that can: the metalness and roughness painted as well. */
   repaintMaterials: boolean;
+  /** Side of the views of the 3D repaint in pixels, when larger than its painter's usual one. */
+  repaintViewSize: number | undefined;
 }
 
 export const HEAD_STRENGTH = { min: 0.9, max: 1, step: 0.005, default: 0.985 };
@@ -59,6 +61,7 @@ export const DEFAULT_MODEL_OPTIONS: ModelOptions = {
   post: DEFAULT_POST_PROCESS,
   headStrength: HEAD_STRENGTH.default,
   repaintMaterials: true,
+  repaintViewSize: undefined,
   ...DEFAULT_ADVANCED_MODEL_OPTIONS
 };
 
@@ -77,6 +80,8 @@ export function modelOptionsOf(value: unknown): ModelOptions {
         ? options.headStrength
         : HEAD_STRENGTH.default,
     repaintMaterials: options?.repaintMaterials !== false,
+    repaintViewSize:
+      typeof options?.repaintViewSize === 'number' ? options.repaintViewSize : undefined,
     textureSize: typeof options?.textureSize === 'number' ? options.textureSize : undefined,
     smoothing:
       typeof options?.smoothing === 'number'

@@ -121,9 +121,9 @@ that can follow it; the edit panel offers the same form. The options:
   is much sharper; the back of the head keeps its colours. It adds three jobs
   ([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
   **3D · every side** paints the model again from six views: a repaint (below), set here with its
-  **Painter** and **Metal and roughness too**. While the painter's files are missing, the form
-  sends you to the **Models** window. With the three switches off, the model keeps the colours of
-  the 3D model alone.
+  **Painter**, **Metal and roughness too** and its **Painting detail**. While the painter's files
+  are missing, the form sends you to the **Models** window. With the three switches off, the model
+  keeps the colours of the 3D model alone.
 
   The steps that are on run from top to bottom, and the arrows of a row move it up or down. Each
   step works on the model the step before it wrote and keeps a version of its own, so an order
@@ -175,13 +175,17 @@ default, paints the colours and,
 unless **Metal and roughness too** is off, the metalness and roughness; it forbids commercial use,
 so it is downloaded from the **Models** window only, where its licence is accepted first.
 MV-Adapter paints the colours only, and what it makes may be used commercially within the use
-restrictions of SDXL's licence. The result of the step is the painting alone; the 2D step placed
+restrictions of SDXL's licence. Each of the six views shows the whole model, so the side of a view
+limits how sharp the texture can be: **Painting detail** paints them larger (UltraTex at 1024,
+1536 or 2048 pixels, MV-Adapter at 768 or 1024), for a sharper texture and more VRAM, which each
+choice shows; a choice that does not fit the memory budget turns the button into
+**Model exceeds memory budget**. The result of the step is the painting alone; the 2D step placed
 after it covers the painting with the picture where the picture faces the model, as a version of its
 own named **2D projection**. A redrawn head is listed as **Head redrawn**. The repainted version's
 **Facts** give how well the picture fitted the model and the share of the texture the six painted
 views cover. A version with no generation behind it (a repaint, a projection, a redrawn head, an
-assembled character) has a **Repaint the model** card instead, with its painter, its own bake engine
-and **Project the picture on top**.
+assembled character) has a **Repaint the model** card instead, with its painter, its own bake
+engine, its **Painting detail** and **Project the picture on top**.
 The viewer turns
 with the mouse (drag to rotate, scroll to zoom, right-click or Shift and drag to move) and shows the
 model **Textured**, in **Colour**, in **Clay** or as a **Wireframe**; it can also show the floor
@@ -329,6 +333,14 @@ installed and what is left to download, and **Use this workflow** sets the model
 once. A stage can still be given another model where it is asked for: the **Model** list sits beside
 the button of a picture, a 3D model, a review, a rig or a clip. The **Hugging Face account** section
 takes the token that some models ask for ([installing](installing.md#the-hugging-face-token)).
+
+When Glaise3D runs its workers without Docker, the Models window also lists their **Engines**:
+what each worker runs on (Python, PyTorch, the CUDA libraries), installed once from the internet,
+several gigabytes each. **Install** fetches one and starts its worker; **Update** appears when a
+new version of Glaise3D changed what an engine holds; **Delete** stops the worker and gives the
+disk space back, and keeps its models. A stage whose engine is missing says so under its button
+and offers to install it there. The engines that use the graphics card need NVIDIA driver 570 or
+newer; with an older one the window says so and does not offer them.
 
 The **Colour palette** button opens the looks: three skins (Atelier, Planche, Galet) for the
 shapes and the headings, twenty palettes for the colours, and **Custom**, a palette of your own

@@ -20,6 +20,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from . import keeper
+
 log = logging.getLogger(__name__)
 
 POLL_S = 0.3
@@ -51,7 +53,8 @@ def run(
 
     Whatever ends the wait (success, failure, cancellation, time), nothing of the process is
     left: it runs in a process group of its own, which is killed as a whole, also when its first
-    process has ended by itself (only what moved itself to another group escapes). Its temporary
+    process has ended by itself (only what moved itself to another group escapes), and also when
+    the worker itself is killed (see `keeper`). Its temporary
     files go to `cwd / "tmp"`: a caller that removes `cwd` after the job removes them too.
     """
     name = name or Path(command[0]).name
@@ -69,6 +72,7 @@ def run(
         errors="replace",
         start_new_session=True,
     )
+    keeper.watch(process.pid)
     last_lines: collections.deque[str] = collections.deque(maxlen=LAST_LINES)
 
     def read() -> None:
@@ -116,3 +120,4 @@ def _stop(process: Any) -> None:
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
     process.wait()
+    keeper.forget(process.pid)

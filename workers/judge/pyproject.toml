@@ -18,6 +18,12 @@ dependencies = [
   "pillow",
 ]
 
+# What `llama-server` links against, for an engine installed without Docker (ADR 0063): the image
+# takes these libraries from its CUDA base. Same versions as PyTorch's in the other workers, so
+# that an engine stores them once.
+[project.optional-dependencies]
+native = ["nvidia-cuda-runtime-cu12==12.8.90", "nvidia-cublas-cu12==12.8.4.1"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/glaise_judge"]
 
