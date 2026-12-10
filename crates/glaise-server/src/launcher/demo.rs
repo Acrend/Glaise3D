@@ -11,7 +11,7 @@ use super::{Plan, WorkerProcess};
 use crate::config::WorkerAddress;
 
 /// One simulated worker per role of the application, as `compose.yaml` runs them.
-pub(super) const ROLES: [&str; 6] = ["image", "shape", "judge", "rig", "animation", "assembly"];
+pub const ROLES: [&str; 6] = ["image", "shape", "judge", "rig", "animation", "assembly"];
 
 /// File name of the simulated worker, without the `.exe` of Windows.
 const MOCK_WORKER: &str = "glaise-mock-worker";
@@ -67,7 +67,7 @@ fn beside_this_executable(name: &str) -> anyhow::Result<PathBuf> {
 /// Ports nobody listens on, chosen by the system. They are held together so that the same one
 /// is not given twice, then released for the workers: another program could take one in
 /// between, and the worker that then cannot listen says so in its log.
-pub(super) fn free_local_ports(count: usize) -> std::io::Result<Vec<u16>> {
+pub fn free_local_ports(count: usize) -> std::io::Result<Vec<u16>> {
     let held = (0..count)
         .map(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))
         .collect::<Result<Vec<_>, _>>()?;

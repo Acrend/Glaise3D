@@ -7,6 +7,7 @@
   import { choices } from '../state/choices.svelte';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
+  import EngineList from './EngineList.svelte';
   import ManagementDialog from './ManagementDialog.svelte';
   import HuggingFaceToken from './HuggingFaceToken.svelte';
   import ManagedModel from './ManagedModel.svelte';
@@ -57,6 +58,10 @@
   <div class="model-catalogue" bind:this={content}>
     {#if system.mode === 'demo'}
       <p class="demo-notice"><strong>{t('modelsDemoTitle')}</strong> {t('modelsDemoText')}</p>
+    {/if}
+
+    {#if system.engines}
+      <EngineList engines={system.engines} />
     {/if}
 
     <HuggingFaceToken />

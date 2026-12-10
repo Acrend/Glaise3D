@@ -14,7 +14,8 @@ sidebar:
 > `glaise serve --launch local` the real ones from their engines. Step 3 has started: what an
 > engine is, how it is installed and what a release must publish for it is proposed in
 > [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md),
-> and the engines install from a command line; not yet from the interface.
+> and the engines install from the Models window. The release does not publish their compiled
+> parts yet.
 > The window of step 5 exists for the demo: `task package:appimage` builds its AppImage.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
@@ -118,12 +119,14 @@ Each worker's engine is installed with uv into the user's data folder
 (`~/.local/share/glaise3d/engines/<name>` by default). uv also downloads the Python version the
 worker needs.
 
-- Work: an engine state per worker in the protocol (absent, installing, installed), the
-  installation run by the control plane, the engine lines of the Models window in English and
-  French, and the release publishing the compiled parts as files (Blender as a module is a wheel
-  of Blender's own index, in the locks already).
-- Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md))
-  and the profile that starts the workers from their engines. Measured on the maintainer's machine,
+- Work: the release publishing the compiled parts as files (Blender as a module is a wheel of
+  Blender's own index, in the locks already).
+- Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)),
+  the profile that starts the workers from their engines, and the engines in the interface: an
+  engine state per worker in the public API (absent, installing with its step, installed, out of
+  date, failed), the installation run by the control plane, which starts the worker when it ends,
+  the engine lines of the Models window, and a button to install the missing engine where a
+  stage has no worker. Measured on the maintainer's machine,
   with an empty cache and a fast connection: the six engines install in about two minutes and take
   about 25 GB together, against about 75 GB for the six images, because uv stores a package that
   several engines use once.

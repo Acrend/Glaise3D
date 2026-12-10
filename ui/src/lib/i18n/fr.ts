@@ -382,6 +382,29 @@ const fr: Messages = {
   modelsDemoTitle: 'Maquette, disque d’essai.',
   modelsDemoText:
     'En simulation, les téléchargements se font sans récupérer les poids des modèles.',
+  // Les moteurs des workers, sans Docker (ADR 0063)
+  enginesTitle: 'Moteurs',
+  enginesHint:
+    'Ce sur quoi chaque worker tourne : Python, PyTorch, les bibliothèques CUDA. Installés une fois, depuis internet ; plusieurs gigaoctets chacun.',
+  enginesDriverOld:
+    'Le pilote NVIDIA de cette machine est en version {version} ; les moteurs qui utilisent la carte graphique demandent la {minimum} ou plus récente. Mettez le pilote à jour, puis relancez Glaise3D.',
+  enginesDriverMissing:
+    'Aucun pilote NVIDIA n’a été trouvé sur cette machine ; les moteurs qui utilisent la carte graphique demandent la version {minimum} ou plus récente.',
+  engineAssembly: 'Assemblage des pièces',
+  engineMissing: 'Le moteur de cette étape n’est pas installé.',
+  engineOutdatedHere: 'Le moteur de cette étape n’est pas à jour.',
+  engineInstallingHere: 'Installation du moteur de cette étape : étape {step} sur {total}.',
+  engineAbsent: 'Non installé',
+  engineInstalling: 'Installation',
+  engineInstalled: 'Installé',
+  engineOutdated: 'Pas à jour',
+  engineFailed: 'Installation échouée',
+  engineInstall: 'Installer',
+  engineUpdate: 'Mettre à jour',
+  engineDelete: 'Supprimer',
+  engineDeleteConfirm: 'Supprimer ce moteur ? Son worker s’arrête ; ses modèles restent.',
+  engineProgress: 'Installation du moteur de {engine}',
+  engineActionFailed: 'Le moteur n’a pas pu être modifié.',
   workflowsTitle: 'Workflows',
   workflowsHint: 'Chaque workflow apporte tous les modèles qu’il lui faut.',
   workflowDefault: 'Chaîne par défaut',

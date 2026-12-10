@@ -222,8 +222,16 @@ sources needs: it has no release). The control plane then starts every worker wh
 installed, with the code of the workers from `--workers-dir` (`GLAISE_WORKERS_DIR`,
 `../share/glaise3d/workers` from the executable by default) and the model files under
 `--models-dir` (`GLAISE_MODELS_DIR`, `models` in the data directory by default). A worker whose
-engine is not installed is not started. Installing engines from the interface is the next step
-of the [native packages](native-packages.md) plan.
+engine is not installed is not started.
+
+The control plane installs and deletes engines itself when it is asked to:
+`POST /api/v1/engines/{worker}/install` and `DELETE /api/v1/engines/{worker}`. The state of each
+engine (absent, installing with its step, installed, out of date, failed with the reason) and its
+size are in `GET /api/v1/system` and in the `engines` event; an engine is out of date when one of
+the lock files it was installed from is no longer the one of the package. The worker of an engine
+starts as soon as its installation ends, and stops before its engine is deleted or installed
+again. What uv prints goes to `logs/engine-<worker>.log` in the data directory. The Models window
+shows the engines, and a stage without a worker offers to install its engine.
 
 ## After 1.0: desktop packages
 

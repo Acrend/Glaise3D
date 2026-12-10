@@ -1,4 +1,4 @@
-"""Install, check and remove an engine, in a folder of its own under the engines folder.
+"""Install an engine, in a folder of its own under the engines folder.
 
 Below the engines folder:
 
@@ -10,8 +10,10 @@ Below the engines folder:
         <environment>/       its Python environments (`venv` for the worker itself)
         code/, llama/, ...   the files of its recipe
         launch.json          how the control plane starts the worker (paths with placeholders)
-        locks/               copies of the lock files it was installed from
-        installed.json       written last: the mark of an engine that is complete
+        locks/               copies of the lock files it was installed from, at the paths they
+                             have in the workers folder: the control plane compares them with
+                             the package's to tell an engine that is out of date
+        installed.json       written last: the mark of an engine that is complete, and its size
         failed.json          what stopped the last installation, if one failed
 
 What happens is told on the standard output, one JSON object per line, for the control plane to
@@ -54,22 +56,6 @@ def report_to_stdout(event: dict) -> None:
     print(json.dumps(event), flush=True)
 
 
-def state(engines: Path, workers: Path, worker: str) -> dict:
-    """What the control plane shows of an engine: absent, installed, outdated or failed."""
-    folder = engines / worker
-    recipe = RECIPES[worker]
-    if (folder / INSTALLED).is_file():
-        current = all(
-            _same(folder / "locks" / environment.project / "uv.lock", _lock(workers, environment))
-            for environment in recipe.environments
-        )
-        return {"state": "installed" if current else "outdated", "bytes": _size(folder)}
-    if (folder / FAILED).is_file():
-        failed = json.loads((folder / FAILED).read_text())
-        return {"state": "failed", "error": failed.get("error", ""), "bytes": _size(folder)}
-    return {"state": "absent", "bytes": _size(folder) if folder.exists() else 0}
-
-
 def install(
     worker: str,
     engines: Path,
@@ -95,22 +81,13 @@ def install(
         (folder / FAILED).write_text(json.dumps({"error": str(error)}))
         report({"error": str(error)})
         raise
+    # The size is measured once, here: the control plane shows it without walking the folder.
     (folder / INSTALLED).write_text(
-        json.dumps({"worker": worker, "version": version, "at": int(time.time())})
+        json.dumps(
+            {"worker": worker, "version": version, "at": int(time.time()), "bytes": _size(folder)}
+        )
     )
     report({"done": True})
-
-
-def remove(worker: str, engines: Path, uv: str = "uv") -> None:
-    """Delete an engine. Its packages leave the disk once no other engine links to them."""
-    shutil.rmtree(engines / worker, ignore_errors=True)
-    remaining = [name for name in RECIPES if (engines / name).exists()]
-    if not remaining:
-        # Nothing links to the cache any more: all of it is space to give back.
-        for leftover in (".uv-cache", ".python", ".downloads"):
-            shutil.rmtree(engines / leftover, ignore_errors=True)
-    elif (engines / ".uv-cache").exists():
-        _run([uv, "cache", "prune"], _uv_env(engines))
 
 
 # ─── The steps of a recipe ──────────────────────────────────────────────────────────────────────
