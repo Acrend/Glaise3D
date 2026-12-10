@@ -82,19 +82,15 @@ async fn run(command: Command) -> anyhow::Result<()> {
         // Returns only when the worker could not be run.
         Command::RunWorker { parent, command } => Err(launcher::run_worker(parent, &command)),
         Command::Serve(args) => {
-            let ServeArgs {
-                mut config,
-                launch: LaunchConfig { launch },
-                stop_when_stdin_closes,
-                ready_file,
-            } = *args;
+            let ServeArgs { mut config, launch, stop_when_stdin_closes, ready_file } = *args;
             // Colours only when a person is watching: container logs stay plain text.
             let colours = std::io::IsTerminal::is_terminal(&std::io::stdout());
             tracing_subscriber::fmt()
                 .with_max_level(tracing::Level::INFO)
                 .with_ansi(colours)
                 .init();
-            let plan = launcher::plan(launch, &config)?;
+            let plan = launcher::plan(&launch, &config)?;
+            let launch = launch.launch;
             config.workers = plan.addresses;
             let workers: Vec<String> =
                 config.workers.iter().map(|worker| worker.name.clone()).collect();

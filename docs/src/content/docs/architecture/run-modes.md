@@ -158,12 +158,13 @@ container cannot read a folder of your home as it is: either label the folder fo
 ## Who starts the workers
 
 The control plane reaches a worker by its URL and nothing else. Somebody has to start the worker,
-and `glaise serve` knows two answers, chosen with `--launch` (or `GLAISE_LAUNCH`):
+and `glaise serve` knows three answers, chosen with `--launch` (or `GLAISE_LAUNCH`):
 
 | Launch | Who starts the workers | Used by |
 | --- | --- | --- |
 | `external` (the default) | Somebody else: Docker Compose starts one container per worker, and `--worker name=url` (`GLAISE_WORKERS`) says where each one is | `compose.yaml`, `compose.gpu.yaml` |
 | `demo` | The control plane itself: it starts the six simulated workers as processes of this machine, from the `glaise-mock-worker` installed beside it, each on a local port the system picks | The Linux archive (`glaise-demo`) |
+| `local` | The control plane itself: it starts each real worker whose engine is installed on this machine, from that engine, each on a local port the system picks ([ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)) | A machine without Docker |
 
 A worker the control plane started is its own to look after:
 
@@ -195,12 +196,34 @@ A worker the control plane started is its own to look after:
   was killed leaves it behind, so each start is given a path of its own.
 - **Never left behind.** A worker ends with a control plane that died without having stopped it
   (killed, crashed): on Linux the kernel kills it, on Windows the workers are in a job object
-  that the system closes with the control plane. macOS has no such tie.
+  that the system closes with the control plane. macOS has no such tie. What a real worker
+  starts itself (llama.cpp's server, the rig and animation tools and what they start) ends with
+  the worker, however the worker ended: the worker SDK hands each such process group to a small
+  keeper process, which kills the groups still running when the worker is gone.
 - **Logged.** What a worker prints goes to `logs/<worker>.log` in the data directory. A log that
   passed 8 MiB is moved to `<worker>.log.1` when the worker next starts.
 
-The real workers are still started by Docker Compose only: started as processes, each needs its
-engine installed first, which is step 3 of the [native packages](native-packages.md) plan.
+### The real workers without Docker
+
+With `--launch local`, an engine is a folder under `--engines-dir` (`GLAISE_ENGINES_DIR`,
+`engines` in the data directory by default), one per worker. It is installed by
+`glaise_engines`, a small Python program shipped with the code of the workers
+(`workers/engines/`), which uv runs:
+
+```sh
+uv run --no-project --python 3.12 python -m glaise_engines install judge \
+  --engines ~/.local/share/glaise3d/engines --workers workers --version 1.2.0
+```
+
+It installs the worker's locked Python environments, the files their authors publish (llama.cpp,
+natten, flash-attn), and the parts each release publishes for the shape, rig and animation
+workers (`GLAISE_ENGINE_PARTS` gives another folder or address for them, which a build of the
+sources needs: it has no release). The control plane then starts every worker whose engine is
+installed, with the code of the workers from `--workers-dir` (`GLAISE_WORKERS_DIR`,
+`../share/glaise3d/workers` from the executable by default) and the model files under
+`--models-dir` (`GLAISE_MODELS_DIR`, `models` in the data directory by default). A worker whose
+engine is not installed is not started. Installing engines from the interface is the next step
+of the [native packages](native-packages.md) plan.
 
 ## After 1.0: desktop packages
 

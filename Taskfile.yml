@@ -327,6 +327,7 @@ tasks:
       - task: test:python:rig
       - task: test:python:animation
       - task: test:python:assembly
+      - task: test:python:engines
 
   test:python:sdk:
     desc: Tests of the worker SDK alone, on the oldest and newest supported Python
@@ -363,6 +364,11 @@ tasks:
     desc: Tests of the assembly worker alone
     cmds:
       - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-assembly {{.UV_ASSEMBLY}} pytest -c workers/assembly/pyproject.toml workers/assembly/tests {{.CLI_ARGS}}"
+
+  test:python:engines:
+    desc: Tests of the installer of the engines (glaise_engines), with the SDK's environment of Python 3.12
+    cmds:
+      - "{{.RUN}} -e UV_PROJECT_ENVIRONMENT=/repo/data/cache/venv-test-engines {{.UV}} --python 3.12 --group test pytest -c workers/engines/pyproject.toml workers/engines/tests {{.CLI_ARGS}}"
 
   test:ui:
     desc: Unit tests of the interface (Vitest)

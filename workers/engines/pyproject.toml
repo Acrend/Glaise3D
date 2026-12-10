@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glaise-engines"
+version = "0.0.0"
+description = "Installs the engines of the Glaise3D workers without Docker: their locked environments and the files they need."
+license = "Apache-2.0"
+requires-python = ">=3.10"
+# No dependency, like the worker SDK: it runs before any environment exists (ADR 0063).
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glaise_engines"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

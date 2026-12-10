@@ -8,6 +8,8 @@
 //!   `--worker name=url` says where each one is. Nothing is started here.
 //! - **demo**: the control plane starts the six simulated workers itself, as processes of this
 //!   machine, each on a local port of its own. One command is then the whole application.
+//! - **local**: the control plane starts the real workers itself, each from its engine
+//!   installed on this machine, without Docker (ADR 0063).
 //!
 //! A worker started here is watched for as long as the control plane runs:
 //!
@@ -16,11 +18,11 @@
 //! - [`lifeline`]: makes sure it does not outlive a control plane that was killed;
 //! - [`logs`]: keeps what it prints in `<data directory>/logs/<worker>.log`.
 //!
-//! [`demo`] is the first profile, and the only one so far: the real workers need their engines
-//! installed first (step 3 of the native packages plan).
+//! [`demo`] and [`local`] are the two profiles.
 
 mod demo;
 mod lifeline;
+pub mod local;
 mod logs;
 mod supervisor;
 
@@ -46,6 +48,8 @@ pub enum Launch {
     External,
     /// The control plane starts the simulated workers found beside its own executable.
     Demo,
+    /// The control plane starts the real workers whose engines are installed on this machine.
+    Local,
 }
 
 /// The launcher option of `glaise serve`.
@@ -53,9 +57,46 @@ pub enum Launch {
 pub struct LaunchConfig {
     /// Who starts the workers: `external` expects them at the addresses given with `--worker`;
     /// `demo` starts the six simulated workers as processes of this machine, restarts one that
-    /// stops and stops them all on exit.
+    /// stops and stops them all on exit; `local` does the same with the real workers whose
+    /// engines are installed.
     #[arg(long, env = "GLAISE_LAUNCH", value_enum, default_value_t)]
     pub launch: Launch,
+
+    /// With `--launch local`: the folder of the engines. `engines` in the data directory when
+    /// absent.
+    #[arg(long, env = "GLAISE_ENGINES_DIR", value_name = "DIR")]
+    pub engines_dir: Option<PathBuf>,
+
+    /// With `--launch local`: the code of the workers. `../share/glaise3d/workers` from the
+    /// executable when absent, where the packages put it.
+    #[arg(long, env = "GLAISE_WORKERS_DIR", value_name = "DIR")]
+    pub workers_dir: Option<PathBuf>,
+
+    /// With `--launch local`: the folder of the model files. `models` in the data directory
+    /// when absent.
+    #[arg(long, env = "GLAISE_MODELS_DIR", value_name = "DIR")]
+    pub models_dir: Option<PathBuf>,
+}
+
+impl LaunchConfig {
+    /// Where the local profile finds engines, code and models.
+    pub fn places(&self, data_dir: &Path) -> anyhow::Result<local::Places> {
+        let workers = match &self.workers_dir {
+            Some(folder) => folder.clone(),
+            None => {
+                let own = std::env::current_exe()
+                    .context("cannot tell where glaise itself is installed")?;
+                let bin = own.parent().unwrap_or(Path::new("."));
+                bin.join("..").join("share").join("glaise3d").join("workers")
+            }
+        };
+        Ok(local::Places {
+            data: data_dir.to_path_buf(),
+            engines: self.engines_dir.clone().unwrap_or_else(|| data_dir.join("engines")),
+            workers,
+            models: self.models_dir.clone().unwrap_or_else(|| data_dir.join("models")),
+        })
+    }
 }
 
 /// A worker to run as a process of this machine.
@@ -65,6 +106,8 @@ pub struct WorkerProcess {
     pub name: String,
     pub program: PathBuf,
     pub args: Vec<OsString>,
+    /// Variables set for the worker, on top of those of the control plane.
+    pub env: Vec<(OsString, OsString)>,
 }
 
 /// What a launch comes to: where the control plane will find its workers, and which of them it
@@ -77,18 +120,18 @@ pub struct Plan {
 
 /// Works out the plan of a launch. Nothing is started yet: [`Launcher::start`] does that, once
 /// the rest of the control plane is ready.
-pub fn plan(launch: Launch, config: &ServeConfig) -> anyhow::Result<Plan> {
-    match launch {
+pub fn plan(launch: &LaunchConfig, config: &ServeConfig) -> anyhow::Result<Plan> {
+    if launch.launch != Launch::External && !config.workers.is_empty() {
+        bail!(
+            "--launch {} starts its own workers: remove --worker (GLAISE_WORKERS), \
+             or use --launch external to reach workers started elsewhere",
+            if launch.launch == Launch::Demo { "demo" } else { "local" }
+        );
+    }
+    match launch.launch {
         Launch::External => Ok(Plan { addresses: config.workers.clone(), processes: Vec::new() }),
-        Launch::Demo => {
-            if !config.workers.is_empty() {
-                bail!(
-                    "--launch demo starts its own workers: remove --worker (GLAISE_WORKERS), \
-                     or use --launch external to reach workers started elsewhere"
-                );
-            }
-            demo::plan(&config.data_dir)
-        }
+        Launch::Demo => demo::plan(&config.data_dir),
+        Launch::Local => local::plan(&launch.places(&config.data_dir)?),
     }
 }
 

@@ -10,7 +10,11 @@ sidebar:
 > [ADR 0037](../decisions/0037-linux-packages-come-first-and-stay-small.md), which supersedes
 > [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
 > engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
-> archives. Step 2 is done for the simulated workers: `glaise serve --launch demo` starts them.
+> archives. Step 2 is done: `glaise serve --launch demo` starts the simulated workers, and
+> `glaise serve --launch local` the real ones from their engines. Step 3 has started: what an
+> engine is, how it is installed and what a release must publish for it is proposed in
+> [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md),
+> and the engines install from a command line; not yet from the interface.
 > The window of step 5 exists for the demo: `task package:appimage` builds its AppImage.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
@@ -104,9 +108,9 @@ and keeps its log.
   simulated workers, and the archive of step 1 runs that one command
   ([Who starts the workers](run-modes.md#who-starts-the-workers)). On Linux a worker never
   outlives a control plane that was killed.
-- Left for step 3: the profile of the real workers, which says for each one the command of its
-  engine. A real worker also starts processes of its own (the rig and animation tools): each has
-  to end with its worker, which the kernel does not do for it.
+- Done with step 3: the profile of the real workers (`--launch local`), which reads from each
+  engine the command of its worker. The processes a real worker starts itself (llama.cpp's
+  server, the rig and animation tools) end with their worker through a keeper process of the SDK.
 
 ### Step 3: engines installed from the interface
 
@@ -116,8 +120,15 @@ worker needs.
 
 - Work: an engine state per worker in the protocol (absent, installing, installed), the
   installation run by the control plane, the engine lines of the Models window in English and
-  French, and the release publishing the compiled parts and Blender as files.
-- Outcome: the real workers run with no Docker, on a machine that has only the NVIDIA driver.
+  French, and the release publishing the compiled parts as files (Blender as a module is a wheel
+  of Blender's own index, in the locks already).
+- Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md))
+  and the profile that starts the workers from their engines. Measured on the maintainer's machine,
+  with an empty cache and a fast connection: the six engines install in about two minutes and take
+  about 25 GB together, against about 75 GB for the six images, because uv stores a package that
+  several engines use once.
+- Outcome: the real workers run with no Docker, on a machine that has the NVIDIA driver, a C
+  compiler for Triton and the OpenGL libraries of a desktop.
 
 ### Step 4: smaller engines
 

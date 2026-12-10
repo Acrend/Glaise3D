@@ -27,8 +27,9 @@ from glaise_worker import child
 
 from .weights import TEXT_ENCODER, Weights
 
-TOOL_PYTHON = Path("/opt/tool/bin/python")
-CODE = Path("/opt/unimate")
+# Where the image puts them; an engine installed without Docker says where it put them (ADR 0063).
+TOOL_PYTHON = Path(os.environ.get("GLAISE_UNIMATE_PYTHON") or "/opt/tool/bin/python")
+CODE = Path(os.environ.get("GLAISE_UNIMATE_CODE") or "/opt/unimate")
 # What UniMate reads from its own folder.
 CODE_ENTRIES = ("assets", "configs", "data_process", "scripts", "unimate")
 # Drawing four movements takes about 35 s, weights read included, and Blender 3 to 4 s per
