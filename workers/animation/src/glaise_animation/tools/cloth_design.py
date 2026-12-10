@@ -313,7 +313,8 @@ def panels(col, anatomy, design, settings, surfaces):
     return result
 
 
-def append(target, part):
+def append(target, part, follows=None):
+    """Add `part` to `target`. `follows` names the slot whose bones the part hangs from."""
     offset = len(target.vertices)
     target.vertices.extend(part.vertices)
     target.faces.extend(tuple(offset + i for i in face) for face in part.faces)
@@ -322,6 +323,9 @@ def append(target, part):
     target.rigid = getattr(target, "rigid", []) + [
         [offset + i for i in group] for group in getattr(part, "rigid", [])
     ]
+    if follows:
+        target.follows = getattr(target, "follows", {})
+        target.follows.setdefault(follows, []).extend(range(offset, len(target.vertices)))
 
 
 def build(design, col, anatomy, surfaces, settings, trunk):
@@ -354,5 +358,5 @@ def build(design, col, anatomy, surfaces, settings, trunk):
                 uvs.append(uv)
             skirt.faces, skirt.uvs = faces, uvs
             skirt.compact()
-        append(result, skirt)
+        append(result, skirt, follows="lower")
     return result

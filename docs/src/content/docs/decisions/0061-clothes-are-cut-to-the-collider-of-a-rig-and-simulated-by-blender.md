@@ -90,3 +90,9 @@ The fitted part of a cut takes its skin weights from the body surface it was gro
 the ease pushes it out, and a point loses the weights of the limb on the other side of the body.
 Weighted from its eased position instead, the inside of a trouser leg followed both legs and tore
 apart in a walk. The garment file keeps these weights for the simulation.
+Before the first frame, a garment of a higher layer is laid over every garment of a lower layer:
+where a point of it is not further from the skin than the inner garment over the same patch of
+skin, it moves straight away from the skin, by 3 cm at most. Distances to the body are compared,
+not the normals of the garments, because open cloth faces either way. Only the original fitting
+of a top over a skirt adds a spring that holds the hem while the cloth settles: on the free skirt
+of a coat, such a spring dragged the cloth along with the legs.

@@ -268,8 +268,9 @@ affiche le résultat dans le lecteur.
 veux, puis **Simuler le tissu** demande une simulation par clip. Chaque simulation est le clip à
 nouveau, avec les vêtements qui bougent ; elle se joue et se télécharge comme un clip. Chaque
 vêtement intérieur sert de surface de collision mobile aux vêtements portés par-dessus.
-Lorsqu'un haut recouvre une jupe, la simulation ajuste le haut autour de la ceinture et des
-plis avant la première image. Un rappel souple aide l'ourlet à retomber après le mouvement.
+Avant la première image, chaque vêtement d'une couche plus haute est posé par-dessus ceux des
+couches plus basses, et un haut porté sur une jupe est en plus ajusté autour de la ceinture et des
+plis. Un rappel souple aide le tissu à retomber après le mouvement.
 Tu peux relancer la simulation avec les coupes existantes. Les
 vêtements sont coupés d'après le corps, jamais d'après le modèle généré : voir l'[ADR
 0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).

@@ -258,9 +258,10 @@ viewer.
 **Apply to animations** lists the garments that are cut and the clips of the rig: tick the ones
 you want, then **Simulate the cloth** asks for one simulation per clip. Each simulation is the
 clip again, with the garments moving; it plays and downloads like a clip. An inner garment acts
-as a moving collision surface for the garments worn over it. When a top overlaps a skirt
-worn underneath, the simulation fits the top around the waistband and pleats before
-the first frame. A soft spring helps the hem fall back after the wearer moves.
+as a moving collision surface for the garments worn over it. Before the first frame, every
+garment of a higher layer is laid over those of the lower layers, and a top over a skirt is also
+fitted around the waistband and pleats. A soft spring helps the cloth fall back after the wearer
+moves.
 Existing cuts can be simulated again. Garments are cut from
 the body, never from the generated model: see [ADR
 0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
