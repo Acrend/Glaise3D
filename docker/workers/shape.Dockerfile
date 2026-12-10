@@ -210,9 +210,9 @@ ADD --checksum=sha256:b68ed41344b1f55e2b52fd54fc6a5849604f1ab929e221935051bce535
 # YuNet (MIT, 230 kB, run by OpenCV's FaceDetectorYN, already in the environment) finds the eyes
 # and the tip of the nose on the redrawn picture of a head, so that the eyelids can be smoothed
 # before it is laid (ADR 0062). Pinned to a commit of opencv_zoo; the build fails if the file
-# ever changes.
+# ever changes. Readable by every user: ADD leaves it to root alone, and the worker is not root.
 FROM scratch AS yunet
-ADD --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 \
+ADD --chmod=644 --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 \
     https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
     /yunet/face_detection_yunet_2023mar.onnx
 
