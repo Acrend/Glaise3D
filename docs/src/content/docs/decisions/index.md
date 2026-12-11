@@ -80,6 +80,7 @@ given up, with the reasons.
 | [0063](0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md) | Without Docker each worker runs from an engine, a folder that a standard-library installer shipped with the workers fills from the package's `uv.lock` files, files their authors publish and parts each release publishes; `--launch local` starts the workers whose engine is installed | Accepted |
 | [0064](0064-flux-2-klein-reads-its-text-encoder-in-fp8.md) | A version of FLUX.2 klein 4B pairs the Q8_0 transformer with unsloth's FP8 text encoder, kept in FP8 in memory and cut to the 28 layers the pipeline reads: 5.0 GB taking turns, for 8 GB cards | Proposed |
 | [0065](0065-flux-3-klein-int8-also-rewrites-the-prompt.md) | A second INT8 version of FLUX 3 Klein reads the INT8 ConvRot prompt upsampler too and rewrites the prompt like the original, in 10.3 GB of VRAM instead of 18.3; the W4A8 file is assessed and left for later | Proposed · extends 0035 |
+| [0066](0066-quad-retopology-is-a-geometric-remesh-laid-on-the-raw-surface.md) | Quads come from AutoRemesher laid back on the raw surface, and a better edge flow from LCQRemesh as a downloaded GPL engine; no learned retopology convinced on 24 generated models; levels of detail are a meshoptimizer chain | Proposed |
 
 ## The three choices that shape everything else
 
