@@ -196,6 +196,13 @@ Candidates looked at and not started:
   fur is smoothed away: it is left out for now
   ([ADR 0045](../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **WebP textures**, the last advanced option of the prototype that is not back.
+- **Quad retopology and levels of detail.** Measured on 24 generated models: quads from
+  AutoRemesher (MIT) laid back on the raw surface come closer to the raw model than today's
+  triangles at the same budget, in 15 to 70 seconds of CPU. LCQRemesh, whose GPL parts would be a
+  downloaded engine, gives the best edge flow. No learned retopology was good enough. Levels of
+  detail would be a meshoptimizer chain (50, 25 and 10 %) written as separate files or `MSFT_lod`
+  levels. Not planned for 1.0 ([ADR
+  0066](../decisions/0066-quad-retopology-is-a-geometric-remesh-laid-on-the-raw-surface.md)).
 
 ## How versions move
 
