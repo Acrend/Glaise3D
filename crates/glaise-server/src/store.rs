@@ -77,6 +77,8 @@ const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, 
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("no job {0:?} to attach the new job to")]
+    MissingAttachment(String),
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("could not encode a value for storage: {0}")]
@@ -204,13 +206,16 @@ impl Store {
         attach_to: Option<&str>,
     ) -> Result<Job> {
         let connection = self.connection();
-        let mut made_from = parent_of(&connection, &job.params)?;
-        if let (None, Some(id)) = (&made_from, attach_to) {
-            made_from = select(&connection, "WHERE id = ?1", [id])?
-                .into_iter()
-                .next()
-                .map(|(job, _lane)| job);
-        }
+        let attachment = attach_to
+            .map(|id| {
+                select(&connection, "WHERE id = ?1", [id])?
+                    .into_iter()
+                    .next()
+                    .map(|(job, _lane)| job)
+                    .ok_or_else(|| StoreError::MissingAttachment(id.to_owned()))
+            })
+            .transpose()?;
+        let made_from = parent_of(&connection, &job.params)?.or(attachment);
         let made_from =
             made_from.as_ref().map(|from| MadeFrom { job: &from.id, creation: &from.creation });
         let Link { parent, creation, source } = lineage::link(&job.id, made_from, starts_creation);
@@ -969,6 +974,10 @@ mod tests {
         let stored = store.insert_linked(garment, Lane::Gpu, false, Some("teapot-model")).unwrap();
         assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
         assert_eq!(stored.creation, "teapot");
+
+        let missing = store.insert_linked(job("orphan", 70), Lane::Gpu, false, Some("missing"));
+        assert!(matches!(missing, Err(StoreError::MissingAttachment(_))));
+        assert!(store.get("orphan").unwrap().is_none());
 
         // A file named in the parameters wins over the attachment.
         let export = Job {
