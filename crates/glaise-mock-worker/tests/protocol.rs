@@ -655,6 +655,11 @@ async fn a_garment_is_cut_then_simulated_on_a_clip() {
     let roles: Vec<&str> = result.artefacts.iter().map(|a| a.role.as_str()).collect();
     assert_eq!(roles, ["model", "garment", "texture"]);
     assert_eq!(result.metadata["settings"]["pleats"], 8);
+    let preview_bytes =
+        std::fs::read(worker.dir.path().join(&result.artefacts[0].path)).expect("dressed preview");
+    let preview = glb_json(&preview_bytes);
+    assert_eq!(preview["nodes"][1]["name"], "Garment_lower");
+    assert_eq!(preview["nodes"][1]["mesh"], 1);
     let garment = result.artefacts[1].path.clone();
 
     let params = json!({ "animation": rig, "garments": [garment] });

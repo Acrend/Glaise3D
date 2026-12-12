@@ -1,9 +1,8 @@
 //! `cloth.garment` and `cloth.simulate`: clothes for a rigged model, like the real animation
 //! worker, on the CPU lane and without a model.
 //!
-//! The garment is not cut: the "dressed" preview is the rig again, tinted with the colour of
-//! the part of the body the garment covers, and the garment file is a few bytes. A simulated
-//! clip is the clip again, rocking like any simulated clip.
+//! The dressed preview renders a simple garment around the body. The garment file is a few
+//! bytes, and the dressed clip rocks like any simulated clip.
 
 use std::io;
 use std::path::Path;
@@ -13,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::rig::{GLB, write_file};
 use super::{Output, SimulatedFailure, Stage, default_seed, safe_relative};
-use crate::rigged;
+use crate::{glb, rigged};
 
 pub const GARMENT_TASK: &str = "cloth.garment";
 pub const SIMULATE_TASK: &str = "cloth.simulate";
@@ -162,15 +161,16 @@ impl GarmentParams {
     }
 
     pub fn write(&self, data_dir: &Path, dir: &Path, output_dir: &Path) -> io::Result<Output> {
-        let (mesh, _) = rigged::read(&data_dir.join(&self.rig))?;
-        let rig = rigged::rig_for(&mesh);
+        let (mesh, body_colour) = rigged::read(&data_dir.join(&self.rig))?;
         let colour = match self.slot.as_str() {
             "upper" => [0.45, 0.62, 0.85, 1.0],
             "lower" => [0.62, 0.16, 0.18, 1.0],
             "back" => [0.28, 0.24, 0.42, 1.0],
             _ => [0.86, 0.78, 0.55, 1.0],
         };
-        let glb = rigged::encode(&mesh, colour, &rig, None);
+        let garment = preview_garment(&mesh, &self.slot);
+        let name = format!("Garment_{}", self.slot);
+        let glb = glb::encode_scene(&[(&mesh, body_colour, None), (&garment, colour, Some(&name))]);
         let texture = format!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\">\
              <rect width=\"64\" height=\"64\" fill=\"rgb({},{},{})\"/></svg>",
@@ -199,7 +199,7 @@ impl GarmentParams {
         ];
         let mut metadata = Map::new();
         metadata.insert("slot".into(), json!(self.slot));
-        metadata.insert("vertices".into(), json!(mesh.positions.len() / 3));
+        metadata.insert("vertices".into(), json!(garment.positions.len()));
         metadata.insert("inside_collider".into(), json!(0));
         metadata.insert("source_rig".into(), json!(self.rig));
         metadata.insert(
@@ -213,6 +213,41 @@ impl GarmentParams {
         );
         Ok(Output { artefacts, metadata })
     }
+}
+
+/// A low-poly shell around the part covered by the garment, in the mock body's space.
+fn preview_garment(body: &glb::Mesh, slot: &str) -> glb::Mesh {
+    const SIDES: u32 = 24;
+    let (min, max) = glb::bounds(&body.positions);
+    let height = (max[1] - min[1]).max(0.01);
+    let (bottom, top, flare, arc) = match slot {
+        "lower" => (0.25, 0.55, 1.18, std::f32::consts::TAU),
+        "back" => (0.25, 0.84, 1.12, std::f32::consts::PI),
+        "head" => (0.82, 1.01, 1.05, std::f32::consts::TAU),
+        _ => (0.56, 0.80, 1.00, std::f32::consts::TAU),
+    };
+    let centre_x = (min[0] + max[0]) / 2.0;
+    let centre_z = (min[2] + max[2]) / 2.0;
+    let radius_x = (max[0] - min[0]) * 0.55 + height * 0.01;
+    let radius_z = (max[2] - min[2]) * 0.55 + height * 0.01;
+    let mut mesh = glb::Mesh::default();
+    for side in 0..=SIDES {
+        let angle = arc * side as f32 / SIDES as f32;
+        let (sin, cos) = angle.sin_cos();
+        for (y, scale) in [(bottom, flare), (top, 1.0)] {
+            mesh.positions.push([
+                centre_x + cos * radius_x * scale,
+                min[1] + y * height,
+                centre_z - sin * radius_z * scale,
+            ]);
+            mesh.normals.push([cos, 0.0, -sin]);
+        }
+    }
+    for side in 0..SIDES {
+        let i = side * 2;
+        mesh.indices.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+    }
+    mesh
 }
 
 #[derive(Debug, Clone, Deserialize)]
