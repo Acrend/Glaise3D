@@ -234,49 +234,59 @@ Downloading it is your choice; see [Installing](installing.md).
 
 ## Textile animation
 
-Once a rig exists, the **Textile animation** tab, to the right of **Rig & animation**, dresses the
-character. It has a list per part of the body: **Upper body**, **Lower body**, **Head** and
-**Back**, each holding as many garments as you want. **Add** asks what the garment is, in a few
-words ("a pleated tartan skirt, navy and red"), and how it is cut and how the cloth behaves:
-**Length**, **Fullness**, **Pleats** (lower body), **Straps over the shoulders** (upper body),
-**Ease** (the room between body and cloth), **Roughness**, **Sheen**, **Stiffness**, **Weight**
-and **Layer** (a higher layer is worn over the others of its part). The studio does the rest:
-FLUX 3 Klein draws the garment alone on white, TRELLIS.2 models it, and the garment is cut to the
-body at rest and coloured from that model. A garment shows the step it is at; once it is cut, a
-click shows the body dressed. The pencil opens its settings again and **Cut again** makes a new
-cut from the same model, without drawing it again.
+With a rig selected, open **Textile animation** to see its **Garment library**. The four
+category icons switch between **Upper body**, **Lower body**, **Head** and **Back**. The mosaic
+shows the selected category. Each tile shows a screenshot of the current cut worn on the rig.
+When a recut succeeds, the tile gets a new screenshot.
 
-Tops, skirts and capes are fitted to the body with the head and hair removed. A cape fastens
-at the base of the neck and drapes over the shoulders and upper arms. Hoods use the head with
-its hair and can also touch the shoulders during simulation. Use **Cut again** to refit an
-existing cape or the straps of a top.
+Choose **New garment** in the appropriate category and describe a garment, such as a pleated
+tartan skirt. The available cuts depend on the category. If the description belongs elsewhere,
+the form offers to reopen it in the appropriate category. A dress or coat has one tile under
+**Upper body** and can also cover the lower body.
 
-Each card folds independently. In **Outfit preview**, choose the garments and click **Preview in
-3D**. The studio simulates a light breeze with the skeleton at rest and plays the result in the
-viewer.
+Choose **Ready-made patterns** to apply a cut such as a polo shirt, a sundress or a hooded
+cloak. A description can also suggest a pattern. You can adjust the result without losing
+custom panels or fabric settings. The worker spaces rows farther apart on hanging cloth
+and keeps extra detail at shoulders and pleats. Cut existing garments again to update their mesh.
 
-**Apply to animations** lists the garments that are cut and the clips of the rig: tick the ones
-you want, then **Simulate the cloth** asks for one simulation per clip. Each simulation is the
-clip again, with the garments moving; it plays and downloads like a clip. An inner garment acts
-as a moving collision surface for the garments worn over it. Before the first frame, every
-garment of a higher layer is laid over those of the lower layers, and a top over a skirt is also
-fitted around the waistband and pleats. A soft spring helps the cloth fall back after the wearer
-moves.
-Existing cuts can be simulated again. Garments are cut from
-the body, never from the generated model: see [ADR
-0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+The cut appears on the resting rig while you adjust settings such as **Length**, **Fullness**,
+**Pleats**, sleeves and **Ease**. The preview shows the outline of the cut. For a custom pattern,
+you can see the outline of its panels on the rig. Seams, stiffness and weight take effect when
+the garment is cut or simulated. Confirm the form to generate the appearance with FLUX 3 Klein
+and TRELLIS.2, then cut and colour the garment to the rig. Use the pencil and **Cut again** to
+adjust a finished garment and keep its existing appearance.
 
-### Compose a cut
+When the cut is ready, the worker fits the garment under its own weight. The shoulders,
+waistband, neckline or crown support it according to the cut. For custom panels, pins hold
+the fabric in place. A connected piece without pins hangs from its upper edge. Rigid pieces keep their
+shape. The finished preview shows the resting fit, which also starts the clip simulation.
 
-Describe the garment and check the suggested **Cut**. Adjust sleeves, front opening, hood,
-length or fullness. **Preview cut on rig** fits a plain garment before generating its appearance.
-The selected body region groups the garment in the outfit. Edit an existing garment to cut
-it again using its saved appearance.
+Click a tile to put the garment on the rig or take it off. You can try several together,
+including a draft you are editing. The viewer stays in the rest pose, with the camera free
+to orbit. Use **Wireframe** to see the mesh of the character and the garments it is wearing.
+Use **Save outfit** to keep a named selection for this rig in this browser.
+
+Under **Fabric**, choose cotton, silk, denim or wool to set roughness, sheen, stiffness and
+weight together. Use **Fine adjustments** to refine these starting values without changing
+the cut.
+
+**Breeze test** simulates up to 12 worn garments on the stationary character, even without
+a clip. Open **History** to replay a test and **Return to fitting** to resume editing.
+
+In **Apply to animations**, the selection follows the outfit until you check or uncheck a
+garment. **Use current outfit** restores that link. Choose your clips and set **Settling frames**
+between 4 and 60. The cloth takes that many frames to reach the first pose and as many again
+to settle. **Simulate the cloth** runs the
+simulation for each selected clip. Open a result to play or download it. In simulation,
+inner garments act as collision surfaces for the garments worn over them. See
+[ADR 0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
+### Custom panels
 
 Under **Custom panels**, draw the vertices of each outline in order. The horizontal midpoint
 faces the front of the character. Adjust coordinates and anchors, or anchor a whole panel.
 Join two edges by their panel number and starting vertex. Export the pattern JSON to use it
-on another rig.
+on another compatible rig.
 
 ## Downloads
 

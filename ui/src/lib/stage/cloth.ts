@@ -2,6 +2,7 @@
 // chain the control plane runs alone: a picture drawn from the user's words, its 3D model, then
 // the cloth cut to the rig and coloured from that model (`cloth.garment`). Each simulation drapes
 // some garments on one clip (`cloth.simulate`). See ADR 0061.
+import { garmentDesign, patternZones } from './pattern';
 import type { Job, Step } from '../api/types';
 import { artByRole, modelOf } from '../jobs/inspect';
 import {
@@ -249,15 +250,16 @@ export function garmentsOf(rig: Job, line: readonly Job[]): Garment[] {
     const current = cuts.find((job) => job.state === 'succeeded') ?? cuts[0];
     const latest = cuts[0] ?? made[0] ?? root;
     const params = (cuts[0] ? cuts[0].params : step) as Record<string, unknown>;
+    const settings = settingsFrom(params);
     garments.push({
       root,
-      slot: step.slot,
+      slot: patternZones(step.slot, garmentDesign(step.slot, settings.pattern))[0] ?? step.slot,
       words: garmentWords((root.params as { prompt?: unknown }).prompt),
       look,
       cuts,
       current,
       latest,
-      settings: settingsFrom(params)
+      settings
     });
   }
   return garments.sort((a, b) => -newest(a.root, b.root));
@@ -271,10 +273,15 @@ export const garmentFileOf = (job: Job | undefined) =>
 export const lookOf = (garment: Garment) => garment.look && modelOf(garment.look)?.path;
 
 /** The simulations of the clips of a rig, newest first. */
-export function simulationsOf(clips: readonly Job[], line: readonly Job[]): Job[] {
+export function simulationsOf(clips: readonly Job[], line: readonly Job[], rigId: string): Job[] {
   const ids = new Set(clips.map((clip) => clip.id));
   return line
-    .filter((job) => job.task === CLOTH_SIMULATE_TASK && !!job.parent && ids.has(job.parent))
+    .filter(
+      (job) =>
+        job.task === CLOTH_SIMULATE_TASK &&
+        !!job.parent &&
+        (job.params.rest_preview ? job.parent === rigId : ids.has(job.parent))
+    )
     .sort(newest);
 }
 
@@ -286,4 +293,23 @@ export function simulateParams(animation: string, garments: readonly string[]) {
 /** Which of the three steps a garment is at: its picture, its 3D model, or its cut. */
 export function stepOf(job: Job): 'picture' | 'model' | 'cut' {
   return job.task === CLOTH_GARMENT_TASK ? 'cut' : job.task === SHAPE_TASK ? 'model' : 'picture';
+}
+
+export const MAX_GARMENTS = 12;
+
+export const fabrics = {
+  cotton: { roughness: 75, sheen: 30, stiffness: 40, weight: 40 },
+  silk: { roughness: 20, sheen: 80, stiffness: 10, weight: 15 },
+  denim: { roughness: 85, sheen: 15, stiffness: 85, weight: 80 },
+  wool: { roughness: 95, sheen: 45, stiffness: 60, weight: 75 }
+} as const;
+export type Fabric = keyof typeof fabrics;
+export const fabricNames = Object.keys(fabrics) as Fabric[];
+export function fabricOf(settings: GarmentSettings) {
+  return fabricNames.find((name) => {
+    const fabric = fabrics[name];
+    return (Object.keys(fabric) as (keyof typeof fabric)[]).every(
+      (key) => settings[key] === fabric[key]
+    );
+  });
 }

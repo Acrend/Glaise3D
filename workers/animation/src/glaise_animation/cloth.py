@@ -22,7 +22,7 @@ from typing import Any, Literal
 
 from glaise_worker import InvalidParams, Job, child
 
-from .pattern import parse_pattern
+from .pattern import parse_pattern, validate_slot
 from .unimate import TOOL_PYTHON
 
 TOOLS = Path(__file__).resolve().parent / "tools"
@@ -124,12 +124,15 @@ def settings_of(params: GarmentParams) -> dict[str, Any]:
         values.pop(name)
     raw = values.pop("pattern")
     if raw:
-        values["pattern"] = parse_pattern(raw)
+        pattern = parse_pattern(raw)
+        validate_slot(pattern, params.slot)
+        values["pattern"] = pattern
     return values
 
 
 def cut_garment(params: GarmentParams, job: Job, run: Any = None) -> tuple[list[Any], dict]:
     """Run `cloth.garment`. Returns the artefacts and the metadata."""
+    settings = settings_of(params)
     look = job.input_file(params.look, "look") if params.look else None
     rig = job.input_file(params.rig, "rig")
     out = job.output_dir
@@ -139,7 +142,7 @@ def cut_garment(params: GarmentParams, job: Job, run: Any = None) -> tuple[list[
         "rig": str(rig),
         "look": str(look) if look else "",
         "slot": params.slot,
-        "settings": settings_of(params),
+        "settings": settings,
         "garment": str(out / "garment.blend"),
         "preview": str(out / "dressed.glb"),
         "texture": str(out / "texture.png"),

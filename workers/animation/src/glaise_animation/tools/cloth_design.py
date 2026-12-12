@@ -12,7 +12,7 @@ import numpy as np
 def fitted(surfaces, anatomy, design, settings, col):
     """Cut one continuous surface across the shoulders or crotch, opening the cuffs and hems."""
     rest, faces = surfaces.geometry("body")
-    obj, mesh = cloth_body._voxel_body(faces, rest, "Pattern shell", 0.016)
+    obj, mesh = cloth_body._voxel_body(faces, rest, "Pattern shell", 0.022)
     points = np.array([v.co[:] for v in mesh.vertices])
     normals = np.array([v.normal[:] for v in mesh.vertices])
     mask = surfaces.masks["body"]
@@ -97,6 +97,13 @@ def fitted(surfaces, anatomy, design, settings, col):
             | ((base in ("pants", "suit")) & (z < leg_bottom + 0.023))
         )
     ).tolist()
+    # For the resting fitting, the shoulders or waistband carry the garment.
+    # Cuffs guide the moving clip, while the sleeves and legs hang in the fitting.
+    supported = keep & (z > neck[2] - 0.08) & (~arm | (reach < 0.10))
+    if base == "pants" or (base == "suit" and design.get("belt")):
+        at_waist = keep & ~arm & (abs(z - waist) < 0.035)
+        supported = at_waist if base == "pants" else supported | at_waist
+    rest_pins = set(np.flatnonzero(supported))
     uv = np.column_stack(((x - x.min()) / max(np.ptp(x), 1e-6), (z - z.min()) / h))
     # Clip each boundary face at its interpolated zero crossing. Adjacent faces reuse
     # the same vertex so necklines and hems are continuous even on a coarse voxel grid.
@@ -121,12 +128,15 @@ def fitted(surfaces, anatomy, design, settings, col):
                     mapped_skin.append(skin[a] + t * (skin[b] - skin[a]))
                     if a in pinned or b in pinned:
                         result.pins.append(index)
+                    if a in rest_pins or b in rest_pins:
+                        rest_pins.add(index)
                 face.append(crossing[edge])
         if len(face) >= 3:
             result.faces.append(face)
             result.uvs.append([mapped_uv[v] for v in face])
     used = sorted({v for face in result.faces for v in face})
     result.compact()
+    result.rest_pins = [i for i, index in enumerate(used) if index in rest_pins]
     result.fitted_count = len(result.vertices)
     result.fitted_skin = np.array([mapped_skin[i] for i in used])
     result.skin_bones = sorted(surfaces.groups, key=surfaces.groups.get)
@@ -216,7 +226,7 @@ def panels(col, anatomy, design, settings, surfaces):
         face[panel_ids] = len(outlines) - 1
         face[rigid_parts] = len(outlines) if panel.get("rigid") else 0
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=4, use_grid_fill=True)
     bm.verts.index_update()
     centre = np.array([anatomy.centre_x, anatomy.head_of[anatomy.pelvis][1]])
     sections = {}
@@ -309,13 +319,43 @@ def panels(col, anatomy, design, settings, surfaces):
     mapping = {old: new for new, old in enumerate(used)}
     result.compact()
     result.rigid = [sorted(mapping[v] for v in group) for group in groups.values()]
+    _support_panels(result)
     bm.free()
     return result
+
+
+def _support_panels(pattern):
+    """Keep authored pins and support every unpinned sewn piece at its upper edge."""
+    adjacent = [set() for _ in pattern.vertices]
+    for face in pattern.faces:
+        for a, b in zip(face, face[1:] + face[:1], strict=True):
+            adjacent[a].add(b)
+            adjacent[b].add(a)
+    remaining = set(range(len(adjacent)))
+    pinned = set(pattern.pins)
+    while remaining:
+        start = remaining.pop()
+        piece, stack = [start], [start]
+        while stack:
+            for other in adjacent[stack.pop()] & remaining:
+                remaining.remove(other)
+                stack.append(other)
+                piece.append(other)
+        if pinned.isdisjoint(piece):
+            high = sorted(piece, key=lambda i: (-pattern.vertices[i][2], i))
+            crown = pattern.vertices[high[0]][2]
+            count = min(
+                max(3, len(piece) // 8), sum(pattern.vertices[i][2] >= crown - 0.012 for i in high)
+            )
+            pattern.pins.extend(high[: max(1, count)])
 
 
 def append(target, part, follows=None):
     """Add `part` to `target`. `follows` names the slot whose bones the part hangs from."""
     offset = len(target.vertices)
+    pins = list(getattr(target, "rest_pins", target.pins))
+    pins.extend(offset + i for i in getattr(part, "rest_pins", part.pins))
+    target.rest_pins = pins
     target.vertices.extend(part.vertices)
     target.faces.extend(tuple(offset + i for i in face) for face in part.faces)
     target.pins.extend(offset + i for i in part.pins)
@@ -332,12 +372,19 @@ def build(design, col, anatomy, surfaces, settings, trunk):
     base = design["base"]
     if base == "custom":
         return panels(col, anatomy, design, settings, surfaces)
-    if base in ("upper", "lower", "back", "head"):
+    if base in ("upper", "lower", "back", "head", "hat"):
         if base == "upper":
             mask = surfaces.masks["body"]
-            return cloth_patterns.upper(
-                col, anatomy, (surfaces.rest[mask], surfaces.arm_share[mask]), settings
+            # Measure the trunk without arms, but clear both shoulders before
+            # sewing on optional panels. Arm weights can extend onto the chest.
+            pattern = cloth_patterns.upper(
+                trunk, anatomy, (surfaces.rest[mask], surfaces.arm_share[mask]), settings
             )
+            for i, point in enumerate(pattern.vertices):
+                hit, normal, _, _ = col.tree.find_nearest(point, 0.06)
+                if hit is not None and (cloth_patterns.vector(point) - hit).dot(normal) < 0.006:
+                    pattern.vertices[i] = tuple(hit + normal * 0.006)
+            return pattern
         if base == "back":
             return cloth_patterns.back(col, anatomy, surfaces.geometry("body"), settings)
         return getattr(cloth_patterns, base)(col, anatomy, settings)

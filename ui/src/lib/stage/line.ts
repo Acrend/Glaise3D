@@ -90,15 +90,12 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
     ? line.filter((job) => job.task === ANIMATION_TASK && descends(job, rig)).reverse()
     : [];
 
-  // The textile tab dresses a rig and its clips, so it needs a rig that succeeded. It opens on
-  // the dressing job selected, else on the newest simulation, else on the rig itself.
-  const simulations = rig?.state === 'succeeded' ? simulationsOf(clips, all) : [];
+  // The library always opens on the rig at rest. Simulated clips open from the results list.
+  const simulations = rig?.state === 'succeeded' ? simulationsOf(clips, all, rig.id) : [];
 
   function clothTabJob(): Job | undefined {
     if (!rig || rig.state !== 'succeeded') return undefined;
-    if (dressing.has(selected.id) && tabOf(selected) === 'cloth' && selected.state === 'succeeded')
-      return selected;
-    return simulations.find((job) => job.state === 'succeeded') ?? rig;
+    return rig;
   }
 
   function jobForTab(tab: StageTab): Job | undefined {

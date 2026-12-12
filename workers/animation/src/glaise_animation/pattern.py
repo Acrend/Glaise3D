@@ -4,7 +4,19 @@ import json
 
 from glaise_worker import InvalidParams
 
-BASES = ("upper", "lower", "head", "back", "shirt", "pants", "coat", "dress", "suit", "custom")
+BASES = (
+    "upper",
+    "lower",
+    "head",
+    "back",
+    "hat",
+    "shirt",
+    "pants",
+    "coat",
+    "dress",
+    "suit",
+    "custom",
+)
 
 
 def parse_pattern(raw):
@@ -63,3 +75,41 @@ def parse_pattern(raw):
         return spec
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise InvalidParams(f"Invalid garment pattern: {error}") from error
+
+
+# Keep the categories used by the Textile library in sync with ui/src/lib/stage/pattern.ts.
+COVERAGE = {
+    "upper": ("upper",),
+    "lower": ("lower",),
+    "head": ("head",),
+    "hat": ("head",),
+    "back": ("back", "upper"),
+    "shirt": ("upper",),
+    "pants": ("lower",),
+    "dress": ("upper", "lower"),
+    "coat": ("upper", "lower"),
+    "suit": ("upper", "lower"),
+}
+
+
+def validate_slot(spec, slot):
+    zones = COVERAGE.get(spec["base"], (slot,))
+    if zones[0] != slot:
+        raise InvalidParams(f"The {spec['base']} cut belongs to {zones[0]}, not {slot}")
+    if spec.get("hood"):
+        if "upper" not in zones and "back" not in zones:
+            raise InvalidParams("An attached hood needs an upper-body or back cut")
+        zones = (*zones, "head")
+    allowed = {"body"} if any(zone != "head" for zone in zones) else set()
+    if "head" in zones:
+        allowed.add("head")
+    if "upper" in zones or "back" in zones:
+        allowed.update(("left_arm", "right_arm"))
+    if "lower" in zones:
+        allowed.update(("left_leg", "right_leg"))
+    for panel in spec.get("panels", []):
+        region = panel.get("region", "body")
+        if region not in allowed or (
+            region == "body" and slot == "lower" and any(v > 0.70 for _, v in panel["points"])
+        ):
+            raise InvalidParams("A panel is fitted outside the garment's body zones")

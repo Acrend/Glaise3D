@@ -292,9 +292,14 @@ def _nearest_weights(points, sources, table, count=8):
     out = np.zeros((len(points), table.shape[1]))
     for i, p in enumerate(points):
         total = np.zeros(table.shape[1])
+        # A partial table (arm share alone, for example) need not sum to one.
+        # Normalize by distance weights so small influences stay small.
+        mass = 0.0
         for _, j, d in tree.find_n(p, count):
-            total += table[j] / (d + 0.003)
-        out[i] = total / max(total.sum(), 1e-9)
+            weight = 1 / (d + 0.003)
+            mass += weight
+            total += table[j] * weight
+        out[i] = total / max(mass, 1e-9)
     return out
 
 

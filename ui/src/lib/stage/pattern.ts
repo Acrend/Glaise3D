@@ -5,6 +5,7 @@ export const bases = [
   'lower',
   'back',
   'head',
+  'hat',
   'shirt',
   'pants',
   'dress',
@@ -34,6 +35,71 @@ export interface Design {
   seams: number[][];
 }
 
+const coverage: Record<Exclude<Base, 'custom'>, readonly GarmentSlot[]> = {
+  upper: ['upper'],
+  lower: ['lower'],
+  head: ['head'],
+  hat: ['head'],
+  back: ['back', 'upper'],
+  shirt: ['upper'],
+  pants: ['lower'],
+  dress: ['upper', 'lower'],
+  coat: ['upper', 'lower'],
+  suit: ['upper', 'lower']
+};
+
+export function basesFor(slot: GarmentSlot) {
+  return bases.filter((base) => base === 'custom' || coverage[base][0] === slot);
+}
+
+export function patternZones(slot: GarmentSlot, design: Design) {
+  const zones = design.base === 'custom' ? [slot] : [...coverage[design.base]];
+  if (design.hood && (zones.includes('upper') || zones.includes('back'))) zones.push('head');
+  return zones;
+}
+
+export function panelRegions(slot: GarmentSlot, design: Design) {
+  const zones = patternZones(slot, design);
+  return regions.filter((region) =>
+    region === 'head'
+      ? zones.includes('head')
+      : region.endsWith('_leg')
+        ? zones.includes('lower')
+        : region.endsWith('_arm')
+          ? zones.includes('upper') || zones.includes('back')
+          : zones.some((zone) => zone !== 'head')
+  );
+}
+
+export function compatiblePattern(slot: GarmentSlot, design: Design) {
+  const zones = patternZones(slot, design);
+  const fitting = panelRegions(slot, design);
+  const hoodAllowed =
+    design.base !== 'head' &&
+    design.base !== 'hat' &&
+    (zones.includes('upper') || zones.includes('back'));
+  return (
+    zones[0] === slot &&
+    (!design.hood || hoodAllowed) &&
+    design.panels.every(
+      ({ region = 'body', points }) =>
+        fitting.includes(region) &&
+        (region !== 'body' || slot !== 'lower' || points.every(([, height]) => height <= 0.7))
+    )
+  );
+}
+
+export function garmentDesign(slot: GarmentSlot, raw?: string) {
+  if (raw) {
+    try {
+      return readDesign(raw);
+    } catch {
+      return designFor(slot);
+    }
+  }
+  return designFor(slot);
+}
+
 export function designFor(base: Base): Design {
   return {
     version: 1,
@@ -49,37 +115,122 @@ export function designFor(base: Base): Design {
   };
 }
 
+// Presets expand into existing portable cuts and form settings.
+function preset<K extends string>(
+  key: K,
+  base: Exclude<Base, 'custom'>,
+  length: number,
+  fullness: number,
+  match: RegExp,
+  details: Partial<Design> = {},
+  pleats = 0,
+  straps = true
+) {
+  return { key, base, match, details, length, fullness, pleats, straps };
+}
+
+export const presets = [
+  preset('bandeau', 'upper', 15, 0, /\b(?:bandeau|bustier)\b/, {}, 0, false),
+  preset(
+    'cami',
+    'upper',
+    75,
+    0,
+    /\b(?:caraco|camisole|haut a bretelles?|strapp(?:ed|y) top)\b/,
+    {},
+    0,
+    true
+  ),
+  preset('tank', 'shirt', 60, 15, /\b(?:debardeur|tank top)\b/, { sleeve: 0 }),
+  preset('tee', 'shirt', 55, 40, /\b(?:t[ -]?shirt)\b/, { sleeve: 0.28 }),
+  preset('polo', 'shirt', 65, 35, /\b(?:polo)\b/, { sleeve: 0.32, collar: true, cuffs: true }),
+  preset('vest', 'shirt', 45, 30, /\b(?:gilet|waistcoat|vest)\b/, { sleeve: 0, open: true }),
+  preset('hoodie', 'shirt', 80, 85, /\b(?:hoodie|sweat(?:shirt)? a capuche)\b/, {
+    hood: true,
+    cuffs: true
+  }),
+  preset('tunic', 'shirt', 100, 65, /\b(?:tunique|tunic)\b/, { sleeve: 0.6, belt: true }),
+  preset('trench', 'coat', 75, 40, /\b(?:trench(?:-coat)?)\b/, {
+    collar: true,
+    belt: true,
+    cuffs: true
+  }),
+  preset('sundress', 'dress', 55, 75, /\b(?:robe d['’ ]ete|sundress)\b/, { sleeve: 0 }),
+  preset('romper', 'suit', 20, 40, /\b(?:combishort|romper)\b/, { sleeve: 0.2, belt: true }),
+  preset('bermuda', 'pants', 40, 55, /\b(?:bermudas?)\b/, { belt: true }),
+  preset('shorts', 'pants', 18, 45, /\b(?:shorts|short(?= (?:en|de|a|avec) |$))\b/, {
+    cuffs: true
+  }),
+  preset('leggings', 'pants', 100, 0, /\b(?:leggings?)\b/, {}),
+  preset('pencil', 'lower', 90, 0, /\b(?:jupe (?:droite|crayon)|(?:straight|pencil) skirt)\b/, {}),
+  preset('pleated', 'lower', 55, 50, /\b(?:jupe .*plissee|pleated skirt)\b/, {}, 12),
+  preset('mini', 'lower', 10, 85, /\b(?:mini[ -]?(?:jupe|skirt))\b/, {}),
+  preset('capelet', 'back', 10, 30, /\b(?:capelette|capelet|cape courte)\b/, {}),
+  preset('cloak', 'back', 90, 85, /\b(?:cape a capuche|hooded (?:cape|cloak))\b/, { hood: true }),
+  preset('brim', 'hat', 65, 100, /\b(?:capeline|wide[ -]brimmed hat)\b/, {}),
+  preset('cap', 'head', 0, 0, /\b(?:calotte|skullcap)\b/, {})
+];
+
+export function applyPreset(item: (typeof presets)[number]) {
+  const { base, details, length, fullness, pleats, straps } = item;
+  return {
+    design: { ...designFor(base), ...details },
+    length,
+    fullness,
+    pleats,
+    straps,
+    slot: coverage[base][0]!
+  };
+}
+
 export function suggest(words: string, slot: GarmentSlot) {
   const text = words
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+  const cut = text.replace(/\b(short|long)[ -]sleeved?\b|\bmanches? (courtes?|longues?)\b/g, '');
   const matches: [RegExp, Base][] = [
     [/combinaison|jumpsuit|overall|salopette/, 'suit'],
     [/manteau|veste|jacket|coat|blazer/, 'coat'],
     [/robe|dress/, 'dress'],
-    [/pantalon|jean|short(?![ -]?sleeve)|trousers|pants|legging/, 'pants'],
-    [/chemise|shirt|sweat|pull|blouse|tunique|hoodie/, 'shirt'],
     [/jupe|skirt/, 'lower'],
+    [/pantalon|jean|\bshorts\b|\bshort(?= (en|de|a|avec) |$)|trousers|pants|legging/, 'pants'],
+    [/chemise|shirt|sweat|pull|blouse|tunique|hoodie/, 'shirt'],
     [/cape|cloak/, 'back'],
-    [/capuche|hood|bonnet/, 'head'],
+    [/\b(chapeau|casquette|bonnet|hat|cap|beanie)\b/, 'hat'],
+    [/capuche|hood/, 'head'],
     [/debardeur|bustier|tank top/, 'upper']
   ];
-  const design = designFor(matches.find(([re]) => re.test(text))?.[1] ?? slot);
-  design.hood = design.base !== 'head' && /capuche|hood/.test(text);
+  const item = presets.find((p) => p.match.test(cut));
+  const proposal = item && applyPreset(item);
+  const design = proposal?.design ?? designFor(matches.find(([re]) => re.test(cut))?.[1] ?? slot);
+  design.hood =
+    patternZones(slot, design).includes('upper') &&
+    (design.hood || /capuche|hood/.test(text)) &&
+    !/sans capuche|without (a )?hood/.test(text);
   if (/sans manches|sleeveless/.test(text)) design.sleeve = 0;
-  else if (/courtes|short.sleeve|t-shirt/.test(text)) design.sleeve = 0.28;
-  design.collar = /\bcol\b|collar/.test(text);
-  design.cuffs = /poignets|revers|cuffs/.test(text);
-  design.belt = /ceinture|belt/.test(text);
+  else if (/manches? courtes?|short.sleeve/.test(text)) design.sleeve = 0.28;
+  else if (/manches? longues?|long.sleeve/.test(text)) design.sleeve = 0.96;
+  design.collar ||= /\bcol\b|collar/.test(text);
+  design.cuffs ||= /poignets|revers|cuffs/.test(text);
+  design.belt ||= /ceinture|belt/.test(text);
   if (/ouvert|open.front/.test(text)) design.open = true;
   const length =
-    /short|court/.test(text) && design.base === 'pants'
-      ? 18
-      : /long|mi-mollet|calf|pantalon|trousers|jeans/.test(text)
-        ? 96
-        : 50;
-  return { design, length, fullness: /ample|large|loose|wide/.test(text) ? 80 : 50 };
+    item?.key === 'bermuda' || item?.key === 'capelet'
+      ? item.length
+      : /\bshorts?\b|\bcourte?s?\b/.test(cut)
+        ? 18
+        : /long|mi-mollet|calf|pantalon|trousers|jeans/.test(cut)
+          ? 96
+          : (proposal?.length ?? 50);
+  return {
+    pleats: proposal?.pleats ?? (/pliss|pleat/.test(text) ? 12 : 0),
+    straps: !/sans bretelles?|strapless/.test(text) && (proposal?.straps ?? true),
+    design,
+    length,
+    fullness: /ample|large|loose|wide(?![ -]brim)/.test(text) ? 80 : (proposal?.fullness ?? 50),
+    slot: patternZones(slot, design)[0]!
+  };
 }
 
 export function readDesign(raw: string): Design {

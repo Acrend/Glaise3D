@@ -9,6 +9,7 @@ import pytest
 from conftest import FakeTool, make_job
 
 from glaise_animation import cloth
+from glaise_animation.tools.cloth_motion import _rest_value
 from glaise_animation.worker import AnimationWorker
 from glaise_worker import InvalidParams, child
 from glaise_worker.engine import Engine
@@ -102,9 +103,9 @@ def test_garments_are_simulated_on_a_clip_or_a_rest_rig(tmp_path, source, option
     )
     result = worker_with(blender).simulate(params, job)
     (request,) = blender.requests
-    assert request["garments"][0].endswith("jobs/g1/garment.blend")
+    assert Path(request["garments"][0]).as_posix().endswith("jobs/g1/garment.blend")
     assert request["rest_preview"] == bool(options)
-    assert request["animation"].endswith(source)
+    assert Path(request["animation"]).as_posix().endswith(source)
     assert request["settle"] == 16
     assert [a.role for a in result.artefacts] == ["animation"]
     assert result.metadata["frames"] == 48
@@ -157,7 +158,7 @@ def test_pattern_preview_needs_no_look(tmp_path):
     spec = {"version": 1, "base": "pants"}
     params = parse(
         cloth.GarmentParams,
-        {"look": "", "rig": "jobs/rig/rig.glb", "slot": "back", "pattern": json.dumps(spec)},
+        {"look": "", "rig": "jobs/rig/rig.glb", "slot": "lower", "pattern": json.dumps(spec)},
     )
     worker_with(blender).garment(params, job)
     assert blender.requests[0]["settings"]["pattern"] == spec
@@ -176,3 +177,27 @@ def test_pattern_preview_needs_no_look(tmp_path):
 def test_bad_patterns_rejected_before_blender(spec):
     with pytest.raises(InvalidParams):
         cloth.parse_pattern(json.dumps(spec))
+
+
+def test_a_hat_cannot_be_cut_in_the_lower_body_library(tmp_path):
+    blender = FakeBlender()
+    job, _ = make_job(tmp_path, job_id="invalid-slot")
+    params = cloth.GarmentParams(
+        look="", rig="missing.glb", slot="lower", pattern='{"version":1,"base":"hat"}'
+    )
+    with pytest.raises(InvalidParams, match="hat cut belongs to head"):
+        worker_with(blender).garment(params, job)
+    assert not blender.requests
+
+
+@pytest.mark.parametrize("w", [-1.0, -0.963, -0.952, 0.952, 1.0])
+def test_settling_a_thigh_takes_the_short_rotation(w):
+    # The same pose can be encoded by q or -q. At the midpoint of the warm-up
+    # a bent thigh should be halfway to its first pose, never pointing upwards.
+    path = 'pose.bones["thigh"].rotation_quaternion'
+    x = (1 - w * w) ** 0.5
+    mid_w = (w + _rest_value(path, 0, w)) / 2
+    mid_x = (x + _rest_value(path, 1, x)) / 2
+    norm_squared = mid_w**2 + mid_x**2
+    assert norm_squared > 0
+    assert (mid_w**2 - mid_x**2) / norm_squared == pytest.approx(abs(w))

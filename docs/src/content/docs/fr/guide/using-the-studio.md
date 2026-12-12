@@ -243,49 +243,63 @@ l'interface affiche « Le modèle d'animation doit d'abord être téléchargé �
 
 ## Animation de textile
 
-Dès qu'un rig existe, l'onglet **Animation de textile**, à droite de **Rig et animation**, habille
-le personnage. Il a une liste par partie du corps : **Haut du corps**, **Bas du corps**, **Tête**
-et **Dos**, chacune avec autant de vêtements que tu veux. **Ajouter** demande quel est le
-vêtement, en quelques mots (« une jupe plissée écossaise, marine et rouge »), puis sa coupe et le
-comportement du tissu : **Longueur**, **Ampleur**, **Plis** (bas du corps), **Bretelles sur les
-épaules** (haut du corps), **Aisance** (l'espace entre le corps et le tissu), **Rugosité**,
-**Lustre**, **Raideur**, **Poids** et **Couche** (une couche plus haute se porte par-dessus les
-autres de sa partie). Le studio fait le reste : FLUX 3 Klein dessine le vêtement seul sur fond
-blanc, TRELLIS.2 le modélise, puis le vêtement est coupé au corps au repos et coloré d'après ce
-modèle. Un vêtement montre l'étape où il en est ; une fois coupé, un clic montre le corps habillé.
-Le crayon rouvre ses réglages et **Couper à nouveau** fait une nouvelle coupe à partir du même
-modèle, sans le redessiner.
+Sélectionne un rig puis ouvre **Animation de textile** pour accéder à sa **Bibliothèque de
+vêtements**. Clique sur l’icône **Haut du corps**, **Bas du corps**, **Tête** ou **Dos** pour
+afficher les pièces de cette zone en mosaïque. Chaque vignette montre le vêtement porté sur le rig.
+Une nouvelle capture remplace l’ancienne quand une nouvelle coupe est prête.
 
-Les hauts, les jupes et les capes sont ajustés sur le corps sans la tête ni les cheveux. Les
-capuches épousent la tête et sa coiffure et peuvent aussi toucher les épaules pendant la simulation.
-Pour ajuster les bretelles d’un haut existant sur les épaules, choisis **Couper à nouveau**.
+Clique sur **Nouveau vêtement** dans la zone souhaitée et décris la pièce, par exemple une
+jupe plissée écossaise. Les coupes disponibles dépendent de la zone. Si la description
+correspond à une autre zone, le formulaire te propose de l’ouvrir dans la bonne catégorie.
+Une robe ou un manteau figure dans **Haut du corps** et peut aussi couvrir le bas du corps.
 
-Chaque carte se replie indépendamment. Dans **Aperçu de la tenue**, cochez les vêtements puis
-cliquez sur **Voir en 3D**. Le studio simule une brise légère sur le personnage au repos et
-affiche le résultat dans le lecteur.
+Dans **Patrons prédéfinis**, choisis par exemple un polo, une robe d’été ou une cape à capuche.
+La description peut aussi suggérer un patron. Tu peux modifier la coupe en conservant la matière
+et les panneaux personnalisés. Le maillage est plus espacé sur le tissu qui tombe et plus fin
+aux épaules et sur les plis. Utilise **Couper à nouveau** pour alléger un vêtement existant.
 
-**Appliquer aux animations** liste les vêtements coupés et les clips du rig : coche ceux que tu
-veux, puis **Simuler le tissu** demande une simulation par clip. Chaque simulation est le clip à
-nouveau, avec les vêtements qui bougent ; elle se joue et se télécharge comme un clip. Chaque
-vêtement intérieur sert de surface de collision mobile aux vêtements portés par-dessus.
-Avant la première image, chaque vêtement d'une couche plus haute est posé par-dessus ceux des
-couches plus basses, et un haut porté sur une jupe est en plus ajusté autour de la ceinture et des
-plis. Un rappel souple aide le tissu à retomber après le mouvement.
-Tu peux relancer la simulation avec les coupes existantes. Les
-vêtements sont coupés d'après le corps, jamais d'après le modèle généré : voir l'[ADR
-0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+La coupe apparaît sur le rig au repos pendant que tu ajustes la **Longueur**, l’**Ampleur**,
+les **Plis**, les manches ou l’**Aisance**. L’aperçu montre la silhouette du vêtement et de ses
+panneaux personnalisés. Les coutures, la rigidité et le poids prennent effet lors de la coupe
+ou de la simulation. Valide le formulaire pour générer l’apparence avec FLUX 3 Klein et
+TRELLIS.2, puis couper et colorer le vêtement à la taille du rig. Le crayon rouvre les
+réglages et **Couper à nouveau** réutilise l’apparence du vêtement existant.
 
-### Composer une coupe
+Après la coupe, le worker essaye le vêtement sous son propre poids. Selon la coupe, le tissu
+repose sur les épaules, la ceinture, l’encolure ou le sommet de la tête. Les attaches tiennent
+les panneaux personnalisés. Un ensemble de panneaux sans attache est suspendu par son bord supérieur.
+Les pièces rigides gardent leur forme. L’aperçu final montre ce drapé, qui sert aussi de départ
+à la simulation du clip.
 
-Décris le vêtement, puis vérifie la **Coupe** proposée. Corrige les manches, l’ouverture,
-la capuche, la longueur ou l’ampleur. **Prévisualiser la coupe sur le rig** lance une coupe
-unie avant la génération de l’apparence. La zone choisie sert au classement dans la tenue.
-Pour corriger un vêtement déjà généré, ouvre ses réglages et coupe-le à nouveau.
+Clique sur une vignette pour enfiler ou retirer la pièce. Tu peux en essayer plusieurs à la
+fois, y compris le brouillon en cours de création. Le personnage reste en pose de repos et
+tu peux tourner autour de lui. La vue **Fil de fer** affiche le maillage du personnage et des
+vêtements qu’il porte. **Enregistrer la tenue** conserve une sélection nommée pour ce rig dans
+ce navigateur.
+
+Dans **Matière**, choisis le coton, la soie, le denim ou la laine pour régler ensemble la
+rugosité, le lustre, la raideur et le poids. **Réglages fins** permet de modifier ces quatre
+valeurs sans changer la coupe. Ces préréglages sont des points de départ.
+
+**Essai sous la brise** simule jusqu’à 12 pièces portées sur le personnage immobile, même sans
+clip. Ouvre l’**Historique** pour revoir un essai, puis **Revenir à l’essayage** pour reprendre
+les ajustements.
+
+Dans **Appliquer aux animations**, la sélection suit la tenue portée jusqu’à ce que tu coches
+ou décoches un vêtement. **Utiliser la tenue actuelle** rétablit ce lien. Choisis les clips
+et règle la **Stabilisation** entre 4 et 60 images. Le tissu rejoint la première pose pendant
+cette durée, puis s’y stabilise pendant la même durée. **Simuler le tissu** lance une
+simulation par clip sélectionné. Ouvre un résultat pour le lire ou le télécharger. Pendant
+la simulation, les vêtements intérieurs servent de surfaces de collision aux couches
+supérieures. Voir l’[ADR 0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
+### Panneaux personnalisés
 
 Dans **Panneaux personnalisés**, dessine les sommets de chaque panneau dans l’ordre du contour.
 Le milieu horizontal correspond au devant du personnage. Ajuste les coordonnées, coche les
 attaches ou fixe tout le panneau. Une couture relie deux bords identifiés par le numéro du
-panneau et celui de son premier sommet. Exporte le patron JSON pour le réutiliser sur un autre rig.
+panneau et celui de son premier sommet. Exporte le patron JSON pour le réutiliser sur un autre
+rig compatible.
 
 ## Téléchargements
 

@@ -146,6 +146,13 @@ const PRESET_NAMES: Record<Preset, MessageKey> = {
 
 export const stateLabel = (state: JobState) => t(STATE_KEYS[state]);
 
+export function jobProgressLabel(label: string): string {
+  return label === 'Settling the garment under gravity' ||
+    label === 'Settling the top under gravity'
+    ? t('garmentSettling')
+    : label;
+}
+
 /** A task we have no word for is shown by its name, which is readable enough (`audio.generate`). */
 export function taskLabel(task: string): string {
   const key = TASK_KEYS[task];

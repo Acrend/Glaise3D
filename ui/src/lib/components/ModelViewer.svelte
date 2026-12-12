@@ -8,6 +8,7 @@
   import { variantLabel, jobSummary } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { RIG_TASK } from '../jobs/params';
+  import type { TextileFitting } from '../stage/fitting';
   import { previewOf, type StageTab } from '../stage/line';
   import { language, t } from '../state/language.svelte';
   import { system } from '../state/system.svelte';
@@ -29,17 +30,24 @@
     tab,
     active,
     comparison,
+    fitting,
+    onThumbnail = () => {},
+    onUnavailable = () => {},
     children
   }: {
     job?: Job;
     tab: StageTab;
     active: boolean;
     comparison?: Job;
+    fitting?: TextileFitting;
+    onThumbnail?: (id: string, screenshot: string) => void;
+    onUnavailable?: (ids: string[]) => void;
     children: Snippet<[() => void]>;
   } = $props();
 
   let host: HTMLDivElement;
   let wasComparing = false;
+  let resize = $state.raw<(() => void) | undefined>();
   let canvas: HTMLCanvasElement | undefined = $state();
   let needed = $state(false);
   let viewer: ModelViewer | null = $state.raw(null);
@@ -48,6 +56,7 @@
   let status = $state<Status>('loading');
   let content = $state<ModelContent | null>(null);
   let drawnUrl: string | undefined;
+  let drawnRest = false;
   let swap = $state(0);
   let mode = $state(DEFAULT_VIEW_MODE);
   let skeleton = $state<boolean>();
@@ -63,7 +72,8 @@
   const faces = $derived(faceCountOf(metadata));
   const vertices = $derived(vertexCountOf(metadata));
   const duration = $derived(job?.result?.measure?.duration_ms);
-  const preferSkeleton = $derived(job?.task === RIG_TASK);
+  const rest = $derived(tab === 'cloth' && job?.task === RIG_TASK);
+  const preferSkeleton = $derived(job?.task === RIG_TASK && !rest);
   const showSkeleton = $derived(skeleton ?? false);
   const digits = $derived(new Intl.NumberFormat(language.current));
 
@@ -99,7 +109,7 @@
         };
         observer = new ResizeObserver(size);
         observer.observe(host);
-        size();
+        resize = size;
         viewer = created;
       })
       .catch(() => {
@@ -108,8 +118,14 @@
     return () => {
       disposed = true;
       observer?.disconnect();
+      resize = undefined;
       created?.dispose();
     };
+  });
+
+  $effect(() => {
+    // Switching stage tabs can change the width of the cards while the canvas stays the same.
+    if (tab) resize?.();
   });
 
   $effect(() => {
@@ -121,17 +137,19 @@
       return;
     }
     let current = true;
-    const changed = drawnUrl !== requested;
+    const restOnly = rest;
+    const changed = drawnUrl !== requested || drawnRest !== restOnly;
     const initialSkeleton = preferSkeleton;
     if (changed) status = 'loading';
     void instance
-      .show(requested, { creation })
+      .show(requested, { creation, rest: restOnly })
       .then((loaded) => {
         if (!current || !loaded) return;
         content = loaded;
-        if (loaded.bones > 0 && skeleton === undefined) skeleton = initialSkeleton;
+        if (loaded.bones > 0 && !restOnly && skeleton === undefined) skeleton = initialSkeleton;
         if (changed) {
           drawnUrl = requested;
+          drawnRest = restOnly;
           swap += 1;
           seconds = 0;
           playing =
@@ -152,8 +170,16 @@
     if (!viewer) return;
     viewer.setVisible(active && !!url);
   });
+  $effect(() => {
+    viewer?.showTextile(
+      url,
+      active && rest && status === 'ready' ? fitting : undefined,
+      onThumbnail,
+      onUnavailable
+    );
+  });
   $effect(() => viewer?.setMode(mode));
-  $effect(() => viewer?.setSkeletonVisible(showSkeleton));
+  $effect(() => viewer?.setSkeletonVisible(showSkeleton && !rest));
   $effect(() => viewer?.setGridVisible(grid));
   $effect(() => viewer?.setPlaying(playing));
 
@@ -290,7 +316,7 @@
           {/each}
         </div>
         <span class="sep" aria-hidden="true"></span>
-        {#if status === 'ready' && content && content.bones > 0}
+        {#if status === 'ready' && content && content.bones > 0 && !rest}
           <button
             type="button"
             class="tool"

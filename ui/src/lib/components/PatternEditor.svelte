@@ -1,7 +1,15 @@
 <script lang="ts">
   import { t } from '../state/language.svelte';
-  import { regions, readDesign, type Design, type Point } from '../stage/pattern';
-  let { design = $bindable() }: { design: Design } = $props();
+  import type { GarmentSlot } from '../stage/cloth';
+  import {
+    compatiblePattern,
+    panelRegions,
+    readDesign,
+    type Design,
+    type Point
+  } from '../stage/pattern';
+  let { design = $bindable(), slot }: { design: Design; slot: GarmentSlot } = $props();
+  const regions = $derived(panelRegions(slot, design));
   let points = $state<Point[]>([]);
   let rigid = $state(false);
   let edgeA = $state(''),
@@ -14,17 +22,22 @@
   );
   function draw(event: MouseEvent) {
     const rect = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
-    if (points.length < 32)
-      points.push([
-        +Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)).toFixed(3),
-        +Math.min(1, Math.max(0, 1 - (event.clientY - rect.top) / rect.height)).toFixed(3)
-      ]);
+    const point: Point = [
+      +Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)).toFixed(3),
+      +Math.min(1, Math.max(0, 1 - (event.clientY - rect.top) / rect.height)).toFixed(3)
+    ];
+    if (points.length < 32 && !points.some(([x, y]) => x === point[0] && y === point[1]))
+      points.push(point);
   }
   async function load(file?: File) {
     if (!file) return;
     try {
       if (file.size > 32768) throw Error();
-      design = readDesign(await file.text());
+      const imported = readDesign(await file.text());
+      if (!compatiblePattern(slot, imported)) throw Error();
+      points = [];
+      edgeA = edgeB = '';
+      design = imported;
       error = false;
     } catch {
       error = true;
@@ -54,18 +67,25 @@
   <p>{t('cutCanvasHint')}</p>
   <button type="button" class="canvas" aria-label={t('cutDraw')} onclick={draw}>
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {#if slot === 'lower'}<rect width="100" height="30" fill="currentColor" opacity=".13" />{/if}
       {#each [...design.panels, { points }] as panel}
         <polygon points={panel.points.map(([u, v]) => u * 100 + ',' + (1 - v) * 100).join(' ')} />
-        {#each panel.points as [u, v], i}<text x={u * 100} y={(1 - v) * 100}>{i + 1}</text>{/each}
+        {#each panel.points as [u, v], i}<circle
+            cx={u * 100}
+            cy={(1 - v) * 100}
+            r="1.1"
+            fill="currentColor"
+          /><text dx="1.5" dy="-1" x={u * 100} y={(1 - v) * 100}>{i + 1}</text>{/each}
       {/each}
     </svg>
   </button>
+  {#if slot === 'lower'}<small>{t('clothLowerLimit')}</small>{/if}
   <label><input type="checkbox" bind:checked={rigid} />{t('cutRigid')}</label>
   <button
     type="button"
     disabled={points.length < 3 || design.panels.length >= 24}
     onclick={() => {
-      design.panels.push({ points: [...points], pins: [0, 1], rigid });
+      design.panels.push({ region: regions[0], points: [...points], pins: [0, 1], rigid });
       points = [];
     }}
   >
@@ -82,7 +102,9 @@
           value={panel.region ?? 'body'}
           onchange={(e) => (panel.region = regions[e.currentTarget.selectedIndex])}
         >
-          {#each regions as region}<option value={region}>{t(`cutRegion_${region}`)}</option>{/each}
+          {#each regions as region (region)}<option value={region}>
+              {t(`cutRegion_${region}`)}
+            </option>{/each}
         </select>
       </label>
       <label><input type="checkbox" bind:checked={panel.rigid} />{t('cutRigid')}</label>
@@ -107,7 +129,7 @@
               aria-label={(axis === 0 ? 'U' : 'V') + ' ' + (i + 1)}
               min="0"
               max="1"
-              step=".01"
+              step="any"
               bind:value={point[axis]}
             />{/each}
           <label>
@@ -162,7 +184,40 @@
 
 <style>
   fieldset {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 0.82rem;
+    margin: 0;
+    padding: 8px;
+  }
+  button:not(.canvas),
+  input[type='number'],
+  select {
+    background: var(--surface);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px;
+  }
+  button:disabled {
+    opacity: 0.55;
+  }
+  fieldset > * {
+    min-width: 0;
+  }
+  input[type='file'],
+  select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  summary {
+    cursor: pointer;
+  }
+
+  fieldset {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.45rem;
     min-width: 0;
   }
@@ -170,7 +225,11 @@
     width: 100%;
     height: 13rem;
     cursor: crosshair;
-    background: var(--surface-2);
+    padding: 0;
+    background:
+      linear-gradient(to right, var(--line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--line) 1px, transparent 1px), var(--surface-2);
+    background-size: 10% 10%;
     border: 1px solid var(--line);
   }
   svg {
@@ -187,6 +246,6 @@
     fill: currentColor;
   }
   input[type='number'] {
-    width: 4.5rem;
+    width: min(4.5rem, 25%);
   }
 </style>

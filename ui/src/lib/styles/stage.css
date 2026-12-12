@@ -1,3 +1,6 @@
+.cloth-compact {
+  display: none;
+}
 /* Stage, image, canvas, toolbar, progress and review. */
 .stage {
   position: relative;
@@ -760,6 +763,9 @@
     }
     #stage-tabs button {
       padding: 0 8px;
+    }
+    .cloth-compact {
+      display: inline;
     }
     .tab-long,
     .stage-top .badge-text,

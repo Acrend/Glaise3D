@@ -10,6 +10,9 @@ import {
 } from '../jobs/params';
 import {
   DEFAULT_SETTINGS,
+  fabricNames,
+  fabrics,
+  fabricOf,
   clothJobIds,
   garmentParams,
   garmentPrompt,
@@ -132,13 +135,32 @@ describe('the textile tab', () => {
     expect(line.simulations).toEqual([simulation]);
   });
 
-  it('opens on the dressing selected, else on a simulation, else on the rig', () => {
+  it('opens the library on the rig, even if a simulation exists', () => {
     expect(tabOf(firstCut)).toBe('cloth');
     expect(tabOf(simulation)).toBe('cloth');
     expect(tabOf(garmentPicture)).toBe('image');
-    expect(stageLine(firstCut, all).jobForTab('cloth')).toBe(firstCut);
-    expect(stageLine(picture, all).jobForTab('cloth')).toBe(simulation);
+    expect(stageLine(firstCut, all).jobForTab('cloth')).toBe(rig);
+    expect(stageLine(picture, all).jobForTab('cloth')).toBe(rig);
     expect(stageLine(picture, [picture, model, rig, clip]).jobForTab('cloth')).toBe(rig);
     expect(stageLine(picture, [picture, model]).jobForTab('cloth')).toBeUndefined();
   });
+});
+
+it('keeps breeze tests with their rig even when there are no clips', () => {
+  const wind = job('10', CLOTH_SIMULATE_TASK, rig, 'animation', { params: { rest_preview: true } });
+  const other = job('11', CLOTH_SIMULATE_TASK, model, 'animation', {
+    params: { rest_preview: true }
+  });
+  const line = stageLine(wind, [picture, model, rig, wind, other]);
+  expect(line.simulations).toEqual([wind]);
+  expect(line.clips).toEqual([]);
+  expect(line.rig).toBe(rig);
+});
+it('round trips fabric presets without changing the cut', () => {
+  for (const name of fabricNames) {
+    const settings = { ...DEFAULT_SETTINGS, length: 75, layer: 2, ...fabrics[name] };
+    expect(settingsFrom(garmentParams('upper', settings))).toEqual(settings);
+    expect(fabricOf(settings)).toBe(name);
+    expect(fabricOf({ ...settings, weight: 1 })).toBeUndefined();
+  }
 });

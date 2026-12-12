@@ -30,6 +30,12 @@ A prototype outside this repository tried several methods on one generated manne
   quality: about 0.2 s a frame on a CPU.
 - **Pins on the collar bones made the cloth explode.** Garments follow the trunk, or the head.
 - **A clip that starts on its first pose leaves the cloth frozen.** It must settle first.
+  During settling, choose the sign of each bone's identity quaternion to match the scalar
+  component of its first rotation. Otherwise the leg can swing through the garment on the
+  long arc to an equivalent pose, trapping the cloth before playback begins.
+- Moving clips use 24 solver steps per frame for skirts, dresses and coats that reach below
+  the knee. At 12 steps a swinging shin could cross the cloth between contact checks. Fitting,
+  wind previews and shorter cuts keep the usual 12 steps.
 
 ## Decision
 
@@ -96,3 +102,31 @@ skin, it moves straight away from the skin, by 3 cm at most. Distances to the bo
 not the normals of the garments, because open cloth faces either way. Only the original fitting
 of a top over a skirt adds a spring that holds the hem while the cloth settles: on the free skirt
 of a coat, such a spring dragged the cloth along with the legs.
+
+## Library and rest-pose fitting
+
+The worker fits flexible cuts under gravity against the resting colliders. Straps and fitted
+tops hang from the shoulders, skirts and trousers hang from the waistband, capes hang from
+the neckline, and hoods rest on the crown. Dresses and coats combine the shoulder and waist
+supports. The rest pass leaves fitted cuffs free. Explicit custom pins and rigid panels
+retain their mounts. An unpinned connected panel assembly hangs from its upper edge.
+A rigid hat seats on the head as a whole. The worker exports the drape and saves the
+unloaded cut as the cloth solver's rest shape for the clip. Strappy tops retain their
+shoulder skin weights and continuous upper-body collider in clips.
+
+The library retains four primary categories. A cut has one primary category and may cover
+additional regions. The editor and the animation worker validate both the category and the
+regions allowed for any added panel. A head cut can be a hood or a rigid hat.
+
+The browser measures the rig in its rest pose and constructs an interactive approximation of
+a draft from the same cut parameters sent to the worker. Blender's fitted surfaces, seams and
+cloth physics are used for the finished result. Changing a draft or trying on completed
+pieces never queues a worker job.
+
+The fitted GLB already includes both the body and the garment. Its garment mesh is exported
+under the name `Garment_<slot>`. The viewer extracts the mesh in the rig's original coordinate
+space so it can display several finished cuts on one body. It orders overlapping pieces by
+their configured layers and adds a small fitting clearance. The same renderer captures a
+framed view of each finished cut on the rig. IndexedDB caches the screenshot by cut ID.
+Named outfits and the current selection are stored by rig ID in browser storage, using the
+garments' original job IDs so a successful recut updates the selection automatically.
