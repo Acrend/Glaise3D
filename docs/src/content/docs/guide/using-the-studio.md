@@ -288,7 +288,7 @@ between 4 and 60. The cloth takes that many frames to reach the first pose and a
 to settle. **Simulate the cloth** runs the
 simulation for each selected clip. Open a result to play or download it. In simulation,
 inner garments act as collision surfaces for the garments worn over them. See
-[ADR 0061](../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+[ADR 0066](../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
 
 ### Custom panels
 

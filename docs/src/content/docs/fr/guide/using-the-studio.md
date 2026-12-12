@@ -299,7 +299,7 @@ et règle la **Stabilisation** entre 4 et 60 images. Le tissu rejoint la premiè
 cette durée, puis s’y stabilise pendant la même durée. **Simuler le tissu** lance une
 simulation par clip sélectionné. Ouvre un résultat pour le lire ou le télécharger. Pendant
 la simulation, les vêtements intérieurs servent de surfaces de collision aux couches
-supérieures. Voir l’[ADR 0061](../../decisions/0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+supérieures. Voir l’[ADR 0066](../../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
 
 ### Panneaux personnalisés
 
