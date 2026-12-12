@@ -357,6 +357,8 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
         offered,
         [
             ("animation", "animation.generate"),
+            ("animation", "cloth.garment"),
+            ("animation", "cloth.simulate"),
             ("assembly", "assembly.merge"),
             ("assembly", "assembly.place"),
             ("image", "image.character"),
