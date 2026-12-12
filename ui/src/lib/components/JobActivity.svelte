@@ -2,7 +2,7 @@
   import type { Job } from '../api/types';
   import { formatPercent } from '../format';
   import { REVIEW_TASKS } from '../jobs/params';
-  import { chainSummary, stateLabel, taskLabel } from '../labels';
+  import { chainSummary, jobProgressLabel, stateLabel, taskLabel } from '../labels';
   import { tabOf } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
@@ -11,7 +11,9 @@
   let { job, queued, onOpen }: { job: Job; queued: number; onOpen: () => void } = $props();
   let cancelling = $state(false);
   const summary = $derived(chainSummary(job.then));
-  const progress = $derived(job.progress?.label || stateLabel(job.state));
+  const progress = $derived(
+    job.progress?.label ? jobProgressLabel(job.progress.label) : stateLabel(job.state)
+  );
   const fraction = $derived(job.progress?.fraction ?? 0);
 
   async function cancel() {

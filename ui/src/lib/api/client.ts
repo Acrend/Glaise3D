@@ -268,9 +268,23 @@ export const api = {
   jobs: async (failure: string): Promise<Job[]> =>
     (await unwrap(client.GET('/api/v1/jobs'), failure)).jobs,
 
-  createJob: (task: string, params: Record<string, unknown>, failure: string, then?: Step[]) =>
+  /** `attachTo` puts a job that names no file of another job in that job's creation. */
+  createJob: (
+    task: string,
+    params: Record<string, unknown>,
+    failure: string,
+    then?: Step[],
+    attachTo?: string
+  ) =>
     unwrap<Job>(
-      client.POST('/api/v1/jobs', { body: { task, params, ...(then?.length && { then }) } }),
+      client.POST('/api/v1/jobs', {
+        body: {
+          task,
+          params,
+          ...(then?.length && { then }),
+          ...(attachTo && { attach_to: attachTo })
+        }
+      }),
       failure
     ),
 

@@ -8,10 +8,14 @@ Its weights forbid commercial use (CC BY-NC 4.0). They are not in the image, and
 them only when its `download` parameter says the user agreed; otherwise it fails with
 `model_missing`, which the interface turns into a question (ADR 0021).
 
-What a job does: reduce the skeleton to what UniMate accepts, let UniMate name the bones and
-correct the names from the geometry, draw one movement per try, apply each to the model,
-retouch and measure the clips, keep the best, and write its FBX beside the GLB (see `clips.py`
-for the rules).
+Two more tasks need no model and run on the CPU: `cloth.garment` cuts a garment to the body
+of a rig and `cloth.simulate` drapes garments on a clip, with Blender's cloth solver
+(see `cloth.py`).
+
+What an animation job does: reduce the skeleton to what UniMate accepts, let UniMate name the
+bones and correct the names from the geometry, draw one movement per try, apply each to the
+model, retouch and measure the clips, keep the best, and write its FBX beside the GLB (see
+`clips.py` for the rules).
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from typing import Any
 from glaise_rig import finish
 from glaise_worker import Job, Licence, Model, Result, Worker, task
 
-from . import clips, skeleton, unimate, weights
+from . import clips, cloth, skeleton, unimate, weights
 
 log = logging.getLogger(__name__)
 
@@ -103,9 +107,13 @@ class AnimationWorker(Worker):
         )
     ]
 
-    def __init__(self, tool: Any = unimate, find_weights: Any | None = None) -> None:
+    def __init__(
+        self, tool: Any = unimate, find_weights: Any | None = None, cloth_run: Any = None
+    ) -> None:
         self._tool = tool
         self._find_weights = find_weights or weights.ensure_weights
+        # How the Blender script of the clothes is run: a child process, or a fake in tests.
+        self._cloth_run = cloth_run
 
     # ─── Memory operations ──────────────────────────────────────────────────────────────────────
 
@@ -180,6 +188,16 @@ class AnimationWorker(Worker):
             ],
             metadata=metadata,
         )
+
+    @task("cloth.garment", title="Cut a garment to the body of a rigged model", lane="cpu")
+    def garment(self, params: cloth.GarmentParams, job: Job) -> Result:
+        artefacts, metadata = cloth.cut_garment(params, job, self._cloth_run)
+        return job.result(artefacts=artefacts, metadata=metadata)
+
+    @task("cloth.simulate", title="Simulate garments on a clip", lane="cpu")
+    def simulate(self, params: cloth.SimulateParams, job: Job) -> Result:
+        artefacts, metadata = cloth.simulate(params, job, self._cloth_run)
+        return job.result(artefacts=artefacts, metadata=metadata)
 
     def _prepare(
         self, source: Path, files: weights.Weights, work: Path, run_folder: Path, job: Job

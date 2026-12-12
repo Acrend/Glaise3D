@@ -3,6 +3,7 @@ import { animationOf, imageOf, modelOf, rigOf } from '../jobs/inspect';
 import {
   ANIMATION_TASK,
   ASSEMBLY_MERGE_TASK,
+  CLOTH_TASKS,
   IMAGE_VIEW_TASK,
   EXPORT_TASK,
   IMAGE_TASKS,
@@ -12,11 +13,13 @@ import {
   RIG_TASK,
   SHAPE_TASK
 } from '../jobs/params';
+import { clothJobIds, simulationsOf } from './cloth';
 
-export const STAGE_TABS = ['image', 'model', 'rig'] as const;
+export const STAGE_TABS = ['image', 'model', 'rig', 'cloth'] as const;
 export type StageTab = (typeof STAGE_TABS)[number];
 
 export function tabOf(job: Job): StageTab {
+  if (CLOTH_TASKS.includes(job.task)) return 'cloth';
   if (job.task === RIG_TASK || job.task === ANIMATION_TASK) return 'rig';
   if (MODEL_TASKS.includes(job.task) || job.task === MODEL_REVIEW_TASK) return 'model';
   return 'image';
@@ -38,16 +41,20 @@ function ancestors(job: Job, byId: ReadonlyMap<string, Job>): Job[] {
 
 /** One creation, ordered newest first, with parent lookups shared by its projections. */
 export function stageLine(selected: Job, jobs: readonly Job[]) {
-  const line = jobs.filter((job) => job.creation === selected.creation).sort(newest);
-  const byId = new Map(line.map((job) => [job.id, job]));
+  const all = jobs.filter((job) => job.creation === selected.creation).sort(newest);
+  const byId = new Map(all.map((job) => [job.id, job]));
+  // The garments of a character are pictures and models too: only the textile tab shows them.
+  const dressing = clothJobIds(all);
+  const line = all.filter((job) => !dressing.has(job.id));
   const branch = ancestors(selected, byId);
   const descends = (job: Job, parent: Job) =>
     ancestors(job, byId).some((candidate) => candidate.id === parent.id);
 
   function related(match: (job: Job) => boolean, from = selected): Job | undefined {
     const matches = line.filter(match);
+    const mine = (job: Job) => !dressing.has(job.id) && match(job);
     return (
-      (from === selected ? branch : ancestors(from, byId)).find(match) ??
+      (from === selected ? branch : ancestors(from, byId)).find(mine) ??
       matches.find((job) => descends(job, from)) ??
       matches[0]
     );
@@ -83,9 +90,18 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
     ? line.filter((job) => job.task === ANIMATION_TASK && descends(job, rig)).reverse()
     : [];
 
+  // The library always opens on the rig at rest. Simulated clips open from the results list.
+  const simulations = rig?.state === 'succeeded' ? simulationsOf(clips, all, rig.id) : [];
+
+  function clothTabJob(): Job | undefined {
+    if (!rig || rig.state !== 'succeeded') return undefined;
+    return rig;
+  }
+
   function jobForTab(tab: StageTab): Job | undefined {
     if (tab === 'image' && selected.task !== IMAGE_VIEW_TASK && picture) return picture;
     if (tab === 'rig') return rigTabJob();
+    if (tab === 'cloth') return clothTabJob();
     // Reviews open from the score badge. The tab itself returns to its source result.
     return related((job) =>
       tab === 'image' ? IMAGE_TASKS.includes(job.task) : MODEL_TASKS.includes(job.task)
@@ -100,7 +116,20 @@ export function stageLine(selected: Job, jobs: readonly Job[]) {
     return MODEL_TASKS.includes(selected.task) ? model : (found ?? model);
   }
 
-  return { picture, model, variant, variants, versions, models, rig, rigs, clips, jobForTab };
+  return {
+    all,
+    picture,
+    model,
+    variant,
+    variants,
+    versions,
+    models,
+    rig,
+    rigs,
+    clips,
+    simulations,
+    jobForTab
+  };
 }
 
 export function previewOf(job: Job) {

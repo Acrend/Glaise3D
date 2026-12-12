@@ -1378,6 +1378,13 @@
           "params"
         ],
         "properties": {
+          "attach_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A job whose creation this one joins when its parameters name no file of a job: the\npicture of a garment drawn for a rigged character belongs with that character."
+          },
           "params": {
             "type": "object"
           },

@@ -77,6 +77,8 @@ const COLUMNS: &str = "id, task, worker, lane, params, state, progress, result, 
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("no job {0:?} to attach the new job to")]
+    MissingAttachment(String),
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("could not encode a value for storage: {0}")]
@@ -193,9 +195,27 @@ impl Store {
     ///
     /// Looking the parent up and inserting are one step, as deleting a line is one step (see
     /// [`Store::delete_line`]): a job can never be attached to a parent that is being deleted.
-    pub fn insert_linked(&self, mut job: Job, lane: Lane, starts_creation: bool) -> Result<Job> {
+    ///
+    /// A job given no file of a job joins the creation of `attach_to` when there is one: the
+    /// garments of a character are drawn from a prompt, yet belong with the character.
+    pub fn insert_linked(
+        &self,
+        mut job: Job,
+        lane: Lane,
+        starts_creation: bool,
+        attach_to: Option<&str>,
+    ) -> Result<Job> {
         let connection = self.connection();
-        let made_from = parent_of(&connection, &job.params)?;
+        let attachment = attach_to
+            .map(|id| {
+                select(&connection, "WHERE id = ?1", [id])?
+                    .into_iter()
+                    .next()
+                    .map(|(job, _lane)| job)
+                    .ok_or_else(|| StoreError::MissingAttachment(id.to_owned()))
+            })
+            .transpose()?;
+        let made_from = parent_of(&connection, &job.params)?.or(attachment);
         let made_from =
             made_from.as_ref().map(|from| MadeFrom { job: &from.id, creation: &from.creation });
         let Link { parent, creation, source } = lineage::link(&job.id, made_from, starts_creation);
@@ -933,14 +953,40 @@ mod tests {
             params: json!({ "latent": "jobs/teapot-model/latent.npz" }),
             ..job("new-export", 60)
         };
-        let stored = store.insert_linked(unlinked, Lane::Gpu, false).unwrap();
+        let stored = store.insert_linked(unlinked, Lane::Gpu, false, None).unwrap();
         assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
         assert_eq!(stored.creation, "teapot");
         assert_eq!(store.get("new-export").unwrap(), Some(stored));
 
         // Without a file of a stored job, it starts a creation of its own.
-        let alone = store.insert_linked(job("alone", 70), Lane::Gpu, false).unwrap();
+        let alone = store.insert_linked(job("alone", 70), Lane::Gpu, false, None).unwrap();
         assert_eq!((alone.parent, alone.creation.as_str()), (None, "alone"));
+    }
+
+    #[test]
+    fn a_job_without_a_file_joins_the_creation_it_is_attached_to() {
+        let store = library();
+        let garment = Job {
+            task: "image.generate".to_string(),
+            params: json!({ "prompt": "a red skirt" }),
+            ..job("garment", 60)
+        };
+        let stored = store.insert_linked(garment, Lane::Gpu, false, Some("teapot-model")).unwrap();
+        assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
+        assert_eq!(stored.creation, "teapot");
+
+        let missing = store.insert_linked(job("orphan", 70), Lane::Gpu, false, Some("missing"));
+        assert!(matches!(missing, Err(StoreError::MissingAttachment(_))));
+        assert!(store.get("orphan").unwrap().is_none());
+
+        // A file named in the parameters wins over the attachment.
+        let export = Job {
+            task: "shape.export".to_string(),
+            params: json!({ "latent": "jobs/teapot-model/latent.npz" }),
+            ..job("export", 70)
+        };
+        let stored = store.insert_linked(export, Lane::Gpu, false, Some("garment")).unwrap();
+        assert_eq!(stored.parent.as_deref(), Some("teapot-model"));
     }
 
     #[test]
@@ -951,7 +997,7 @@ mod tests {
         store.insert(&picture, Lane::Gpu).unwrap();
         let mut edit = Job { state: JobState::Succeeded, ..job("edit", 20) };
         edit.params = json!({ "image": "jobs/picture/image.png", "instruction": "no hat" });
-        let edit = store.insert_linked(edit, Lane::Gpu, true).unwrap();
+        let edit = store.insert_linked(edit, Lane::Gpu, true, None).unwrap();
         assert_eq!((edit.parent.as_deref(), edit.creation.as_str()), (None, "edit"));
         assert_eq!(edit.source.as_deref(), Some("picture"));
         assert_eq!(store.get("edit").unwrap().unwrap().source.as_deref(), Some("picture"));
@@ -979,7 +1025,7 @@ mod tests {
         store.insert(&picture, Lane::Gpu).unwrap();
         let mut edit = job("edit", 20);
         edit.params = json!({ "image": "jobs/picture/image.png", "instruction": "no hat" });
-        store.insert_linked(edit, Lane::Gpu, true).unwrap();
+        store.insert_linked(edit, Lane::Gpu, true, None).unwrap();
         // A job given files of several jobs, the second being the picture.
         let mut merge = job("merge", 30);
         merge.params = json!({ "pieces": [{ "model": "jobs/other/model.glb" },

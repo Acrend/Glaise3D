@@ -545,6 +545,31 @@
 [data-kind='rig'] {
   --k: var(--c-rig);
 }
+/* Textile: a dyed-thread rose, apart from the accent and the rig, readable on every theme. */
+:root {
+  --c-cloth: #ef7aa3;
+}
+[data-theme='porcelaine'],
+[data-theme='sable'],
+[data-theme='cerise'],
+[data-theme='papier'],
+[data-theme='terracotta'],
+[data-theme='solaire'] {
+  --c-cloth: #b8336a;
+}
+[data-theme='minuit'] {
+  --c-cloth: #f28ab0;
+}
+[data-theme='neon'] {
+  --c-cloth: #ff8ad8;
+}
+[data-theme='lavande'] {
+  --c-cloth: #a8455f;
+}
+.k-cloth,
+[data-kind='cloth'] {
+  --k: var(--c-cloth);
+}
 :root,
 [data-theme] {
   --c-vram: var(--accent);

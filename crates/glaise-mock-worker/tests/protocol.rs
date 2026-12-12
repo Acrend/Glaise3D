@@ -4,8 +4,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use glaise_mock_worker::{Config, ProfileKind, serve};
-use glaise_protocol::common::ErrorCode;
 use glaise_protocol::common::ErrorInfo;
+use glaise_protocol::common::{ErrorCode, Lane};
 use glaise_protocol::worker::{Placement, WorkerJob, WorkerJobState, WorkerManifest, WorkerStatus};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -386,7 +386,17 @@ async fn rig_and_animation_manifests_deserialise_and_speak_protocol_one() {
         assert_eq!(manifest.protocol.major, 1);
         assert_eq!(manifest.name, name);
         assert!(manifest.simulated);
-        assert_eq!(manifest.tasks.len(), 1, "one task only");
+        // The animation worker also offers the clothes, without a model, on the CPU.
+        let extra = if profile == ProfileKind::Animation {
+            vec!["cloth.garment", "cloth.simulate"]
+        } else {
+            Vec::new()
+        };
+        let names: Vec<&str> = manifest.tasks.iter().map(|task| task.name.as_str()).collect();
+        assert_eq!(names, [vec![task], extra.clone()].concat());
+        for task in &manifest.tasks[1..] {
+            assert_eq!((task.lane, task.model.as_deref()), (Lane::Cpu, None));
+        }
         assert_eq!(manifest.tasks[0].name, task);
         assert_eq!(manifest.tasks[0].model.as_deref(), Some(model));
         assert_eq!(manifest.models[0].id, model);
@@ -629,4 +639,50 @@ async fn a_request_a_web_page_could_send_is_refused() {
     // The control plane's own requests: cancel, park and unload carry no body and no type.
     let cancel = worker.http.post(url("/v1/cancel")).send().await.expect("request");
     assert_eq!(cancel.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_garment_is_cut_then_simulated_on_a_clip() {
+    let worker = start(ProfileKind::Animation, FAST).await;
+    let rig = write_rigged(&worker, "rig.glb");
+    let look = write_model(&worker, "skirt.glb");
+    let params = json!({ "look": look, "rig": rig, "slot": "lower", "pleats": 8 });
+    let (status, _) = worker.run("g1", "cloth.garment", params).await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+    let result = job.result.expect("a result");
+    let roles: Vec<&str> = result.artefacts.iter().map(|a| a.role.as_str()).collect();
+    assert_eq!(roles, ["model", "garment", "texture"]);
+    assert_eq!(result.metadata["settings"]["pleats"], 8);
+    let preview_bytes =
+        std::fs::read(worker.dir.path().join(&result.artefacts[0].path)).expect("dressed preview");
+    let preview = glb_json(&preview_bytes);
+    assert_eq!(preview["nodes"][1]["name"], "Garment_lower");
+    assert_eq!(preview["nodes"][1]["mesh"], 1);
+    let garment = result.artefacts[1].path.clone();
+
+    let params = json!({ "animation": rig, "garments": [garment] });
+    let (status, _) = worker.run("s1", "cloth.simulate", params).await;
+    assert_eq!(status, StatusCode::OK);
+    let (job, _) = worker.wait().await;
+    assert_eq!(job.state, WorkerJobState::Succeeded);
+    let result = job.result.expect("a result");
+    assert_eq!(result.artefacts[0].role, "animation");
+    let bytes = std::fs::read(worker.dir.path().join(&result.artefacts[0].path)).expect("clip");
+    assert!(glb_json(&bytes).get("animations").is_some(), "the dressed clip moves");
+
+    let design = json!({"version": 1, "base": "pants"}).to_string();
+    let preview = json!({"look": "", "rig": rig, "slot": "upper", "pattern": design});
+    assert_eq!(worker.run("preview", "cloth.garment", preview).await.0, StatusCode::OK);
+    let (preview, _) = worker.wait().await;
+    assert_eq!(preview.state, WorkerJobState::Succeeded);
+
+    // A garment must be a file `cloth.garment` wrote, and a slot one of the four.
+    let (status, _) =
+        worker.run("s2", "cloth.simulate", json!({ "animation": rig, "garments": [look] })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let params = json!({ "look": look, "rig": rig, "slot": "feet" });
+    let (status, _) = worker.run("g2", "cloth.garment", params).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

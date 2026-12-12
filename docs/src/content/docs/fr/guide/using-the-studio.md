@@ -249,6 +249,66 @@ Le modèle d'animation, UniMate, interdit l'usage commercial. S'il n'est pas sur
 l'interface affiche « Le modèle d'animation doit d'abord être téléchargé » et le bouton
 « Télécharger et animer ». Le télécharger est votre choix ; voyez [Installation](installing.md).
 
+## Animation de textile
+
+Sélectionne un rig puis ouvre **Animation de textile** pour accéder à sa **Bibliothèque de
+vêtements**. Clique sur l’icône **Haut du corps**, **Bas du corps**, **Tête** ou **Dos** pour
+afficher les pièces de cette zone en mosaïque. Chaque vignette montre le vêtement porté sur le rig.
+Une nouvelle capture remplace l’ancienne quand une nouvelle coupe est prête.
+
+Clique sur **Nouveau vêtement** dans la zone souhaitée et décris la pièce, par exemple une
+jupe plissée écossaise. Les coupes disponibles dépendent de la zone. Si la description
+correspond à une autre zone, le formulaire te propose de l’ouvrir dans la bonne catégorie.
+Une robe ou un manteau figure dans **Haut du corps** et peut aussi couvrir le bas du corps.
+
+Dans **Patrons prédéfinis**, choisis par exemple un polo, une robe d’été ou une cape à capuche.
+La description peut aussi suggérer un patron. Tu peux modifier la coupe en conservant la matière
+et les panneaux personnalisés. Le maillage est plus espacé sur le tissu qui tombe et plus fin
+aux épaules et sur les plis. Utilise **Couper à nouveau** pour alléger un vêtement existant.
+
+La coupe apparaît sur le rig au repos pendant que tu ajustes la **Longueur**, l’**Ampleur**,
+les **Plis**, les manches ou l’**Aisance**. L’aperçu montre la silhouette du vêtement et de ses
+panneaux personnalisés. Les coutures, la rigidité et le poids prennent effet lors de la coupe
+ou de la simulation. Valide le formulaire pour générer l’apparence avec FLUX 3 Klein et
+TRELLIS.2, puis couper et colorer le vêtement à la taille du rig. Le crayon rouvre les
+réglages et **Couper à nouveau** réutilise l’apparence du vêtement existant.
+
+Après la coupe, le worker essaye le vêtement sous son propre poids. Selon la coupe, le tissu
+repose sur les épaules, la ceinture, l’encolure ou le sommet de la tête. Les attaches tiennent
+les panneaux personnalisés. Un ensemble de panneaux sans attache est suspendu par son bord supérieur.
+Les pièces rigides gardent leur forme. L’aperçu final montre ce drapé, qui sert aussi de départ
+à la simulation du clip.
+
+Clique sur une vignette pour enfiler ou retirer la pièce. Tu peux en essayer plusieurs à la
+fois, y compris le brouillon en cours de création. Le personnage reste en pose de repos et
+tu peux tourner autour de lui. La vue **Fil de fer** affiche le maillage du personnage et des
+vêtements qu’il porte. **Enregistrer la tenue** conserve une sélection nommée pour ce rig dans
+ce navigateur.
+
+Dans **Matière**, choisis le coton, la soie, le denim ou la laine pour régler ensemble la
+rugosité, le lustre, la raideur et le poids. **Réglages fins** permet de modifier ces quatre
+valeurs sans changer la coupe. Ces préréglages sont des points de départ.
+
+**Essai sous la brise** simule jusqu’à 12 pièces portées sur le personnage immobile, même sans
+clip. Ouvre l’**Historique** pour revoir un essai, puis **Revenir à l’essayage** pour reprendre
+les ajustements.
+
+Dans **Appliquer aux animations**, la sélection suit la tenue portée jusqu’à ce que tu coches
+ou décoches un vêtement. **Utiliser la tenue actuelle** rétablit ce lien. Choisis les clips
+et règle la **Stabilisation** entre 4 et 60 images. Le tissu rejoint la première pose pendant
+cette durée, puis s’y stabilise pendant la même durée. **Simuler le tissu** lance une
+simulation par clip sélectionné. Ouvre un résultat pour le lire ou le télécharger. Pendant
+la simulation, les vêtements intérieurs servent de surfaces de collision aux couches
+supérieures. Voir l’[ADR 0066](../../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+
+### Panneaux personnalisés
+
+Dans **Panneaux personnalisés**, dessine les sommets de chaque panneau dans l’ordre du contour.
+Le milieu horizontal correspond au devant du personnage. Ajuste les coordonnées, coche les
+attaches ou fixe tout le panneau. Une couture relie deux bords identifiés par le numéro du
+panneau et celui de son premier sommet. Exporte le patron JSON pour le réutiliser sur un autre
+rig compatible.
+
 ## Téléchargements
 
 | Bouton | Ce que vous obtenez |

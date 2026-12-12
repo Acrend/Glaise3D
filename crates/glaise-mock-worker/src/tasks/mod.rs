@@ -5,6 +5,7 @@
 
 pub mod animation;
 pub mod assembly;
+pub mod cloth;
 pub mod head;
 pub mod image;
 pub mod project;
@@ -72,6 +73,8 @@ pub enum TaskParams {
     Animation(animation::Params),
     Place(assembly::PlaceParams),
     Merge(assembly::MergeParams),
+    Garment(cloth::GarmentParams),
+    ClothSimulate(cloth::SimulateParams),
 }
 
 impl TaskParams {
@@ -106,6 +109,10 @@ impl TaskParams {
             animation::TASK => animation::Params::parse(params, data_dir).map(Self::Animation),
             assembly::PLACE_TASK => assembly::PlaceParams::parse(params, data_dir).map(Self::Place),
             assembly::MERGE_TASK => assembly::MergeParams::parse(params, data_dir).map(Self::Merge),
+            cloth::GARMENT_TASK => cloth::GarmentParams::parse(params, data_dir).map(Self::Garment),
+            cloth::SIMULATE_TASK => {
+                cloth::SimulateParams::parse(params, data_dir).map(Self::ClothSimulate)
+            }
             other => Err(format!("unknown task `{other}`")),
         }
     }
@@ -124,6 +131,8 @@ impl TaskParams {
             Self::Animation(p) => p.stages(),
             Self::Place(_) => assembly::place_stages(),
             Self::Merge(_) => assembly::merge_stages(),
+            Self::Garment(p) => p.stages(),
+            Self::ClothSimulate(p) => p.stages(),
         }
     }
 
@@ -155,6 +164,8 @@ impl TaskParams {
             Self::Animation(p) => p.simulate_failure,
             Self::Place(p) => p.simulate_failure,
             Self::Merge(p) => p.simulate_failure,
+            Self::Garment(p) => p.simulate_failure,
+            Self::ClothSimulate(p) => p.simulate_failure,
         }
     }
 
@@ -186,6 +197,8 @@ impl TaskParams {
             Self::Animation(p) => p.write(data_dir, &absolute, output_dir),
             Self::Place(p) => p.write(&absolute, output_dir),
             Self::Merge(p) => p.write(&absolute, output_dir),
+            Self::Garment(p) => p.write(data_dir, &absolute, output_dir),
+            Self::ClothSimulate(p) => p.write(data_dir, &absolute, output_dir),
         }
     }
 }

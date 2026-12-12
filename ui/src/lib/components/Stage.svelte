@@ -1,8 +1,15 @@
 <script lang="ts">
   import type { Job } from '../api/types';
+  import type { TextileFitting } from '../stage/fitting';
   import type { GenerateFocus } from '../stage/generate-focus';
   import { imageOf, viewsOf } from '../jobs/inspect';
-  import { EXPORT_TASK, RETEXTURE_TASKS, REVIEW_TASKS, RIG_TASK } from '../jobs/params';
+  import {
+    CLOTH_SIMULATE_TASK,
+    EXPORT_TASK,
+    RETEXTURE_TASKS,
+    REVIEW_TASKS,
+    RIG_TASK
+  } from '../jobs/params';
   import { latestReview, verdictOf } from '../jobs/review';
   import { jobSummary, taskLabel } from '../labels';
   import { STAGE_TABS, stageLine, tabOf, type StageTab } from '../stage/line';
@@ -11,6 +18,7 @@
   import { sources } from '../state/sources.svelte';
   import { stageTab } from '../state/stage-tab.svelte';
   import { system } from '../state/system.svelte';
+  import ClothSide from './ClothSide.svelte';
   import CreationLine from './CreationLine.svelte';
   import FactsCard from './FactsCard.svelte';
   import IdentityCard from './IdentityCard.svelte';
@@ -41,22 +49,43 @@
   const labels = {
     image: 'taskImageGenerate',
     model: 'taskShapeGenerate',
-    rig: 'stageRig'
+    rig: 'stageRig',
+    cloth: 'stageCloth'
   } as const;
-  const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig' } as const;
+  const colours = { image: 'k-image', model: 'k-3d', rig: 'k-rig', cloth: 'k-cloth' } as const;
   const job = $derived(jobs.selected);
   const tab = $derived(job ? stageTab.of(job) : 'image');
   const line = $derived(job && stageLine(job, jobs.list));
   const reviewing = $derived(!!job && REVIEW_TASKS.includes(job.task) && job.state === 'succeeded');
   const preview = $derived(
-    job?.state !== 'succeeded'
-      ? undefined
-      : tab === 'model'
-        ? line?.model
-        : tab === 'rig'
-          ? job
-          : undefined
+    tab === 'cloth'
+      ? line?.rig &&
+          (job?.task === CLOTH_SIMULATE_TASK && job.state === 'succeeded' ? job : line.rig)
+      : job?.state !== 'succeeded'
+        ? undefined
+        : tab === 'model'
+          ? line?.model
+          : tab === 'rig'
+            ? job
+            : undefined
   );
+  let fitting = $state.raw<{ rig: string; value: TextileFitting }>();
+  let screenshots = $state.raw<Record<string, string>>({});
+  let unavailable = $state.raw<string[]>([]);
+
+  function showFitting() {
+    const rig = line?.rig;
+    if (!rig || job?.id === rig.id) return;
+    jobs.select(rig.id);
+    stageTab.open('cloth', rig);
+  }
+  function showScreenshot(id: string, screenshot: string) {
+    if (screenshots[id] !== screenshot) screenshots = { ...screenshots, [id]: screenshot };
+  }
+  function showUnavailable(ids: string[]) {
+    if (ids.length !== unavailable.length || ids.some((id, i) => id !== unavailable[i]))
+      unavailable = ids;
+  }
   let comparing = $state(false);
   let right = $state<string>();
   let comparedCreation = $state<string>();
@@ -135,6 +164,10 @@
             <Icon name={option} />
             {#if option === 'rig'}
               <span>{t('taskRigGenerate')}<span class="tab-long">{t('stageRigSuffix')}</span></span>
+            {:else if option === 'cloth'}
+              <span class="tab-long">{t('stageCloth')}</span><span class="cloth-compact">
+                {t('stageClothShort')}
+              </span>
             {:else}
               {t(labels[option])}
             {/if}
@@ -165,10 +198,31 @@
     </div>
   {/if}
 
-  <ModelViewer job={preview} tab={tab === 'image' ? 'model' : tab} {active} {comparison}>
+  <ModelViewer
+    job={preview}
+    tab={tab === 'image' ? 'model' : tab}
+    {active}
+    {comparison}
+    fitting={fitting?.rig === line?.rig?.id ? fitting?.value : undefined}
+    onThumbnail={showScreenshot}
+    onUnavailable={showUnavailable}
+  >
     {#snippet children(play)}
       {#if preview && line}
         {#if tab === 'rig'}<RigSide job={preview} {line} {play} />
+        {:else if tab === 'cloth' && line.rig}
+          {@const rig = line.rig}
+          {#key rig.id}
+            <ClothSide
+              job={job ?? preview}
+              {line}
+              {play}
+              {screenshots}
+              {unavailable}
+              tryOn={showFitting}
+              fitting={(value) => (fitting = { rig: rig.id, value })}
+            />
+          {/key}
         {:else}<ModelSide
             model={preview}
             {line}
@@ -200,7 +254,7 @@
         <Icon name="plus" />{t('generate')}
       </button>
     </div>
-  {:else if job.state !== 'succeeded'}
+  {:else if job.state !== 'succeeded' && tab !== 'cloth'}
     <div class="view status-view">
       {#if pending}
         {#key job.id}<StageProgress {job} />{/key}

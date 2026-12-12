@@ -1,3 +1,6 @@
+.cloth-compact {
+  display: none;
+}
 /* Stage, image, canvas, toolbar, progress and review. */
 .stage {
   position: relative;
@@ -408,6 +411,12 @@
   --accent-soft: color-mix(in srgb, var(--c-rig) 15%, transparent);
   --accent-ink: var(--surface);
 }
+.view-cloth {
+  --accent: var(--c-cloth);
+  --accent-hover: color-mix(in srgb, var(--c-cloth) 86%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--c-cloth) 15%, transparent);
+  --accent-ink: var(--surface);
+}
 .lic-pop {
   position: relative;
   flex: none;
@@ -754,6 +763,9 @@
     }
     #stage-tabs button {
       padding: 0 8px;
+    }
+    .cloth-compact {
+      display: inline;
     }
     .tab-long,
     .stage-top .badge-text,

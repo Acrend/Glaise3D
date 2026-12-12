@@ -1,4 +1,4 @@
-//! A minimal binary glTF 2.0 (`.glb`) writer, by hand, for one triangle mesh.
+//! A minimal binary glTF 2.0 (`.glb`) writer, by hand, for triangle meshes.
 //!
 //! Layout of the file, all integers little-endian and every part 4-byte aligned:
 //!
@@ -35,55 +35,66 @@ pub struct Mesh {
 
 /// Encode `mesh` as a GLB with one node, one mesh and one plain material of colour `base_color`.
 pub fn encode(mesh: &Mesh, base_color: [f32; 4]) -> Vec<u8> {
+    encode_scene(&[(mesh, base_color, None)])
+}
+
+/// Encode static meshes, each with its own colour and optional node name.
+pub(crate) fn encode_scene(meshes: &[(&Mesh, [f32; 4], Option<&str>)]) -> Vec<u8> {
     let mut bin = Vec::new();
-    for v in mesh.positions.iter().chain(&mesh.normals).flatten() {
-        bin.extend_from_slice(&v.to_le_bytes());
-    }
-    for i in &mesh.indices {
-        bin.extend_from_slice(&i.to_le_bytes());
-    }
+    let mut nodes = Vec::new();
+    let mut gltf_meshes = Vec::new();
+    let mut materials = Vec::new();
+    let mut accessors = Vec::new();
+    let mut views = Vec::new();
+    for (index, (mesh, colour, name)) in meshes.iter().enumerate() {
+        let mut node = json!({ "mesh": index });
+        if let Some(name) = name {
+            node["name"] = json!(name);
+        }
+        nodes.push(node);
+        let first = accessors.len();
+        gltf_meshes.push(json!({
+            "primitives": [{
+                "attributes": { "POSITION": first, "NORMAL": first + 1 },
+                "indices": first + 2, "material": index, "mode": 4
+            }]
+        }));
+        materials.push(json!({
+            "pbrMetallicRoughness": {
+                "baseColorFactor": colour, "metallicFactor": 0.0, "roughnessFactor": 0.8
+            }
+        }));
 
-    let vertex_bytes = mesh.positions.len() * 12;
-    let index_bytes = mesh.indices.len() * 4;
-    let (min, max) = bounds(&mesh.positions);
-
+        let offset = bin.len();
+        for v in mesh.positions.iter().chain(&mesh.normals).flatten() {
+            bin.extend_from_slice(&v.to_le_bytes());
+        }
+        for i in &mesh.indices {
+            bin.extend_from_slice(&i.to_le_bytes());
+        }
+        let vertex_bytes = mesh.positions.len() * 12;
+        let index_bytes = mesh.indices.len() * 4;
+        views.extend([
+            json!({ "buffer": 0, "byteOffset": offset, "byteLength": vertex_bytes, "target": ARRAY_BUFFER }),
+            json!({ "buffer": 0, "byteOffset": offset + vertex_bytes, "byteLength": vertex_bytes, "target": ARRAY_BUFFER }),
+            json!({ "buffer": 0, "byteOffset": offset + 2 * vertex_bytes, "byteLength": index_bytes, "target": ELEMENT_ARRAY_BUFFER }),
+        ]);
+        let (min, max) = bounds(&mesh.positions);
+        accessors.extend([
+            json!({
+                "bufferView": first, "componentType": FLOAT, "count": mesh.positions.len(),
+                "type": "VEC3", "min": min, "max": max
+            }),
+            json!({ "bufferView": first + 1, "componentType": FLOAT, "count": mesh.normals.len(), "type": "VEC3" }),
+            json!({ "bufferView": first + 2, "componentType": UNSIGNED_INT, "count": mesh.indices.len(), "type": "SCALAR" }),
+        ]);
+    }
     let document = json!({
         "asset": { "version": "2.0", "generator": "glaise-mock-worker" },
         "scene": 0,
-        "scenes": [{ "nodes": [0] }],
-        "nodes": [{ "mesh": 0 }],
-        "meshes": [{
-            "primitives": [{
-                "attributes": { "POSITION": 0, "NORMAL": 1 },
-                "indices": 2,
-                "material": 0,
-                "mode": 4
-            }]
-        }],
-        "materials": [{
-            "pbrMetallicRoughness": {
-                "baseColorFactor": base_color,
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.8
-            }
-        }],
-        "accessors": [
-            {
-                "bufferView": 0, "componentType": FLOAT, "count": mesh.positions.len(),
-                "type": "VEC3", "min": min, "max": max
-            },
-            { "bufferView": 1, "componentType": FLOAT, "count": mesh.normals.len(), "type": "VEC3" },
-            { "bufferView": 2, "componentType": UNSIGNED_INT, "count": mesh.indices.len(), "type": "SCALAR" }
-        ],
-        "bufferViews": [
-            { "buffer": 0, "byteOffset": 0, "byteLength": vertex_bytes, "target": ARRAY_BUFFER },
-            { "buffer": 0, "byteOffset": vertex_bytes, "byteLength": vertex_bytes, "target": ARRAY_BUFFER },
-            {
-                "buffer": 0, "byteOffset": 2 * vertex_bytes, "byteLength": index_bytes,
-                "target": ELEMENT_ARRAY_BUFFER
-            }
-        ],
-        "buffers": [{ "byteLength": bin.len() }]
+        "scenes": [{ "nodes": (0..nodes.len()).collect::<Vec<_>>() }],
+        "nodes": nodes, "meshes": gltf_meshes, "materials": materials,
+        "accessors": accessors, "bufferViews": views, "buffers": [{ "byteLength": bin.len() }]
     });
     // Serialising a `json!` value cannot fail: its keys are strings and its numbers are finite.
     let mut json_bytes = serde_json::to_vec(&document).unwrap_or_default();
@@ -111,7 +122,7 @@ fn pad(bytes: &mut Vec<u8>, with: u8) {
 }
 
 /// Per-axis minimum and maximum, which glTF requires on the position accessor.
-fn bounds(positions: &[[f32; 3]]) -> ([f32; 3], [f32; 3]) {
+pub(crate) fn bounds(positions: &[[f32; 3]]) -> ([f32; 3], [f32; 3]) {
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
     for p in positions {

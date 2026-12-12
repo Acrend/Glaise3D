@@ -10,7 +10,9 @@ import {
   Box3,
   Color,
   DoubleSide,
+  FrontSide,
   GridHelper,
+  Group,
   LoopRepeat,
   Material,
   Mesh,
@@ -22,17 +24,21 @@ import {
   SkeletonHelper,
   SkinnedMesh,
   Sphere,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
   type AnimationClip,
   type BufferGeometry,
   type Object3D,
-  type WebGLRenderTarget
+  type Side,
+  WebGLRenderTarget
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { FittingPiece, TextileFitting } from '../stage/fitting';
 import { disposeObject } from './resources';
+import { TextileScene } from './textile-scene';
 import {
   DEFAULT_VIEW_MODE,
   ViewerError,
@@ -82,14 +88,17 @@ export class ModelViewer {
   private clayColour = CLAY_COLOUR;
   private wireColour = CLAY_COLOUR;
   private clayMaterial: MeshStandardMaterial | null = null;
-  private wireframeMaterial: MeshBasicMaterial | null = null;
-  /** The clay surface under the lines of the wireframe, pushed back a hair in depth. */
-  private wireSurfaceMaterial: MeshStandardMaterial | null = null;
+  private readonly wireMaterials = new Map<
+    Side,
+    { surface: MeshStandardMaterial; lines: MeshBasicMaterial }
+  >();
   /** The line layers of the wireframe mode, one child per mesh of the model. */
   private readonly wireOverlays: Mesh[] = [];
 
   private model: Object3D | null = null;
-  private source: { url: string; creation: string; content: ModelContent } | null = null;
+  private source: { url: string; creation: string; rest: boolean; content: ModelContent } | null =
+    null;
+  private textile?: TextileScene;
   private visible = false;
   private clipDuration = 0;
   private clipTime = 0;
@@ -149,11 +158,14 @@ export class ModelViewer {
   }
 
   /** Leaves the current model in place until the latest requested file is ready to draw. */
-  async show(url: string, { creation }: { creation: string }): Promise<ModelContent | null> {
+  async show(
+    url: string,
+    { creation, rest = false }: { creation: string; rest?: boolean }
+  ): Promise<ModelContent | null> {
     this.abort?.abort();
     const request = new AbortController();
     this.abort = request;
-    if (this.source?.url === url) return this.source.content;
+    if (this.source?.url === url && this.source.rest === rest) return this.source.content;
 
     let parsed = this.cache.get(url);
     if (!parsed) {
@@ -187,12 +199,16 @@ export class ModelViewer {
         this.cache.delete(oldest);
       }
     }
-    const content = this.attachModel(parsed, reframe);
-    this.source = { url, creation, content };
+    const content = this.attachModel(parsed, reframe, rest);
+    this.source = { url, creation, rest, content };
     return content;
   }
 
-  private attachModel({ root: gltfScene, clips }: ParsedModel, reframe: boolean): ModelContent {
+  private attachModel(
+    { root: gltfScene, clips }: ParsedModel,
+    reframe: boolean,
+    restOnly: boolean
+  ): ModelContent {
     this.model = gltfScene;
     const bones = new Set<Object3D>();
     gltfScene.traverse((object) => {
@@ -211,7 +227,7 @@ export class ModelViewer {
     const rest = new Box3().setFromObject(gltfScene);
     const skeletonAtRest = boundsOfBones(gltfScene, bones);
 
-    const clip = clips[0] ?? null;
+    const clip = restOnly ? null : (clips[0] ?? null);
     if (clip) {
       this.mixer = new AnimationMixer(gltfScene);
       this.mixer.clipAction(clip).setLoop(LoopRepeat, Infinity).play();
@@ -269,6 +285,94 @@ export class ModelViewer {
     return room.expandByScalar(flesh);
   }
 
+  showTextile(
+    url: string | undefined,
+    fitting: TextileFitting | undefined,
+    onThumbnail: (id: string, screenshot: string) => void,
+    onUnavailable: (ids: string[]) => void
+  ): void {
+    if (!fitting || !this.model || !this.source?.rest || this.source.url !== url) {
+      this.textile?.dispose();
+      this.textile = undefined;
+      this.requestRender();
+      return;
+    }
+    const textile = (this.textile ??= new TextileScene(
+      this.model,
+      () => this.requestRender(),
+      (garments) => this.makeGarmentWireframe(garments),
+      (asset, piece) => this.captureGarment(asset, piece)
+    ));
+    textile.setWireframe(this.mode === 'wireframe');
+    this.scene.add(textile.clothes);
+    textile.show(fitting, onThumbnail, onUnavailable);
+  }
+
+  private captureGarment(asset: Group, piece: FittingPiece): string | undefined {
+    const size = 240;
+    const target = new WebGLRenderTarget(size, size, { samples: 4, colorSpace: SRGBColorSpace });
+    const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.001, 100);
+    const parent = asset.parent;
+    const position = asset.position.clone();
+    const scale = asset.scale.clone();
+    const previousTarget = this.renderer.getRenderTarget();
+    const background = this.scene.background;
+    const grid = this.grid.visible;
+    const clothes = this.textile?.clothes;
+    const helper = this.skeletonHelper;
+    const skeleton = helper?.visible ?? false;
+    try {
+      asset.position.set(0, 0, 0);
+      asset.scale.setScalar(1);
+      this.scene.add(asset);
+      if (clothes) clothes.visible = false;
+      this.grid.visible = false;
+      if (helper) helper.visible = false;
+      this.scene.background = new Color(0x282e37);
+      for (const [mesh, material] of this.originalMaterials) mesh.material = material;
+      for (const wire of this.wireOverlays) wire.visible = false;
+      const frame = new Box3().setFromObject(asset).getBoundingSphere(new Sphere());
+      const radius = Math.max(0.001, frame.radius);
+      const distance = frameDistance(radius, FIELD_OF_VIEW, 1);
+      const direction =
+        piece.slot === 'back' ? new Vector3(0.63, 0.16, -1) : new Vector3(0.29, 0.11, 1);
+      camera.position.copy(direction.normalize().multiplyScalar(distance).add(frame.center));
+      camera.near = Math.max(0.00001, distance - radius * 2.5);
+      camera.far = distance + radius * 6;
+      camera.lookAt(frame.center);
+      camera.updateProjectionMatrix();
+      this.renderer.setRenderTarget(target);
+      this.renderer.render(this.scene, camera);
+      const pixels = new Uint8Array(size * size * 4);
+      this.renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const image = ctx.createImageData(size, size);
+      for (let y = 0; y < size; y++) {
+        const stride = size * 4;
+        image.data.set(pixels.subarray((size - y - 1) * stride, (size - y) * stride), y * stride);
+      }
+      ctx.putImageData(image, 0, 0);
+      return canvas.toDataURL('image/webp', 0.88);
+    } finally {
+      this.renderer.setRenderTarget(previousTarget);
+      target.dispose();
+      asset.removeFromParent();
+      parent?.add(asset);
+      asset.position.copy(position);
+      asset.scale.copy(scale);
+      this.scene.background = background;
+      this.grid.visible = grid;
+      if (helper) helper.visible = skeleton;
+      if (clothes) clothes.visible = true;
+      for (const [mesh, original] of this.originalMaterials)
+        mesh.material = this.materialFor(mesh, original);
+      for (const wire of this.wireOverlays) wire.visible = true;
+    }
+  }
+
   cancelPending(): void {
     this.abort?.abort();
   }
@@ -298,8 +402,10 @@ export class ModelViewer {
     if (clay) this.clayColour = clay;
     if (wire) this.wireColour = wire;
     this.clayMaterial?.color.set(this.clayColour);
-    this.wireSurfaceMaterial?.color.set(this.clayColour);
-    this.wireframeMaterial?.color.set(this.wireColour);
+    for (const { surface, lines } of this.wireMaterials.values()) {
+      surface.color.set(this.clayColour);
+      lines.color.set(this.wireColour);
+    }
     this.requestRender();
   }
 
@@ -435,8 +541,11 @@ export class ModelViewer {
     for (const parsed of this.cache.values()) disposeObject(parsed.root, true);
     this.cache.clear();
     this.clayMaterial?.dispose();
-    this.wireSurfaceMaterial?.dispose();
-    this.wireframeMaterial?.dispose();
+    for (const { surface, lines } of this.wireMaterials.values()) {
+      surface.dispose();
+      lines.dispose();
+    }
+    this.wireMaterials.clear();
     this.grid.dispose();
     this.environment.dispose();
     this.renderer.dispose();
@@ -444,6 +553,8 @@ export class ModelViewer {
   }
 
   private detachModel(): void {
+    this.textile?.dispose();
+    this.textile = undefined;
     if (this.skeletonHelper) {
       this.scene.remove(this.skeletonHelper);
       this.skeletonHelper.dispose();
@@ -474,8 +585,23 @@ export class ModelViewer {
       const original = this.originalMaterials.get(mesh);
       if (!original) continue;
       mesh.material = this.materialFor(mesh, original);
-      if (this.mode === 'wireframe') this.addWireOverlay(mesh);
+      if (this.mode === 'wireframe') this.wireOverlays.push(this.addWireOverlay(mesh));
     }
+    this.textile?.setWireframe(this.mode === 'wireframe');
+  }
+
+  private makeGarmentWireframe(garments: Group): Group {
+    const copy = garments.clone();
+    const meshes: Mesh[] = [];
+    copy.traverse((object) => {
+      if (object instanceof Mesh) meshes.push(object);
+    });
+    const { surface, lines } = this.wireMaterialsFor(DoubleSide);
+    for (const mesh of meshes) {
+      mesh.material = surface;
+      this.addWireOverlay(mesh, lines);
+    }
+    return copy;
   }
 
   /**
@@ -483,13 +609,7 @@ export class ModelViewer {
    * dark lines of most palettes could hardly be seen on the dark stage. A rigged mesh gets a
    * rigged layer bound to the same skeleton, so that the lines follow the clip.
    */
-  private addWireOverlay(mesh: Mesh): void {
-    const material = (this.wireframeMaterial ??= new MeshBasicMaterial({
-      color: this.wireColour,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.55
-    }));
+  private addWireOverlay(mesh: Mesh, material = this.wireMaterialsFor(FrontSide).lines): Mesh {
     let overlay: Mesh;
     if (mesh instanceof SkinnedMesh) {
       const rigged = new SkinnedMesh(mesh.geometry, material);
@@ -500,7 +620,7 @@ export class ModelViewer {
       overlay = new Mesh(mesh.geometry, material);
     }
     mesh.add(overlay);
-    this.wireOverlays.push(overlay);
+    return overlay;
   }
 
   /** The layers share the geometry and the material of the viewer: only taken off, not disposed. */
@@ -524,16 +644,35 @@ export class ModelViewer {
           metalness: 0
         }));
       case 'wireframe':
-        // Pushed back in depth: the lines, exactly on the surface, would otherwise come out broken.
-        return (this.wireSurfaceMaterial ??= new MeshStandardMaterial({
-          color: this.clayColour,
-          roughness: 0.85,
-          metalness: 0,
-          polygonOffset: true,
-          polygonOffsetFactor: 2,
-          polygonOffsetUnits: 8
-        }));
+        return this.wireMaterialsFor(FrontSide).surface;
     }
+  }
+
+  private wireMaterialsFor(side: Side) {
+    const cached = this.wireMaterials.get(side);
+    if (cached) return cached;
+    // Push the surface back in depth so the lines stay visible.
+    const materials = {
+      surface: new MeshStandardMaterial({
+        color: this.clayColour,
+        side,
+        roughness: 0.85,
+        metalness: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: 2,
+        polygonOffsetUnits: 8
+      }),
+      lines: new MeshBasicMaterial({
+        color: this.wireColour,
+        side,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.55,
+        forceSinglePass: true
+      })
+    };
+    this.wireMaterials.set(side, materials);
+    return materials;
   }
 
   /** Unlit twin of a material: its base colour and map only, made once per original. */

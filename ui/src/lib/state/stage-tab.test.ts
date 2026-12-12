@@ -39,4 +39,10 @@ describe('stage tab', () => {
     stageTab.open('model', model);
     expect(stageTab.of(model)).toBe('model');
   });
+  it('keeps the textile tab on the rig it was opened on', () => {
+    stageTab.open('cloth', rig);
+    expect(stageTab.of(rig)).toBe('cloth');
+    stageTab.follow(model);
+    expect(stageTab.of(rig)).toBe('rig');
+  });
 });

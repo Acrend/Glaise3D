@@ -47,7 +47,12 @@ pub(crate) fn continue_after(app: &App, finished: &Job) -> store::Result<()> {
                         let Follower { task, params, then, .. } = follower;
                         // Linked by the file it is given, as a job created by a client would be.
                         let job = new_job(task, params, then, offer.worker);
-                        app.store.insert_linked(job, offer.task.lane, offer.task.starts_creation)?
+                        app.store.insert_linked(
+                            job,
+                            offer.task.lane,
+                            offer.task.starts_creation,
+                            None,
+                        )?
                     }
                     Err(error) => stopped(
                         app,

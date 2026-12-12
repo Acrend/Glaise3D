@@ -63,7 +63,9 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'image.review': 'taskImageReview',
   'model.review': 'taskModelReview',
   'rig.generate': 'taskRigGenerate',
-  'animation.generate': 'taskAnimationGenerate'
+  'animation.generate': 'taskAnimationGenerate',
+  'cloth.garment': 'taskClothGarment',
+  'cloth.simulate': 'taskClothSimulate'
 };
 
 export const FRAMING_LABELS: Record<Framing, MessageKey> = {
@@ -143,6 +145,13 @@ const PRESET_NAMES: Record<Preset, MessageKey> = {
 };
 
 export const stateLabel = (state: JobState) => t(STATE_KEYS[state]);
+
+export function jobProgressLabel(label: string): string {
+  return label === 'Settling the garment under gravity' ||
+    label === 'Settling the top under gravity'
+    ? t('garmentSettling')
+    : label;
+}
 
 /** A task we have no word for is shown by its name, which is readable enough (`audio.generate`). */
 export function taskLabel(task: string): string {

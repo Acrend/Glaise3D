@@ -43,5 +43,17 @@ test('a picture and a model continue in a focused generation panel', async ({ pa
   // Once the model has a rig, the button is gone from its tab.
   await stage.getByRole('group', { name: 'Creation stages' }).getByRole('button', { name: '3D model' }).click();
   await expect(makeRig).toHaveCount(0);
+  // The garment chain belongs to this rig and ends in a cut that can be tried on.
+  await stage.getByRole('button', { name: 'Textile animation', exact: true }).click();
+  await stage.getByRole('button', { name: 'Add a garment to Upper body' }).click();
+  const garment = 'sage linen top';
+  await stage.getByLabel('What garment?').fill(garment);
+  await stage.getByRole('button', { name: 'Make the garment' }).click();
+  const tile = stage.getByRole('group', { name: 'Garment library' }).getByRole('article');
+  const takeOff = tile.getByRole('button', { name: `Take off ${garment}` });
+  await expect(takeOff).toBeEnabled({ timeout: 45_000 });
+  await expect(takeOff.locator('img')).toBeVisible();
+  await expect(stage.getByRole('button', { name: 'Breeze test' })).toBeEnabled();
+  await screenshot(page, testInfo, '25-focus-3-textile');
   expect(errors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Job } from '../api/types';
   import { formatPercent } from '../format';
-  import { chainSummary, taskLabel } from '../labels';
+  import { chainSummary, jobProgressLabel, taskLabel } from '../labels';
   import { jobs } from '../state/jobs.svelte';
   import { language, t } from '../state/language.svelte';
 
@@ -26,7 +26,7 @@
   {:else if progress}
     <div class="pending-progress">
       <p class="progress-label">
-        <span>{progress.label}</span>
+        <span>{jobProgressLabel(progress.label)}</span>
         {#if progress.total > 0}
           <span class="num">
             {t('stepCounter', { step: progress.step, total: progress.total })}
