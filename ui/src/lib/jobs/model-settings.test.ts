@@ -214,6 +214,9 @@ describe('the post-process of the textures', () => {
     const stored = modelOptionsOf(JSON.parse(JSON.stringify(withSteps('head,3d'))));
     expect(postProcessKey(stored.post)).toBe('head,3d');
     expect(modelOptionsOf({}).repaintMaterials).toBe(true);
+    expect(modelOptionsOf({}).repaintViewSize).toBeUndefined();
+    expect(modelOptionsOf({ repaintViewSize: 1536 }).repaintViewSize).toBe(1536);
+    expect(modelOptionsOf({ repaintViewSize: 'large' }).repaintViewSize).toBeUndefined();
     // One projection at a time, as the options were kept before the list.
     const before = (saved: object) => postProcessKey(modelOptionsOf(saved).post);
     expect(before({ reproject: false })).toBe('');
@@ -280,5 +283,11 @@ describe('the strength of the head drawn again', () => {
     expect(DEFAULT_MODEL_OPTIONS.headStrength).toBe(0.985);
     expect(modelOptionsOf({ headStrength: 0.95 }).headStrength).toBe(0.95);
     expect(modelOptionsOf({ headStrength: 3 }).headStrength).toBe(0.985);
+  });
+
+  it('smooths the eyelids unless told not to, older saved options included', () => {
+    expect(DEFAULT_MODEL_OPTIONS.smoothEyes).toBe(true);
+    expect(modelOptionsOf({}).smoothEyes).toBe(true);
+    expect(modelOptionsOf({ smoothEyes: false }).smoothEyes).toBe(false);
   });
 });

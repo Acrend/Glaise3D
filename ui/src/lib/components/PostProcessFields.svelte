@@ -25,6 +25,7 @@
   import { system } from '../state/system.svelte';
   import Icon from './Icon.svelte';
   import LicenceBadge from './LicenceBadge.svelte';
+  import RepaintDetail from './RepaintDetail.svelte';
   import TaskModelSelect from './TaskModelSelect.svelte';
 
   // `task` is the task that makes the model (a generation or an export). `follow` is false where
@@ -186,6 +187,16 @@
                 aria-describedby={`${id}-head-strength-hint`}
               />
               <p class="hint" id={`${id}-head-strength-hint`}>{t('headStrengthHint')}</p>
+              <label class="chain-toggle">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  bind:checked={options.smoothEyes}
+                  aria-describedby={`${id}-smooth-eyes-hint`}
+                />
+                {t('smoothEyes')}
+              </label>
+              <p class="hint" id={`${id}-smooth-eyes-hint`}>{t('smoothEyesHint')}</p>
             </div>
           {:else if entry.on && entry.step === '3d'}
             <div class="settings">
@@ -205,6 +216,7 @@
               {:else if paint.model}
                 <p class="hint">{t('repaintColoursOnly', { model: paint.model.title })}</p>
               {/if}
+              <RepaintDetail model={paint.model} bind:value={options.repaintViewSize} />
               {#if paint.missing && paint.model}
                 <p class="hint" role="status">
                   {t(

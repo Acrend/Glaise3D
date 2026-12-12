@@ -304,6 +304,19 @@ fn image_models() -> Vec<ModelDescriptor> {
             ..base.clone()
         },
         ModelDescriptor {
+            id: "flux-2-klein-4b-q8_0-fp8".into(),
+            title: "FLUX.2 klein 4B Q8_0 + FP8 (simulated)".into(),
+            variant_of: Some(image::MODEL.into()),
+            variant: Some("q8_0-fp8".into()),
+            summary: Some("Q8_0 transformer and FP8 text encoder.".into()),
+            // The figures the real worker declares (workers/image/src/glaise_image/flux2.py).
+            memory: MemoryNeed { vram_mb: 11_700, ram_mb: 9_900 },
+            parked_ram_mb: 11_800,
+            reduced_memory: Some(MemoryNeed { vram_mb: 5_500, ram_mb: 11_800 }),
+            download_mb: Some(9_226),
+            ..base.clone()
+        },
+        ModelDescriptor {
             id: "flux-3-klein".into(),
             title: "FLUX 3 Klein (simulated)".into(),
             summary: Some("Draws clean areas of colour that give sharper 3D textures.".into()),
@@ -336,6 +349,32 @@ fn image_models() -> Vec<ModelDescriptor> {
             parked_ram_mb: 12_500,
             reduced_memory: Some(MemoryNeed { vram_mb: 4_000, ram_mb: 17_000 }),
             download_mb: Some(10_524),
+            access_url: Some(
+                "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+            ),
+            ..base.clone()
+        },
+        ModelDescriptor {
+            id: "flux-3-klein-int8-pup".into(),
+            title: "FLUX 3 Klein INT8 with upsampler (simulated)".into(),
+            variant_of: Some("flux-3-klein".into()),
+            variant: Some("int8-pup".into()),
+            summary: Some(
+                "INT8 transformer, encoder and prompt upsampler: rewrites prompts like the original."
+                    .into(),
+            ),
+            licence: Licence {
+                name: "FLUX Kommunity License v1.0".into(),
+                url: Some(
+                    "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
+                ),
+                commercial_use: CommercialUse::Conditional,
+            },
+            // The figures the real worker declares (workers/image/src/glaise_image/flux3.py).
+            memory: MemoryNeed { vram_mb: 11_400, ram_mb: 27_000 },
+            parked_ram_mb: 26_500,
+            reduced_memory: Some(MemoryNeed { vram_mb: 7_000, ram_mb: 27_000 }),
+            download_mb: Some(19_840),
             access_url: Some(
                 "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy".into(),
             ),
@@ -483,11 +522,13 @@ fn head_model() -> ModelDescriptor {
         variant_of: None,
         variant: None,
         summary: Some(
-            "Cuts the head of a character, draws it alone, and lays its redrawn picture back              onto it. Nothing to install."
+            "Cuts the head of a character, draws it alone, and lays its redrawn picture back \
+             onto it, the eyelids smoothed where the YuNet face detector finds the eyes. \
+             Nothing to install."
                 .into(),
         ),
         licence: Licence {
-            name: "Apache-2.0".into(),
+            name: "Apache-2.0, with the YuNet face detector under MIT".into(),
             url: Some("https://www.apache.org/licenses/LICENSE-2.0".into()),
             commercial_use: CommercialUse::Allowed,
         },
@@ -633,13 +674,22 @@ fn repaint_model() -> ModelDescriptor {
             ),
             commercial_use: CommercialUse::Forbidden,
         },
-        memory: MemoryNeed { vram_mb: 14_000, ram_mb: 16_000 },
+        memory: MemoryNeed { vram_mb: 13_500, ram_mb: 16_000 },
         parked_ram_mb: 14_000,
         reduced_memory: None,
-        needs: Vec::new(),
+        // Like the real painter, larger views need more.
+        needs: vec![
+            view_size_need(1536.0, MemoryNeed { vram_mb: 18_500, ram_mb: 16_000 }),
+            view_size_need(2048.0, MemoryNeed { vram_mb: 25_000, ram_mb: 16_000 }),
+        ],
         download_mb: Some(12_124),
         access_url: None,
     }
+}
+
+/// What a repaint needs from a side of its painted views up.
+fn view_size_need(at_least: f64, memory: MemoryNeed) -> ParamNeed {
+    ParamNeed { param: "view_size".into(), at_least, memory, reduced_memory: None }
 }
 
 fn mv_adapter_model() -> ModelDescriptor {
@@ -665,7 +715,7 @@ fn mv_adapter_model() -> ModelDescriptor {
         memory: MemoryNeed { vram_mb: 14_000, ram_mb: 17_000 },
         parked_ram_mb: 9_500,
         reduced_memory: None,
-        needs: Vec::new(),
+        needs: vec![view_size_need(1024.0, MemoryNeed { vram_mb: 20_500, ram_mb: 17_000 })],
         download_mb: Some(10_215),
         access_url: None,
     }
@@ -750,6 +800,15 @@ mod tests {
         assert_eq!(painters, [repaint::MODEL, repaint::MV_ADAPTER]);
         let adapter = model(ProfileKind::Shape, repaint::MV_ADAPTER);
         assert_eq!(adapter.licence.commercial_use, CommercialUse::Conditional);
+        // Each larger side of the painted views is planned with figures of its own.
+        for (painter, sides) in
+            [(repaint::MODEL, &[1536.0, 2048.0][..]), (repaint::MV_ADAPTER, &[1024.0])]
+        {
+            let needs = model(ProfileKind::Shape, painter).needs;
+            assert!(needs.iter().all(|need| need.param == "view_size"), "{painter}");
+            let thresholds: Vec<_> = needs.iter().map(|need| need.at_least).collect();
+            assert_eq!(thresholds, sides, "{painter}");
+        }
         assert_eq!(adapter.download_mb, Some(10_215));
     }
 

@@ -116,8 +116,10 @@ class ImageWorker(Worker):
         job.progress("loading", label, fraction=0.6)
         path = paths[0]
         family = model.variant_of or model.id
-        if model == flux3.INT8:
-            return self.backend.open_flux3_int8(path, paths[1])
+        if model in (flux3.INT8, flux3.INT8_UPSAMPLED):
+            return self.backend.open_flux3_int8(
+                path, paths[1], paths[2] if len(paths) > 2 else None
+            )
         if family == flux3.BASE.id:
             return self.backend.open_flux3(path, paths[1], flux3.checkpoint_path(model, paths))
         if family == qwen.BASE.id:
@@ -126,7 +128,8 @@ class ImageWorker(Worker):
         if model == flux2.NF4:
             return self.backend.open_nf4(path, self.vram_budget_mb)
         if checkpoint is not None:
-            return self.backend.open_flux2_variant(path, checkpoint)
+            encoder = paths[2] / model.repos[2].files[0] if len(paths) > 2 else None
+            return self.backend.open_flux2_variant(path, checkpoint, encoder)
         return self.backend.open_pipeline(path)
 
     def _place_pipeline(self, model: Model) -> None:
@@ -138,11 +141,12 @@ class ImageWorker(Worker):
             # The prototype puts the full Qwen pipeline on the GPU if it fits with the
             # activation margin. Otherwise the components take turns.
             placement = "gpu" if sum(sizes) + VRAM_MARGIN_MB <= usable else "offload"
-        elif model.variant is not None:
-            # NF4 exceeded the prototype's 6 GiB cap at VAE decode in full-GPU placement.
-            placement = "offload"
         else:
             placement = choose_placement(sum(sizes), max(sizes, default=0), usable)
+            if placement == "sequential" and model.variant is not None:
+                # Quantised layers are not known to stream one by one: the components take
+                # turns, which is how these versions always ran.
+                placement = "offload"
         log.info(
             "weights: %d MiB in all, %d MiB for the largest part; %d MiB usable: %s",
             sum(sizes),
@@ -396,12 +400,20 @@ class ImageWorker(Worker):
 
 
 def _weights_mb(pipe: Any) -> list[int]:
-    """The size of each part of the pipeline that holds weights, in MiB."""
+    """The size of each part of the pipeline that holds weights, in MiB.
+
+    Buffers count too: the FP8 encoder keeps its weights in buffers (`fp8.py`).
+    """
     return [
-        sum(p.numel() * p.element_size() for p in component.parameters()) // (1024 * 1024)
+        sum(t.numel() * t.element_size() for t in _tensors(component)) // (1024 * 1024)
         for component in pipe.components.values()
         if hasattr(component, "parameters")  # the transformer, the text encoder, the VAE
     ]
+
+
+def _tensors(component: Any) -> list[Any]:
+    buffers = component.buffers() if hasattr(component, "buffers") else ()
+    return [*component.parameters(), *buffers]
 
 
 def _take_apart(pipe: Any) -> None:

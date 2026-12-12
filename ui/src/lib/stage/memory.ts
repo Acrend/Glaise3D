@@ -63,14 +63,46 @@ function meter(glaise?: number, total?: number, limit?: number, other?: number) 
   };
 }
 
-/** Match the planner: prefer the full peak, then try the optional reduced peak. */
+/**
+ * The full and reduced needs of a job of `model` with these parameters, as the planner counts
+ * them (`job_need` in `glaise-core`): the largest figures among the entries of `needs` whose
+ * parameter reaches its threshold, or the model's own when none does. A reduced mode remains only
+ * when every such entry has one.
+ */
+export function jobNeed(
+  model: ModelDescriptor,
+  params: Record<string, unknown> = {}
+): { full: MemoryNeed; reduced: MemoryNeed | undefined } {
+  const applying = (model.needs ?? []).filter((entry) => {
+    const value = params[entry.param];
+    return typeof value === 'number' && value >= entry.at_least;
+  });
+  if (applying.length === 0) {
+    return { full: model.memory, reduced: model.reduced_memory ?? undefined };
+  }
+  const larger = (a: MemoryNeed, b: MemoryNeed): MemoryNeed => ({
+    vram_mb: Math.max(a.vram_mb, b.vram_mb),
+    ram_mb: Math.max(a.ram_mb, b.ram_mb)
+  });
+  const reduced = applying.every((entry) => entry.reduced_memory)
+    ? applying.map((entry) => entry.reduced_memory as MemoryNeed).reduce(larger)
+    : undefined;
+  return { full: applying.map((entry) => entry.memory).reduce(larger), reduced };
+}
+
+/**
+ * Match the planner: prefer the full peak, then try the optional reduced peak. `params` are the
+ * parameters of the job, for a model whose need depends on one of them.
+ */
 export function fits(
   model: ModelDescriptor | undefined,
-  budget: SystemInfo['budget']
+  budget: SystemInfo['budget'],
+  params?: Record<string, unknown>
 ): 'full' | 'reduced' | 'none' | 'unknown' {
   if (!model || !budget) return 'unknown';
   const within = (need: MemoryNeed) =>
     need.vram_mb <= budget.vram_mb && need.ram_mb <= budget.ram_mb;
-  if (within(model.memory)) return 'full';
-  return model.reduced_memory && within(model.reduced_memory) ? 'reduced' : 'none';
+  const need = jobNeed(model, params);
+  if (within(need.full)) return 'full';
+  return need.reduced && within(need.reduced) ? 'reduced' : 'none';
 }

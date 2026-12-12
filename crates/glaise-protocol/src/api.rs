@@ -289,6 +289,71 @@ pub struct SystemInfo {
     /// Where the active budget came from, if there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_origin: Option<BudgetOrigin>,
+    /// The engines of the workers, when this control plane starts its workers from engines of
+    /// this machine (`--launch local`). Absent otherwise: Docker or the demo brings the workers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines: Option<Engines>,
+}
+
+/// The engines of the workers: what each worker runs on when it is started without Docker
+/// (Python, PyTorch, the CUDA libraries, compiled parts). ADR 0063.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Engines {
+    /// The version of the NVIDIA driver, when one was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    /// False when no NVIDIA driver was found or it is too old for the engines that use the GPU
+    /// (the oldest one they run on is `driver_minimum`): those are not offered.
+    pub driver_supported: bool,
+    /// The oldest major version of the driver the engines run on, for example 570.
+    pub driver_minimum: u32,
+    /// One per worker, in the order of the application's stages.
+    pub engines: Vec<EngineInfo>,
+}
+
+/// The engine of one worker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EngineInfo {
+    /// The worker that runs on it.
+    pub worker: String,
+    pub state: EngineState,
+    /// Whether it runs on the GPU, and so needs a supported NVIDIA driver.
+    pub gpu: bool,
+    /// Space it takes on disk, in mebibytes, once installed. A package that several engines
+    /// share is counted in each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_mb: Option<u64>,
+    /// Where an installation under way stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<EngineProgress>,
+    /// Why the last installation failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineState {
+    /// Not on this machine: the worker does not run.
+    Absent,
+    /// Being installed or brought up to date; `progress` says where.
+    Installing,
+    /// Complete: the worker runs on it.
+    Installed,
+    /// Complete, but installed from other lock files than those of this version of Glaise3D:
+    /// the worker runs, and installing again brings the engine up to date.
+    Outdated,
+    /// The last installation stopped before its end; `error` says why.
+    Failed,
+}
+
+/// One step of an installation: `step` of `steps`, what it does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EngineProgress {
+    pub step: u32,
+    pub steps: u32,
+    /// What the step installs, as the installer names it (a package set, a file).
+    pub label: String,
 }
 
 /// The hardware seen at detection time. Individual figures may be unavailable.
@@ -372,6 +437,8 @@ pub enum Event {
     Workers { workers: Vec<WorkerInfo> },
     /// Jobs were deleted, with their files.
     Deleted { jobs: Vec<String> },
+    /// An engine was installed, deleted, or moved on in its installation.
+    Engines { engines: Engines },
 }
 
 /// Whether this client may use the API. Answer of `GET /api/v1/access`, which needs no session.

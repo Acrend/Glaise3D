@@ -47,8 +47,15 @@ export function windowEnvironment(
       env[name] = value;
     }
   }
+  // The demo, even on a machine with an NVIDIA driver (a container sees the one of its host).
   // Simulated jobs five times faster than the demo: the tests check behaviour, not patience.
-  return { ...env, HOME: home, GLAISE_MOCK_SPEED: '0.2', ...more };
+  return {
+    ...env,
+    HOME: home,
+    GLAISE_DESKTOP_LAUNCH: 'demo',
+    GLAISE_MOCK_SPEED: '0.2',
+    ...more,
+  };
 }
 
 /**

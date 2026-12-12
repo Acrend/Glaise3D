@@ -29,16 +29,18 @@ class RoutingBackend(FakeBackend):
         self.opened_with.append(("nf4", (path, vram_budget_mb)))
         return self.pipeline
 
-    def open_flux2_variant(self, path: Path, checkpoint: Path) -> FakePipeline:
-        self.opened_with.append(("flux2-file", (path, checkpoint)))
+    def open_flux2_variant(
+        self, path: Path, checkpoint: Path, encoder: Path | None
+    ) -> FakePipeline:
+        self.opened_with.append(("flux2-file", (path, checkpoint, encoder)))
         return self.pipeline
 
     def open_flux3(self, path: Path, pup: Path, checkpoint: Path | None) -> FakePipeline:
         self.opened_with.append(("flux3", (path, pup, checkpoint)))
         return self.pipeline
 
-    def open_flux3_int8(self, path: Path, comfy: Path) -> FakePipeline:
-        self.opened_with.append(("flux3-int8", (path, comfy)))
+    def open_flux3_int8(self, path: Path, comfy: Path, pup: Path | None) -> FakePipeline:
+        self.opened_with.append(("flux3-int8", (path, comfy, pup)))
         return self.pipeline
 
     def open_qwen(self, path: Path) -> FakePipeline:
@@ -147,6 +149,7 @@ def test_the_manifest_is_valid_and_the_engine_refuses_a_model_a_task_does_not_li
         ("qwen-image-2.1-turbo", "qwen"),
         ("flux-3-klein-nvfp4", "flux3"),
         ("flux-3-klein-int8", "flux3-int8"),
+        ("flux-3-klein-int8-pup", "flux3-int8"),
     ],
 )
 def test_each_model_is_opened_by_its_own_loader(routed, tmp_path, model_id, opener):
@@ -168,9 +171,25 @@ def test_a_file_version_gets_the_checkpoint_of_its_own_repository(routed, tmp_pa
     worker, backend = routed
     model = by_id("flux-2-klein-4b-q4_k_m")
     worker.load(model, job_for(tmp_path, model))
-    _, (path, checkpoint) = backend.opened_with[0]
+    _, (path, checkpoint, encoder) = backend.opened_with[0]
     assert path == tmp_path / "repo0"
     assert checkpoint == tmp_path / "repo1" / "flux-2-klein-4b-Q4_K_M.gguf"
+    assert encoder is None  # the original BF16 encoder, from the first repository
+
+
+def test_an_fp8_version_gets_its_encoder_and_none_of_the_original_weights(routed, tmp_path):
+    worker, backend = routed
+    model = by_id("flux-2-klein-4b-q8_0-fp8")
+    worker.load(model, job_for(tmp_path, model))
+    _, (path, checkpoint, encoder) = backend.opened_with[0]
+    assert (path, checkpoint.name) == (tmp_path / "repo0", "flux-2-klein-4b-Q8_0.gguf")
+    assert encoder == tmp_path / "repo2" / "FLUX.2-klein-4B-text_encoder-FP8.safetensors"
+    config, _, fp8_repo = model.repos
+    assert not config.wants("text_encoder/model-00001-of-00002.safetensors")
+    assert not config.wants("transformer/diffusion_pytorch_model.safetensors")
+    assert config.wants("text_encoder/config.json") and config.wants("vae/config.json")
+    assert fp8_repo.revision  # the loader knows this file's layout only
+    assert model.licence == flux2.BASE.licence  # Apache-2.0, as unsloth's repository says
 
 
 def test_flux3_checkpoints_come_from_the_variant_folder(routed, tmp_path):
@@ -190,12 +209,40 @@ def test_the_int8_version_reads_the_comfy_files_and_skips_the_bf16_weights(route
     worker, backend = routed
     model = flux3.INT8
     worker.load(model, job_for(tmp_path, model))
-    assert backend.opened_with == [("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1"))]
+    assert backend.opened_with == [("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1", None))]
     config, comfy = model.repos
     assert config.folders == ("vae/",)
     assert not [f for f in config.files if f.endswith(".safetensors")]
     assert all("int8" in f and "convrot" in f for f in comfy.files)
     assert flux3.PUP not in model.repos  # no prompt upsampler
+
+
+def test_the_upsampled_int8_version_reads_the_int8_upsampler_and_no_bf16_weights(routed, tmp_path):
+    worker, backend = routed
+    model = by_id("flux-3-klein-int8-pup")
+    worker.load(model, job_for(tmp_path, model))
+    assert backend.opened_with == [
+        ("flux3-int8", (tmp_path / "repo0", tmp_path / "repo1", tmp_path / "repo2"))
+    ]
+    config, comfy, pup = model.repos
+    assert config == flux3.INT8_CONFIG
+    assert all("int8" in f and "convrot" in f for f in comfy.files)
+    assert flux3.UPSAMPLER_FILE in comfy.files
+    assert pup.id == flux3.PUP.id and "model.safetensors" not in pup.files
+    assert model.licence == flux3.INT8.licence  # the ComfyUI repository's FLUX Kommunity licence
+
+
+def test_the_upsampled_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
+    model = by_id("flux-3-klein-int8-pup")
+    assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None
+    assert model.reduced_vram_mb <= 8192 - 1024
+    assert model.reduced_ram_mb <= 32768 - 4096
+    assert model.reduced_vram_mb < model.vram_mb
+
+
+def test_the_upsampled_int8_version_samples_as_the_original_does():
+    assert SAMPLING.get("flux-3-klein-int8-pup") is None  # falls back on the base model's 16 steps
+    assert by_id("flux-3-klein-int8-pup").variant_of == flux3.BASE.id
 
 
 def test_the_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
@@ -205,6 +252,14 @@ def test_the_int8_version_is_planned_for_an_8_gb_card_and_32_gb_of_ram():
     assert model.reduced_vram_mb <= 8192 - 1024
     assert model.reduced_ram_mb <= 32768 - 4096
     assert model.parked_ram_mb < model.ram_mb
+
+
+def test_the_fp8_version_is_planned_for_an_8_gb_card():
+    # The control plane's budget there: 8 GB less 1 GB of VRAM, 32 GB less 4 GB of RAM at most.
+    model = by_id("flux-2-klein-4b-q8_0-fp8")
+    assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None
+    assert model.reduced_vram_mb <= 8192 - 1024
+    assert model.reduced_ram_mb <= 32768 - 4096
 
 
 def test_a_second_model_is_opened_after_the_first_has_left(routed, tmp_path):
@@ -218,12 +273,27 @@ def test_a_second_model_is_opened_after_the_first_has_left(routed, tmp_path):
     assert backend.cache_emptied >= 1
 
 
-def test_nf4_goes_through_model_offload_and_qwen_goes_to_the_gpu_when_it_fits(routed, tmp_path):
+@pytest.mark.parametrize("model_id", ["flux-2-klein-4b-nf4", "flux-2-klein-4b-q8_0"])
+def test_a_flux2_version_is_placed_as_its_base_but_never_layer_by_layer(routed, tmp_path, model_id):
+    # The fake pipeline holds 8000 MiB of weights: on the GPU from 13120 MiB usable.
     worker, backend = routed
-    worker.load(flux2.NF4, job_for(tmp_path, flux2.NF4))
-    assert backend.pipeline.moves == ["offload"]
-    worker.unload()
-    backend.pipeline.moves.clear()
+    model = by_id(model_id)
+    for free, expected in [(24000, "cuda"), (13119, "offload"), (2000, "offload")]:
+        backend.free, backend.pipeline = free, FakePipeline()
+        worker.load(model, job_for(tmp_path, model))
+        assert backend.pipeline.moves == [expected], free
+        worker.unload()
+
+
+def test_each_flux2_version_declares_its_peak_on_the_gpu_and_taking_turns():
+    # The worker puts a version on the GPU when it fits: the planner needs both figures.
+    for model in flux2.MODELS[1:]:
+        assert model.reduced_vram_mb is not None and model.reduced_ram_mb is not None, model.id
+        assert model.reduced_vram_mb < model.vram_mb, model.id
+
+
+def test_qwen_goes_to_the_gpu_when_it_fits(routed, tmp_path):
+    worker, backend = routed
     backend.free = 80000
     worker.load(qwen.BASE, job_for(tmp_path, qwen.BASE))
     assert backend.pipeline.moves == ["cuda"]

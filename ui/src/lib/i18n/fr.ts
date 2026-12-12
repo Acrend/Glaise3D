@@ -210,6 +210,9 @@ const fr: Messages = {
   headStrength: 'Force du redessin de la tête',
   headStrengthHint:
     'Plus haut, suit davantage l’image d’origine (les yeux cachés par le modèle réapparaissent) ; plus bas, garde mieux la forme du modèle. À 1, la forme du modèle est ignorée',
+  smoothEyes: 'Lisser les paupières',
+  smoothEyesHint:
+    'Le relief que le modèle 3D a donné aux cils est lissé avant que le visage soit posé : les cils peints ne tombent plus à côté. Rien ne bouge devant le nez : un bord de chapeau, une visière.',
   bakeTitle: 'Cuisson',
   bakeHint: 'Ce qui dessine les textures, les vues du modèle et la projection de l’image.',
   postProcessTitle: 'Post-traitement',
@@ -549,6 +552,29 @@ const fr: Messages = {
   modelsDemoTitle: 'Maquette, disque d’essai.',
   modelsDemoText:
     'En simulation, les téléchargements se font sans récupérer les poids des modèles.',
+  // Les moteurs des workers, sans Docker (ADR 0063)
+  enginesTitle: 'Moteurs',
+  enginesHint:
+    'Ce sur quoi chaque worker tourne : Python, PyTorch, les bibliothèques CUDA. Installés une fois, depuis internet ; plusieurs gigaoctets chacun.',
+  enginesDriverOld:
+    'Le pilote NVIDIA de cette machine est en version {version} ; les moteurs qui utilisent la carte graphique demandent la {minimum} ou plus récente. Mettez le pilote à jour, puis relancez Glaise3D.',
+  enginesDriverMissing:
+    'Aucun pilote NVIDIA n’a été trouvé sur cette machine ; les moteurs qui utilisent la carte graphique demandent la version {minimum} ou plus récente.',
+  engineAssembly: 'Assemblage des pièces',
+  engineMissing: 'Le moteur de cette étape n’est pas installé.',
+  engineOutdatedHere: 'Le moteur de cette étape n’est pas à jour.',
+  engineInstallingHere: 'Installation du moteur de cette étape : étape {step} sur {total}.',
+  engineAbsent: 'Non installé',
+  engineInstalling: 'Installation',
+  engineInstalled: 'Installé',
+  engineOutdated: 'Pas à jour',
+  engineFailed: 'Installation échouée',
+  engineInstall: 'Installer',
+  engineUpdate: 'Mettre à jour',
+  engineDelete: 'Supprimer',
+  engineDeleteConfirm: 'Supprimer ce moteur ? Son worker s’arrête ; ses modèles restent.',
+  engineProgress: 'Installation du moteur de {engine}',
+  engineActionFailed: 'Le moteur n’a pas pu être modifié.',
   workflowsTitle: 'Workflows',
   workflowsHint: 'Chaque workflow apporte tous les modèles qu’il lui faut.',
   workflowDefault: 'Chaîne par défaut',
@@ -838,6 +864,12 @@ const fr: Messages = {
   repaintMaterials: 'Métal et rugosité aussi',
   repaintColoursOnly:
     '{model} ne peint que les couleurs : le modèle garde son métal et sa rugosité.',
+  repaintDetail: 'Finesse de la peinture',
+  repaintDetailStandard: 'Standard',
+  repaintDetailFine: 'Fine',
+  repaintDetailFinest: 'Très fine',
+  repaintDetailHint:
+    'Le côté de chaque vue peinte et la VRAM qu’elle demande : des vues plus grandes donnent une texture plus nette.',
   repaintReproject: 'Projeter aussi l’image par-dessus',
   repaintReprojectHint:
     'Éteint : la peinture seule. Allumé : l’image la recouvre là où elle fait face au modèle.',
@@ -965,6 +997,7 @@ const fr: Messages = {
   metaRawFaces: 'Faces avant simplification',
   metaRequestedFaces: 'Faces demandées',
   metaYaw: 'Rotation appliquée',
+  metaEyes: 'Paupières lissées',
   metaReprojection: 'Image projetée sur la texture',
   metaAtlas: 'Atlas de textures',
   metaSmoothingPasses: 'Passes de lissage',

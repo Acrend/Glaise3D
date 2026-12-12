@@ -1,8 +1,8 @@
 ---
-title: "ADR 0061: Clothes are cut to the collider of a rig and simulated by Blender"
+title: "ADR 0066: Clothes are cut to the collider of a rig and simulated by Blender"
 description: A garment is drawn from a sentence (FLUX 3 Klein, then TRELLIS.2), but the cloth is always cut from the measures of a low-poly collider of the rigged body and only coloured from that model; the animation worker drapes the garments on a clip with Blender's own cloth solver and writes the clip again with morph targets.
 sidebar:
-  label: "0061 Clothes on a rig"
+  label: "0066 Clothes on a rig"
 ---
 
 **Status:** Proposed · **Date:** 2026-12-10

@@ -59,6 +59,9 @@ pub struct App {
     /// here until it has stored what it copied: two at once would both import the same items.
     /// An async lock, so that a request waiting for it holds no thread of the server.
     pub(crate) importing: Arc<Mutex<()>>,
+    /// The engines of the workers, when this control plane starts them from engines of this
+    /// machine (`--launch local`). Set once, after the launcher has started.
+    pub engines: std::sync::OnceLock<crate::engines::EngineManager>,
     stopping: watch::Sender<bool>,
     /// Held for as long as this control plane exists: no other one runs on the same library.
     _library: LibraryLock,
@@ -118,6 +121,7 @@ impl App {
             access: Arc::new(Access::new(gate, config.allowed_hosts.clone())),
             hugging_face: TokenStore::new(&config.data_dir, config.hugging_face_token.as_ref()),
             importing: Arc::default(),
+            engines: std::sync::OnceLock::new(),
             stopping: watch::channel(false).0,
             _library: library,
             store,

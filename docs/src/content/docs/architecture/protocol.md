@@ -211,7 +211,10 @@ their other files: `shape.head_cut` takes a model (`source_model`) and writes th
 cut (`head_cut`) and the drawing of the head (`head_render`); `image.head` and
 `shape.head_project` take the bundle (`head`). The first adds the redrawn picture
 (`head_picture`), the second writes the model again, with the same mesh
-([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md)).
+([ADR 0055](../decisions/0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md))
+but for the eyelids: unless `smooth_eyes` is false, their relief is smoothed where the picture
+shows the eyes, and the fact `eyes` says whether it was done, or why not
+([ADR 0062](../decisions/0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md)).
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and
@@ -228,9 +231,12 @@ views and the projection of the picture, the worker's own or nvdiffrast where th
 Three more tasks of the shape worker write a model again with other textures, the mesh kept:
 `shape.repaint` paints every side, `shape.project` projects the picture where it sees the
 surface, and `shape.head_project` lays the redrawn head. The first two take the model
-(`source_model`) and the picture it was made from (`source_picture`). A projection whose picture
-does not fit the model succeeds with the texture unchanged and says so in its `reprojection` fact,
-as an export does. Every task that writes a
+(`source_model`) and the picture it was made from (`source_picture`). A repaint also takes
+`view_size`, the side of its six painted views in pixels, among those its painter offers
+(UltraTex 1024, 1536 or 2048, MV-Adapter 768 or 1024; left out, the first): larger views give a
+sharper texture, and the painter declares the memory they take as `needs` of that parameter. A
+projection whose picture does not fit the model succeeds with the texture unchanged and says so
+in its `reprojection` fact, as an export does. Every task that writes a
 model also writes the cut-out picture beside it, as its `cut_out` artefact, so these tasks follow
 one another in a chain in any order
 ([ADR 0060](../decisions/0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md)).

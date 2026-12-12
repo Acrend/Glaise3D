@@ -5,6 +5,7 @@ import type { paths } from './schema';
 import type {
   AccessState,
   Creation,
+  Engines,
   HuggingFaceState,
   Job,
   MemoryNeed,
@@ -234,6 +235,18 @@ export const api = {
   deleteModel: (id: string, failure: string) =>
     unwrap<WorkerInfo>(
       client.DELETE('/api/v1/models/{id}/files', { params: { path: { id } } }),
+      failure
+    ),
+
+  installEngine: (worker: string, failure: string) =>
+    unwrap<Engines>(
+      client.POST('/api/v1/engines/{worker}/install', { params: { path: { worker } } }),
+      failure
+    ),
+
+  deleteEngine: (worker: string, failure: string) =>
+    unwrap<Engines>(
+      client.DELETE('/api/v1/engines/{worker}', { params: { path: { worker } } }),
       failure
     ),
 

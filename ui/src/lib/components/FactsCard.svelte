@@ -2,7 +2,13 @@
   // The facts a worker recorded with a result, with words for the ones it is known to report.
   import type { Job } from '../api/types';
   import type { MessageKey } from '../i18n';
-  import { FACT_LABELS, factText, reprojectionAccepted, shownFacts } from '../jobs/facts';
+  import {
+    FACT_LABELS,
+    eyesSmoothed,
+    factText,
+    reprojectionAccepted,
+    shownFacts
+  } from '../jobs/facts';
   import { FRAMING_LABELS, PIECE_LABELS, PRESET_LABELS, VIEW_LABELS } from '../labels';
   import { language, t } from '../state/language.svelte';
 
@@ -16,7 +22,12 @@
   }
 
   function factValue(key: string, given: unknown): string {
-    const value = key === 'reprojection' ? (reprojectionAccepted(given) ?? given) : given;
+    const value =
+      key === 'reprojection'
+        ? (reprojectionAccepted(given) ?? given)
+        : key === 'eyes'
+          ? (eyesSmoothed(given) ?? given)
+          : given;
     // A preset is a keyword of the protocol: show the words the forms use for it.
     if (key === 'preset' && (value === 'all_round' || value === 'game')) {
       return t(PRESET_LABELS[value]);

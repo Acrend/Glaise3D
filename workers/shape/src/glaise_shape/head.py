@@ -12,8 +12,10 @@ projection of the export (`reproject.py`) leaves it blurred. Three jobs make it 
 3. `project`: the redrawn picture is laid with the known camera onto the head's texels only,
    fading to nothing at the seam (`shape.head_project`).
 
-The mesh is never changed: the head stays on the body exactly where it was, and only the texture
-of the head changes.
+The head stays on the body exactly where it was, and only the texture of the head changes, but
+for one thing (ADR 0062): before the projection, the relief that the 3D model gave the eyelashes
+is smoothed around the eyes the redrawn picture shows (`eyes.py`), so that the painted lashes do
+not fall beside it. The seam never moves.
 
 Where to cut. A horizontal plane is moved down the upper part of the model, and at each height the
 length of the section near the axis of the head is measured. Going down from the widest section
@@ -40,7 +42,7 @@ from typing import Any
 
 import numpy as np
 
-from . import camera, glb, reproject, views
+from . import camera, eyes, glb, reproject, views
 from .rasterise import interpolate, rasterise_uv, spread
 
 # The upper part of the model where the neck is looked for, as shares of its height from its
@@ -482,13 +484,19 @@ def project(
     picture: Any,
     device: Any,
     simplify: camera.Simplify | None = None,
+    smooth_eyes: bool = False,
+    detector: eyes.Detector | None = None,
 ) -> Projected:
     """Lay `picture` (the redrawn head, a Pillow RGBA picture seen from the camera `settings`, six
-    numbers) onto the head's texels of `model`, and write the model again with that texture."""
+    numbers) onto the head's texels of `model`, and write the model again with that texture.
+
+    With `smooth_eyes`, the eyelids are smoothed first, where `detector` finds the eyes on the
+    picture: the projection then sees the smoothed surface."""
     import torch
 
-    positions = torch.from_numpy(model.positions).to(device).float()
-    normals = torch.from_numpy(model.normals).to(device).float()
+    eyelids = _eyelids(model, head_faces, settings, picture, device, smooth_eyes, detector)
+    positions = torch.from_numpy(eyelids.positions).to(device).float()
+    normals = torch.from_numpy(eyelids.normals).to(device).float()
     faces = torch.from_numpy(model.triangles).to(device).long()
     uvs = torch.from_numpy(model.uvs).to(device).float()
     size = max(model.base_colour.shape[:2])
@@ -531,14 +539,14 @@ def project(
     base_colour = spread(base_colour, covered, texels=max(4, size // 128))
 
     written = glb.Model(
-        positions=model.positions,
-        normals=model.normals,
+        positions=eyelids.positions,
+        normals=eyelids.normals,
         uvs=model.uvs,
         triangles=model.triangles,
         base_colour_png=_png(base_colour),
         metallic_roughness_png=_material_png(model),
         double_sided=model.double_sided,
-        normal_png=model.normal_png,
+        normal_png=eyelids.normal_png,
     )
     board = views.board(positions, normals, uvs, faces, base_colour)
     return Projected(
@@ -549,7 +557,33 @@ def project(
             "head_texel_count": int(on_head.sum()),
             "texture_size": size,
             "face_count": len(faces),
+            "eyes": eyelids.facts,
         },
+    )
+
+
+def _eyelids(
+    model: glb.Decoded,
+    head_faces: np.ndarray,
+    settings: Any,
+    picture: Any,
+    device: Any,
+    smooth_eyes: bool,
+    detector: eyes.Detector | None,
+) -> eyes.Result:
+    """The mesh with its eyelids smoothed (ADR 0062), or as it was and why."""
+    if not smooth_eyes:
+        return eyes.unchanged(model, "turned_off")
+    if detector is None:
+        return eyes.unchanged(model, "no_detector")
+    return eyes.smooth_eyes(
+        model,
+        head_faces,
+        _welded(model.positions),
+        settings,
+        np.asarray(picture.convert("RGB")),
+        detector,
+        device,
     )
 
 

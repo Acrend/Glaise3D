@@ -11,7 +11,8 @@ context, the decision, its consequences and the alternatives that lost. How reco
 accepted is described in [ADR 0001](0001-record-architecture-decisions.md).
 
 **Accepted** records reflect decisions the maintainers have taken. **Proposed** records are
-recommendations waiting for their review.
+recommendations waiting for their review. **Rejected** records keep a way that was studied and
+given up, with the reasons.
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -68,13 +69,18 @@ recommendations waiting for their review.
 | [0052](0052-trellis-2-int8-also-works-at-512.md) | TRELLIS.2 INT8 paints a 512 grid with its texture flow of 1024, as ComfyUI does | Proposed · amends 0035 and 0040 |
 | [0053](0053-the-judge-runs-the-llama-cpp-build-its-authors-publish.md) | The judge runs the Linux build of llama.cpp its authors publish for CUDA 12.8, at the pinned release, instead of compiling it | Proposed · amends 0019 |
 | [0054](0054-mv-adapter-repaints-a-model-beside-ultratex.md) | MV-Adapter on SDXL repaints a model beside UltraTex: colours only, commercial use allowed within SDXL's licence, views drawn and baked by the worker | Proposed · amends 0049 |
-| [0055](0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md) | The picture is laid onto the head only: the head is cut by script, drawn alone, drawn again sharp by the image worker and laid back, three jobs passing a JSON bundle | Proposed · amended by 0060 |
+| [0055](0055-the-picture-is-laid-onto-the-head-only-after-the-head-is-drawn-again.md) | The picture is laid onto the head only: the head is cut by script, drawn alone, drawn again sharp by the image worker and laid back, three jobs passing a JSON bundle | Proposed · amended by 0060, 0062 |
 | [0056](0056-a-chain-step-may-be-given-several-files-of-the-job-before.md) | A chain step may be given several files of the job before; an export hands on the cut-out picture, so a repaint follows a generation or an export | Proposed · amends 0022 · amended by 0060 |
 | [0057](0057-nvdiffrast-is-downloaded-like-a-model.md) | nvdiffrast's wheel is published as a GitHub release asset pinned by its SHA-256, and the shape worker downloads it from the Models window when the user accepts its licence | Proposed · amends 0039 |
 | [0058](0058-the-desktop-application-is-a-window-around-the-interface.md) | The desktop application is a thin Electron window around the interface; the control plane stays a separate process, started and stopped by the shell; what the measure against Tauri 2 could not see is checked on the package | Accepted · amends 0037 |
 | [0059](0059-on-windows-the-real-workers-run-in-a-wsl-2-distribution-of-their-own.md) | On Windows the window and the demo are native; the real workers run unchanged, as the Linux application, in a WSL 2 distribution that Glaise3D imports and owns; not tried on Windows yet | Proposed · depends on 0058 |
 | [0060](0060-the-textures-of-a-model-are-post-processed-by-steps-run-in-the-order-chosen.md) | The 2D projection, the head drawn again and the 3D repaint are steps turned on one by one and run in the order chosen, each a job on the model of the step before and a kept version; every job that writes a model hands the cut-out on, and `shape.project` projects the picture onto a model that exists | Proposed · amends 0055, 0056 |
-| [0061](0061-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md) | A garment is drawn from a sentence but cut from the measures of a low-poly collider of the rig; the animation worker simulates it on a clip with Blender's cloth and writes morph targets; `attach_to` keeps its chain in the character's creation | Proposed |
+| [0061](0061-ultratex-is-not-trained-again-on-flux-2-klein-4b.md) | UltraTex is not trained again on FLUX.2 klein base 4B: a repaint that may be used commercially stays MV-Adapter's | Rejected |
+| [0062](0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md) | Before a redrawn head is laid, YuNet finds the eyes on its picture and the relief of the eyelids is smoothed around them, nothing in front of the nose and nothing on the seam moving; the normal map is flattened under the same weights; on by default, with a switch | Proposed · amends 0055 |
+| [0063](0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md) | Without Docker each worker runs from an engine, a folder that a standard-library installer shipped with the workers fills from the package's `uv.lock` files, files their authors publish and parts each release publishes; `--launch local` starts the workers whose engine is installed | Accepted |
+| [0064](0064-flux-2-klein-reads-its-text-encoder-in-fp8.md) | A version of FLUX.2 klein 4B pairs the Q8_0 transformer with unsloth's FP8 text encoder, kept in FP8 in memory and cut to the 28 layers the pipeline reads: 5.0 GB taking turns, for 8 GB cards | Proposed |
+| [0065](0065-flux-3-klein-int8-also-rewrites-the-prompt.md) | A second INT8 version of FLUX 3 Klein reads the INT8 ConvRot prompt upsampler too and rewrites the prompt like the original, in 10.3 GB of VRAM instead of 18.3; the W4A8 file is assessed and left for later | Proposed · extends 0035 |
+| [0066](0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md) | A garment is drawn from a sentence but cut from the measures of a low-poly collider of the rig; the animation worker simulates it on a clip with Blender's cloth and writes morph targets; `attach_to` keeps its chain in the character's creation | Proposed |
 
 ## The three choices that shape everything else
 

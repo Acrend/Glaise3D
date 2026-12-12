@@ -189,13 +189,46 @@ export function repaintsMaterials(id: string | undefined): boolean {
   return !id || !COLOUR_ONLY_REPAINTERS.has(id);
 }
 
+/**
+ * The sides each repaint model can paint its six views at, in pixels, its usual one first (the
+ * `SIDES` of the shape worker). Larger views give a sharper texture and need more memory, which
+ * the model declares in its `needs`.
+ */
+const REPAINT_VIEW_SIZES: Readonly<Record<string, readonly number[]>> = {
+  ultratex: [1024, 1536, 2048],
+  'mv-adapter': [768, 1024]
+};
+
+export function repaintViewSizes(id: string | undefined): readonly number[] {
+  return (id !== undefined && REPAINT_VIEW_SIZES[id]) || [];
+}
+
+/**
+ * The view size to ask the repaint model `id` for: `wanted` when it is one of its larger sizes,
+ * nothing otherwise. The usual size is not asked for: the worker paints at it by itself, and a
+ * size kept from another painter is not passed on to one that does not offer it.
+ */
+export function repaintViewSize(
+  id: string | undefined,
+  wanted: number | undefined
+): number | undefined {
+  return wanted !== undefined && repaintViewSizes(id).indexOf(wanted) > 0 ? wanted : undefined;
+}
+
 export function repaintParams(
   model: string,
   picture: string,
   materials: boolean,
-  reproject: boolean
+  reproject: boolean,
+  viewSize?: number
 ): Record<string, unknown> {
-  return { source_model: model, source_picture: picture, materials, reproject };
+  return {
+    source_model: model,
+    source_picture: picture,
+    materials,
+    reproject,
+    ...(viewSize !== undefined && { view_size: viewSize })
+  };
 }
 
 /** Picture formats the control plane accepts, as media types and as file extensions. */

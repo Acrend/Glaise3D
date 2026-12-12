@@ -6,7 +6,7 @@
 //            it, then the error page, with the logs and a way to try again
 //   stop     the last window closes: stop the control plane, wait for its end, quit
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, Menu, shell, type BrowserWindow } from 'electron';
@@ -14,22 +14,29 @@ import { startControlPlane, type ControlPlane } from './control-plane.js';
 import { errorPage, type Problem } from './error-page.js';
 import type { ShellRequest } from './links.js';
 import { openLog, setAsideWhenLarge } from './log.js';
-import { demoLibrary, programName } from './places.js';
+import { chooseLaunch, library as libraryOf, programName } from './places.js';
 import { choosePort, portIsFree } from './port.js';
 import { readRemembered, writeRemembered, type Remembered } from './remembered.js';
 import { openWindow } from './window.js';
 
-// What the package carries beside the window: the control plane, the simulated worker and the
-// built interface. Run from the sources, they are in `desktop/resources`.
+// What the package carries beside the window: the control plane, the simulated worker, the
+// built interface, and the code of the real workers with uv to install their engines. Run from the sources, they are in `desktop/resources`.
 const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources');
 const icon = join(app.getAppPath(), 'assets', 'icon.png');
 
-const library = demoLibrary({
+const system = {
   platform: process.platform,
   env: process.env,
   home: homedir(),
   cwd: process.cwd()
+};
+// The code of the real workers, where the control plane looks for it (`--workers-dir`).
+const launch = chooseLaunch(system, {
+  argv: process.argv,
+  carriesWorkers: existsSync(join(resources, 'share', 'glaise3d', 'workers', 'sdk')),
+  hasNvidiaDriver: existsSync('/proc/driver/nvidia/version')
 });
+const library = libraryOf(system, launch);
 const logsDir = join(library, 'logs');
 const controlPlaneLog = join(logsDir, 'glaise.log');
 // What the window keeps for itself, beside what Chromium keeps there.
@@ -77,7 +84,9 @@ if (app.requestSingleInstanceLock()) {
 
 async function openTheWindow(): Promise<void> {
   log = openLog(join(logsDir, 'window.log'));
-  log(`Glaise3D ${app.getVersion()} (Electron ${process.versions.electron}), library ${library}`);
+  log(
+    `Glaise3D ${app.getVersion()} (Electron ${process.versions.electron}), ${launch === 'demo' ? 'demo' : 'real workers'}, library ${library}`
+  );
   if (app.commandLine.hasSwitch('no-sandbox')) {
     log('started with --no-sandbox: the sandbox of Chromium is off for this window');
   }
@@ -132,6 +141,7 @@ async function startTheControlPlane(mine: Attempt): Promise<string | undefined> 
   if (mine.over) return undefined; // the window was closed meanwhile: nothing to start
   mine.controlPlane = startControlPlane({
     program: join(resources, 'bin', programName('glaise', process.platform)),
+    launch,
     uiDir: join(resources, 'share', 'ui'),
     dataDir: library,
     port,

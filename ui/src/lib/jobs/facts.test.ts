@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FACT_LABELS,
+  eyesSmoothed,
   factText,
   reprojectionAccepted,
   shapeCleaningFacts,
@@ -204,6 +205,12 @@ describe('the facts the workers report', () => {
     expect(reprojectionAccepted({ accepted: true, iou: 0.9 })).toBe(true);
     expect(reprojectionAccepted({ accepted: false, skipped: 'turned_off' })).toBe(false);
     expect(reprojectionAccepted('odd')).toBeUndefined();
+  });
+
+  it('say whether the eyelids of a redrawn head were smoothed', () => {
+    expect(eyesSmoothed({ smoothed: true, eyes: 2, passes: 42 })).toBe(true);
+    expect(eyesSmoothed({ smoothed: false, skipped: 'no_face' })).toBe(false);
+    expect(eyesSmoothed(3)).toBeUndefined();
   });
 });
 

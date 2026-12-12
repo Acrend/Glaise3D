@@ -158,6 +158,9 @@ describe('chain steps', () => {
     // Without a rig after it, the repaint keeps the preset chosen for the model.
     expect(shapeStep(1024, 'all_round', afterModel(painted))[0]?.params.preset).toBe('all_round');
     expect(afterModel({ ...painted, repaintMaterials: false })[0]?.params.materials).toBe(false);
+    // The views are painted larger only when asked.
+    expect(afterModel(painted)[0]?.params).not.toHaveProperty('view_size');
+    expect(afterModel({ ...painted, repaintViewSize: 1536 })[0]?.params.view_size).toBe(1536);
   });
 });
 
@@ -209,6 +212,13 @@ describe('the post-process steps in the order asked', () => {
       task: 'image.head',
       params: { strength: 0.96 }
     });
+  });
+
+  it('asks for the eyelids kept as they are only when the switch is off', () => {
+    const project = (steps: ReturnType<typeof afterModel>) => steps[0]?.then?.[0]?.then?.[0];
+    expect(project(afterModel(withSteps('head')))?.params).toEqual({});
+    const kept = project(afterModel({ ...withSteps('head'), smoothEyes: false }));
+    expect(kept).toMatchObject({ task: 'shape.head_project', params: { smooth_eyes: false } });
   });
 
   it('is summed up in its order, the three jobs of a head counted as one', () => {
