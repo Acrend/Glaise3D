@@ -253,8 +253,16 @@ tartan skirt. The available cuts depend on the category. If the description belo
 the form offers to reopen it in the appropriate category. A dress or coat has one tile under
 **Upper body** and can also cover the lower body.
 
-Choose **Ready-made patterns** to apply a cut such as a polo shirt, a sundress or a hooded
-cloak. A description can also suggest a pattern. You can adjust the result without losing
+Under **Cut**, choose a basic cut or one of 51 patterns grouped by family.
+These include crew and V-neck T-shirts, a boat neck tee, a poet
+shirt, a mermaid gown, bootcut jeans and a tennis skirt. A description can also suggest a
+pattern. The bodice sits higher at the nape than at the front. Bell sleeves widen towards
+the wrist, while bell bottoms and the mermaid gown flare below the knee. These are 3D cuts
+for the rig, without sewing allowances. The spine sets the centre line for both
+sleeves. The neckline follows the neck without cutting across high shoulders. Use **Cut again**
+to apply these changes to older garments.
+
+You can adjust the result without losing
 custom panels or fabric settings. The worker spaces rows farther apart on hanging cloth
 and keeps extra detail at shoulders and pleats. Cut existing garments again to update their mesh.
 

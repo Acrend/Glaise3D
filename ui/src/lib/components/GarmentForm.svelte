@@ -21,14 +21,14 @@
   import {
     basesFor,
     presets,
+    cutKeys,
     applyPreset,
     compatiblePattern,
     designFor,
     garmentDesign,
     patternZones,
     suggest,
-    readDesign,
-    type Base
+    readDesign
   } from '../stage/pattern';
   import PatternEditor from './PatternEditor.svelte';
   import ChoiceStepper from './ChoiceStepper.svelte';
@@ -80,6 +80,7 @@
         return false;
       const target = applyPreset(item).design;
       return (
+        cutKeys.every((key) => design[key] === target[key]) &&
         design.sleeve === target.sleeve &&
         design.open === target.open &&
         design.hood === target.hood &&
@@ -113,9 +114,24 @@
   );
   const materialKeys = ['roughness', 'sheen', 'stiffness', 'weight'] as const;
   const fabric = $derived(fabricOf(settings));
-  function pick(base: Base) {
-    design = { ...designFor(base), panels: design.panels, seams: design.seams };
+  // Keep the chosen pattern visible while fitting it. Importing or suggesting a
+  // different design replaces the object and restores automatic recognition.
+  let selection = $state.raw<{ design: typeof design; key: string }>();
+  const selected = $derived(
+    selection?.design === design ? selection.key : (activePreset?.key ?? design.base)
+  );
+  function pick(key: string) {
+    const item = available.find((p) => p.key === key);
+    const base = basesFor(slot).find((b) => b === key);
+    if (item) apply(applyPreset(item));
+    else if (base) design = { ...designFor(base), panels: design.panels, seams: design.seams };
+    else return;
+    selection = { design, key };
     manual = true;
+    if (asksWords && (!words.trim() || words === presetWords)) {
+      presetWords = item ? t(`cutPreset_${item.key}`) : '';
+      words = presetWords;
+    }
   }
   function apply(proposal: ReturnType<typeof suggest>) {
     const { design: next, length, fullness, pleats, straps } = proposal;
@@ -241,32 +257,21 @@
     <summary>{t('clothCut')} <small>{t(`cutBase_${design.base}`)}</small></summary>
     <label class="base">
       {t('cutBase')}
-      <select value={design.base} onchange={(e) => pick(e.currentTarget.value as Base)}>
-        {#each basesFor(slot) as base (base)}<option value={base}>
-            {t(`cutBase_${base}`)}
-          </option>{/each}
-      </select>
-    </label>
-    <label class="base">
-      {t('cutPresets')}
-      <select
-        value={activePreset?.key ?? ''}
-        disabled={sending}
-        onchange={(e) => {
-          const item = available.find((p) => p.key === e.currentTarget.value);
-          if (item) {
-            apply(applyPreset(item));
-            manual = true;
-            if (asksWords && (!words.trim() || words === presetWords)) {
-              presetWords = t(`cutPreset_${item.key}`);
-              words = presetWords;
-            }
-          }
-        }}
-      >
-        <option value="" disabled>{t('cutApplyPreset')}</option>
-        {#each available as item (item.key)}
-          <option value={item.key}>{t(`cutPreset_${item.key}`)}</option>
+      <select value={selected} disabled={sending} onchange={(e) => pick(e.currentTarget.value)}>
+        <optgroup label={t('cutBasics')}>
+          {#each basesFor(slot) as base (base)}
+            <option value={base}>{t(`cutBase_${base}`)}</option>
+          {/each}
+        </optgroup>
+        {#each basesFor(slot) as base (base)}
+          {@const choices = available.filter((item) => item.base === base)}
+          {#if choices.length}
+            <optgroup label={t(`cutBase_${base}`)}>
+              {#each choices as item (item.key)}
+                <option value={item.key}>{t(`cutPreset_${item.key}`)}</option>
+              {/each}
+            </optgroup>
+          {/if}
         {/each}
       </select>
     </label>

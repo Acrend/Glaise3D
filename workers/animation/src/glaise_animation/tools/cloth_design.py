@@ -5,11 +5,12 @@ import math
 import bmesh
 import bpy
 import cloth_body
+import cloth_cut
 import cloth_patterns
 import numpy as np
 
 
-def fitted(surfaces, anatomy, design, settings, col):
+def fitted(surfaces, anatomy, design, settings, col, skirt_waist=None):
     """Cut one continuous surface across the shoulders or crotch, opening the cuffs and hems."""
     rest, faces = surfaces.geometry("body")
     obj, mesh = cloth_body._voxel_body(faces, rest, "Pattern shell", 0.022)
@@ -24,7 +25,7 @@ def fitted(surfaces, anatomy, design, settings, col):
     )
     x, y, z = points.T
     h = anatomy.height
-    waist = anatomy.hip_z + 0.085 * h
+    waist = skirt_waist if skirt_waist is not None else anatomy.hip_z + 0.085 * h
     neck = anatomy.head_of[anatomy.neck_and_head[0]]
     sleeve = design.get("sleeve", 0.92)
     span = np.abs(x - anatomy.centre_x)
@@ -44,9 +45,17 @@ def fitted(surfaces, anatomy, design, settings, col):
         reach[on_side] = (points[on_side] - origin) @ axis / max(axis @ axis, 1e-8)
     cuff = sleeve * 0.81
     hem = waist - (0.02 + 0.11 * settings["length"]) * h
-    radius = np.linalg.norm(points[:, :2] - neck[:2], axis=1)
-    opening = np.maximum(radius - 0.058 * h, neck[2] - 0.037 * h - z)
-    bodice = np.minimum.reduce([z - hem, neck[2] + 0.015 * h - z, opening])
+    if skirt_waist is not None:
+        # Keep a short overlap at the measured waist, independent of skirt length.
+        hem = waist - 0.018 * h
+    elif design.get("hem") == "crop":
+        hem += 0.052 * h
+    elif design.get("hem") == "curved":
+        hem += 0.028 * h * np.clip(span / (0.105 * h), 0, 1) ** 2
+    opening = cloth_cut.neckline_field(points, neck, h, design.get("neckline"))
+    # A horizontal ceiling can punch separate holes through high shoulders.
+    # The neckline field already opens the shell above the neck.
+    bodice = np.minimum(z - hem, opening)
     bodice = np.where(arm, (cuff - reach) * h, bodice)
     leg_bottom = waist - (0.18 + 0.75 * settings["length"]) * (waist - anatomy.floor)
     trousers = np.minimum(waist - z, z - leg_bottom)
@@ -61,6 +70,12 @@ def fitted(surfaces, anatomy, design, settings, col):
     allowance = 0.012 + settings["ease_mm"] / 1000 + settings["layer"] * 0.006
     result = cloth_patterns.Pattern()
     coords = points + normals * (allowance + settings["fullness"] * 0.018)
+    room = cloth_cut.extra_room(design, anatomy, arm, reach, cuff, z, leg_bottom)
+    # Limit spread on the inseam so the legs do not cross the centre plane.
+    inward = ~arm & ((x - anatomy.centre_x) * normals[:, 0] < 0)
+    room[inward] = np.minimum(room[inward], np.maximum(span[inward] - allowance - 0.012, 0))
+    coords[:, :2] += normals[:, :2] * room[:, None]
+    coords[arm, 2] += normals[arm, 2] * room[arm]
     # Shape the trim in the same mesh so the collar, waistband and cuffs stay sewn.
     if design.get("belt"):
         band = np.clip(1 - abs(z - waist + 0.02) / 0.025, 0, 1)
@@ -388,9 +403,10 @@ def build(design, col, anatomy, surfaces, settings, trunk):
         if base == "back":
             return cloth_patterns.back(col, anatomy, surfaces.geometry("body"), settings)
         return getattr(cloth_patterns, base)(col, anatomy, settings)
-    result = fitted(surfaces, anatomy, design, settings, col)
-    if base in ("dress", "coat"):
-        skirt = cloth_patterns.lower(trunk, anatomy, settings)
+    skirt = cloth_patterns.lower(trunk, anatomy, settings) if base in ("dress", "coat") else None
+    waist = skirt.vertices[0][2] if skirt is not None else None
+    result = fitted(surfaces, anatomy, design, settings, col, waist)
+    if skirt is not None:
         if design.get("open"):
             # Split the front seam from waist to hem.
             faces, uvs = [], []

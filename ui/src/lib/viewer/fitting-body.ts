@@ -299,9 +299,10 @@ export class FittingBody {
       );
     };
     const skirt = (long: boolean, open: boolean) => {
-      const hem = long
-        ? this.hip - (0.12 + 0.82 * length) * (this.hip - this.floor)
-        : this.hip - (0.15 + 0.75 * length) * (this.hip - this.knee);
+      const hem =
+        long || design.skirtShape === 'maxi'
+          ? this.hip - (0.12 + 0.82 * length) * (this.hip - this.floor)
+          : this.hip - (0.15 + 0.75 * length) * (this.hip - this.knee);
       const waist = this.section(this.waist);
       const hips = this.section(this.hip);
       add(
@@ -312,7 +313,12 @@ export class FittingBody {
           const pleat = settings.pleats
             ? 0.022 * (1 + Math.tanh(3.5 * Math.sin(settings.pleats * theta))) * Math.min(1, v * 3)
             : 0;
-          const flare = (0.12 * fullness * v ** 1.25 + pleat) * unit;
+          let spread = v ** 1.25;
+          if (design.skirtShape === 'circle') spread = 1.65 * v;
+          if (design.skirtShape === 'aline') spread = v;
+          if (design.skirtShape === 'trumpet')
+            spread = 1.5 * Math.max(0, (this.knee - y) / Math.max(this.knee - hem, 0.01)) ** 1.5;
+          const flare = (0.12 * fullness * spread + pleat) * unit;
           const width = Math.max(slice.width, lerp(waist.width, hips.width, Math.min(1, v * 3)));
           const depth = Math.max(slice.depth, lerp(waist.depth, hips.depth, Math.min(1, v * 3)));
           return ring({ ...waist, width, depth }, y, theta, ease + flare);
@@ -359,8 +365,8 @@ export class FittingBody {
       }
     };
 
-    const limb = (part: Limb, reach: number, low = 0, cuff = false) => {
-      if (reach <= low) return;
+    const limb = (part: Limb, reach: number, leg = false) => {
+      if (reach <= 0) return;
       const pivot = part.bend;
       const bendAt =
         pivot &&
@@ -368,7 +374,7 @@ export class FittingBody {
           Math.max(0.001, part.start.distanceTo(pivot) + part.end.distanceTo(pivot));
       add(
         surface(12, 20, (v, u) => {
-          const t = lerp(low, reach, v);
+          const t = v * reach;
           let start = part.start;
           let end = part.end;
           let along = t;
@@ -385,8 +391,23 @@ export class FittingBody {
           const right = new Vector3(0, 0, 1).cross(axis).normalize();
           const front = axis.clone().cross(right).normalize();
           const theta = u * TAU;
+          let room = 0;
+          if (leg && design.legShape) {
+            const start = ['wide', 'straight'].includes(design.legShape) ? 0 : (bendAt ?? 0.5);
+            room =
+              ({ wide: 0.033, straight: 0.014, bootcut: 0.021, flare: 0.044 }[design.legShape] *
+                Math.max(0, t - start)) /
+              Math.max(0.01, reach - start);
+          } else if (!leg) {
+            if (design.sleeveShape === 'bell') room = 0.036 * v ** 2;
+            if (design.sleeveShape === 'bishop') room = 0.014 * Math.sin(Math.PI * v) ** 2;
+          }
           const radius =
-            part.width * (1 - t * 0.42) + ease + fittedEase + (cuff && v > 0.89 ? unit * 0.008 : 0);
+            room * this.height +
+            part.width * (1 - t * 0.42) +
+            ease +
+            fittedEase +
+            (design.cuffs && v > 0.89 ? unit * 0.008 : 0);
           return start
             .clone()
             .lerp(end, along)
@@ -398,8 +419,7 @@ export class FittingBody {
     const trousers = () => {
       const reach = 0.18 + 0.82 * length;
       span(this.hip - 0.05 * this.height, this.waist, false, fittedEase);
-      for (const side of ['left', 'right'])
-        limb(this.limbs[side + '_leg']!, reach, 0, design.cuffs);
+      for (const side of ['left', 'right']) limb(this.limbs[side + '_leg']!, reach, true);
     };
 
     switch (design.base) {
@@ -478,15 +498,40 @@ export class FittingBody {
       case 'dress':
       case 'suit': {
         const long = design.base === 'coat' || design.base === 'dress';
-        const high = this.neck - this.height * 0.025;
-        span(
-          long || design.base === 'suit' ? this.waist - ease : lerp(this.waist, this.hip, length),
-          high,
-          design.open,
-          fittedEase
+        const high = this.neck + this.height * 0.008;
+        const low =
+          long || design.base === 'suit'
+            ? this.waist - ease
+            : this.waist -
+              this.height * (0.02 + 0.11 * length - (design.hem === 'crop' ? 0.052 : 0));
+        const style = design.neckline;
+        const width = style === 'boat' ? 0.072 : style === 'crew' ? 0.041 : 0.048;
+        const depth = style ? { boat: 0.024, crew: 0.032, v: 0.093, slit: 0.042 }[style] : 0.042;
+        add(
+          surface(20, 64, (v, u) => {
+            const gap = design.open ? 0.14 : 0;
+            const theta = lerp(gap, TAU - gap, u);
+            const side = Math.abs(Math.sin(theta));
+            const front = Math.max(0, Math.cos(theta));
+            let drop = (depth + 0.008) * (style === 'v' ? Math.max(0, front - side) : front ** 2);
+            if (style === 'slit' && front > 0 && side < 0.15) drop = 0.103;
+            const hem = low + (design.hem === 'curved' ? this.height * 0.028 * side ** 2 : 0);
+            const y = lerp(high - drop * this.height, hem, v);
+            const slice = this.section(y);
+            const shoulder = Math.min(1, v * 6);
+            return ring(
+              {
+                ...slice,
+                width: lerp(width * this.height, slice.width, shoulder),
+                depth: lerp(0.04 * this.height, slice.depth, shoulder)
+              },
+              y,
+              theta,
+              ease + fittedEase
+            );
+          })
         );
-        for (const side of ['left', 'right'])
-          limb(this.limbs[side + '_arm']!, design.sleeve, 0, design.cuffs);
+        for (const side of ['left', 'right']) limb(this.limbs[side + '_arm']!, design.sleeve);
         if (design.collar) span(high, high + unit * 0.028, design.open, unit * 0.01);
         if (long) skirt(true, design.open);
         if (design.base === 'suit') trousers();
