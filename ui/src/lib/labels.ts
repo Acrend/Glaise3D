@@ -65,6 +65,7 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'rig.generate': 'taskRigGenerate',
   'animation.generate': 'taskAnimationGenerate',
   'cloth.garment': 'taskClothGarment',
+  'cloth.nedo': 'taskClothNedo',
   'cloth.simulate': 'taskClothSimulate'
 };
 

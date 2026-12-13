@@ -50,6 +50,17 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never \
     uv sync --project workers/animation --frozen --no-dev --no-editable
 
+# NeDO inference (Apache-2.0). Use the CUDA 12 build of Warp with the tool's PyTorch.
+FROM python:3.11.18-slim-trixie AS nedo
+ARG NEDO_REF=50b39c715a5ccbe2599a58eaea6a425e58de780c
+ADD https://github.com/zhojyu/nedo/archive/${NEDO_REF}.tar.gz /tmp/nedo.tar.gz
+ADD --checksum=sha256:6dda3c163dde4edaa7d46ade9fff3ddb1126ee7b147d9d890cd38cc70dafd656 https://github.com/NVIDIA/warp/releases/download/v1.18.0/warp_lang-1.18.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl /tmp/warp_lang-1.18.0+cu12-py3-none-manylinux_2_28_x86_64.whl
+RUN mkdir /opt/nedo \
+ && tar -xzf /tmp/nedo.tar.gz -C /opt/nedo --strip-components=1 \
+      nedo-${NEDO_REF}/nedo nedo-${NEDO_REF}/LICENSE nedo-${NEDO_REF}/checkpoints/2026-12-08.pt \
+ && echo "5df65e05d5b5f9247aa3b35abc78bd22505d395375afcaa14f8263476f85762a  /opt/nedo/checkpoints/2026-12-08.pt" > /tmp/checksum && sha256sum -c /tmp/checksum \
+ && pip install --no-cache-dir --no-deps --target /opt/nedo trimesh==5.1.1 /tmp/warp*.whl
+
 # ── What runs ───────────────────────────────────────────────────────────────
 FROM python:3.11.18-slim-trixie
 # What Blender as a module loads even without a screen (OpenGL, X11 and their friends), and
@@ -58,7 +69,7 @@ FROM python:3.11.18-slim-trixie
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
-      libgl1 libegl1 libgles2 libglib2.0-0t64 libgomp1 libsm6 libice6 libx11-6 libxext6 \
+      gcc libc6-dev libgl1 libegl1 libgles2 libglib2.0-0t64 libgomp1 libsm6 libice6 libx11-6 libxext6 \
       libxrender1 libxi6 libxfixes3 libxxf86vm1 libxkbcommon0 \
  && rm -rf /var/lib/apt/lists/*
 # Same unprivileged user as the application image; the directories it owns are what a fresh
@@ -69,6 +80,7 @@ COPY --from=build /opt/python /opt/python
 COPY --from=build /opt/tool /opt/tool
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build /opt/unimate /opt/unimate
+COPY --from=nedo /opt/nedo /opt/nedo
 COPY --chmod=755 docker/workers/blender-as-module.sh /usr/local/bin/blender
 # Blender and a few libraries keep settings and caches under the home folder: it is /tmp, the
 # only writable place besides the two volumes.

@@ -10,7 +10,7 @@ them only when its `download` parameter says the user agreed; otherwise it fails
 
 Two more tasks need no model and run on the CPU: `cloth.garment` cuts a garment to the body
 of a rig and `cloth.simulate` drapes garments on a clip, with Blender's cloth solver
-(see `cloth.py`).
+(see `cloth.py`). The GPU task `cloth.nedo` uses the bundled NeDO checkpoint.
 
 What an animation job does: reduce the skeleton to what UniMate accepts, let UniMate name the
 bones and correct the names from the geometry, draw one movement per try, apply each to the
@@ -197,6 +197,11 @@ class AnimationWorker(Worker):
     @task("cloth.simulate", title="Simulate garments on a clip", lane="cpu")
     def simulate(self, params: cloth.SimulateParams, job: Job) -> Result:
         artefacts, metadata = cloth.simulate(params, job, self._cloth_run)
+        return job.result(artefacts=artefacts, metadata=metadata)
+
+    @task("cloth.nedo", title="Simulate garments with NeDO", lane="gpu")
+    def nedo(self, params: cloth.SimulateParams, job: Job) -> Result:
+        artefacts, metadata = cloth.simulate(params, job, self._cloth_run, method="nedo")
         return job.result(artefacts=artefacts, metadata=metadata)
 
     def _prepare(

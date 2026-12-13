@@ -3,6 +3,7 @@ import type { Job } from '../api/types';
 import {
   ANIMATION_TASK,
   CLOTH_GARMENT_TASK,
+  CLOTH_NEDO_TASK,
   CLOTH_SIMULATE_TASK,
   IMAGE_TASK,
   RIG_TASK,
@@ -147,7 +148,7 @@ describe('the textile tab', () => {
 });
 
 it('keeps breeze tests with their rig even when there are no clips', () => {
-  const wind = job('10', CLOTH_SIMULATE_TASK, rig, 'animation', { params: { rest_preview: true } });
+  const wind = job('10', CLOTH_NEDO_TASK, rig, 'animation', { params: { rest_preview: true } });
   const other = job('11', CLOTH_SIMULATE_TASK, model, 'animation', {
     params: { rest_preview: true }
   });

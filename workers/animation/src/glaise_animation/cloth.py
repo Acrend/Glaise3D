@@ -1,6 +1,6 @@
 """Clothes for a rigged character: garments cut to its body, then simulated on its clips.
 
-Two tasks, both on the CPU lane and without a model. They run Blender's own cloth solver
+The CPU tasks use Blender. The GPU task cloth.nedo uses the bundled optimizer
 through the Blender module of the tool's environment (`/opt/tool`), as a child process for the
 time of a job, like the rest of this worker (see `tools/cloth_run.py` for the method):
 
@@ -156,8 +156,10 @@ def cut_garment(params: GarmentParams, job: Job, run: Any = None) -> tuple[list[
     return artefacts, {"source_rig": params.rig, **report}
 
 
-def simulate(params: SimulateParams, job: Job, run: Any = None) -> tuple[list[Any], dict]:
-    """Run `cloth.simulate`. Returns the artefacts and the metadata."""
+def simulate(
+    params: SimulateParams, job: Job, run: Any = None, *, method: str = "blender"
+) -> tuple[list[Any], dict]:
+    """Run the selected simulator. Returns the artefacts and the metadata."""
     animation = job.input_file(params.animation, "animation")
     garments = []
     for n, path in enumerate(params.garments):
@@ -168,6 +170,7 @@ def simulate(params: SimulateParams, job: Job, run: Any = None) -> tuple[list[An
     out.mkdir(parents=True, exist_ok=True)
     request = {
         "command": "simulate",
+        "method": method,
         "animation": str(animation),
         "garments": garments,
         "settle": params.settle,

@@ -9,6 +9,8 @@
   import {
     CLOTH_GARMENT_TASK,
     CLOTH_SIMULATE_TASK,
+    CLOTH_NEDO_TASK,
+    isClothSimulation,
     IMAGE_TASK,
     SHAPE_TASK,
     animationDraftOf
@@ -207,7 +209,7 @@
     try {
       const files = wornReady.map((g) => garmentFileOf(g.current)!);
       const made = await jobs.attach(
-        CLOTH_SIMULATE_TASK,
+        simulationTask,
         { ...simulateParams(rig.path, files), rest_preview: true },
         rigJob.id,
         t('errorCreate')
@@ -224,7 +226,8 @@
   );
   const canCut = $derived(system.offers(CLOTH_GARMENT_TASK));
   const canDraw = $derived(canCut && system.offers(IMAGE_TASK) && system.offers(SHAPE_TASK));
-  const canSimulate = $derived(system.offers(CLOTH_SIMULATE_TASK));
+  let simulationTask = $state<string>(CLOTH_SIMULATE_TASK);
+  const canSimulate = $derived(system.offers(simulationTask));
 
   function toggle(set: Set<string>, id: string): Set<string> {
     const next = new Set(set);
@@ -280,7 +283,7 @@
         const path = animationOf(clip)?.path;
         return path ? [{ ...simulateParams(path, files as string[]), settle }] : [];
       });
-      await jobs.createMany(CLOTH_SIMULATE_TASK, each, t('errorCreate'), false);
+      await jobs.createMany(simulationTask, each, t('errorCreate'), false);
     } finally {
       simulating = false;
     }
@@ -314,10 +317,15 @@
   function simulationTitle(simulation: Job) {
     const clip = line.clips.find((candidate) => candidate.id === simulation.parent);
     const count = Array.isArray(simulation.params.garments) ? simulation.params.garments.length : 0;
-    return t('simulationTitle', {
-      clip: simulation.params.rest_preview ? t('clothBreeze') : clip ? clipTitle(clip) : '—',
-      count
-    });
+    const engine = t(simulation.task === CLOTH_NEDO_TASK ? 'clothNedo' : 'clothBlender');
+    return (
+      engine +
+      ' · ' +
+      t('simulationTitle', {
+        clip: simulation.params.rest_preview ? t('clothBreeze') : clip ? clipTitle(clip) : '—',
+        count
+      })
+    );
   }
 
   function show(entry: Job) {
@@ -325,6 +333,18 @@
     else jobs.select(entry.id);
   }
 </script>
+
+{#snippet methodPicker()}
+  {#if system.offers(CLOTH_NEDO_TASK)}
+    <label class="picks">
+      <span class="label">{t('clothMethod')}</span>
+      <select class="input" bind:value={simulationTask}>
+        <option value={CLOTH_SIMULATE_TASK}>{t('clothBlender')}</option>
+        <option value={CLOTH_NEDO_TASK}>{t('clothNedo')}</option>
+      </select>
+    </label>
+  {/if}
+{/snippet}
 
 {#snippet garmentPicks()}
   <fieldset class="picks">
@@ -567,6 +587,7 @@
       </div>
     {/each}
     {#if wornReady.length}
+      {@render methodPicker()}
       <p class="rig-hint">{t(canSimulate ? 'garmentsPreviewLead' : 'clothOffline')}</p>
       {#if wornReady.length > MAX_GARMENTS}<p role="status">{t('clothLimit')}</p>{/if}
       <button
@@ -578,11 +599,11 @@
         {t('clothBreeze')}
       </button>
     {/if}
-    {#if job.task === CLOTH_SIMULATE_TASK}
+    {#if isClothSimulation(job.task)}
       <button class="btn ghost small" type="button" onclick={tryOn}>{t('clothReturn')}</button>
     {/if}
     {@render historyList(breezes)}
-    {#if job.task === CLOTH_SIMULATE_TASK && job.params.rest_preview}<ResultDownloads {job} />{/if}
+    {#if isClothSimulation(job.task) && job.params.rest_preview}<ResultDownloads {job} />{/if}
     {#if storageError}<p class="rig-hint" role="status">{t('garmentOutfitSaveFailed')}</p>{/if}
   </details>
 
@@ -628,6 +649,7 @@
           </label>
         {/each}
       </fieldset>
+      {@render methodPicker()}
       <label class="settle">
         {t('clothSettle')} <output class="num">{settle}</output>
         <input type="range" min="4" max="60" bind:value={settle} aria-label={t('clothSettle')} />
@@ -656,9 +678,9 @@
       </button>
     {/if}
     {@render historyList(results)}
-    {#if job.task === CLOTH_SIMULATE_TASK && !job.params.rest_preview}<ResultDownloads {job} />{/if}
+    {#if isClothSimulation(job.task) && !job.params.rest_preview}<ResultDownloads {job} />{/if}
   </details>
-  {#if job.task === CLOTH_SIMULATE_TASK}<FactsCard {job} />{/if}
+  {#if isClothSimulation(job.task)}<FactsCard {job} />{/if}
 </aside>
 
 <style>

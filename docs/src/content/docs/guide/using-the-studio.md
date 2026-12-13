@@ -273,6 +273,10 @@ the garment is cut or simulated. Confirm the form to generate the appearance wit
 and TRELLIS.2, then cut and colour the garment to the rig. Use the pencil and **Cut again** to
 adjust a finished garment and keep its existing appearance.
 
+During simulation, shirts, coats and dresses hang from their supports. The sleeves
+follow the arms while the fabric across the torso can swing away from the body.
+Run the simulation again to see this on an existing garment.
+
 When the cut is ready, the worker fits the garment under its own weight. The shoulders,
 waistband, neckline or crown support it according to the cut. For custom panels, pins hold
 the fabric in place. A connected piece without pins hangs from its upper edge. Rigid pieces keep their
@@ -287,6 +291,11 @@ Under **Fabric**, choose cotton, silk, denim or wool to set roughness, sheen, st
 weight together. Use **Fine adjustments** to refine these starting values without changing
 the cut.
 
+With the NVIDIA animation worker, **Simulation method** offers **Blender · CPU** (default)
+and **NeDO · NVIDIA GPU**. The choice applies to both the breeze test and selected clips.
+The first NeDO run compiles GPU kernels and can take longer. The history identifies the
+solver used for each result. Changing solvers does not require cutting the garments again.
+
 **Breeze test** simulates up to 12 worn garments on the stationary character, even without
 a clip. Open **History** to replay a test and **Return to fitting** to resume editing.
 
@@ -294,8 +303,20 @@ In **Apply to animations**, the selection follows the outfit until you check or 
 garment. **Use current outfit** restores that link. Choose your clips and set **Settling frames**
 between 4 and 60. The cloth takes that many frames to reach the first pose and as many again
 to settle. **Simulate the cloth** runs the
-simulation for each selected clip. Open a result to play or download it. In simulation,
-inner garments act as collision surfaces for the garments worn over them. See
+simulation for each selected clip. Open a result to play or download it.
+
+Fitted pieces such as shirts and trousers can wrinkle and swing between their anchors.
+The worker gradually limits large departures from the moving body. To update an existing
+clip, simulate it again with the saved garment. There is no need to cut it again.
+
+If the fabric rides up during fitting, the worker uses the unloaded cut to release the fold
+before layering. This also applies to previously saved fittings that include the cut.
+
+Before simulation, each garment above layer 0
+is fitted over all lower layers. The fit uses the surface normals of the underlying garments
+to leave room over folds. Garments on the same layer do not reshape each other.
+Blender uses inner garments as collision surfaces for outer layers.
+NeDO computes contacts between all pieces together. See
 [ADR 0066](../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
 
 ### Custom panels

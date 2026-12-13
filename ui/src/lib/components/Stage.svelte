@@ -4,7 +4,7 @@
   import type { GenerateFocus } from '../stage/generate-focus';
   import { imageOf, viewsOf } from '../jobs/inspect';
   import {
-    CLOTH_SIMULATE_TASK,
+    isClothSimulation,
     EXPORT_TASK,
     RETEXTURE_TASKS,
     REVIEW_TASKS,
@@ -60,7 +60,7 @@
   const preview = $derived(
     tab === 'cloth'
       ? line?.rig &&
-          (job?.task === CLOTH_SIMULATE_TASK && job.state === 'succeeded' ? job : line.rig)
+          (job && isClothSimulation(job.task) && job.state === 'succeeded' ? job : line.rig)
       : job?.state !== 'succeeded'
         ? undefined
         : tab === 'model'
