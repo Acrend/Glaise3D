@@ -18,7 +18,7 @@ FROM ${SHAPE_IMAGE} AS shape-image
 FROM ${RIG_IMAGE} AS rig-image
 FROM ${ANIMATION_IMAGE} AS animation-image
 
-FROM python:3.12.16-slim-trixie AS packer
+FROM python:3.15.2-slim-trixie AS packer
 COPY workers/engines/src /engines
 COPY scripts/pack-engine-part.sh /usr/local/bin/pack-engine-part
 COPY version.txt /version.txt
