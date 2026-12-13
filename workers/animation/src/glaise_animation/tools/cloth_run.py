@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 import cloth_body
 import cloth_design
+import cloth_layers
 import cloth_look
 import cloth_motion
 import cloth_patterns
@@ -232,8 +233,6 @@ def garment(request):
         design and (design.get("panels") or design.get("hood"))
     )
     pins = obj.vertex_groups.new(name="Pins")
-    if hasattr(pattern, "fitted_count"):
-        pins.add(list(range(pattern.fitted_count)), 0.32, "REPLACE")
     pins.add(pattern.pins, 1.0, "REPLACE")
     for index, indices in enumerate(getattr(pattern, "rigid", [])):
         obj.vertex_groups.new(name=f"RigidPanel_{index}").add(indices, 1, "REPLACE")
@@ -456,6 +455,11 @@ def _fit_at_rest(obj, colliders, settings, slot, support, rigid):
     scene.frame_set(1)
     if not np.isfinite(points).all():
         raise ValueError("The rest fitting produced invalid vertex positions.")
+    count = obj.get("glaise_fitted_count", 0)
+    if count:
+        points[:count] = cloth_layers.release_fold(
+            initial[:count], points[:count], [e.vertices[:] for e in obj.data.edges]
+        )
     # Remove shallow crossings left by the solver at edges, without changing rigid panels.
     flexible = np.ones(len(points), dtype=bool)
     for panel in rigid:
@@ -510,6 +514,18 @@ def _realign(obj, low, high):
     scale = (high - low) / span
     aligned = low + (co - was_low) * scale
     _set_rest(obj, aligned, cut_scale=scale)
+    # Older saved fittings can already have an upturned hem. Recover from the
+    # unloaded shape before fitting the layers, keeping that shape unchanged.
+    count = obj.get("glaise_fitted_count", 0)
+    if count and (cut := _cut_shape(obj)) is not None:
+        original = np.empty_like(co)
+        cut.data.foreach_get("co", original.ravel())
+        aligned[:count] = cloth_layers.release_fold(
+            original[:count], aligned[:count], [e.vertices[:] for e in mesh.edges]
+        )
+        mesh.shape_keys.reference_key.data.foreach_set("co", aligned.ravel())
+        mesh.vertices.foreach_set("co", aligned.ravel())
+        mesh.update()
     return aligned
 
 
@@ -575,47 +591,22 @@ def _set_rest(obj, points, cut_scale=1.0):
     obj.data.update()
 
 
-def _lay_over(outer, inner, body, gap=0.006, reach=0.05, push=0.03):
-    """Push the rest shape of `outer` outside the garment `inner` of a lower layer.
-
-    Both garments are measured from the body: a point of `outer` that is not at least `gap`
-    further from the skin than the nearest point of `inner` over the same patch of skin moves
-    straight away from the skin, by `push` at most. Comparing distances to the body rather than
-    the normals of the garment works for open cloth, whose faces may point either way. Returns
-    the moved points.
-    """
-    # Garments carry n-gons where a cut clipped a face: build the tree from the polygons.
-    shell = BVHTree.FromPolygons(
-        cloth_body.world(inner, evaluated=False).tolist(),
-        [p.vertices[:] for p in inner.data.polygons],
-    )
-    points = cloth_body.world(outer, evaluated=False)
-    moved = np.zeros(len(points), dtype=bool)
-    for i, point in enumerate(points):
-        p = cloth_patterns.vector(point)
-        q, _, _, _ = shell.find_nearest(p, reach)
-        if q is None:
-            continue
-        skin, normal, _, _ = body.tree.find_nearest(p, 0.3)
-        under, _, _, _ = body.tree.find_nearest(q, 0.3)
-        # A sleeve hanging beside a skirt is near it, but over another patch of skin.
-        if skin is None or under is None or (skin - under).length > 0.03:
-            continue
-        need = _depth(q, under, normal) + gap - _depth(p, skin, normal)
-        if need > 0:
-            away = p - skin
-            direction = away.normalized() if away.dot(normal) > 1e-4 else normal
-            points[i] += np.array(direction) * min(need, push)
-            moved[i] = True
+def _lay_over(outer, inner, body, gap=cloth_patterns.LAYER_GAP):
+    """Fit the outer rest mesh against the actual lower panel, including loose hems."""
+    lower = cloth_body.world(inner, evaluated=False)
+    shell = BVHTree.FromPolygons(lower.tolist(), [p.vertices[:] for p in inner.data.polygons])
+    original = cloth_body.world(outer, evaluated=False)
+    base = json.loads(inner["glaise_settings"]).get("pattern", {}).get("base", inner["glaise_slot"])
+    edges = [e.vertices[:] for e in outer.data.edges]
+    if base == "lower" and outer["glaise_slot"] == "upper":
+        # A fitted hem spans several pleats. Leave clearance for their peaks
+        # between the vertices sampled by the radial casts.
+        gap = max(gap, 0.012)
+    points = cloth_layers.fit(original, edges, lower, shell, body.tree, base == "lower", gap)
+    moved = np.linalg.norm(points - original, axis=1) > 1e-6
     if moved.any():
         _set_rest(outer, points)
     return moved
-
-
-def _depth(point, skin, normal):
-    """Distance from the skin, negative inside the body."""
-    distance = (point - skin).length
-    return distance if (point - skin).dot(normal) >= 0 else -distance
 
 
 def _push_out(positions, shell):
@@ -652,10 +643,61 @@ def _guide_over(obj, moved, weight, start, release):
     )
 
 
+def _clear_pleats(obj, points, edges, free, skirt, lower):
+    """Clear moving pleats even when a peak falls between two hem vertices."""
+    # Keep the exported diagonals when a moving quad twists.
+    surface = BVHTree.FromPolygons(
+        lower.tolist(), [p.vertices[:] for p in skirt.data.loop_triangles], all_triangles=True
+    )
+    clear = cloth_layers.fit(points, edges, lower, surface, None, True, 0.006)
+    points[free] = clear[free]
+    faces = [p.vertices[:] for p in obj.data.loop_triangles]
+    centre = (lower.max(axis=0) + lower.min(axis=0)) / 2
+    axis = points - centre
+    axis[:, 2] = 0
+    axis /= np.maximum(np.linalg.norm(axis, axis=1, keepdims=True), 1e-8)
+    src, dst = np.concatenate((edges, edges[:, ::-1])).T
+    # Spread the local correction into neighbouring fabric to avoid spikes.
+    for _ in range(8):
+        hits = BVHTree.FromPolygons(points.tolist(), faces, all_triangles=True).overlap(surface)
+        if not hits:
+            break
+        offset = np.zeros(len(points))
+        for face, _ in hits:
+            offset[list(faces[face])] = 0.006
+        for _ in range(6):
+            np.maximum.at(offset, dst, offset[src] * 0.7)
+        points[free] += axis[free] * offset[free, None]
+
+
+def _motion_guides(obj, settings, matrix, bones, anatomy):
+    """Rebuild soft pins at playback time, including on previously saved cuts."""
+    count = obj.get("glaise_fitted_count", 0)
+    guided = np.zeros(len(obj.data.vertices), dtype=bool)
+    if not count:
+        return guided
+    pins = obj.vertex_groups["Pins"]
+    weights = np.zeros(count)
+    for vertex in obj.data.vertices[:count]:
+        for group in vertex.groups:
+            if group.group == pins.index:
+                weights[vertex.index] = group.weight
+    guided[:count] = cloth_motion.motion_guides(
+        settings.get("pattern", {}).get("base"), matrix[:count], bones, anatomy.arms, weights
+    )
+    old = np.flatnonzero((weights > 0) & (weights <= 0.5))
+    if old.size:
+        pins.remove(old.tolist())
+    if guided.any():
+        pins.add(np.flatnonzero(guided).tolist(), 0.32, "REPLACE")
+    return guided
+
+
 def simulate(request):
     started = time.monotonic()
     settle = int(request.get("settle", 16))
     progress(0.02, "Reading the clip")
+    method = request.get("method", "blender")
     rest_preview = request.get("rest_preview", False)
     scene = cloth_body.Scene(request["animation"], keep_animation=not rest_preview)
     armature = scene.armature
@@ -687,6 +729,7 @@ def simulate(request):
     for region in {
         "body",
         *(["head"] if has_hood else []),
+        *(["fitted"] if method == "nedo" else []),
         *(_clip_collider_region(obj) for obj, _ in loaded),
     }:
         if region not in colliders:
@@ -697,6 +740,7 @@ def simulate(request):
                 "triangles": repair["after"]["triangles"],
             }
     garments = []
+    guides = {}
     for obj, _ in loaded:
         slot = obj["glaise_slot"]
         settings = json.loads(obj["glaise_settings"])
@@ -711,6 +755,7 @@ def simulate(request):
             list(anatomy.head_of) if settings.get("pattern") else anatomy.followed_by(slot),
         )
         use_fitted_skin(obj, matrix, bones)
+        guides[id(obj)] = _motion_guides(obj, settings, matrix, bones, anatomy)
         use_part_bones(obj, matrix, bones, co, scene.body, anatomy)
         matrix, bones = shoulder_skin(obj, matrix, bones, co, surfaces, anatomy)
         rigid_weights(obj, matrix)
@@ -719,84 +764,99 @@ def simulate(request):
         obj.matrix_parent_inverse = scene.root.matrix_world.inverted()
         garments.append((obj, slot, settings))
 
-    # The garments were weighted on the trunk; the cloth collides with the arms as well.
-    progress(0.08, "Adding the arms to the collider")
-    cloth_body.join(
-        colliders["body"],
-        cloth_body.arm_collider(
-            scene, anatomy, surfaces, include_legs=any(s.get("pattern") for _, _, s in garments)
-        ),
-    )
     collections = {}
-    for region, collider in colliders.items():
-        group = bpy.data.collections.new(f"Cloth collisions {region}")
-        bpy.context.scene.collection.children.link(group)
-        group.objects.link(collider)
-        if region == "head":
-            group.objects.link(colliders["body"])
-        collections[region] = group
-        _body_contact(collider)
+    if method == "blender":
+        # The garments were weighted on the trunk; the cloth collides with the arms as well.
+        progress(0.08, "Adding the arms to the collider")
+        cloth_body.join(
+            colliders["body"],
+            cloth_body.arm_collider(
+                scene, anatomy, surfaces, include_legs=any(s.get("pattern") for _, _, s in garments)
+            ),
+        )
+        for region, collider in colliders.items():
+            group = bpy.data.collections.new(f"Cloth collisions {region}")
+            bpy.context.scene.collection.children.link(group)
+            group.objects.link(collider)
+            if region == "head":
+                group.objects.link(colliders["body"])
+            collections[region] = group
+            _body_contact(collider)
 
     if rest_preview:
         start, end, before = 1, 73, 2 * settle
-        bpy.ops.object.effector_add(type="WIND", rotation=(0, math.radians(78), 0))
-        breeze = bpy.context.object
-        for frame in range(start, end + before + 1):
-            breeze.field.strength = 100 + 65 * math.sin((frame - before - start) * math.tau / 48)
-            breeze.field.keyframe_insert(data_path="strength", frame=frame)
+        if method == "blender":
+            bpy.ops.object.effector_add(type="WIND", rotation=(0, math.radians(78), 0))
+            breeze = bpy.context.object
+            for frame in range(start, end + before + 1):
+                breeze.field.strength = 100 + 65 * math.sin(
+                    (frame - before - start) * math.tau / 48
+                )
+                breeze.field.keyframe_insert(data_path="strength", frame=frame)
     else:
         original, working, start, end, before = cloth_motion.settle_clip(armature, settle)
     count = end - start + 1
     last = start + before + count - 1
     bpy.context.scene.frame_start, bpy.context.scene.frame_end = start, last
 
-    # Each outer garment sees the deformed cloth below it. The dependency
-    # runs in one direction so two cloth modifiers never wait on each other.
+    # Start with the innermost garments so outer pieces can be laid over them.
     def layer_of(item):
         _, slot, settings = item
-        own = 0 if settings.get("pattern") else cloth_patterns.SLOT_LAYER[slot]
-        return settings.get("layer", 0) + own
+        return settings.get("layer", cloth_patterns.SLOT_LAYER[slot])
 
     ordered = sorted(
         garments, key=lambda item: (layer_of(item), cloth_patterns.SLOT_LAYER[item[1]])
     )
-    body_shell = collider_table(colliders["body"])
-    inner = []
-    below = []
+    body_shell = collider_table(colliders["fitted" if method == "nedo" else "body"])
+    solver = None
+    if method == "nedo":
+        # NeDO captures CUDA graphs using a memory pool incompatible with UniMate's allocator.
+        os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:False"
+        # The container mounts /tmp with noexec. Triton loads its compiled helper from cache.
+        os.environ["TRITON_CACHE_DIR"] = "/models/nedo/triton"
+        import cloth_nedo
+
+        net = cloth_nedo.network()
+        render = bpy.context.scene.render
     laid_over = {}
     references = {}
-    for obj, slot, settings in ordered:
+    under_skirts = {}
+    for index, item in enumerate(ordered):
+        obj, slot, settings = item
+        earlier = ordered[:index]
+        below = [other for other in earlier if layer_of(other) < layer_of(item)]
+        skirts = [
+            surface
+            for surface, other_slot, other_settings in below
+            if other_settings.get("pattern", {}).get("base", other_slot) == "lower"
+        ]
+        if skirts and settings.get("pattern", {}).get("base") == "shirt":
+            pins = obj.vertex_groups["Pins"].index
+            free = np.array([all(g.group != pins for g in v.groups) for v in obj.data.vertices])
+            edges = np.array([e.vertices[:] for e in obj.data.edges])
+            under_skirts[id(obj)] = (skirts, edges, free)
+        if slot == "upper" and not settings.get("pattern"):
+            for skirt in skirts:
+                _fit_over_skirt(obj, skirt, start, start + before // 2)
+        for surface, _, _ in below:
+            moved = _lay_over(obj, surface, body_shell)
+            key = f"Garment_{slot}"
+            laid_over[key] = laid_over.get(key, 0) + int(moved.sum())
+        guided = guides[id(obj)]
+        if guided.any():
+            reference = obj.copy()
+            reference.name = "Fitted rest surface"
+            bpy.context.scene.collection.objects.link(reference)
+            references[id(obj)] = (reference, guided)
+        if method == "nedo":
+            continue
         region = _clip_collider_region(obj)
         group = collections[region].copy()
         bpy.context.scene.collection.children.link(group)
         if settings.get("pattern", {}).get("hood") and region != "head":
             group.objects.link(colliders["head"])
-        for surface in inner:
+        for surface, _, _ in earlier:
             group.objects.link(surface)
-        skirts = [
-            surface
-            for surface in inner
-            if json.loads(surface["glaise_settings"])
-            .get("pattern", {})
-            .get("base", surface["glaise_slot"])
-            == "lower"
-        ]
-        if slot == "upper" and not settings.get("pattern"):
-            for skirt in skirts:
-                _fit_over_skirt(obj, skirt, start, start + before // 2)
-        # Any garment of a higher layer starts laid over those of the lower layers.
-        for surface, level in below:
-            if level < layer_of((obj, slot, settings)):
-                moved = _lay_over(obj, surface, body_shell)
-                laid_over[f"Garment_{slot}"] = laid_over.get(f"Garment_{slot}", 0) + int(
-                    moved.sum()
-                )
-        count_fitted = obj.get("glaise_fitted_count", 0)
-        if count_fitted:
-            reference = obj.copy()
-            reference.name = "Fitted rest surface"
-            bpy.context.scene.collection.objects.link(reference)
-            references[id(obj)] = (reference, count_fitted)
         cloth = _apply_cloth(obj, settings, slot)
         # A swinging shin can cross the contact margin in one solver step. Only
         # skirts reaching below the knee need finer steps during a moving clip.
@@ -826,8 +886,13 @@ def simulate(request):
             obj.collision.use_culling = False
             if slot == "lower":
                 obj.collision.cloth_friction = 0.5
-            inner.append(obj)
-            below.append((obj, layer_of((obj, slot, settings))))
+    if method == "nedo":
+        # NeDO signs distances by ray parity. Only closed volumes belong in the body
+        # query. Blender's cut-off limbs and open cloth panels produce false interiors.
+        volumes = [colliders["fitted"]]
+        if "head" in colliders:
+            volumes.append(colliders["head"])
+        solver = cloth_nedo.Outfit(ordered, volumes, net, render.fps / render.fps_base, guides)
     scene.rest(rest_preview)
 
     step = max(1, math.ceil(count / MAX_TARGETS))
@@ -835,33 +900,54 @@ def simulate(request):
     if kept[-1] != count - 1:
         kept.append(count - 1)
     frames = {id(obj): [] for obj, _, _ in garments}
+    inside = {}
     timings = []
     for frame in range(start, last + 1):
         tick = time.perf_counter()
         bpy.context.scene.frame_set(frame)
-        timings.append(time.perf_counter() - tick)
         index = frame - start - before
+        simulated = {}
+        if solver:
+            # Remove global travel from both the contact mesh and the moving pins.
+            # Keep vertical motion and rotations, and restore travel on every export frame.
+            hip = armature.matrix_world @ armature.pose.bones[anatomy.pelvis].head
+            travel = np.array(hip) - anatomy.head_of[anatomy.pelvis]
+            travel[2] = 0
+            simulated = solver.advance(index if rest_preview else None, travel)
+        timings.append(time.perf_counter() - tick)
         if index >= 0 and index in kept:
             fitted_shell = (
                 collider_table(colliders["fitted"], evaluated=True)
                 if "fitted" in colliders
                 else None
             )
-            for obj, _, _ in garments:
-                positions = cloth_body.world(obj)
+            for obj, _, _ in ordered:
+                positions = simulated[id(obj)] if solver else cloth_body.world(obj)
                 if id(obj) in references:
-                    reference, n = references[id(obj)]
-                    fitted = cloth_body.world(reference)[:n]
-                    # The tight part of a shirt or trousers has only its ease available for
-                    # wrinkles. Cap the solver displacement relative to the moving rig, leaving
-                    # the loose skirt, hood and custom panels free to swing.
-                    delta = positions[:n] - fitted
-                    length = np.linalg.norm(delta, axis=1, keepdims=True)
-                    positions[:n] = fitted + delta * np.minimum(
-                        0.35, 0.008 / np.maximum(length, 1e-8)
-                    )
-                if _clip_collider_region(obj) == "fitted" and fitted_shell is not None:
+                    reference, guided = references[id(obj)]
+                    fitted = cloth_body.world(reference)[guided]
+                    positions[guided] = cloth_motion.fitted_positions(positions[guided], fitted)
+                region = _clip_collider_region(obj)
+                if solver and region != "head":
+                    region = "fitted"
+                if region == "fitted" and fitted_shell is not None:
                     _push_out(positions, fitted_shell)
+                if id(obj) in under_skirts:
+                    skirts, edges, free = under_skirts[id(obj)]
+                    for skirt in skirts:
+                        _clear_pleats(obj, positions, edges, free, skirt, frames[id(skirt)][-1])
+                    if fitted_shell is not None:
+                        _push_out(positions, fitted_shell)
+                # Measure the last exported frames against the body in the same pose.
+                # A walking clip can end metres away from the rest collider.
+                if index >= kept[-3:][0]:
+                    shell = (
+                        fitted_shell
+                        if region == "fitted"
+                        else collider_table(colliders[region], evaluated=True)
+                    )
+                    crossings = int((shell.clearance(positions[::7]) < -0.003).sum())
+                    inside[obj.name] = max(inside.get(obj.name, 0), crossings)
                 frames[id(obj)].append(positions)
         if (frame - start) % 5 == 0:
             done = (frame - start + 1) / (last - start + 1)
@@ -869,18 +955,15 @@ def simulate(request):
 
     progress(0.88, "Writing the clip")
     if rest_preview:
-        bpy.data.objects.remove(breeze, do_unlink=True)
+        if method == "blender":
+            bpy.data.objects.remove(breeze, do_unlink=True)
     else:
         armature.animation_data.action = original
         bpy.data.actions.remove(working)
     for reference, _ in references.values():
         bpy.data.objects.remove(reference, do_unlink=True)
-    inside = {}
-    tables = {region: collider_table(obj) for region, obj in colliders.items()}
     for obj, slot, _ in garments:
-        col = tables[_clip_collider_region(obj)]
         positions = frames[id(obj)]
-        inside[obj.name] = int(max((col.clearance(p[::7]) < -0.003).sum() for p in positions[-3:]))
         _to_morph_targets(obj, positions, [start + k for k in kept], scene)
         obj.name = f"Garment_{slot}"
     for collider in colliders.values():
@@ -889,6 +972,7 @@ def simulate(request):
     _export(request["output"], animated=True)
     seconds = np.array(timings)
     return {
+        "method": method,
         "garments": [slot for _, slot, _ in garments],
         "frames": count,
         "settle_frames": before,
@@ -896,7 +980,7 @@ def simulate(request):
         "ms_per_frame": round(float(seconds.mean()) * 1000, 1),
         "inside_collider_end": inside,
         "laid_over": laid_over,
-        "collider": reports["body"],
+        "collider": reports["fitted" if solver else "body"],
         "colliders": reports,
         "seconds": round(time.monotonic() - started, 1),
     }

@@ -326,6 +326,10 @@ const fr: Messages = {
   clothFabricHint:
     'Ces préréglages ajustent le rendu et le mouvement du tissu. Tu peux modifier chaque valeur.',
   clothFine: 'Réglages fins',
+  clothMethod: 'Méthode de simulation',
+  clothBlender: 'Blender · CPU',
+  clothNedo: 'NeDO · GPU NVIDIA',
+  taskClothNedo: 'Simuler le textile avec NeDO',
   clothBreeze: 'Essai sous la brise',
   clothReturn: 'Revenir à l’essayage',
   clothLimit: 'Choisis 12 vêtements au maximum.',

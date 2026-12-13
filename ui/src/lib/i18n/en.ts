@@ -322,6 +322,10 @@ export const en = {
   clothFabricHint:
     'Presets adjust the surface and movement of the fabric. You can refine each value.',
   clothFine: 'Fine adjustments',
+  clothMethod: 'Simulation method',
+  clothBlender: 'Blender · CPU',
+  clothNedo: 'NeDO · NVIDIA GPU',
+  taskClothNedo: 'Simulate cloth with NeDO',
   clothBreeze: 'Breeze test',
   clothReturn: 'Return to fitting',
   clothLimit: 'Choose up to 12 garments.',

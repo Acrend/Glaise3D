@@ -1,5 +1,29 @@
 """Prepare the armature motion for cloth simulation without changing the exported clip."""
 
+import numpy as np
+
+
+def motion_guides(base, skin, bones, arms, pins):
+    """Keep limb guides separate from hard supports and freely hanging cloth."""
+    guided = pins <= 0.5
+    if base in ("shirt", "coat", "dress"):
+        # Use the weights of the original cut. After draping, a front panel
+        # can be closer to a forearm or thigh than to the torso.
+        arm_share = skin[:, [name in arms for name in bones]].sum(axis=1)
+        guided &= arm_share > 0.4
+    return guided
+
+
+def fitted_positions(simulated, skinned):
+    """Preserve folds and ease in metres, damping only large excursions from a limb."""
+    delta = simulated - skinned
+    distance = np.linalg.norm(delta, axis=1, keepdims=True)
+    # Leave the first 25 mm untouched. Ease smoothly towards 55 mm so a caught
+    # sleeve cannot stretch indefinitely or snap as it crosses the threshold.
+    excess = np.maximum(distance - 0.025, 0.0)
+    limited = 0.025 + 0.030 * np.tanh(excess / 0.030)
+    return skinned + delta * np.minimum(1.0, limited / np.maximum(distance, 1e-8))
+
 
 def _fcurves(obj):
     """The F-curves of the action of `obj`, whether actions are layered (Blender 4.4+) or not."""

@@ -60,6 +60,8 @@ def test_the_manifest_offers_both_tasks_on_the_cpu_without_a_model(tmp_path):
     for name in ("cloth.garment", "cloth.simulate"):
         assert tasks[name].lane == "cpu"
         assert tasks[name].model is None
+    assert tasks["cloth.nedo"].lane == "gpu"
+    assert tasks["cloth.nedo"].params_schema == tasks["cloth.simulate"].params_schema
     garment = tasks["cloth.garment"].params_schema
     assert sorted(garment["required"]) == ["look", "rig", "slot"]
     assert garment["properties"]["slot"]["enum"] == ["upper", "lower", "back", "head"]
@@ -93,7 +95,8 @@ def test_a_garment_is_cut_with_its_settings_and_returns_three_files(tmp_path):
 @pytest.mark.parametrize(
     ("source", "options"), [("clip/animation.glb", {}), ("rig/rig.glb", {"rest_preview": True})]
 )
-def test_garments_are_simulated_on_a_clip_or_a_rest_rig(tmp_path, source, options):
+@pytest.mark.parametrize("method", ["blender", "nedo"])
+def test_garments_are_simulated_on_a_clip_or_a_rest_rig(tmp_path, source, options, method):
     files(tmp_path)
     blender = FakeBlender({"ok": True, "frames": 48})
     job, _ = make_job(tmp_path, job_id="s1")
@@ -101,7 +104,10 @@ def test_garments_are_simulated_on_a_clip_or_a_rest_rig(tmp_path, source, option
         cloth.SimulateParams,
         {"animation": f"jobs/{source}", "garments": ["jobs/g1/garment.blend"], **options},
     )
-    result = worker_with(blender).simulate(params, job)
+    worker = worker_with(blender)
+    run = worker.nedo if method == "nedo" else worker.simulate
+    result = run(params, job)
+    assert blender.requests[0]["method"] == method
     (request,) = blender.requests
     assert Path(request["garments"][0]).as_posix().endswith("jobs/g1/garment.blend")
     assert request["rest_preview"] == bool(options)

@@ -30,7 +30,7 @@ def test_the_manifest_names_the_worker_its_model_and_its_task(tmp_path):
         ("unimate", "CC BY-NC 4.0", "forbidden")
     ]
     tasks = {task.name: task for task in manifest.tasks}
-    assert sorted(tasks) == ["animation.generate", "cloth.garment", "cloth.simulate"]
+    assert sorted(tasks) == ["animation.generate", "cloth.garment", "cloth.nedo", "cloth.simulate"]
     task = tasks["animation.generate"]
     assert (task.name, task.model) == ("animation.generate", "unimate")
     assert sorted(task.params_schema["required"]) == ["prompt", "rig"]

@@ -336,4 +336,11 @@ export function isOpenForRig(openEdgeCount: unknown): boolean {
 export const CLOTH_GARMENT_TASK = 'cloth.garment';
 /** Drapes garments on the character of a clip and writes the clip again with them. */
 export const CLOTH_SIMULATE_TASK = 'cloth.simulate';
-export const CLOTH_TASKS: readonly string[] = [CLOTH_GARMENT_TASK, CLOTH_SIMULATE_TASK];
+export const CLOTH_NEDO_TASK = 'cloth.nedo';
+export const isClothSimulation = (task: string) =>
+  task === CLOTH_SIMULATE_TASK || task === CLOTH_NEDO_TASK;
+export const CLOTH_TASKS: readonly string[] = [
+  CLOTH_GARMENT_TASK,
+  CLOTH_SIMULATE_TASK,
+  CLOTH_NEDO_TASK
+];

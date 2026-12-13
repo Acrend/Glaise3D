@@ -289,6 +289,12 @@ Dans **Matière**, choisis le coton, la soie, le denim ou la laine pour régler 
 rugosité, le lustre, la raideur et le poids. **Réglages fins** permet de modifier ces quatre
 valeurs sans changer la coupe. Ces préréglages sont des points de départ.
 
+Avec le worker d’animation NVIDIA, **Méthode de simulation** propose **Blender · CPU** (par
+défaut) et **NeDO · GPU NVIDIA**. Le choix s’applique à l’essai sous la brise et aux clips
+sélectionnés. Le premier calcul NeDO peut prendre plus de temps pendant la compilation des
+noyaux GPU. L’historique indique la méthode utilisée pour chaque résultat. Tu peux changer
+de méthode sans redécouper les vêtements.
+
 **Essai sous la brise** simule jusqu’à 12 pièces portées sur le personnage immobile, même sans
 clip. Ouvre l’**Historique** pour revoir un essai, puis **Revenir à l’essayage** pour reprendre
 les ajustements.
@@ -297,9 +303,22 @@ Dans **Appliquer aux animations**, la sélection suit la tenue portée jusqu’�
 ou décoches un vêtement. **Utiliser la tenue actuelle** rétablit ce lien. Choisis les clips
 et règle la **Stabilisation** entre 4 et 60 images. Le tissu rejoint la première pose pendant
 cette durée, puis s’y stabilise pendant la même durée. **Simuler le tissu** lance une
-simulation par clip sélectionné. Ouvre un résultat pour le lire ou le télécharger. Pendant
-la simulation, les vêtements intérieurs servent de surfaces de collision aux couches
-supérieures. Voir l’[ADR 0066](../../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
+simulation par clip sélectionné. Ouvre un résultat pour le lire ou le télécharger.
+
+Les pièces ajustées comme les chemises et les pantalons peuvent plisser et bouger entre
+leurs attaches. Le worker limite progressivement les grands écarts par rapport au corps en
+mouvement. Pour actualiser un clip, relance la simulation avec le vêtement enregistré.
+Tu peux conserver la découpe existante.
+
+Si le tissu remonte pendant l’essayage, le worker déplie la zone à partir du patron initial
+avant de superposer les couches. Cela fonctionne aussi avec les anciens vêtements qui
+contiennent ce patron.
+
+Avant la simulation, chaque vêtement au-dessus de la couche 0 s’ajuste aux vêtements des couches
+inférieures. Le calcul utilise les normales de leurs surfaces pour laisser de la place aux plis.
+Les vêtements d’une même couche ne modifient pas la pose initiale les uns des autres.
+Blender utilise les vêtements intérieurs comme surfaces de collision pour les couches supérieures. NeDO
+calcule les contacts entre toutes les pièces simultanément. Voir l’[ADR 0066](../../decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md).
 
 ### Panneaux personnalisés
 

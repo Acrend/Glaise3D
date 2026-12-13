@@ -8,7 +8,7 @@ import { artByRole, modelOf } from '../jobs/inspect';
 import {
   ANIMATION_TASK,
   CLOTH_GARMENT_TASK,
-  CLOTH_SIMULATE_TASK,
+  isClothSimulation,
   CLOTH_TASKS,
   IMAGE_TASK,
   RIG_TASK,
@@ -278,7 +278,7 @@ export function simulationsOf(clips: readonly Job[], line: readonly Job[], rigId
   return line
     .filter(
       (job) =>
-        job.task === CLOTH_SIMULATE_TASK &&
+        isClothSimulation(job.task) &&
         !!job.parent &&
         (job.params.rest_preview ? job.parent === rigId : ids.has(job.parent))
     )
