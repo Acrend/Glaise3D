@@ -19,6 +19,15 @@ BASES = (
 )
 
 
+SHAPES = {
+    "neckline": ["crew", "v", "boat", "slit"],
+    "hem": ["crop", "curved"],
+    "sleeveShape": ["bell", "bishop"],
+    "legShape": ["straight", "wide", "bootcut", "flare"],
+    "skirtShape": ["circle", "aline", "maxi", "trumpet"],
+}
+
+
 def parse_pattern(raw):
     try:
         if len(raw) > 32768:
@@ -26,6 +35,9 @@ def parse_pattern(raw):
         spec = json.loads(raw)
         if not isinstance(spec, dict) or spec.get("version") != 1 or spec.get("base") not in BASES:
             raise ValueError("unknown base or version")
+        for key, choices in SHAPES.items():
+            if key in spec and spec[key] not in choices:
+                raise ValueError(f"unknown {key}")
         if not 0 <= spec.get("sleeve", 1) <= 1:
             raise ValueError("sleeve must be between zero and one")
         for key in ("open", "hood", "collar", "cuffs", "belt"):

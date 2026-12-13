@@ -1,3 +1,5 @@
+import { en } from '../i18n/en';
+import fr from '../i18n/fr';
 import { describe, expect, it } from 'vitest';
 import {
   applyPreset,
@@ -99,4 +101,16 @@ describe('ready-made cuts', () => {
       sleeve: 0.96
     });
   });
+});
+
+it('recognizes the new bilingual pattern names and keeps the original T-shirt', () => {
+  expect(presets.length).toBeGreaterThanOrEqual(51);
+  expect(suggest('T-shirt', 'head').design.sleeve).toBe(0.28);
+  for (const item of presets.slice(0, 30)) {
+    for (const catalogue of [en, fr]) {
+      const label = catalogue[`cutPreset_${item.key}`];
+      expect(suggest(label, 'head'), label).toEqual(applyPreset(item));
+    }
+  }
+  expect(() => readDesign('{"version":1,"base":"shirt","neckline":"unknown"}')).toThrow();
 });

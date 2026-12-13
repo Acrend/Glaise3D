@@ -29,6 +29,7 @@ import math
 
 import bmesh
 import bpy
+import cloth_cut
 import collider_repair
 import numpy as np
 from mathutils import Vector
@@ -206,26 +207,33 @@ class Anatomy:
             raise NotABody("The skeleton has no spine above the pelvis.")
         on_chain = set(spine) | below_pelvis | leg_bones
 
+        # Vertex density can bias the provisional median by several centimetres.
+        # Once the spine is known, use the same anatomical midline for every cut.
+        centre_x = cloth_cut.spine_centre([self.head_of[n] for n in [self.pelvis, *spine]])
+
         # Arms: the branches of the spine that reach far to the side.
         self.arms = set()
         self.upper_arms = []
         self.collars = set()
         shoulder = None
         for index, name in enumerate(spine):
+            branches = {}
             for child in children[name]:
                 if child in on_chain:
                     continue
                 branch = self._subtree(child, children)
                 reach = max(abs(self.tail_of[n][0] - centre_x) for n in branch)
                 if reach > 0.18 * height:
-                    # A collar bone stays with the trunk: cutting away all that it moves took the
-                    # top of the chest off the collider.
-                    if abs(self.tail_of[child][0] - centre_x) < 0.12 * height:
-                        self.collars.add(child)
-                        branch = branch[1:]
-                    self.arms.update(branch)
-                    self.upper_arms.extend(n for n in branch if parent[n] not in branch)
-                    shoulder = index
+                    branches[child] = branch
+            # Keep collar bones with the trunk so the collider retains the upper chest.
+            offsets = {child: self.tail_of[child][0] - centre_x for child in branches}
+            self.collars.update(cloth_cut.collar_roots(offsets, height))
+            for child, branch in branches.items():
+                if child in self.collars:
+                    branch = branch[1:]
+                self.arms.update(branch)
+                self.upper_arms.extend(n for n in branch if parent[n] not in branch)
+                shoulder = index
         if shoulder is None:
             raise NotABody("No arm was found on the spine.")
         self.trunk = up(self.pelvis) + spine[: shoulder + 1]

@@ -22,7 +22,16 @@ export interface Panel {
   pins: number[];
   rigid: boolean;
 }
-export interface Design {
+const shapes = {
+  neckline: ['crew', 'v', 'boat', 'slit'],
+  hem: ['crop', 'curved'],
+  sleeveShape: ['bell', 'bishop'],
+  legShape: ['straight', 'wide', 'bootcut', 'flare'],
+  skirtShape: ['circle', 'aline', 'maxi', 'trumpet']
+} as const;
+type Shape = keyof typeof shapes;
+export const cutKeys = Object.keys(shapes) as Shape[];
+export type Design = { [K in Shape]?: (typeof shapes)[K][number] } & {
   version: 1;
   base: Base;
   sleeve: number;
@@ -33,7 +42,7 @@ export interface Design {
   belt: boolean;
   panels: Panel[];
   seams: number[][];
-}
+};
 
 const coverage: Record<Exclude<Base, 'custom'>, readonly GarmentSlot[]> = {
   upper: ['upper'],
@@ -130,6 +139,244 @@ function preset<K extends string>(
 }
 
 export const presets = [
+  preset(
+    'crew',
+    'shirt',
+    62,
+    25,
+    /\b(?:t[ -]?shirt ras du cou|crew neck t[ -]?shirt)\b/,
+    { sleeve: 0.3, neckline: 'crew' },
+    0
+  ),
+  preset(
+    'vtee',
+    'shirt',
+    60,
+    32,
+    /\b(?:t[ -]?shirt col v|v[ -]?neck t[ -]?shirt)\b/,
+    { sleeve: 0.3, neckline: 'v' },
+    0
+  ),
+  preset(
+    'boat',
+    'shirt',
+    65,
+    42,
+    /\b(?:mariniere|boat neck tee)\b/,
+    { sleeve: 0.76, neckline: 'boat' },
+    0
+  ),
+  preset(
+    'crop',
+    'shirt',
+    0,
+    55,
+    /\b(?:t[ -]?shirt court|cropped tee)\b/,
+    { sleeve: 0.34, hem: 'crop' },
+    0
+  ),
+  preset(
+    'boxy',
+    'shirt',
+    42,
+    95,
+    /\b(?:t[ -]?shirt ample|boxy tee)\b/,
+    { sleeve: 0.46, sleeveShape: 'bell' },
+    0
+  ),
+  preset('henley', 'shirt', 70, 30, /\b(?:henley)\b/, { neckline: 'slit', cuffs: true }, 0),
+  preset(
+    'sweat',
+    'shirt',
+    68,
+    72,
+    /\b(?:sweat ras du cou|crew neck sweatshirt)\b/,
+    { neckline: 'crew', sleeveShape: 'bishop', cuffs: true },
+    0
+  ),
+  preset(
+    'blouse',
+    'shirt',
+    55,
+    55,
+    /\b(?:blouse a manches ballon|puff sleeve blouse)\b/,
+    { sleeve: 0.38, sleeveShape: 'bishop', cuffs: true },
+    0
+  ),
+  preset(
+    'poet',
+    'shirt',
+    88,
+    78,
+    /\b(?:chemise de poete|poet shirt)\b/,
+    { neckline: 'slit', sleeveShape: 'bishop', cuffs: true, hem: 'curved' },
+    0
+  ),
+  preset(
+    'oxford',
+    'shirt',
+    90,
+    32,
+    /\b(?:chemise oxford|oxford shirt)\b/,
+    { collar: true, cuffs: true, hem: 'curved' },
+    0
+  ),
+  preset(
+    'camp',
+    'shirt',
+    74,
+    60,
+    /\b(?:chemisette|camp shirt)\b/,
+    { sleeve: 0.38, collar: true },
+    0
+  ),
+  preset(
+    'cardigan',
+    'shirt',
+    84,
+    62,
+    /\b(?:cardigan)\b/,
+    { neckline: 'v', open: true, cuffs: true },
+    0
+  ),
+  preset('bolero', 'shirt', 0, 28, /\b(?:bolero)\b/, { open: true, hem: 'crop', sleeve: 0.66 }, 0),
+  preset(
+    'bell',
+    'shirt',
+    58,
+    38,
+    /\b(?:blouse a manches cloche|bell sleeve blouse)\b/,
+    { sleeveShape: 'bell', neckline: 'boat' },
+    0
+  ),
+  preset(
+    'sheath',
+    'dress',
+    42,
+    5,
+    /\b(?:robe fourreau|sheath dress)\b/,
+    { sleeve: 0.0, neckline: 'boat' },
+    0
+  ),
+  preset(
+    'shirtDress',
+    'dress',
+    53,
+    36,
+    /\b(?:robe chemise|shirt dress)\b/,
+    { collar: true, belt: true, cuffs: true },
+    0
+  ),
+  preset(
+    'skater',
+    'dress',
+    28,
+    98,
+    /\b(?:robe patineuse|skater dress)\b/,
+    { sleeve: 0.18, skirtShape: 'circle' },
+    0
+  ),
+  preset(
+    'gown',
+    'dress',
+    100,
+    100,
+    /\b(?:robe sirene|mermaid gown)\b/,
+    { sleeve: 0.0, neckline: 'v', skirtShape: 'trumpet' },
+    0
+  ),
+  preset(
+    'kaftan',
+    'dress',
+    95,
+    84,
+    /\b(?:caftan|kaftan)\b/,
+    { sleeve: 0.7, sleeveShape: 'bell', neckline: 'slit' },
+    0
+  ),
+  preset(
+    'tea',
+    'dress',
+    68,
+    48,
+    /\b(?:robe midi plissee|pleated midi dress)\b/,
+    { sleeve: 0.32, belt: true, neckline: 'v' },
+    18
+  ),
+  preset(
+    'overcoat',
+    'coat',
+    66,
+    28,
+    /\b(?:pardessus|overcoat)\b/,
+    { collar: true, cuffs: true },
+    0
+  ),
+  preset(
+    'duster',
+    'coat',
+    94,
+    74,
+    /\b(?:cache[ -]?poussiere|duster coat)\b/,
+    { collar: true, skirtShape: 'aline' },
+    0
+  ),
+  preset(
+    'boiler',
+    'suit',
+    98,
+    52,
+    /\b(?:combinaison de travail|boiler suit)\b/,
+    { collar: true, cuffs: true, belt: true, legShape: 'straight' },
+    0
+  ),
+  preset('capri', 'pants', 64, 20, /\b(?:pantacourt|capri pants)\b/, { cuffs: true }, 0),
+  preset(
+    'bootcut',
+    'pants',
+    100,
+    26,
+    /\b(?:jean bootcut|bootcut jeans)\b/,
+    { legShape: 'bootcut', belt: true },
+    0
+  ),
+  preset(
+    'flares',
+    'pants',
+    100,
+    40,
+    /\b(?:pantalon pattes d['’]elephant|bell bottoms)\b/,
+    { legShape: 'flare' },
+    0
+  ),
+  preset(
+    'palazzo',
+    'pants',
+    98,
+    90,
+    /\b(?:palazzo(?: pants)?)\b/,
+    { legShape: 'wide', belt: true },
+    0
+  ),
+  preset(
+    'aline',
+    'lower',
+    98,
+    67,
+    /\b(?:jupe trapeze|a[ -]?line skirt)\b/,
+    { skirtShape: 'aline' },
+    0
+  ),
+  preset('maxi', 'lower', 98, 72, /\b(?:jupe longue|maxi skirt)\b/, { skirtShape: 'maxi' }, 0),
+  preset(
+    'tennis',
+    'lower',
+    26,
+    55,
+    /\b(?:jupe de tennis|tennis skirt)\b/,
+    { skirtShape: 'circle' },
+    20
+  ),
   preset('bandeau', 'upper', 15, 0, /\b(?:bandeau|bustier)\b/, {}, 0, false),
   preset(
     'cami',
@@ -202,6 +449,8 @@ export function suggest(words: string, slot: GarmentSlot) {
     [/debardeur|bustier|tank top/, 'upper']
   ];
   const item = presets.find((p) => p.match.test(cut));
+  // A preset name can contain a length or collar word of its own.
+  if (item && item.match.exec(text)?.[0] === text) return applyPreset(item);
   const proposal = item && applyPreset(item);
   const design = proposal?.design ?? designFor(matches.find(([re]) => re.test(cut))?.[1] ?? slot);
   design.hood =
@@ -211,7 +460,8 @@ export function suggest(words: string, slot: GarmentSlot) {
   if (/sans manches|sleeveless/.test(text)) design.sleeve = 0;
   else if (/manches? courtes?|short.sleeve/.test(text)) design.sleeve = 0.28;
   else if (/manches? longues?|long.sleeve/.test(text)) design.sleeve = 0.96;
-  design.collar ||= /\bcol\b|collar/.test(text);
+  if (!design.neckline && /\bcol v\b|v[ -]neck/.test(text)) design.neckline = 'v';
+  design.collar ||= /\bcol(?! v\b)\b|collar/.test(text);
   design.cuffs ||= /poignets|revers|cuffs/.test(text);
   design.belt ||= /ceinture|belt/.test(text);
   if (/ouvert|open.front/.test(text)) design.open = true;
@@ -236,6 +486,9 @@ export function suggest(words: string, slot: GarmentSlot) {
 export function readDesign(raw: string): Design {
   const data = JSON.parse(raw);
   if (data.version !== 1 || !bases.includes(data.base)) throw Error();
+  for (const key of cutKeys) {
+    if (key in data && !(shapes[key] as readonly string[]).includes(data[key])) throw Error();
+  }
   const result = { ...designFor(data.base), ...data } as Design;
   if (!Array.isArray(result.panels) || result.panels.length > 24 || !Array.isArray(result.seams))
     throw Error();

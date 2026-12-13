@@ -168,7 +168,8 @@ def lower(col, anatomy, settings):
     waist_z, _ = _waist(col, anatomy)
     ease = ease_of(settings, "lower")
     hem_z = hip_z - (0.15 + 0.75 * settings["length"]) * (hip_z - knee_z)
-    if settings.get("pattern", {}).get("base") in ("dress", "coat"):
+    shape = settings.get("pattern", {}).get("skirtShape")
+    if shape == "maxi" or settings.get("pattern", {}).get("base") in ("dress", "coat"):
         hem_z = hip_z - (0.12 + 0.82 * settings["length"]) * (hip_z - anatomy.floor)
     cut = col.cut(2, waist_z)
     cx = float((cut[:, 0].min() + cut[:, 0].max()) / 2)
@@ -197,7 +198,14 @@ def lower(col, anatomy, settings):
     else:
         square = np.zeros((1, seg))
     flare = 0.12 * settings["fullness"]
-    radius = profile + ease + flare * t**1.25 + amplitude * (1 + square)
+    spread = t**1.25
+    if shape == "circle":
+        spread = 1.65 * t
+    elif shape == "aline":
+        spread = t
+    elif shape == "trumpet":
+        spread = 1.5 * np.clip((knee_z - zs[:, None]) / max(knee_z - hem_z, 0.01), 0, 1) ** 1.5
+    radius = profile + ease + flare * spread + amplitude * (1 + square)
     rows = [
         [(cx + radius[i, s] * math.cos(angles[s]), cy + radius[i, s] * math.sin(angles[s]), z)
          for s in range(seg)]

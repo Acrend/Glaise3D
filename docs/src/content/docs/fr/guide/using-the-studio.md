@@ -261,8 +261,16 @@ jupe plissée écossaise. Les coupes disponibles dépendent de la zone. Si la de
 correspond à une autre zone, le formulaire te propose de l’ouvrir dans la bonne catégorie.
 Une robe ou un manteau figure dans **Haut du corps** et peut aussi couvrir le bas du corps.
 
-Dans **Patrons prédéfinis**, choisis par exemple un polo, une robe d’été ou une cape à capuche.
-La description peut aussi suggérer un patron. Tu peux modifier la coupe en conservant la matière
+Dans **Coupe**, choisis une coupe de base ou l’un des 51 patrons classés par famille.
+Tu y trouveras des T-shirts ras du cou et col V, une marinière,
+une chemise de poète, une robe sirène, un jean bootcut et une jupe de tennis. La description
+peut aussi suggérer un patron. Le corsage remonte à la nuque. Les manches cloche s’élargissent
+vers le poignet, le pantalon pattes d’éléphant et la robe sirène à partir du genou. Ces coupes
+3D s’adaptent au rig et ne comprennent pas de marges de couture. La colonne vertébrale sert
+d’axe aux deux manches. L’encolure suit le cou sans entailler les épaules hautes. Utilise
+**Couper à nouveau** pour appliquer ces corrections aux vêtements existants.
+
+Tu peux modifier la coupe en conservant la matière
 et les panneaux personnalisés. Le maillage est plus espacé sur le tissu qui tombe et plus fin
 aux épaules et sur les plis. Utilise **Couper à nouveau** pour alléger un vêtement existant.
 
