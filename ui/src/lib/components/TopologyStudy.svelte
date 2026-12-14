@@ -203,9 +203,9 @@
 
 {#snippet side()}
   <aside class="stage-side topology-side">
-    <section class="rig-card" aria-labelledby="topology-study-title">
+    <div class="rig-card">
       <div class="rig-head">
-        <h3 id="topology-study-title">{t('topologyStudyTitle')}</h3>
+        <h3>{t('topologyStudyTitle')}</h3>
         <span class="tag experimental">{t('experimental')}</span>
       </div>
       <p class="hint">{t('topologyStudyLead')}</p>
@@ -224,7 +224,7 @@
         </button>
         <p class="hint">{t('topologyModelUntouched', { model: jobSummary(source, jobs.list) })}</p>
       {/if}
-    </section>
+    </div>
 
     {#if study && study.builds.length > 1}
       <section class="rig-card">
@@ -435,7 +435,7 @@
     {@render side()}
   </section>
 {:else}
-  <div class="view status-view">
+  <section class="view status-view" aria-label={t('topologyStudyTitle')}>
     {#if current && (current.state === 'queued' || current.state === 'running')}
       {#key current.id}<StageProgress job={current} />{/key}
     {:else if current && current.state !== 'succeeded'}
@@ -450,7 +450,7 @@
       </div>
     {/if}
     {@render side()}
-  </div>
+  </section>
 {/if}
 
 <style>
