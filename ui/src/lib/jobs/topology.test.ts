@@ -212,5 +212,8 @@ describe('the jobs of a study', () => {
     expect(studiesOf(model, all).map((j) => j.id)).toEqual(['prep']);
     expect(studyEntry(prepare, all).id).toBe('b2');
     expect(studyEntry(prepare, [model, prepare]).id).toBe('prep');
+    const failed = { ...job('b3', 'shape.topology_build', 'draw', 6), state: 'failed' as const };
+    expect(studyEntry(prepare, [...all, failed]).id).toBe('b2');
+    expect(studyOf(failed, [...all, failed])?.shown?.id).toBe('b3');
   });
 });

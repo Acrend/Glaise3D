@@ -209,10 +209,10 @@
         <span class="tag experimental">{t('experimental')}</span>
       </div>
       <p class="hint">{t('topologyStudyLead')}</p>
-      <ol class="rig-list steps">
+      <ol class="study-steps">
         {#each steps as step (step.id)}
-          <li class="rig-row step" class:on={step.id === job.id}>
-            <b><span>{stepLabel(step)}</span></b>
+          <li class="study-step" class:on={step.id === job.id}>
+            <span>{stepLabel(step)}</span>
             <StateBadge job={step} />
           </li>
         {/each}
@@ -283,7 +283,7 @@
             </li>
           {/each}
         </ul>
-        <div class="downloads">
+        <div class="study-downloads">
           {#if shown && meshOf(shown)}
             {@const obj = meshOf(shown)!}
             <a class="btn primary" href={fileUrl(obj.path)} download="head_quads.obj">
@@ -308,7 +308,7 @@
         <ul class="rings">
           {#each report.rings as ring (ring.name)}
             {@const on = !off.has(ring.name)}
-            <li class="ring" class:off={!on}>
+            <li class="ring-row" class:off={!on}>
               <label class="chain-toggle">
                 <input
                   type="checkbox"
@@ -416,7 +416,7 @@
             disabled={!report?.loops.length}
             onclick={() => (loops = !loops)}
           >
-            <span class="swatch" aria-hidden="true"></span>{t('topologyShowLoops')}
+            <span class="loop-swatch" aria-hidden="true"></span>{t('topologyShowLoops')}
           </button>
           <span class="sep" aria-hidden="true"></span>
           <button
@@ -472,17 +472,31 @@
     color: var(--danger);
   }
 
-  .steps {
+  .study-steps {
     list-style: none;
     margin: 0;
     padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
   }
 
-  .step {
-    flex-direction: row;
+  .study-step {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-inline-end: 10px;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: calc(10px * var(--r));
+    background: var(--surface-2);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .study-step.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
 
   .facts {
@@ -535,7 +549,7 @@
     color: var(--muted);
   }
 
-  .ring {
+  .ring-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -547,7 +561,7 @@
     background: var(--surface-2);
   }
 
-  .ring.off {
+  .ring-row.off {
     opacity: 0.7;
   }
 
@@ -558,7 +572,7 @@
     color: var(--muted);
   }
 
-  .downloads {
+  .study-downloads {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -591,7 +605,7 @@
     background: var(--accent-soft);
   }
 
-  .swatch {
+  .loop-swatch {
     width: 14px;
     height: 3px;
     border-radius: 2px;

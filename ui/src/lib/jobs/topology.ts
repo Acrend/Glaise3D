@@ -301,7 +301,7 @@ export interface Study {
 
 /**
  * The study `job` belongs to. The build shown is `job` itself when it is a build, else the newest
- * build. Undefined when `job` is not part of a study whose preparation is among `jobs`.
+ * build that did not fail (the newest of all when every one failed). Undefined when `job` is not part of a study whose preparation is among `jobs`.
  */
 export function studyOf(job: Job, jobs: readonly Job[]): Study | undefined {
   const byId = new Map(jobs.map((candidate) => [candidate.id, candidate]));
@@ -324,7 +324,10 @@ export function studyOf(job: Job, jobs: readonly Job[]): Study | undefined {
         .sort(newestFirst)
         .reverse()
     : [];
-  const shown = job.task === TOPOLOGY_BUILD_TASK ? job : builds[builds.length - 1];
+  // A correction that failed does not hide the mesh of the build before it.
+  const live = builds.filter((build) => ['queued', 'running', 'succeeded'].includes(build.state));
+  const shown =
+    job.task === TOPOLOGY_BUILD_TASK ? job : (live[live.length - 1] ?? builds[builds.length - 1]);
   const source = prepare.parent ? byId.get(prepare.parent) : undefined;
   return { prepare, drawing, builds, shown, source };
 }
