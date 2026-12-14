@@ -14,6 +14,7 @@ pub mod repaint;
 pub mod review;
 pub mod rig;
 pub mod shape;
+pub mod topology;
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -67,6 +68,9 @@ pub enum TaskParams {
     HeadCut(head::CutParams),
     HeadImage(head::BundleParams),
     HeadProject(head::BundleParams),
+    TopologyPrepare(topology::PrepareParams),
+    TopologyImage(topology::ImageParams),
+    TopologyBuild(topology::BuildParams),
     Review(review::Params),
     ModelReview(review::ModelParams),
     Rig(rig::Params),
@@ -101,6 +105,15 @@ impl TaskParams {
             head::PROJECT_TASK => {
                 head::BundleParams::parse(params, data_dir).map(Self::HeadProject)
             }
+            topology::PREPARE_TASK => {
+                topology::PrepareParams::parse(params, data_dir).map(Self::TopologyPrepare)
+            }
+            topology::IMAGE_TASK => {
+                topology::ImageParams::parse(params, data_dir).map(Self::TopologyImage)
+            }
+            topology::BUILD_TASK => {
+                topology::BuildParams::parse(params, data_dir).map(Self::TopologyBuild)
+            }
             review::TASK => review::Params::parse(params, data_dir).map(Self::Review),
             review::MODEL_TASK => {
                 review::ModelParams::parse(params, data_dir).map(Self::ModelReview)
@@ -122,6 +135,9 @@ impl TaskParams {
             Self::Image(_) | Self::Redraw(_) | Self::HeadImage(_) => image::stages(),
             Self::HeadCut(_) => head::cut_stages(),
             Self::HeadProject(_) => head::project_stages(),
+            Self::TopologyPrepare(_) => topology::prepare_stages(),
+            Self::TopologyImage(_) => topology::image_stages(),
+            Self::TopologyBuild(_) => topology::build_stages(),
             Self::Shape(_) => shape::stages(),
             Self::ShapeExport(_) => shape::export_stages(),
             Self::Repaint(p) => p.stages(),
@@ -144,6 +160,7 @@ impl TaskParams {
             Self::Project(p) => p.refusal(data_dir),
             Self::Shape(p) => p.refusal(data_dir),
             Self::ShapeExport(p) => p.refusal(data_dir),
+            Self::TopologyBuild(p) => p.refusal(),
             _ => None,
         }
     }
@@ -158,6 +175,9 @@ impl TaskParams {
             Self::Project(p) => p.simulate_failure,
             Self::HeadCut(p) => p.simulate_failure,
             Self::HeadImage(p) | Self::HeadProject(p) => p.simulate_failure,
+            Self::TopologyPrepare(p) => p.simulate_failure,
+            Self::TopologyImage(p) => p.simulate_failure,
+            Self::TopologyBuild(p) => p.simulate_failure,
             Self::Review(p) => p.simulate_failure,
             Self::ModelReview(p) => p.simulate_failure,
             Self::Rig(p) => p.simulate_failure,
@@ -191,6 +211,9 @@ impl TaskParams {
             Self::HeadCut(p) => p.write(data_dir, &absolute, output_dir),
             Self::HeadImage(p) => p.redraw(data_dir, &absolute, output_dir),
             Self::HeadProject(p) => p.project(data_dir, &absolute, output_dir),
+            Self::TopologyPrepare(p) => p.write(data_dir, &absolute, output_dir),
+            Self::TopologyImage(p) => p.write(data_dir, &absolute, output_dir),
+            Self::TopologyBuild(p) => p.write(data_dir, &absolute, output_dir),
             Self::Review(p) => p.write(),
             Self::ModelReview(p) => p.write(),
             Self::Rig(p) => p.write(data_dir, &absolute, output_dir),

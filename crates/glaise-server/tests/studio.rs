@@ -366,6 +366,7 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("image", "image.generate"),
             ("image", "image.head"),
             ("image", "image.piece"),
+            ("image", "image.topology"),
             ("image", "image.view"),
             ("judge", "image.review"),
             ("judge", "model.review"),
@@ -375,7 +376,9 @@ async fn the_system_reports_demo_mode_with_its_workers_and_their_tasks() {
             ("shape", "shape.head_cut"),
             ("shape", "shape.head_project"),
             ("shape", "shape.project"),
-            ("shape", "shape.repaint")
+            ("shape", "shape.repaint"),
+            ("shape", "shape.topology_build"),
+            ("shape", "shape.topology_prepare")
         ]
     );
 }
@@ -1910,6 +1913,119 @@ async fn a_chain_step_is_given_several_files_of_the_job_before() {
     assert_eq!(jobs[2].params["source_model"], json!(file("model")));
     assert_eq!(jobs[2].params["source_picture"], json!(file("cut_out")));
     assert_eq!(jobs[2].params["model"], "mv-adapter");
+}
+
+/// The jobs of `creation` once there are `count` of them and all have ended.
+async fn ended_creation(studio: &Studio, creation: &str, count: usize) -> Vec<Job> {
+    let started = Instant::now();
+    loop {
+        let found: Creation = studio.get_json(&format!("/api/v1/creations/{creation}")).await;
+        if found.jobs.len() == count && found.jobs.iter().all(|job| job.ended_at.is_some()) {
+            return found.jobs;
+        }
+        assert!(started.elapsed() < PATIENCE, "the chain did not finish: {:?}", found.jobs);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn file_of(job: &Job, role: &str) -> String {
+    let result = job.result.as_ref().expect("a result");
+    result.artefacts.iter().find(|artefact| artefact.role == role).expect(role).path.clone()
+}
+
+#[tokio::test]
+async fn a_head_topology_study_runs_its_three_jobs_and_builds_again_without_drawing() {
+    let studio = Studio::start(FAST, TEST_BUDGET).await;
+    let (image, shape) = studio.run_chain().await;
+    let model = file_of(&shape, "model");
+    let model_bytes = std::fs::read(studio.data_dir.path().join(&model)).expect("the model");
+
+    // As the interface asks for it: the preparation, then the drawings and the build, each given
+    // the bundle of the job before. The drawings take the image model the user chose.
+    let build = Step {
+        task: "shape.topology_build".into(),
+        params: json!({}),
+        param: "topology".into(),
+        role: "topology".into(),
+        files: Vec::new(),
+        then: vec![],
+    };
+    let drawings = Step {
+        task: "image.topology".into(),
+        params: json!({ "model": "flux-2-klein-4b" }),
+        param: "topology".into(),
+        role: "topology".into(),
+        files: Vec::new(),
+        then: vec![build],
+    };
+    let prepare = create_with_steps(
+        &studio,
+        "shape.topology_prepare",
+        json!({ "model": model }),
+        vec![drawings],
+    )
+    .await;
+    // The study joins the creation of the model it studies, under that model.
+    assert_eq!(prepare.creation, image.creation);
+    assert_eq!(prepare.parent.as_deref(), Some(shape.id.as_str()));
+
+    let jobs = ended_creation(&studio, &image.creation, 5).await;
+    let tasks: Vec<&str> = jobs.iter().map(|job| job.task.as_str()).collect();
+    assert_eq!(
+        tasks,
+        [
+            "image.generate",
+            "shape.generate",
+            "shape.topology_prepare",
+            "image.topology",
+            "shape.topology_build"
+        ]
+    );
+    assert!(jobs.iter().all(|job| job.state == JobState::Succeeded), "{jobs:?}");
+    let (drawn, built) = (&jobs[3], &jobs[4]);
+    assert_eq!(drawn.parent.as_deref(), Some(jobs[2].id.as_str()));
+    assert_eq!(drawn.params["topology"], json!(file_of(&jobs[2], "topology")));
+    assert_eq!(drawn.params["model"], "flux-2-klein-4b");
+    assert_eq!(built.parent.as_deref(), Some(drawn.id.as_str()));
+    let bundle = file_of(drawn, "topology");
+    assert_eq!(built.params["topology"], json!(bundle));
+    let report: Value =
+        studio.get_json(&format!("/api/v1/files/{}", file_of(built, "topology_report"))).await;
+    assert_eq!(report["format"], "glaise3d.topology-report/1");
+    assert_eq!(report["model"], json!(model));
+    assert_eq!(report["valid"], true);
+    let obj = studio.get(&format!("/api/v1/files/{}", file_of(built, "topology_mesh"))).await;
+    assert_eq!(obj.status(), StatusCode::OK);
+
+    // A correction: the same bundle with the left eye switched off. It joins the study, under
+    // the drawings, and runs on the CPU with no new drawing.
+    let mut rings: Vec<Value> = report["rings"].as_array().expect("rings").clone();
+    for ring in &mut rings {
+        let ring = ring.as_object_mut().expect("a ring");
+        ring.remove("confidence");
+        ring.remove("loops");
+    }
+    rings[0]["disabled"] = json!(true);
+    let again =
+        studio.create("shape.topology_build", json!({ "topology": bundle, "rings": rings })).await;
+    assert_eq!(again.parent.as_deref(), Some(drawn.id.as_str()));
+    let again = studio.wait_for_state(&again.id, JobState::Succeeded).await;
+    let corrected: Value =
+        studio.get_json(&format!("/api/v1/files/{}", file_of(&again, "topology_report"))).await;
+    assert_eq!(corrected["rings"][0]["loops"], 0);
+    assert_eq!(studio.jobs().await.iter().filter(|job| job.task == "image.topology").count(), 1);
+
+    // A window out of the model fails the build with a sentence that says where.
+    rings[1]["centre"] = json!([1020, 465]);
+    let refused =
+        studio.create("shape.topology_build", json!({ "topology": bundle, "rings": rings })).await;
+    let refused = studio.wait_for_state(&refused.id, JobState::Failed).await;
+    let (_, message) = error_of(&refused);
+    assert!(message.contains("view 6") && message.contains("right eye"), "{message}");
+
+    // The model of the library is never touched.
+    let after = std::fs::read(studio.data_dir.path().join(&model)).expect("the model");
+    assert_eq!(after, model_bytes);
 }
 
 #[tokio::test]

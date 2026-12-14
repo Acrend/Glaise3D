@@ -11,11 +11,13 @@
 //! - [`glb`]: a hand-written binary glTF encoder.
 //! - [`fbx`]: a stand-in for the FBX file of a rig or of a clip.
 //! - [`rigged`]: the same file with a simulated skeleton and a simulated clip.
+//! - `png`: a minimal PNG encoder for the simulated pictures that must be PNG files.
 
 mod error;
 pub mod fbx;
 mod files;
 pub mod glb;
+mod png;
 pub mod profile;
 pub mod rigged;
 pub mod routes;
