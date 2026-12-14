@@ -1,8 +1,9 @@
 """The image worker: FLUX.2 klein 4B, FLUX 3 Klein and Qwen-Image 2.1 Turbo.
 
-Six tasks: a picture from a prompt (`image.generate`), and five that start from a picture:
-an edit, a character sheet front, a view drawn from that front, a character piece, and the head
-of a 3D character drawn again sharp (`image.head`, ADR 0055).
+Seven tasks: a picture from a prompt (`image.generate`), and six that start from a picture:
+an edit, a character sheet front, a view drawn from that front, a character piece, the head of a
+3D character drawn again sharp (`image.head`, ADR 0055), and the drawings of a head topology
+study over the renders of its head (`image.topology`, ADR 0067).
 Their texts and sizes are in `prompts.py`. The prototype used Qwen only for generation.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
@@ -19,7 +20,10 @@ import gc
 import json
 import logging
 import secrets
+from pathlib import Path
 from typing import Any, Literal
+
+from PIL import Image
 
 from glaise_worker import InvalidParams, Job, Model, Result, Worker, task, torch_memory
 
@@ -31,6 +35,7 @@ from .params import (
     GenerateParams,
     HeadParams,
     PieceParams,
+    TopologyParams,
     ViewParams,
 )
 from .torch_backend import TorchBackend
@@ -306,6 +311,47 @@ class ImageWorker(Worker):
         result.artefacts.insert(0, job.artefact("head", path, "application/json"))
         return result
 
+    @task(
+        "image.topology",
+        title="Draw over the renders of a head topology study",
+        models=REFERENCE_MODELS,
+    )
+    def topology(self, params: TopologyParams, job: Job) -> Result:
+        bundle = read_topology_bundle(job.input_file(params.topology, "topology"))
+        requests = bundle["requests"]
+        drawings = []
+        artefacts = []
+        steps = 0
+        for index, request in enumerate(requests):
+            role, view, size = request["role"], request["view"], request["size"]
+            render = self._reference(job, request["render"])
+            # The render is drawn over at the size asked for; the drawing is saved at the size of
+            # the render, where the study reads it.
+            reference = render.resize((size, size), Image.Resampling.LANCZOS)
+            share = (index / len(requests), (index + 1) / len(requests))
+            image, steps = self._sample(
+                job,
+                prompts.TOPOLOGY_PROMPTS[role],
+                size,
+                size,
+                params.seed,
+                [reference],
+                span=share,
+                label=f"Drawing the {role} of view {view}",
+            )
+            path = job.output_dir / f"topology_{role}_{view}.png"
+            image.convert("RGB").resize(render.size, Image.Resampling.LANCZOS).save(path, "PNG")
+            artefact = job.artefact("topology_drawing", path, "image/png")
+            artefacts.append(artefact)
+            drawings.append({"role": role, "view": view, "picture": artefact.path})
+        bundle["drawings"] = drawings
+        bundle_path = job.output_dir / TOPOLOGY_BUNDLE_FILE
+        bundle_path.write_text(json.dumps(bundle, indent=1), encoding="utf-8")
+        return job.result(
+            artefacts=[job.artefact("topology", bundle_path, "application/json"), *artefacts],
+            metadata={"seed": params.seed, "steps": steps, "drawings": len(drawings)},
+        )
+
     def _reference(self, job: Job, path: str) -> Any:
         job.progress("reading", "Reading the source picture", fraction=0.02)
         return picture.open_reference(job.input_file(path, "image"))
@@ -329,18 +375,50 @@ class ImageWorker(Worker):
         `role` is the artefact's: `image` makes it the picture of the creation.
         """
         seed = seed if seed is not None else secrets.randbits(32)
+        image, steps = self._sample(
+            job, prompt, width, height, seed, reference, start=start, strength=strength
+        )
+        path = job.output_dir / "image.png"
+        image.convert("RGB").save(path, format="PNG")  # no alpha: the 3D step needs RGB
+        return job.result(
+            artefacts=[job.artefact(role, path, "image/png")],
+            metadata={
+                "seed": seed,
+                "width": width,
+                "height": height,
+                "steps": steps,
+                "prompt_sent": prompt,
+                **(metadata or {}),
+            },
+        )
+
+    def _sample(
+        self,
+        job: Job,
+        prompt: str,
+        width: int,
+        height: int,
+        seed: int,
+        reference: Any | list[Any] | None = None,
+        start: Any | None = None,
+        strength: float = 1.0,
+        span: tuple[float, float] = (0.0, 1.0),
+        label: str = "Sampling",
+    ) -> tuple[Any, int]:
+        """Run the model once: the picture, and the number of steps it took. The progress it
+        reports fills `span` of the job's bar (a task that draws several pictures shares it)."""
         model = job.model or flux2.BASE
         # A version samples as its base model does, unless it has its own entry.
         steps, guidance = SAMPLING.get(model.id) or SAMPLING[model.variant_of or model.id]
+        low, high = span
+
+        def report(stage: str, text: str, fraction: float, step: int = 0, total: int = 0) -> None:
+            job.progress(
+                stage, text, step=step, total=total, fraction=low + (high - low) * fraction
+            )
 
         def report_step(step: int, start: float = 0.1) -> None:
-            job.progress(
-                "sampling",
-                "Sampling",
-                step=step,
-                total=steps,
-                fraction=start + (0.95 - start) * step / steps,
-            )
+            report("sampling", label, start + (0.95 - start) * step / steps, step, steps)
 
         def on_step_end(_pipe: Any, step: int, _timestep: Any, tensors: dict[str, Any]) -> Any:
             # Raises `Cancelled` when asked to: the pipeline stops between two steps.
@@ -361,9 +439,9 @@ class ImageWorker(Worker):
             with self.backend.inference_mode():
                 if isinstance(self._pipe, flux3.ModularImagePipeline):
                     if self._pipe.rewrites_prompt:
-                        job.progress("upsampling", "Rewriting the prompt", fraction=0.05)
+                        report("upsampling", "Rewriting the prompt", 0.05)
                     else:
-                        job.progress("encoding", "Reading the prompt", fraction=0.05)
+                        report("encoding", "Reading the prompt", 0.05)
                     image = self._pipe.draw(
                         lambda step: report_step(step, start=0.45),
                         start=start,
@@ -372,7 +450,7 @@ class ImageWorker(Worker):
                         **inputs,
                     )
                 else:
-                    job.progress("encoding", "Reading the prompt", fraction=0.05)
+                    report("encoding", "Reading the prompt", 0.05)
                     image = self._pipe(
                         generator=self.backend.make_generator(seed),
                         callback_on_step_end=on_step_end,
@@ -383,20 +461,7 @@ class ImageWorker(Worker):
             if self._offloaded:
                 self._pipe.maybe_free_model_hooks()
             raise
-
-        path = job.output_dir / "image.png"
-        image.convert("RGB").save(path, format="PNG")  # no alpha: the 3D step needs RGB
-        return job.result(
-            artefacts=[job.artefact(role, path, "image/png")],
-            metadata={
-                "seed": seed,
-                "width": width,
-                "height": height,
-                "steps": steps,
-                "prompt_sent": prompt,
-                **(metadata or {}),
-            },
-        )
+        return image, steps
 
 
 def _weights_mb(pipe: Any) -> list[int]:
@@ -447,4 +512,42 @@ def read_head_bundle(path: Any) -> dict[str, Any]:
         raise InvalidParams(f"`head`: it is not a {HEAD_BUNDLE_FORMAT} bundle")
     if not isinstance(bundle.get("render"), str) or not bundle["render"]:
         raise InvalidParams("`head`: it names no drawing of the head (`render`)")
+    return bundle
+
+
+# The bundle the jobs of a head topology study pass to each other (ADR 0067); the shape worker
+# writes it, this worker adds the drawings.
+TOPOLOGY_BUNDLE_FORMAT = "glaise3d.topology/1"
+TOPOLOGY_BUNDLE_FILE = "topology.json"
+
+
+def read_topology_bundle(path: Path) -> dict[str, Any]:
+    """The bundle of `shape.topology_prepare`. Raises `InvalidParams` for anything else."""
+    try:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError) as error:
+        raise InvalidParams(f"`topology`: it is not JSON: {error}") from error
+    if not isinstance(bundle, dict) or bundle.get("format") != TOPOLOGY_BUNDLE_FORMAT:
+        raise InvalidParams(f"`topology`: it is not a {TOPOLOGY_BUNDLE_FORMAT} bundle")
+    requests = bundle.get("requests")
+    if not isinstance(requests, list) or not requests:
+        raise InvalidParams("`topology`: it asks for no drawing (`requests`)")
+    for index, request in enumerate(requests):
+        where = f"`topology`: request {index}"
+        if not isinstance(request, dict):
+            raise InvalidParams(f"{where} is not an object")
+        if request.get("role") not in prompts.TOPOLOGY_PROMPTS:
+            raise InvalidParams(f"{where} has an unknown role {request.get('role')!r}")
+        view, size = request.get("view"), request.get("size")
+        if isinstance(view, bool) or not isinstance(view, int):
+            raise InvalidParams(f"{where} names no view")
+        if (
+            isinstance(size, bool)
+            or not isinstance(size, int)
+            or not 256 <= size <= 2048
+            or size % 16
+        ):
+            raise InvalidParams(f"{where} asks for a size that is not 256 to 2048 by 16")
+        if not isinstance(request.get("render"), str) or not request["render"]:
+            raise InvalidParams(f"{where} names no render")
     return bundle

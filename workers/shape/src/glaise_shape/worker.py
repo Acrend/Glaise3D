@@ -1,6 +1,6 @@
 """The shape worker turns a picture into a textured 3D model.
 
-It has six tasks. The first two share the TRELLIS.2 and Pixal3D engines:
+It has eight tasks. The first two share the TRELLIS.2 and Pixal3D engines:
 
 - `shape.generate` cuts the subject out of a picture, samples a 3D model of it, and exports it;
 - `shape.export` exports a model that was generated before, with other settings, from its saved
@@ -11,7 +11,11 @@ It has six tasks. The first two share the TRELLIS.2 and Pixal3D engines:
   bakes: the same projection as a step of its own, after a repaint or a redrawn head (ADR 0060);
 - `shape.head_cut` and `shape.head_project` are the first and last jobs of the projection of the
   picture onto the head only (ADR 0055, see `head.py`): the cut and the drawing of the head, then
-  the redrawn head laid onto it.
+  the redrawn head laid onto it;
+- `shape.topology_prepare` and `shape.topology_build` are the first and last jobs of the head
+  topology study (ADR 0067, see `topology/`): an editable quad mesh of the head that follows
+  drawings of the image model, made beside the model, which they never change. Both run on the
+  CPU; the build can be run again with other ring windows without the GPU.
 
 The first two take an optional `faces` budget from 2,000 to 4,000,000, with the selected preset's
 texture size. `normal_map`, `straighten` and `reproject` are on by default and can each be turned
@@ -50,6 +54,7 @@ package: this file only reaches them through `self.backend` and the export.
 from __future__ import annotations
 
 import gc
+import json
 import logging
 import math
 import secrets
@@ -57,6 +62,8 @@ import zipfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
+
+import numpy as np
 
 from glaise_worker import (
     InvalidParams,
@@ -86,6 +93,11 @@ from .repaint_job import (
     ultratex_folder,
     view_side,
 )
+from .topology import atlas as topology_atlas
+from .topology import bundle as topology_bundle
+from .topology import source as topology_source
+from .topology import stages as topology_stages
+from .topology import study as topology_study
 
 log = logging.getLogger(__name__)
 
@@ -175,6 +187,26 @@ PROJECTION = Model(
     parked_ram_mb=0,
 )
 PROJECTION_DEVICE = "cuda"
+# The head topology study (ADR 0067) is code too, declared as a model for the same reason: its
+# RAM is planned before it runs. It runs on the CPU. Measured on the lab's reference head (a GLB
+# of 986,000 triangles, 14 December 2026): the preparation peaked at 1.8 GB of RAM in 19 s, the
+# build at 0.8 GB in 8 s, beside the worker's own memory.
+TOPOLOGY = Model(
+    id="glaise-topology",
+    title="Glaise3D head topology study",
+    role="topology",
+    summary="Makes an editable all-quad mesh of the head of a character, its edges following "
+    "drawings of the image model, beside the model, which it never changes. Experimental. "
+    "Nothing to install.",
+    licence=Licence(
+        "Apache-2.0, with libigl under MPL-2.0 and the YuNet face detector under MIT",
+        "allowed",
+        "https://www.apache.org/licenses/LICENSE-2.0",
+    ),
+    vram_mb=0,
+    ram_mb=4000,
+    parked_ram_mb=0,
+)
 SEED = {"minimum": 0, "maximum": 4294967295}
 # The raw surface holds 10 million triangles on a 1024 grid and 24 million on a 1536 grid, so a
 # budget above the all-round preset keeps real detail. The ceiling is the time of the UV layout,
@@ -422,6 +454,110 @@ class HeadProjectParams:
     )
 
 
+@dataclass
+class TopologyPrepareParams:
+    model: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the 3D model whose head is studied (a GLB artefact), relative to the data "
+                "directory. It is read, never changed."
+            ),
+        }
+    )
+
+
+@dataclass
+class RingWindow:
+    """Where a ring of quads is placed round a feature, in pixels of the 1024 px views."""
+
+    name: str = field(
+        metadata={
+            "min_length": 1,
+            "max_length": 40,
+            "description": "The feature: left eye, right eye, left nostril, right nostril, "
+            "mouth, left ear or right ear (left is the left of the front picture).",
+        }
+    )
+    view: int = field(
+        metadata={"minimum": 6, "maximum": 14, "description": "The view the window is drawn in."}
+    )
+    drawing: Literal["contour", "front", "cage"] = field(
+        metadata={"description": "The drawing of that view whose contour the ring follows."}
+    )
+    centre: list[float] = field(
+        metadata={"min_length": 2, "max_length": 2, "minimum": 0.0, "maximum": 1024.0}
+    )
+    axes: list[float] = field(
+        metadata={
+            "min_length": 2,
+            "max_length": 2,
+            "minimum": 1.0,
+            "maximum": 512.0,
+            "description": "The two half-axes of the ellipse of the window.",
+        }
+    )
+    tilt: float = field(
+        metadata={"minimum": -180.0, "maximum": 180.0, "description": "Its turn, in degrees."}
+    )
+    grid: list[int] = field(
+        metadata={
+            "min_length": 2,
+            "max_length": 2,
+            "minimum": 1,
+            "maximum": 24,
+            "description": "Quads across and down the grid in the middle of the patch.",
+        }
+    )
+    scales: list[float] = field(
+        metadata={
+            "min_length": 1,
+            "max_length": 12,
+            "minimum": 0.05,
+            "maximum": 4.0,
+            "description": "The size of the middle grid, then of each ring round it, as shares "
+            "of the window; they grow outwards.",
+        }
+    )
+    disabled: bool = field(default=False, metadata={"description": "Leave this ring out."})
+    # What the report says of a window, so that its windows can be sent back as they are.
+    confidence: float | None = field(default=None, metadata={"description": "Ignored."})
+    loops: int | None = field(default=None, metadata={"description": "Ignored."})
+
+    def __post_init__(self) -> None:
+        if any(b <= a for a, b in zip(self.scales, self.scales[1:], strict=False)):
+            raise ValueError(f"`rings`: the scales of {self.name!r} must grow outwards")
+
+    def window(self) -> dict[str, Any]:
+        """The window as the study reads it."""
+        keys = ("name", "view", "drawing", "centre", "axes", "tilt", "grid", "scales", "disabled")
+        return {key: getattr(self, key) for key in keys}
+
+
+@dataclass
+class TopologyBuildParams:
+    topology: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the `topology.json` bundle of `image.topology`, relative to the data "
+                "directory: it names the model, the prepared study and the drawings."
+            ),
+        }
+    )
+    rings: list[RingWindow] | None = field(
+        default=None,
+        metadata={
+            "max_length": 12,
+            "description": (
+                "Ring windows to use instead of those proposed from the face: running the build "
+                "again with moved, resized or turned-off windows applies a correction without "
+                "the GPU."
+            ),
+        },
+    )
+
+
 class SamplingProgress:
     """Turns TRELLIS.2's sampling loops into one fraction that only grows.
 
@@ -554,6 +690,7 @@ class ShapeWorker(Worker):
         MV_ADAPTER,
         HEAD,
         PROJECTION,
+        TOPOLOGY,
         *RASTERISERS.values(),
     ]
 
@@ -579,7 +716,7 @@ class ShapeWorker(Worker):
         if model.role == "cutout":
             self._cutouts.load(model.id, job)
             return
-        if model.role in ("rasteriser", "head", "projection"):
+        if model.role in ("rasteriser", "head", "projection", "topology"):
             return  # code, not weights: there is nothing to bring into memory
         if model.role == "repaint":
             self._load_painter(model, job)
@@ -972,6 +1109,128 @@ class ShapeWorker(Worker):
             },
         )
 
+    @task(
+        "shape.topology_prepare",
+        title="Prepare the topology study of a head",
+        model=TOPOLOGY.id,
+        lane="cpu",
+    )
+    def topology_prepare(self, params: TopologyPrepareParams, job: Job) -> Result:
+        model_file = job.input_file(params.model, "model")
+        try:
+            model = glb.decode(model_file.read_bytes())
+        except ValueError as error:
+            raise InvalidParams(f"`model`: {error}") from error
+        job.check()
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=0.95 * fraction)
+
+        # A study that cannot be made raises `StudyError`: the job fails with its sentence.
+        prepared = topology_stages.prepare(model, params.model, face_detector(), report)
+        job.progress("writing", "Writing the study", fraction=0.95)
+        out = job.output_dir
+        settings_path = out / topology_bundle.SETTINGS_FILE
+        settings_path.write_text(json.dumps(prepared.settings, indent=1), encoding="utf-8")
+        data_path = out / topology_bundle.DATA_FILE
+        np.savez_compressed(data_path, **prepared.arrays())
+        face_path = out / topology_bundle.FACE_FILE
+        prepared.face.save(face_path, format="PNG")
+        renders = {}
+        for view, render in sorted(prepared.renders.items()):
+            render_path = out / f"render_{view}.png"
+            render.save(render_path, format="PNG")
+            renders[view] = job.artefact("topology_render", render_path, "image/png")
+        settings_file = job.artefact("topology_settings", settings_path, "application/json")
+        data_file = job.artefact("topology_data", data_path, "application/octet-stream")
+        face_file = job.artefact("topology_face", face_path, "image/png")
+        bundle = topology_bundle.Bundle(
+            model=params.model,
+            settings=settings_file.path,
+            data=data_file.path,
+            face=face_file.path,
+            requests=[
+                topology_bundle.Request(role, view, renders[view].path, size)
+                for role, view, size in topology_stages.REQUESTS
+            ],
+        )
+        bundle_path = out / topology_bundle.BUNDLE_FILE
+        bundle_path.write_text(bundle.dumps(), encoding="utf-8")
+        return job.result(
+            artefacts=[
+                job.artefact("topology", bundle_path, "application/json"),
+                settings_file,
+                data_file,
+                face_file,
+                *renders.values(),
+            ],
+            metadata={"source_model": params.model, **prepared.facts},
+        )
+
+    @task(
+        "shape.topology_build",
+        title="Build the quad mesh of a head",
+        model=TOPOLOGY.id,
+        lane="cpu",
+    )
+    def topology_build(self, params: TopologyBuildParams, job: Job) -> Result:
+        study, atlas, bundle = _topology_study(job, params.topology)
+        rings = None
+        if params.rings is not None:
+            rings = [ring.window() for ring in params.rings]
+            for index, ring in enumerate(rings):
+                if (ring["drawing"], ring["view"]) not in study.drawings:
+                    raise InvalidParams(
+                        f"`rings[{index}]`: the bundle has no {ring['drawing']} drawing of "
+                        f"view {ring['view']}"
+                    )
+        with _input_picture(job, bundle.face, "topology.face") as opened:
+            face = opened.convert("RGB")
+        model_file = job.input_file(bundle.model, "topology.model")
+        try:
+            model = glb.decode(model_file.read_bytes())
+        except ValueError as error:
+            raise InvalidParams(f"`topology.model`: {error}") from error
+        job.progress("reading", "Reading the model", fraction=0.02)
+        source = topology_source.from_glb(model)
+        height = float(np.ptp(source.positions[:, 1]))
+        del model
+
+        def report(stage: str, label: str, fraction: float) -> None:
+            job.progress(stage, label, fraction=0.05 + 0.9 * fraction)
+
+        # A study that cannot be made raises `StudyError`: the job fails with its sentence, and
+        # a mesh that fails the audit is never written.
+        detector = face_detector() if rings is None else None
+        built = topology_stages.build(study, atlas, source, face, detector, rings, report)
+        out = job.output_dir
+        mesh_path = out / "head_quads.obj"
+        mesh_path.write_text(built.obj, encoding="utf-8")
+        report_data = topology_stages.report_of(bundle.model, built, height)
+        report_path = out / "topology_report.json"
+        report_path.write_text(json.dumps(report_data, indent=1), encoding="utf-8")
+        windows = []
+        for view, picture_of_view in sorted(built.pictures.items()):
+            path = out / f"windows_{view}.png"
+            picture_of_view.save(path, format="PNG")
+            windows.append(job.artefact("topology_windows", path, "image/png"))
+        return job.result(
+            artefacts=[
+                job.artefact("topology_mesh", mesh_path, "model/obj"),
+                job.artefact("topology_report", report_path, "application/json"),
+                *windows,
+            ],
+            metadata={
+                "source_model": bundle.model,
+                "quads": report_data["quads"],
+                "valid": report_data["valid"],
+                "loops": len(report_data["loops"]),
+                "distance_p95": report_data["distance_p95"],
+                "proposed_rings": rings is None,
+                "warnings": built.warnings,
+            },
+        )
+
     def _export(
         self,
         mesh: Any,
@@ -1020,6 +1279,40 @@ class ShapeWorker(Worker):
             job.artefact("views", views_path, "image/png"),
         ]
         return files, exported.facts
+
+
+def _topology_study(
+    job: Job, path: str
+) -> tuple[topology_study.Study, topology_atlas.Atlas, topology_bundle.Bundle]:
+    """The study a bundle of `image.topology` names, with its drawings. Refuses the bundle of
+    `shape.topology_prepare`, which has none yet."""
+    try:
+        bundle = topology_bundle.Bundle.loads(
+            job.input_file(path, "topology").read_text(encoding="utf-8")
+        )
+    except (ValueError, UnicodeDecodeError) as error:
+        raise InvalidParams(f"`topology`: {error}") from error
+    if bundle.drawings is None:
+        raise InvalidParams("`topology`: the image model has not drawn over it yet (no `drawings`)")
+    try:
+        settings = json.loads(
+            job.input_file(bundle.settings, "topology.settings").read_text(encoding="utf-8")
+        )
+        with np.load(job.input_file(bundle.data, "topology.data"), allow_pickle=False) as data:
+            depths = {
+                int(key.removeprefix("depth_")): data[key]
+                for key in data.files
+                if key.startswith("depth_")
+            }
+            atlas = topology_atlas.Atlas(*(data[f"atlas_{key}"] for key in ("v", "t", "b", "uv")))
+    # A data file that is not an archive (`BadZipFile`) or is empty (`EOFError`) is a wrong file.
+    except (ValueError, OSError, KeyError, EOFError, zipfile.BadZipFile) as error:
+        raise InvalidParams(f"`topology`: its study cannot be read: {error}") from error
+    drawings = {
+        (drawing.role, drawing.view): job.input_file(drawing.picture, "topology.drawings")
+        for drawing in bundle.drawings
+    }
+    return topology_study.Study(settings, depths, drawings), atlas, bundle
 
 
 def require_rasteriser(name: str) -> None:

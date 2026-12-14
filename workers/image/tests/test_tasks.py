@@ -1,4 +1,4 @@
-"""The six tasks with a fake pipeline: what each sends to the model, at what size, from which
+"""The seven tasks with a fake pipeline: what each sends to the model, at what size, from which
 picture, and what it reports. The texts themselves are checked in `test_prompts.py`."""
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from glaise_image.params import (
     GenerateParams,
     HeadParams,
     PieceParams,
+    TopologyParams,
     ViewParams,
 )
 from glaise_image.worker import STEPS
@@ -30,6 +31,7 @@ TASKS = {
     "view": ViewParams,
     "piece": PieceParams,
     "head": HeadParams,
+    "topology": TopologyParams,
 }
 
 
@@ -63,6 +65,7 @@ def test_every_task_is_declared_with_its_parameters(worker):
     assert json_schema(ViewParams)["required"] == ["image", "view"]
     assert json_schema(PieceParams)["required"] == ["image", "role"]
     assert json_schema(HeadParams)["required"] == ["head"]
+    assert json_schema(TopologyParams)["required"] == ["topology"]
 
 
 # ─── image.generate ─────────────────────────────────────────────────────────────────────────────
@@ -233,6 +236,99 @@ def test_head_refuses_anything_but_a_bundle(worker, backend, tmp_path, contents)
     with pytest.raises(InvalidParams, match="`head`"):
         run(worker, tmp_path, "head", head="jobs/head.json")
     assert not backend.pipeline.calls
+
+
+# ─── image.topology ─────────────────────────────────────────────────────────────────────────────
+
+
+def put_topology(tmp_path, asked=None, **changes):
+    """The bundle of `shape.topology_prepare` asking for the drawings `asked` (role, view, size),
+    and grey renders of 1024 pixels, each its own grey. `changes` replace fields of the bundle."""
+    folder = tmp_path / "jobs" / "prepare"
+    folder.mkdir(parents=True, exist_ok=True)
+    asked = asked or [("cage", 6, 768), ("contour", 6, 768), ("front", 6, 1024)]
+    for view in {view for _, view, _ in asked}:
+        Image.new("RGB", (1024, 1024), (100 + view, 100, 100)).save(folder / f"render_{view}.png")
+    bundle = {
+        "format": "glaise3d.topology/1",
+        "model": "jobs/gen/model.glb",
+        "settings": "jobs/prepare/settings.json",
+        "data": "jobs/prepare/topology.npz",
+        "face": "jobs/prepare/face.png",
+        "requests": [
+            {"role": role, "view": view, "render": f"jobs/prepare/render_{view}.png", "size": size}
+            for role, view, size in asked
+        ],
+        **changes,
+    }
+    (folder / "topology.json").write_text(json.dumps(bundle))
+    return "jobs/prepare/topology.json", bundle
+
+
+def test_topology_draws_every_request_at_its_size_with_one_seed(worker, backend, tmp_path):
+    requests = [("cage", 6, 768), ("cage", 7, 768), ("contour", 6, 768), ("front", 6, 1024)]
+    path, bundle = put_topology(tmp_path, requests)
+    result, seen = run(worker, tmp_path, "topology", topology=path)
+    calls = backend.pipeline.calls
+    assert [call["prompt"] for call in calls] == [
+        prompts.TOPOLOGY_PROMPTS[role] for role, _, _ in requests
+    ]
+    assert [(call["width"], call["height"]) for call in calls] == [
+        (size, size) for _, _, size in requests
+    ]
+    for call, (_, view, size) in zip(calls, requests, strict=True):
+        [render] = call["image"]
+        assert render.size == (size, size) and render.getpixel((0, 0)) == (100 + view, 100, 100)
+        assert call["num_inference_steps"] == STEPS == 4 and call["guidance_scale"] == 1.0
+    assert backend.seeds == [0, 0, 0, 0]  # the default seed, the same for every drawing
+    topology, *drawings = result.artefacts
+    assert topology.role == "topology" and [d.role for d in drawings] == ["topology_drawing"] * 4
+    written = json.loads((tmp_path / topology.path).read_text())
+    assert written == {
+        **bundle,
+        "drawings": [
+            {"role": role, "view": view, "picture": drawing.path}
+            for (role, view, _), drawing in zip(requests, drawings, strict=True)
+        ],
+    }
+    for drawing in drawings:
+        picture = Image.open(tmp_path / drawing.path)
+        assert (picture.mode, picture.size) == ("RGB", (1024, 1024))  # the size of the render
+    assert drawings[0].path.endswith("topology_cage_6.png")
+    assert result.metadata == {"seed": 0, "steps": 4, "drawings": 4}
+    fractions = [progress.fraction for progress in seen]
+    assert fractions == sorted(fractions) and fractions[-1] <= 1
+
+
+def test_topology_passes_its_seed_on(worker, backend, tmp_path):
+    path, _ = put_topology(tmp_path)
+    result, _ = run(worker, tmp_path, "topology", topology=path, seed=11)
+    assert backend.seeds == [11, 11, 11] and result.metadata["seed"] == 11
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"format": "glaise3d.head/1"},
+        {"requests": []},
+        {"requests": [{"role": "sketch", "view": 6, "render": "a.png", "size": 768}]},
+        {"requests": [{"role": "cage", "view": 6, "render": "a.png", "size": 700}]},
+        {"requests": [{"role": "cage", "view": "6", "render": "a.png", "size": 768}]},
+        {"requests": [{"role": "cage", "view": 6, "size": 768}]},
+    ],
+)
+def test_topology_refuses_anything_but_a_bundle(worker, backend, tmp_path, changes):
+    path, _ = put_topology(tmp_path, **changes)
+    with pytest.raises(InvalidParams, match="`topology`"):
+        run(worker, tmp_path, "topology", topology=path)
+    assert not backend.pipeline.calls
+
+
+def test_topology_refuses_a_missing_render(worker, backend, tmp_path):
+    path, _ = put_topology(tmp_path)
+    (tmp_path / "jobs" / "prepare" / "render_6.png").unlink()
+    with pytest.raises(InvalidParams):
+        run(worker, tmp_path, "topology", topology=path)
 
 
 @pytest.mark.parametrize("instruction", ["", "...", " . "])

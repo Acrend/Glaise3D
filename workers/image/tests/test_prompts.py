@@ -477,3 +477,41 @@ def test_the_key_of_a_picture_reads_its_pixels_in_rgb():
     picture.paste((*MAGENTA, 255), (0, 0, 300, 300))
     assert prompts.free_key_of(picture) == "blue"
     assert picture.size == (600, 300) and picture.mode == "RGBA"  # the caller's picture is kept
+
+
+# ─── The head topology study ────────────────────────────────────────────────────────────────────
+
+# Copied from `flow/headstudy/prompts.json` of the retopology lab of 14 December 2026, the texts
+# whose drawings the study was measured on (ADR 0067).
+TOPOLOGY = {
+    "cage": (
+        "Convert the visible surface of this exact 3D head into a very sparse professional "
+        "retopology base cage. Only 300 large simple quads over the entire head. Very few "
+        "thin black lines on light grey, extremely low poly. One or two continuous "
+        "concentric edge loops per visible feature, wide evenly spaced rows following the "
+        "forms. Keep the camera, shape, crop and silhouette exactly unchanged. No added "
+        "features, no texture, pure white background."
+    ),
+    "contour": (
+        "Draw only the main contour loops on the grey sculpture, like a retopology planning "
+        "sketch. Trace a few unbroken thin black closed outlines around each visible "
+        "anatomical feature and the major masses of hair. Concentric nested contours "
+        "following the forms. Leave broad empty grey areas between curves. No grid, no "
+        "cross lines, no shading strokes, no text. Do not invent features. Same grey "
+        "object, exact same view, framing, shape and scale, white background."
+    ),
+    "front": (
+        "Draw the retopology wireframe a professional character artist would model for "
+        "animation over this 3D render of a head: an all-quad low-poly mesh with evenly "
+        "sized quads, drawn as thin black edges over a flat light grey surface. Concentric "
+        "edge loops around each eye and around the mouth, loops along the nose, the jaw and "
+        "the brow, edge rings around the neck; the edges follow the forms. Few lines, large "
+        "quads, no shading, no texture, no floor, no shadow: a pure white background "
+        "everywhere. Do not add anything that is not in the render. Keep the camera, the "
+        "pose and the silhouette exactly the same."
+    ),
+}
+
+
+def test_the_topology_study_asks_for_the_lab_texts():
+    assert prompts.TOPOLOGY_PROMPTS == TOPOLOGY

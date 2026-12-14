@@ -87,6 +87,8 @@ def test_both_tasks_offer_the_engines(worker):
         "shape.project",
         "shape.head_cut",
         "shape.head_project",
+        "shape.topology_prepare",
+        "shape.topology_build",
     }
     engines = (MODEL_ID, "trellis-2-4b-int8", "pixal3d")
     for task in ("shape.generate", "shape.export"):
@@ -99,6 +101,7 @@ def test_both_tasks_offer_the_engines(worker):
         "mv-adapter",
         "glaise-head",
         "glaise-projection",
+        "glaise-topology",
         "glaise",
         "nvdiffrast",
     ]
