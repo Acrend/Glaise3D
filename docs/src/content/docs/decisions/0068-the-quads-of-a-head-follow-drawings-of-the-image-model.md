@@ -108,14 +108,16 @@ About two minutes of each run are three loads of the image model, one per prompt
   the code of the worker wrote the lab's mesh of the bearded man byte for byte (12,752 quads), the
   knight's too, and refused the warrior woman for the same 5 crossing pairs.
 - **libigl in place of Open3D** changes the closest points by up to 8 millionths of the model's
-  height on a single query, even on the same inputs: the libraries differ, not the port. On the man, the mesh keeps every quad and vertex (12,752 and 12,793),
-  no vertex moves by more than 4.5 hundred-thousandths, and the audit is the same (P95 0.455, 18
-  loops, valid). On the knight, two vertices move by more than one hundred-thousandth (at most
-  2.3 thousandths), the mesh is still valid (P95 0.647 against 0.648). The warrior woman is still
-  refused, for 7 crossing pairs instead of 5.
+  height on a single query, even on the same inputs: the libraries differ, not the port. On the
+  man, the mesh keeps every quad and vertex (12,752 and 12,793), no vertex moves by more than 4.5
+  hundred-thousandths, and the audit is the same (P95 0.455, 18 loops, valid). On the knight, two
+  vertices move by more than one hundred-thousandth (at most 2.3 thousandths), the mesh is still
+  valid (P95 0.647 against 0.648). The warrior woman is still refused, for 7 crossing pairs
+  instead of 5.
 - **The preparation in the worker** gives the lab's settings key for key, and the same depth
   buffers (the largest difference is 2.2 hundred-thousandths of the height, 7.6 ten-thousandths in
-  one view of the crown); from those depths and the lab's drawings the build gives 12,750 quads, valid, P95 0.454.
+  one view of the crown); from those depths and the lab's drawings the build gives 12,750 quads,
+  valid, P95 0.454.
 
 ## Consequences
 
