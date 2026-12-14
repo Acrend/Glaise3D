@@ -209,6 +209,32 @@ allows, whether the model itself may be passed on, and the day its text was read
 anywhere else, or Escape, closes it. It is a reminder, not legal advice: the text of each licence
 decides.
 
+### Head topology study (experimental)
+
+A finished 3D model of a human character can be given a **Head topology study**, from its card in
+the **Edit** panel (3D model tab), marked **Experimental**. The study makes an editable mesh of the
+head alone, in quads only, whose edges follow drawings that the image model makes over renders of
+the head, with loops round the eyes, the nostrils, the mouth and the ears; it ends at the neck.
+Three jobs make it: the head is prepared (cut, rendered from nine views), drawn over by the image
+model chosen on the card, then built in quads, fitted to the model and checked. The model itself
+is never changed: the study is a result of its own, listed under the model as **Head topology
+studies**, and a study that fails says why, in a sentence that names the stage and the view, while
+the model stays as it was.
+
+The study shows the quad mesh with the edges of its polygons (a quad never shows a diagonal) and
+its verified loops in orange, which **Loops** hides or shows. Its facts give the number of quads
+and vertices, the checks of the mesh (quads only, one open edge at the neck, in one piece,
+manifold, no faces crossing, no folded quads), the irregular vertices, the distance to the model at
+the 95th percentile in thousandths of its height, and, for each ring, how sure the study is of it
+and how many loops it gave. The contour drawings show the window of each ring, in orange, grey for
+a ring that is off. **Download the OBJ** saves the mesh.
+
+A ring whose drawing is wrong can be switched off, and one the study left out can be switched on;
+**Build again** then builds the mesh again from the same drawings, on the processor, with no new
+drawing, and the study lists each build. Moving or resizing the window of a ring is not possible
+yet. The demo simulates the study with a round head; the real workers and the decision record
+behind them (ADR 0067) come in a pull request of their own.
+
 ## Review a 3D model
 
 **Review this 3D model** works on a board: every export comes with six views of the model
