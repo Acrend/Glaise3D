@@ -10,6 +10,8 @@ import {
   REPAINT_TASK,
   RIG_TASK,
   SHAPE_TASK,
+  TOPOLOGY_BUILD_TASK,
+  TOPOLOGY_IMAGE_TASK,
   animationParams,
   rigParams,
   shapeParams,
@@ -104,6 +106,23 @@ export function headSteps(after: Step[] = [], strength?: number, smoothEyes = tr
 }
 
 /**
+ * What follows the preparation of a head topology study: the drawings over its renders, then the
+ * build of the quad mesh. Each is given the `topology.json` bundle of the job before; the drawings
+ * take the image model the user chose, like any picture.
+ */
+export function topologySteps(): Step[] {
+  const build: Step = {
+    task: TOPOLOGY_BUILD_TASK,
+    params: {},
+    param: 'topology',
+    role: 'topology'
+  };
+  return [
+    { task: TOPOLOGY_IMAGE_TASK, params: {}, param: 'topology', role: 'topology', then: [build] }
+  ];
+}
+
+/**
  * A job that writes the model of the job before it again with other textures, then `after` on
  * the model it writes. It is given that model and the cut-out picture beside it, which every job
  * that writes a model hands on (ADR 0060).
@@ -167,7 +186,7 @@ export function shapeStep(
 }
 
 /** What a plan makes, as a person counts it: the three jobs of a head are one redrawn head. */
-export type PlanKind = 'model' | 'projection' | 'head' | 'repaint' | 'rig' | 'clip';
+export type PlanKind = 'model' | 'projection' | 'head' | 'repaint' | 'rig' | 'clip' | 'study';
 
 const PLAN_KINDS: Readonly<Record<string, PlanKind>> = {
   [SHAPE_TASK]: 'model',
@@ -175,7 +194,8 @@ const PLAN_KINDS: Readonly<Record<string, PlanKind>> = {
   [HEAD_PROJECT_TASK]: 'head',
   [REPAINT_TASK]: 'repaint',
   [RIG_TASK]: 'rig',
-  [ANIMATION_TASK]: 'clip'
+  [ANIMATION_TASK]: 'clip',
+  [TOPOLOGY_BUILD_TASK]: 'study'
 };
 
 /** How many of each kind a plan makes, in the order the plan first reaches each kind. */

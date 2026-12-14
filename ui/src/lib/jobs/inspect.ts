@@ -1,5 +1,5 @@
 // Small read-only questions about a job, shared by the history, the stage and the identity card.
-import { EXPORT_TASK, RIG_TASK } from './params';
+import { EXPORT_TASK, RIG_TASK, TOPOLOGY_PREPARE_TASK } from './params';
 import type { Artefact, Job, ModelDescriptor, WorkerInfo } from '../api/types';
 
 /** The prompt of an image job, if its parameters carry one. */
@@ -110,6 +110,8 @@ export function referenceOf(
 export function jobModelId(job: Job): string | undefined {
   const { model, source_model } = job.params;
   if (typeof model !== 'string') return undefined;
+  // The preparation of a head study names the file it studies in `model`.
+  if (job.task === TOPOLOGY_PREPARE_TASK) return undefined;
   // Old rig jobs put the source GLB path in the field now used to choose a rigger.
   if (
     job.task === RIG_TASK &&

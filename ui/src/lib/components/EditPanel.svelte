@@ -21,6 +21,7 @@
   import PictureActions from './PictureActions.svelte';
   import ReviewAction from './ReviewAction.svelte';
   import RigCard from './RigCard.svelte';
+  import TopologyCard from './TopologyCard.svelte';
 
   let { close, generate }: { close: () => void; generate: () => void } = $props();
 
@@ -86,6 +87,7 @@
           {#if image && !latentOf(line.model)}
             <RepaintCard job={line.model} picture={image.path} />
           {/if}
+          <TopologyCard job={line.model} />
           <div class="edit-actions"><ReviewAction job={line.model} model /></div>
         {/key}
       {/if}

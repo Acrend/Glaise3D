@@ -3,6 +3,7 @@
   import type { Job } from '../api/types';
   import { imageOf, modelOf, viewsOf } from '../jobs/inspect';
   import { RIG_TASK } from '../jobs/params';
+  import { studiesOf, studyEntry } from '../jobs/topology';
   import { jobSummary, variantLabel } from '../labels';
   import type { stageLine } from '../stage/line';
   import { jobs } from '../state/jobs.svelte';
@@ -34,6 +35,10 @@
     compareWith: (id: string) => void;
   } = $props();
   const views = $derived(viewsOf(model));
+  // The head topology studies of this model: results of their own, the model stays as it is.
+  const studies = $derived(
+    studiesOf(model, jobs.list).map((prepare) => studyEntry(prepare, jobs.list))
+  );
   const cover = $derived(line.picture && imageOf(line.picture));
   // A model with no rig yet (so no clip either) is one click from the rig and its clips. A rig
   // that is waiting, running or done hides the button; one that failed or stopped does not.
@@ -141,6 +146,26 @@
     </div>
     <ResultDownloads job={model} picture={line.picture} />
   </section>
+
+  {#if studies.length}
+    <section class="rig-card" aria-labelledby="topology-studies-title">
+      <div class="rig-head">
+        <h3 id="topology-studies-title">{t('topologyStudies')}</h3>
+        <span class="num">{studies.length}</span>
+      </div>
+      <div class="rig-list">
+        {#each studies as study, index (study.id)}
+          {@const quads = study.result?.metadata.quads}
+          <button type="button" class="rig-row" onclick={() => jobs.select(study.id)}>
+            <b><span>{t('topologyStudyNumber', { number: studies.length - index })}</span></b>
+            {#if study.state === 'succeeded' && typeof quads === 'number'}
+              <span class="num">{t('topologyQuadsCount', { count: quads })}</span>
+            {:else}<StateBadge job={study} />{/if}
+          </button>
+        {/each}
+      </div>
+    </section>
+  {/if}
 
   <IdentityCard job={jobs.selected ?? model} />
   <CreationLine />

@@ -30,6 +30,19 @@ export const HEAD_CUT_TASK = 'shape.head_cut';
 export const HEAD_IMAGE_TASK = 'image.head';
 export const HEAD_PROJECT_TASK = 'shape.head_project';
 export const HEAD_TASKS: readonly string[] = [HEAD_CUT_TASK, HEAD_IMAGE_TASK, HEAD_PROJECT_TASK];
+/**
+ * The head topology study, experimental: the head of a textured model is prepared, drawn over by
+ * the image model, then built as an editable all-quad mesh. The model itself is never changed:
+ * the study is a result of its own, under the model.
+ */
+export const TOPOLOGY_PREPARE_TASK = 'shape.topology_prepare';
+export const TOPOLOGY_IMAGE_TASK = 'image.topology';
+export const TOPOLOGY_BUILD_TASK = 'shape.topology_build';
+export const TOPOLOGY_TASKS: readonly string[] = [
+  TOPOLOGY_PREPARE_TASK,
+  TOPOLOGY_IMAGE_TASK,
+  TOPOLOGY_BUILD_TASK
+];
 /** A skeleton and skin weights for a 3D model. */
 export const RIG_TASK = 'rig.generate';
 /** A clip, made from a sentence, for a rigged model. */

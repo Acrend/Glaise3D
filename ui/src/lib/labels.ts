@@ -60,6 +60,9 @@ const TASK_KEYS: Record<string, MessageKey> = {
   'shape.head_cut': 'taskShapeHeadCut',
   'image.head': 'taskImageHead',
   'shape.head_project': 'taskShapeHeadProject',
+  'shape.topology_prepare': 'taskTopologyPrepare',
+  'image.topology': 'taskTopologyImage',
+  'shape.topology_build': 'taskTopologyBuild',
   'image.review': 'taskImageReview',
   'model.review': 'taskModelReview',
   'rig.generate': 'taskRigGenerate',
@@ -263,7 +266,8 @@ const CHAIN_KEYS = {
   head: ['chainHeadOne', 'chainHeadMany'],
   repaint: ['chainRepaintOne', 'chainRepaintMany'],
   rig: ['chainRigOne', 'chainRigMany'],
-  clip: ['chainClipOne', 'chainClipMany']
+  clip: ['chainClipOne', 'chainClipMany'],
+  study: ['chainStudyOne', 'chainStudyMany']
 } as const satisfies Record<PlanKind, readonly [MessageKey, MessageKey]>;
 
 /** The localized continuation of a job, shared by the composer and progress displays. */
