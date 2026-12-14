@@ -173,7 +173,7 @@ HEAD_STRENGTH = 0.985
 
 # ─── Head topology study ───────────────────────────────────────────────────────────────────────
 
-# The head topology study (ADR 0067) asks the model to draw over grey renders of a head: a sparse
+# The head topology study (ADR 0068) asks the model to draw over grey renders of a head: a sparse
 # cage of quads on nine views round it, the contour loops of the features on the front and the
 # profiles, and one detailed front wireframe, where the mouth is read. The texts are those of the
 # retopology lab of 14 December 2026, word for word; the renders are drawn at the size the bundle

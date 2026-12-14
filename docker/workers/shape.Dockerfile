@@ -232,7 +232,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --project workers/shape --frozen --no-dev --extra gpu \
       --no-install-project --no-install-package glaise-worker \
  && uv pip install --python /opt/venv/bin/python --no-deps /wheels/*.whl /natten-wheels/*.whl \
- && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2
+ && cp -r /code/trellis2 /opt/venv/lib/python3.12/site-packages/trellis2 \
+ && rm -rf /opt/venv/lib/python3.12/site-packages/igl/copyleft \
+           /opt/venv/lib/python3.12/site-packages/igl/triangle
+# The wheel of libigl (MPL-2.0, ADR 0068) also carries modules under other licences: `copyleft`
+# (CGAL and TetGen, GPL-3.0) and `triangle` (Shewchuk's Triangle, whose licence forbids
+# distribution in a commercial product). The head topology study imports only the core of
+# `igl`, so the image leaves those two out.
 # What was asked for on top of the published set: nothing, unless WITH_NVDIFFRAST=1.
 RUN --mount=type=bind,from=extensions,source=/wheels-optional,target=/wheels-optional \
     for wheel in /wheels-optional/*.whl; do \

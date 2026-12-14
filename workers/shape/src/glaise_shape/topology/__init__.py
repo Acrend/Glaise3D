@@ -1,4 +1,4 @@
-"""The head topology study (ADR 0067): an editable all-quad mesh of a character's head whose
+"""The head topology study (ADR 0068): an editable all-quad mesh of a character's head whose
 edges follow drawings made by the image model.
 
 Opt-in and experimental. The model of the library is never changed; the study ends at the neck.

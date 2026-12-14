@@ -82,6 +82,7 @@ given up, with the reasons.
 | [0065](0065-flux-3-klein-int8-also-rewrites-the-prompt.md) | A second INT8 version of FLUX 3 Klein reads the INT8 ConvRot prompt upsampler too and rewrites the prompt like the original, in 10.3 GB of VRAM instead of 18.3; the W4A8 file is assessed and left for later | Proposed · extends 0035 |
 | [0066](0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md) | A garment is drawn from a sentence but cut from the measures of a low-poly collider of the rig; the animation worker simulates it on a clip with Blender's cloth and writes morph targets; `attach_to` keeps its chain in the character's creation | Proposed |
 | [0067](0067-nedo-cloth-simulation.md) | Simulate the same garments with Blender on the CPU or NeDO on an NVIDIA GPU | Proposed |
+| [0068](0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md) | An opt-in study makes an all-quad mesh of a character's head beside the model: the image model draws a cage and the contours of the features over grey renders, the shape worker reads them back, closes rings of quads round the features, fits and audits; a mesh that fails the audit is never returned | Proposed |
 
 ## The three choices that shape everything else
 

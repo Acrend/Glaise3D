@@ -38,7 +38,7 @@ dependencies = [
   "einops",
   "kornia",
   "timm",
-  # The head topology study (ADR 0067, `topology/`): the drawings are read with scikit-image
+  # The head topology study (ADR 0068, `topology/`): the drawings are read with scikit-image
   # (BSD-3-Clause), the cells are compared on a disk with shapely (BSD-3-Clause; 2.1 brought the
   # constrained Delaunay triangulation), and the disk is flattened and the dense model queried
   # with libigl (MPL-2.0, imported as it is published).

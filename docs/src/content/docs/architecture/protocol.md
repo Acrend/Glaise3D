@@ -195,7 +195,7 @@ fact and not a tie: deleting the source leaves it
 cannot be deleted while a job that reads one of its files is queued or running: the answer is
 409, as for a job of its own line.
 
-The image worker offers six tasks. `image.generate` takes a prompt and a `framing` (`auto`,
+The image worker offers seven tasks. `image.generate` takes a prompt and a `framing` (`auto`,
 `object`, `character`, `creature` or `none`) that completes the prompt and decides the format
 when no size is given. `image.edit` redraws a picture after an instruction. `image.character`
 draws the front view of one person of a photograph, in an A pose, a T pose or the pose of the
@@ -205,6 +205,7 @@ an object), and says in its metadata whether the piece exists twice (`mirror`) a
 the plain colour (`key`: `green`, `magenta` or `blue`) the head under it was painted with; the
 assembly tasks take that name as it is. `image.head` draws the head of a 3D character again,
 sharp; it is the middle one of the three jobs that lay the picture onto the head only.
+`image.topology` draws over the grey renders of a head topology study, described below.
 
 Those three jobs pass each other a bundle, `head.json` (format `glaise3d.head/1`), that names
 their other files: `shape.head_cut` takes a model (`source_model`) and writes the bundle with the
@@ -215,6 +216,24 @@ cut (`head_cut`) and the drawing of the head (`head_render`); `image.head` and
 but for the eyelids: unless `smooth_eyes` is false, their relief is smoothed where the picture
 shows the eyes, and the fact `eyes` says whether it was done, or why not
 ([ADR 0062](../decisions/0062-the-eyelids-of-a-redrawn-head-are-smoothed-before-it-is-laid.md)).
+
+The head topology study, opt-in and experimental, makes an editable all-quad mesh of the head of
+a model beside it, in three jobs that pass each other a bundle, `topology.json` (format
+`glaise3d.topology/1`), in the same way
+([ADR 0068](../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md)).
+`shape.topology_prepare` takes a model (`model`) and writes the bundle (`topology`), the cameras
+(`topology_settings`), the depth buffers and the disk the head is flattened onto
+(`topology_data`), the textured front picture (`topology_face`) and the grey renders the image
+model draws over (`topology_render`); the bundle lists the drawings asked for. `image.topology`
+takes the bundle (`topology`) and a `seed` (0 unless given), draws each of them (`topology_drawing`)
+and writes the bundle again with its drawings. `shape.topology_build` takes that bundle and,
+optionally, the ring windows to use instead of those it proposes from the face (`rings`, each
+with its name, view, drawing, centre, axes, tilt, grid and scales, in pixels of the 1024-pixel
+views, and `disabled`); it writes the mesh (`topology_mesh`, `head_quads.obj`), its report
+(`topology_report`, format `glaise3d.topology-report/1`) and the drawings with the windows on
+them (`topology_windows`). Both shape tasks run on the CPU lane. A study that cannot be made, a
+mesh that fails the geometry checks included, fails its job with a sentence that names the stage
+and the view; such a mesh is never written.
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and

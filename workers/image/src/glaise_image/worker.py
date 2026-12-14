@@ -3,7 +3,7 @@
 Seven tasks: a picture from a prompt (`image.generate`), and six that start from a picture:
 an edit, a character sheet front, a view drawn from that front, a character piece, the head of a
 3D character drawn again sharp (`image.head`, ADR 0055), and the drawings of a head topology
-study over the renders of its head (`image.topology`, ADR 0067).
+study over the renders of its head (`image.topology`, ADR 0068).
 Their texts and sizes are in `prompts.py`. The prototype used Qwen only for generation.
 
 Memory life cycle (the SDK calls these, the control plane decides when):
@@ -515,7 +515,7 @@ def read_head_bundle(path: Any) -> dict[str, Any]:
     return bundle
 
 
-# The bundle the jobs of a head topology study pass to each other (ADR 0067); the shape worker
+# The bundle the jobs of a head topology study pass to each other (ADR 0068); the shape worker
 # writes it, this worker adds the drawings.
 TOPOLOGY_BUNDLE_FORMAT = "glaise3d.topology/1"
 TOPOLOGY_BUNDLE_FILE = "topology.json"

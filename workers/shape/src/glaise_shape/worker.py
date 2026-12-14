@@ -13,7 +13,7 @@ It has eight tasks. The first two share the TRELLIS.2 and Pixal3D engines:
   picture onto the head only (ADR 0055, see `head.py`): the cut and the drawing of the head, then
   the redrawn head laid onto it;
 - `shape.topology_prepare` and `shape.topology_build` are the first and last jobs of the head
-  topology study (ADR 0067, see `topology/`): an editable quad mesh of the head that follows
+  topology study (ADR 0068, see `topology/`): an editable quad mesh of the head that follows
   drawings of the image model, made beside the model, which they never change. Both run on the
   CPU; the build can be run again with other ring windows without the GPU.
 
@@ -187,7 +187,7 @@ PROJECTION = Model(
     parked_ram_mb=0,
 )
 PROJECTION_DEVICE = "cuda"
-# The head topology study (ADR 0067) is code too, declared as a model for the same reason: its
+# The head topology study (ADR 0068) is code too, declared as a model for the same reason: its
 # RAM is planned before it runs. It runs on the CPU. Measured on the lab's reference head (a GLB
 # of 986,000 triangles, 14 December 2026): the preparation peaked at 1.8 GB of RAM in 19 s, the
 # build at 0.8 GB in 8 s, beside the worker's own memory.

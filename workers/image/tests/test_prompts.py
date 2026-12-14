@@ -482,7 +482,7 @@ def test_the_key_of_a_picture_reads_its_pixels_in_rgb():
 # ─── The head topology study ────────────────────────────────────────────────────────────────────
 
 # Copied from `flow/headstudy/prompts.json` of the retopology lab of 14 December 2026, the texts
-# whose drawings the study was measured on (ADR 0067).
+# whose drawings the study was measured on (ADR 0068).
 TOPOLOGY = {
     "cage": (
         "Convert the visible surface of this exact 3D head into a very sparse professional "
