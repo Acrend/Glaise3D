@@ -241,7 +241,7 @@ Un anneau dont le dessin est faux peut être désactivé, et un anneau que l'ét
 activé ; **Reconstruire** construit alors le maillage de nouveau à partir des mêmes dessins, sur le
 processeur, sans nouveau dessin, et l'étude liste chaque construction. Déplacer ou redimensionner la
 fenêtre d'un anneau n'est pas encore possible. La démo simule l'étude avec une tête ronde ; les vrais
-workers et la décision qui les fonde (ADR 0067) viennent dans une demande de fusion à part.
+workers et la décision qui les fonde (ADR 0068) viennent dans une demande de fusion à part.
 
 ## Faire relire un modèle 3D
 

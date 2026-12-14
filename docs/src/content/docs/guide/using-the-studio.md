@@ -233,7 +233,7 @@ A ring whose drawing is wrong can be switched off, and one the study left out ca
 **Build again** then builds the mesh again from the same drawings, on the processor, with no new
 drawing, and the study lists each build. Moving or resizing the window of a ring is not possible
 yet. The demo simulates the study with a round head; the real workers and the decision record
-behind them (ADR 0067) come in a pull request of their own.
+behind them (ADR 0068) come in a pull request of their own.
 
 ## Review a 3D model
 
