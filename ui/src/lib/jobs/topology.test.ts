@@ -4,16 +4,18 @@ import { topologySteps } from './chain';
 import {
   canStudy,
   loopSegments,
+  parseDrawings,
   parseObj,
   parseReport,
   rebuildParams,
-  ringsForBuild,
-  sameRings,
+  redrawParams,
+  sameWindows,
   studiesOf,
   studyEntry,
   studyOf,
-  switchedOff,
-  windowsView
+  windowsToEdit,
+  windowsView,
+  type RingWindow
 } from './topology';
 
 /** A quad and a triangle side by side: the quad must not show its diagonal. */
@@ -106,7 +108,7 @@ describe('reading the report of a study', () => {
     const report = parseReport(REPORT)!;
     expect(report.quads).toBe(720);
     expect(report.distanceP95).toBe(0.584);
-    expect(report.checks.all_quads).toBe(true);
+    expect(report.checks?.all_quads).toBe(true);
     expect(report.rings.map((r) => [r.name, r.disabled, r.loops])).toEqual([
       ['left eye', false, 2],
       ['mouth', true, 0]
@@ -117,15 +119,10 @@ describe('reading the report of a study', () => {
     expect(parseReport(null)).toBeNull();
   });
 
-  it('sends the rings back as the build takes them, switched as the person chose', () => {
+  it('sends the windows back as the build takes them, corrected by the person', () => {
     const { rings } = parseReport(REPORT)!;
-    const off = switchedOff(rings);
-    expect([...off]).toEqual(['mouth']);
-    const chosen = new Set(['left eye']);
-    expect(sameRings(off, chosen)).toBe(false);
-    expect(sameRings(off, new Set(['mouth']))).toBe(true);
-    const sent = ringsForBuild(rings, chosen);
-    expect(sent[0]).toEqual({
+    const proposed = windowsToEdit(rings);
+    expect(proposed[0]).toEqual({
       name: 'left eye',
       view: 6,
       drawing: 'contour',
@@ -134,14 +131,39 @@ describe('reading the report of a study', () => {
       tilt: -4,
       grid: [8, 4],
       scales: [0.66, 1, 1.45],
-      disabled: true
+      disabled: false
     });
-    expect(sent[1]).toMatchObject({ name: 'mouth', disabled: false });
-    expect(sent.every((r) => !('confidence' in r) && !('loops' in r))).toBe(true);
-    expect(rebuildParams('jobs/b/topology.json', sent)).toEqual({
+    expect(proposed[1]).toMatchObject({ name: 'mouth', disabled: true });
+    expect(sameWindows(proposed, windowsToEdit(rings))).toBe(true);
+    const [eye, mouth] = proposed as [RingWindow, RingWindow];
+    for (const change of [
+      { disabled: true },
+      { centre: [420, 458] as [number, number] },
+      { axes: [46, 21] as [number, number] },
+      { tilt: 0 },
+      { drawing: 'front' }
+    ]) {
+      expect(sameWindows(proposed, [{ ...eye, ...change } as RingWindow, mouth])).toBe(false);
+    }
+    expect(rebuildParams('jobs/b/topology.json', proposed)).toEqual({
       topology: 'jobs/b/topology.json',
-      rings: sent
+      rings: proposed
     });
+  });
+
+  it('reads a refused build: its reason and its windows, without a mesh nor checks', () => {
+    const refusal = 'rings, view 6: the window of ring 0 (left eye) leaves the model';
+    const report = parseReport({ ...REPORT, refusal, valid: false, quads: 0, checks: null })!;
+    expect(report.refusal).toBe(refusal);
+    expect(report.checks).toBeNull();
+    expect(report.rings).toHaveLength(2);
+    expect(parseReport(REPORT)!.refusal).toBeNull();
+  });
+
+  it('finds the drawings a bundle names', () => {
+    const drawing = { role: 'front', view: 6, picture: 'jobs/d/front.png' };
+    expect(parseDrawings({ drawings: [drawing, { role: 'front' }, null] })).toEqual([drawing]);
+    expect(parseDrawings({ format: 'glaise3d.topology/1' })).toEqual([]);
   });
 
   it('reads the view of a picture of the windows from its name', () => {
@@ -215,5 +237,27 @@ describe('the jobs of a study', () => {
     const failed = { ...job('b3', 'shape.topology_build', 'draw', 6), state: 'failed' as const };
     expect(studyEntry(prepare, [...all, failed]).id).toBe('b2');
     expect(studyOf(failed, [...all, failed])?.shown?.id).toBe('b3');
+  });
+
+  it('keeps the builds of every set of drawings, and shows those of the newest', () => {
+    const redrawn = {
+      ...job('draw2', 'image.topology', 'prep', 7),
+      params: { topology: 'jobs/prep/topology.json' }
+    };
+    expect(redrawParams(redrawn, 12)).toEqual({ topology: 'jobs/prep/topology.json', seed: 12 });
+    expect(redrawParams(drawing, 12)).toBeUndefined();
+    // While it draws, the study shows that progress.
+    const drawing2 = { ...redrawn, state: 'running' as const };
+    expect(studyOf(prepare, [...all, drawing2])?.drawing?.id).toBe('draw2');
+    expect(studyOf(prepare, [...all, drawing2])?.shown).toBeUndefined();
+    const third = job('b3', 'shape.topology_build', 'draw2', 8);
+    const study = studyOf(prepare, [...all, redrawn, third])!;
+    expect(study.builds.map((b) => b.id)).toEqual(['b1', 'b2', 'b3']);
+    expect([study.shown?.id, study.drawing?.id]).toEqual(['b3', 'draw2']);
+    // An older build is shown with the drawings it was made from.
+    expect(studyOf(first, [...all, redrawn, third])?.drawing?.id).toBe('draw');
+    // Drawings that failed do not hide the mesh made before them.
+    const failed = { ...redrawn, state: 'failed' as const };
+    expect(studyEntry(prepare, [...all, failed]).id).toBe('b2');
   });
 });

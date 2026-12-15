@@ -1295,7 +1295,7 @@ const fr: Messages = {
   topologyDownloadReport: 'Rapport',
   topologyRings: 'Anneaux autour des traits',
   topologyRingsHint:
-    'Désactivez un anneau là où son dessin est faux, ou activez-le là où il a été écarté, puis reconstruisez. Déplacer ou redimensionner une fenêtre n’est pas encore possible.',
+    'Désactivez un anneau là où son dessin est faux, activez-le là où il a été écarté, ou ajustez sa fenêtre sur le dessin, puis reconstruisez.',
   topologyConfidence: 'Assurance de l’étude pour cet anneau',
   topologyConfidenceValue: 'sûr à {value}',
   topologyRingDisabled: 'désactivé',
@@ -1304,7 +1304,7 @@ const fr: Messages = {
   topologyRebuild: 'Reconstruire',
   topologyRebuildHint:
     'Reconstruit le maillage à partir des mêmes dessins, sur le processeur : aucun nouveau dessin.',
-  topologyRebuildSame: 'Désactivez ou activez un anneau pour reconstruire.',
+  topologyRebuildSame: 'Modifiez un anneau pour reconstruire.',
   topologyDrawings: 'Dessins des contours',
   topologyDrawingsHint:
     'Les fenêtres des anneaux, en orange ; en gris là où un anneau est désactivé.',
@@ -1321,6 +1321,31 @@ const fr: Messages = {
   ringMouth: 'Bouche',
   ringLeftEar: 'Oreille gauche',
   ringRightEar: 'Oreille droite',
+  topologyRefused: 'Refusée',
+  topologyRefusedHint:
+    'Aucun maillage n’a été gardé. Corrigez ou désactivez l’anneau en cause, ou redessinez la tête.',
+  topologyNoMesh: 'Cette construction n’a pas donné de maillage. Choisissez un anneau à ajuster.',
+  topologyRedraw: 'Redessiner',
+  topologyRedrawHint:
+    'D’autres dessins de la même tête, puis une nouvelle construction. Celles déjà faites sont gardées.',
+  ringAdjust: 'Ajuster',
+  ringAdjustNamed: 'Ajuster : {name}',
+  ringEditorLabel: '{name} : la fenêtre de l’anneau sur son dessin',
+  ringDrawing: 'Dessin où l’anneau est lu',
+  ringDrawingContour: 'Contours',
+  ringDrawingFront: 'Face détaillée',
+  ringWholeView: 'Vue entière',
+  ringShowMesh: 'Retour au maillage',
+  ringNoDrawing: 'Le dessin de cet anneau n’a pas pu être lu.',
+  ringAcross: 'Position horizontale',
+  ringDown: 'Position verticale',
+  ringWidth: 'Demi-largeur',
+  ringHeight: 'Demi-hauteur',
+  ringTilt: 'Inclinaison',
+  ringExact: '{name}, valeur exacte',
+  ringMore: 'Augmenter : {name}',
+  ringLess: 'Diminuer : {name}',
+  ringReset: 'Annuler les changements de cet anneau',
   errorDelete: 'Impossible de supprimer ce résultat.',
   errorDeleteAtWork:
     'Ce résultat ne peut pas être supprimé tant qu’un travail qui en est tiré, ou qui lit ses fichiers, attend ou tourne. Annulez ce travail ou laissez-le finir.'

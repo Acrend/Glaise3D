@@ -149,10 +149,13 @@ export interface TopologyChecks {
 }
 
 export interface TopologyReport {
+  /** Why the build gave no mesh, when other windows could avoid it; null when there is a mesh. */
+  refusal: string | null;
   quads: number;
   vertices: number;
   valid: boolean;
-  checks: TopologyChecks;
+  /** Null when the build was refused before there was a mesh to check. */
+  checks: TopologyChecks | null;
   irregularVertices: number | null;
   /** In thousandths of the height of the model. */
   distanceP95: number | null;
@@ -205,7 +208,7 @@ export function parseReport(value: unknown): TopologyReport | null {
   if (!isObject(value) || value.format !== REPORT_FORMAT) return null;
   const quads = num(value.quads);
   const vertices = num(value.vertices);
-  const checks = isObject(value.checks) ? value.checks : {};
+  const checks = isObject(value.checks) ? value.checks : null;
   if (quads === null || vertices === null) return null;
   const rings = Array.isArray(value.rings) ? value.rings.map(readRing) : [];
   const loops = Array.isArray(value.loops)
@@ -214,10 +217,11 @@ export function parseReport(value: unknown): TopologyReport | null {
       )
     : [];
   return {
+    refusal: typeof value.refusal === 'string' ? value.refusal : null,
     quads,
     vertices,
     valid: value.valid === true,
-    checks: {
+    checks: checks && {
       all_quads: checks.all_quads === true,
       one_rim: checks.one_rim === true,
       connected: checks.connected === true,
@@ -235,12 +239,9 @@ export function parseReport(value: unknown): TopologyReport | null {
   };
 }
 
-/** The windows to build again with: those of the report, each switched off when `off` names it. */
-export function ringsForBuild(
-  rings: readonly ReportRing[],
-  off: ReadonlySet<string>
-): RingWindow[] {
-  return rings.map(({ name, view, drawing, centre, axes, tilt, grid, scales }) => ({
+/** The windows of a report, as the build takes them back: without what it measured. */
+export function windowsToEdit(rings: readonly ReportRing[]): RingWindow[] {
+  return rings.map(({ name, view, drawing, centre, axes, tilt, grid, scales, disabled }) => ({
     name,
     view,
     drawing,
@@ -249,18 +250,51 @@ export function ringsForBuild(
     tilt,
     grid,
     scales,
-    disabled: off.has(name)
+    disabled
   }));
 }
 
-/** The names of the rings a report says are switched off. */
-export function switchedOff(rings: readonly ReportRing[]): Set<string> {
-  return new Set(rings.filter((ring) => ring.disabled).map((ring) => ring.name));
+/** Whether two windows place the same ring: what a person can change, not only the switch. */
+export function sameWindow(a: RingWindow, b: RingWindow): boolean {
+  return (
+    a.name === b.name &&
+    a.view === b.view &&
+    a.drawing === b.drawing &&
+    a.disabled === b.disabled &&
+    a.tilt === b.tilt &&
+    a.centre.every((value, i) => value === b.centre[i]) &&
+    a.axes.every((value, i) => value === b.axes[i])
+  );
 }
 
-/** Whether two sets of switched-off rings differ: a rebuild would change something. */
-export function sameRings(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every((name) => b.has(name));
+/** Whether two lists of windows are the same: a rebuild would change nothing. */
+export function sameWindows(a: readonly RingWindow[], b: readonly RingWindow[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((window, i) => {
+      const other = b[i];
+      return !!other && sameWindow(window, other);
+    })
+  );
+}
+
+/** A drawing of the image model, as the bundle of the study lists it. */
+export interface Drawing {
+  role: string;
+  view: number;
+  picture: string;
+}
+
+/** The drawings a bundle names (`topology.json`), without those it describes badly. */
+export function parseDrawings(bundle: unknown): Drawing[] {
+  if (!isObject(bundle) || !Array.isArray(bundle.drawings)) return [];
+  return bundle.drawings.filter(
+    (drawing): drawing is Drawing =>
+      isObject(drawing) &&
+      typeof drawing.role === 'string' &&
+      num(drawing.view) !== null &&
+      typeof drawing.picture === 'string'
+  );
 }
 
 export function rebuildParams(bundle: string, rings: RingWindow[]): Record<string, unknown> {
@@ -289,7 +323,16 @@ export function bundleOf(build: Job): string | undefined {
 
 const newestFirst = (a: Job, b: Job) => b.created_at - a.created_at || b.id.localeCompare(a.id);
 
-/** One study: its preparation, its drawings, its builds (oldest first) and the one to show. */
+/** What the head is drawn again with: the same prepared bundle and another seed. */
+export function redrawParams(drawing: Job, seed: number): Record<string, unknown> | undefined {
+  const topology = bundleOf(drawing);
+  return topology ? { topology, seed } : undefined;
+}
+
+/**
+ * One study: its preparation, the drawings the build shown is made from, its builds from every
+ * set of drawings (oldest first) and the one to show.
+ */
 export interface Study {
   prepare: Job;
   drawing?: Job;
@@ -301,7 +344,9 @@ export interface Study {
 
 /**
  * The study `job` belongs to. The build shown is `job` itself when it is a build, else the newest
- * build that did not fail (the newest of all when every one failed). Undefined when `job` is not part of a study whose preparation is among `jobs`.
+ * build that did not fail (the newest of all when every one failed), among those of `job` when it
+ * is a set of drawings. Undefined when `job` is not part of a study whose preparation is among
+ * `jobs`.
  */
 export function studyOf(job: Job, jobs: readonly Job[]): Study | undefined {
   const byId = new Map(jobs.map((candidate) => [candidate.id, candidate]));
@@ -311,23 +356,31 @@ export function studyOf(job: Job, jobs: readonly Job[]): Study | undefined {
   }
   if (!found || found.task !== TOPOLOGY_PREPARE_TASK) return undefined;
   const prepare = found;
-  const drawing = jobs
+  const drawings = jobs
     .filter(
       (candidate) => candidate.task === TOPOLOGY_IMAGE_TASK && candidate.parent === prepare.id
     )
-    .sort(newestFirst)[0];
-  const builds = drawing
-    ? jobs
-        .filter(
-          (candidate) => candidate.task === TOPOLOGY_BUILD_TASK && candidate.parent === drawing.id
-        )
-        .sort(newestFirst)
-        .reverse()
-    : [];
+    .sort(newestFirst);
+  const drawn = new Set(drawings.map((drawing) => drawing.id));
+  const builds = jobs
+    .filter(
+      (candidate) =>
+        candidate.task === TOPOLOGY_BUILD_TASK && !!candidate.parent && drawn.has(candidate.parent)
+    )
+    .sort(newestFirst)
+    .reverse();
+  const asked = job.task === TOPOLOGY_IMAGE_TASK ? job : drawings[0];
+  // While the head is drawn again, the study shows that progress, not the builds before it.
+  const drawingNow = asked?.state === 'queued' || asked?.state === 'running';
+  const offered =
+    job.task === TOPOLOGY_IMAGE_TASK || drawingNow
+      ? builds.filter((build) => build.parent === asked?.id)
+      : builds;
   // A correction that failed does not hide the mesh of the build before it.
-  const live = builds.filter((build) => ['queued', 'running', 'succeeded'].includes(build.state));
+  const live = offered.filter((build) => ['queued', 'running', 'succeeded'].includes(build.state));
   const shown =
-    job.task === TOPOLOGY_BUILD_TASK ? job : (live[live.length - 1] ?? builds[builds.length - 1]);
+    job.task === TOPOLOGY_BUILD_TASK ? job : (live[live.length - 1] ?? offered[offered.length - 1]);
+  const drawing = (shown?.parent ? byId.get(shown.parent) : undefined) ?? asked;
   const source = prepare.parent ? byId.get(prepare.parent) : undefined;
   return { prepare, drawing, builds, shown, source };
 }
