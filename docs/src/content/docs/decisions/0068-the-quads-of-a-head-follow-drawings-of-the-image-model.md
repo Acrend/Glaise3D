@@ -124,6 +124,20 @@ About two minutes of each run are three loads of the image model, one per prompt
   one view of the crown); from those depths and the lab's drawings the build gives 12,750 quads,
   valid, P95 0.454.
 
+- **The whole chain in the application**, on an RTX 5090 (15 December 2026), with fresh drawings
+  of FLUX.2 klein 4B, seed 0, and no correction by hand. The worker keeps the image model loaded
+  between the prompts, so the drawings take 16 s once it is there (53 s the first time):
+
+  | Subject | Quads | Loops | Checks | Preparation, drawings, build |
+  | --- | ---: | ---: | --- | --- |
+  | The bearded man | 16,678 | 20, round every feature | valid, P95 0.330 | 27 s, 53 s, 10 s |
+  | The warrior woman | 13,596 | 8 (eyes, left nostril) | valid, P95 0.926 | 26 s, 16 s, 38 s |
+  | The knight | 13,920 | 7 (right eye, right nostril, mouth) | valid | 23 s, 16 s, 10 s |
+
+  The knight was first refused for a second rim: corners drawn in two views fell on the same
+  place of the disk and stayed two vertices, which opened a hole. They are now one vertex, and the
+  same drawings give a valid mesh; the man and the warrior woman are unchanged, byte for byte.
+
 ## Consequences
 
 - **Placement is assisted.** The windows are proposed, not guaranteed: the shares that place and

@@ -110,6 +110,16 @@ def select(
     return vertices, coords, faces_kept, labels
 
 
+def one_vertex_per_place(uv: list[Any], faces: list[list[int]]) -> list[list[int]]:
+    """The faces with one vertex for each place of the disk.
+
+    Corners drawn in two views can have the same closest point on the disk. The gaps are filled by
+    place: left as two vertices, they would open a small hole between the cells that meet there.
+    """
+    first: dict[tuple[float, ...], int] = {}
+    return [[first.setdefault(tuple(uv[a]), a) for a in p] for p in faces]
+
+
 class Links:
     """Connect drawn lines that stop face to face across a gap, before the gap is filled."""
 
@@ -219,6 +229,8 @@ def bridge(
     uv.extend(atlas.uv[ring])
     coords = np.array(uv)
     lookup = {tuple(x): j for j, x in enumerate(coords)}
+    # Where vertices share a place, the one the cells use: the others belong to cells left out.
+    lookup.update({tuple(coords[a]): a for p in faces for a in p})
     used = sh.union_all([sh.Polygon(coords[p]) for p in faces])
     voids = sh.difference(neck, used)
     for hole in partition(voids):
@@ -401,6 +413,7 @@ def assemble(
         cells[view] = (v, faces)
     vertices, coords, faces, labels = select(study, atlas, cells)
     vertices, coords, faces, labels = insert(study, atlas, vertices, coords, faces, labels)
+    faces = one_vertex_per_place(coords, faces)
     links = Links(vertices, coords, faces, labels, s["links"]["reach"])
     rim_count = s["rim_vertices"]
     v, faces, labels, report["disk covered by drawings"] = bridge(

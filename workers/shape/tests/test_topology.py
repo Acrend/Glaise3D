@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 
 from glaise_shape import glb
 from glaise_shape.topology import checks, landmarks, stages
+from glaise_shape.topology.assemble import one_vertex_per_place
 from glaise_shape.topology.atlas import Atlas
 from glaise_shape.topology.audit import closed_loops
 from glaise_shape.topology.bundle import Bundle, Drawing, Request
@@ -139,6 +140,13 @@ def test_a_blank_drawing_has_no_cell():
 
 
 # ─── Quads, loops and the checks of a mesh ─────────────────────────────────────────────────────
+
+
+def test_corners_that_fall_on_one_place_of_the_disk_are_one_vertex():
+    # Two triangles of two views that meet at one corner, each with a vertex of its own there.
+    uv = [(0.0, 0.0), (1.0, 0.0), (0.5, 0.5), (0.5, 0.5), (1.0, 1.0), (0.0, 1.0)]
+    faces = one_vertex_per_place(uv, [[0, 1, 2], [3, 4, 5]])
+    assert faces == [[0, 1, 2], [2, 4, 5]]
 
 
 def test_a_triangle_becomes_three_quads_and_its_cuts_run_on_through_a_quad():
@@ -429,7 +437,7 @@ def test_two_windows_that_overlap_are_refused(prepared, tmp_path):
     }
     atlas = Atlas(*(prepared.atlas[key] for key in ("v", "t", "b", "uv")))
     built = stages.build(study, atlas, from_glb(model), None, None, rings=[window, other])
-    assert "rings 0 and 1 overlap" in built.refusal and built.obj is None
+    assert "the rings left eye and right eye overlap" in built.refusal and built.obj is None
 
 
 def test_a_mesh_that_fails_the_audit_is_not_handed_out(prepared, tmp_path, monkeypatch):

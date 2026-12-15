@@ -117,6 +117,11 @@ def patch(
     return points, uv, faces, border, centre + line
 
 
+def _called(study: Study, k: int) -> str:
+    """How a message names a ring: its feature, or its number when it has none."""
+    return str(study.settings["rings"][k].get("name") or k)
+
+
 def insert(
     study: Study,
     atlas: Atlas,
@@ -145,7 +150,10 @@ def insert(
         for other_k, other in borders:
             if other.intersects(border):
                 raise StudyError(
-                    "rings", f"rings {other_k} and {k} overlap: shrink one of them", window["view"]
+                    "rings",
+                    f"the rings {_called(study, other_k)} and {_called(study, k)} overlap: move or "
+                    "shrink one of them",
+                    window["view"],
                 )
         borders.append((k, border))
         patches.append((k, points, coords, polys))
