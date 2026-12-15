@@ -116,7 +116,12 @@ def _runs(corners: np.ndarray, x: int, y: int) -> bool:
 
 
 def crossing_pairs(positions: np.ndarray, triangles: np.ndarray) -> int:
-    """How many pairs of triangles that share no vertex have a point in common.
+    """How many pairs of triangles that share no vertex have a point in common."""
+    return len(crossings(positions, triangles))
+
+
+def crossings(positions: np.ndarray, triangles: np.ndarray) -> np.ndarray:
+    """The pairs of triangles that share no vertex and have a point in common ([N, 2] indices).
 
     The pairs whose boxes overlap are found by sweeping along x (sorted by their lowest x, a
     triangle can only meet those that start before it ends), then each is tested exactly.
@@ -128,7 +133,7 @@ def crossing_pairs(positions: np.ndarray, triangles: np.ndarray) -> int:
     sorted_corners = corners[order]
     ends = np.searchsorted(low[:, 0], high[:, 0], side="right")
     after = np.maximum(ends - np.arange(len(order)) - 1, 0)
-    total = 0
+    found = [np.empty((0, 2), dtype=np.int64)]
     start = 0
     while start < len(order):
         # As many triangles as fit in the budget of pairs, and at least one.
@@ -145,8 +150,9 @@ def crossing_pairs(positions: np.ndarray, triangles: np.ndarray) -> int:
         apart = ~(a[:, :, None] == b[:, None, :]).any((1, 2))
         first, second = first[apart], second[apart]
         if len(first):
-            total += int(triangles_meet(sorted_corners[first], sorted_corners[second]).sum())
-    return total
+            meet = triangles_meet(sorted_corners[first], sorted_corners[second])
+            found.append(np.column_stack([order[first[meet]], order[second[meet]]]))
+    return np.concatenate(found)
 
 
 def triangles_meet(p: np.ndarray, q: np.ndarray) -> np.ndarray:

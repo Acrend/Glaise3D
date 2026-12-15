@@ -231,9 +231,10 @@ optionally, the ring windows to use instead of those it proposes from the face (
 with its name, view, drawing, centre, axes, tilt, grid and scales, in pixels of the 1024-pixel
 views, and `disabled`); it writes the mesh (`topology_mesh`, `head_quads.obj`), its report
 (`topology_report`, format `glaise3d.topology-report/1`) and the drawings with the windows on
-them (`topology_windows`). Both shape tasks run on the CPU lane. A study that cannot be made, a
-mesh that fails the geometry checks included, fails its job with a sentence that names the stage
-and the view; such a mesh is never written.
+them (`topology_windows`). Both shape tasks run on the CPU lane. When a window leaves the model,
+two windows overlap or the mesh fails the geometry checks, the job succeeds without a mesh: the
+`refusal` of the report says why, and its windows can be corrected and sent back. A study that
+cannot be made at all fails its job. Both sentences name the stage, and the view when there is one.
 
 The two tasks of the shape worker take, beside a preset, a number of faces (`faces`, from 2,000
 to 4,000,000), `normal_map` (the detail the reduction loses is baked into a normal map) and

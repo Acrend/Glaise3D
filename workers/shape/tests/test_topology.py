@@ -18,7 +18,7 @@ from glaise_shape.topology.audit import closed_loops
 from glaise_shape.topology.bundle import Bundle, Drawing, Request
 from glaise_shape.topology.cells import extract
 from glaise_shape.topology.derive import chin_height
-from glaise_shape.topology.quads import divide, quality
+from glaise_shape.topology.quads import divide, quality, untangle
 from glaise_shape.topology.source import Source, from_glb, welded
 from glaise_shape.topology.study import Study, StudyError, obj_text, read_obj_text
 from glaise_worker import InvalidParams
@@ -154,6 +154,26 @@ def test_a_triangle_becomes_three_quads_and_its_cuts_run_on_through_a_quad():
     assert len(quads) == 1 + 2 + 3 and labels == [1, 2, 2, 3, 3, 3]
     assert quads[0] == [0, 1, 4, 3]
     assert (quality(points, np.array(quads)) > 0).all()
+
+
+def test_quads_pushed_through_each_other_are_separated_and_a_healthy_mesh_is_left_alone():
+    # A sheet folded in a U, its two sides 0.2 apart, one corner pushed through the other side.
+    profile = [(x, 0.0) for x in range(6)] + [(5.3, 0.1)] + [(x, 0.2) for x in range(5, -1, -1)]
+    v = np.array([[x, y, z] for z in range(7) for x, y in profile], dtype=float)
+    n = len(profile)
+    q = [[j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i]
+         for j in range(6) for i in range(n - 1)]  # fmt: skip
+    fans = np.array(q)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+    assert checks.crossing_pairs(v, fans) == 0
+    assert np.array_equal(untangle(v, q), v)
+    pushed = v.copy()
+    pushed[3 * n + 2, 1] = 0.35
+    assert checks.crossing_pairs(pushed, fans) > 0
+    apart = untangle(pushed, q)
+    assert checks.crossing_pairs(apart, fans) == 0
+    assert quality(apart, np.array(q)).min() > 0
+    # The rim does not move, nor what is far from the crossing.
+    assert np.array_equal(apart[:n], v[:n]) and np.array_equal(apart[-n:], v[-n:])
 
 
 def test_a_folded_quad_has_no_quality():
@@ -390,8 +410,12 @@ def test_a_window_that_leaves_the_model_is_refused(prepared, tmp_path):
     draw_all(study, prepared, tmp_path)
     window = {**window_on_the_ball(study, tmp_path), "centre": [60.0, 60.0]}
     atlas = Atlas(*(prepared.atlas[key] for key in ("v", "t", "b", "uv")))
-    with pytest.raises(StudyError, match=r"^rings, view 6: the window of ring 0 \(left eye\)"):
-        stages.build(study, atlas, from_glb(model), None, None, rings=[window])
+    built = stages.build(study, atlas, from_glb(model), None, None, rings=[window])
+    assert built.refusal.startswith("rings, view 6: the window of ring 0 (left eye)")
+    assert built.obj is None and built.facts is None and built.loops == []
+    # The window comes back to be corrected, on its drawing.
+    assert built.windows[0]["centre"] == [60.0, 60.0] and built.windows[0]["loops"] == 0
+    assert sorted(built.pictures) == [6]
 
 
 def test_two_windows_that_overlap_are_refused(prepared, tmp_path):
@@ -404,8 +428,28 @@ def test_two_windows_that_overlap_are_refused(prepared, tmp_path):
         "centre": [window["centre"][0] + 20, window["centre"][1]],
     }
     atlas = Atlas(*(prepared.atlas[key] for key in ("v", "t", "b", "uv")))
-    with pytest.raises(StudyError, match="rings 0 and 1 overlap"):
-        stages.build(study, atlas, from_glb(model), None, None, rings=[window, other])
+    built = stages.build(study, atlas, from_glb(model), None, None, rings=[window, other])
+    assert "rings 0 and 1 overlap" in built.refusal and built.obj is None
+
+
+def test_a_mesh_that_fails_the_audit_is_not_handed_out(prepared, tmp_path, monkeypatch):
+    model, prepared, study = drawn(prepared)
+    draw_all(study, prepared, tmp_path)
+    audit = stages.audit
+
+    def failing(*args):
+        facts, loops = audit(*args)
+        return {**facts, "crossings": 3, "valid": False}, loops
+
+    monkeypatch.setattr(stages, "audit", failing)
+    atlas = Atlas(*(prepared.atlas[key] for key in ("v", "t", "b", "uv")))
+    window = window_on_the_ball(study, tmp_path)
+    built = stages.build(study, atlas, from_glb(model), None, None, rings=[window])
+    assert built.obj is None and built.loops == [] and "3 crossing" in built.refusal
+    report = stages.report_of("m.glb", built, 1.0)
+    assert report["valid"] is False and report["refusal"] == built.refusal
+    assert report["checks"]["crossings"] == 3 and report["quads"] > 0
+    assert report["rings"][0]["loops"] == 0
 
 
 def test_a_blank_drawing_fails_with_its_view(prepared, tmp_path):
@@ -641,12 +685,18 @@ def test_a_window_on_a_drawing_the_bundle_lacks_is_refused(prepared_job):
         run_build(data, topology, rings=[window])
 
 
-def test_a_study_that_fails_fails_the_job_with_its_sentence(prepared_job):
+def test_a_refused_build_hands_back_its_windows_and_a_study_without_a_face_fails(prepared_job):
     data, prepared_result, _ = prepared_job
     topology, study = draw_over(data, prepared_result.artefacts[0].path, "drawn-off")
     window = {**window_on_the_ball(study, data, drawing=False), "centre": [60.0, 60.0]}
-    with pytest.raises(StudyError, match=r"^rings, view 6: the window of ring 0"):
-        run_build(data, topology, rings=[window])
+    result, _ = run_build(data, topology, rings=[window])
+    # No mesh, but a report with the reason and the window, to be corrected and sent back.
+    assert [a.role for a in result.artefacts] == ["topology_report", "topology_windows"]
+    report = json.loads((data / result.artefacts[0].path).read_text())
+    assert report["refusal"].startswith("rings, view 6: the window of ring 0")
+    assert report["valid"] is False and report["checks"] is None and report["quads"] == 0
+    assert report["rings"][0]["centre"] == [60.0, 60.0]
+    assert result.metadata["refusal"] == report["refusal"]
     # Without a face detector no window can be proposed.
     with pytest.raises(StudyError, match="no face detector"):
         run_build(data, topology)

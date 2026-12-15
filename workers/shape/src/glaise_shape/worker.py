@@ -1199,13 +1199,17 @@ class ShapeWorker(Worker):
         def report(stage: str, label: str, fraction: float) -> None:
             job.progress(stage, label, fraction=0.05 + 0.9 * fraction)
 
-        # A study that cannot be made raises `StudyError`: the job fails with its sentence, and
-        # a mesh that fails the audit is never written.
+        # A study that cannot be made raises `StudyError`: the job fails with its sentence. One
+        # that other windows could save succeeds without a mesh: its report holds the reason
+        # and the windows to correct.
         detector = face_detector() if rings is None else None
         built = topology_stages.build(study, atlas, source, face, detector, rings, report)
         out = job.output_dir
-        mesh_path = out / "head_quads.obj"
-        mesh_path.write_text(built.obj, encoding="utf-8")
+        mesh = []
+        if built.obj is not None:
+            mesh_path = out / "head_quads.obj"
+            mesh_path.write_text(built.obj, encoding="utf-8")
+            mesh.append(job.artefact("topology_mesh", mesh_path, "model/obj"))
         report_data = topology_stages.report_of(bundle.model, built, height)
         report_path = out / "topology_report.json"
         report_path.write_text(json.dumps(report_data, indent=1), encoding="utf-8")
@@ -1216,7 +1220,7 @@ class ShapeWorker(Worker):
             windows.append(job.artefact("topology_windows", path, "image/png"))
         return job.result(
             artefacts=[
-                job.artefact("topology_mesh", mesh_path, "model/obj"),
+                *mesh,
                 job.artefact("topology_report", report_path, "application/json"),
                 *windows,
             ],
@@ -1224,6 +1228,7 @@ class ShapeWorker(Worker):
                 "source_model": bundle.model,
                 "quads": report_data["quads"],
                 "valid": report_data["valid"],
+                "refusal": built.refusal,
                 "loops": len(report_data["loops"]),
                 "distance_p95": report_data["distance_p95"],
                 "proposed_rings": rings is None,

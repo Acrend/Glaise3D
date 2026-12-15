@@ -82,11 +82,16 @@ About two minutes of each run are three loads of the image model, one per prompt
   windows on the same bundle rebuilds the mesh in seconds; the windows of a report are accepted
   back as they are.
 - **A mesh that fails the audit is never returned.** It must be one connected, orientable
-  manifold, of quads only, with one rim, no folded quad and no crossing triangles. A study that
-  cannot be made fails its job with a sentence that names its stage and its view: no head cut,
-  no face on the front, a drawing with no cell, a window that leaves the model, two windows that
-  overlap, a mesh that fails the audit. A feature with no clear contour is left out with a
-  warning instead of being invented.
+  manifold, of quads only, with one rim, no folded quad and no crossing triangles.
+- **Quads that cross are separated first.** When the fit pushed a few quads through their
+  neighbours or folded them, the vertices round them alone are smoothed until none does. A mesh
+  without such quads is left as it is.
+- **A refusal that other windows could avoid is a result to correct.** When a window leaves the
+  model, two overlap or the mesh fails the audit, the build ends without a mesh: its report holds
+  the reason (`refusal`) and the windows, which can be moved and sent back. A study that cannot be
+  made at all (no head cut, no face on the front, a drawing with no cell) fails its job. Both
+  sentences name the stage, and the view when there is one. A feature with no clear contour is
+  left out with a warning instead of being invented.
 - **The CPU does the geometry.** Both shape jobs run on the CPU lane and declare a model that is
   code, `glaise-topology` (no VRAM, 4 GB of RAM planned), as the head's jobs declare theirs: in
   the worker's environment, the preparation of the reference head (986,000 triangles) peaked at

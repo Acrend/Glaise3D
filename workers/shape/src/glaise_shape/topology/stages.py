@@ -24,7 +24,7 @@ from . import landmarks
 from .assemble import assemble, compact
 from .atlas import Atlas, carve, flatten
 from .audit import audit
-from .quads import divide, fit
+from .quads import divide, fit, untangle
 from .source import Source, welded
 from .study import Study, StudyError, obj_text, read_obj_text
 from .views import cast, grey_render, textured_render
@@ -40,6 +40,9 @@ REQUESTS = (
 # The neck is raised to under the chin only when the face moves it by more than this share of
 # the head's height: long hair on the shoulders can send the head cut under them.
 NECK_RAISE = 0.1
+# The stages whose failure another choice of windows can avoid. Such a build hands its windows
+# back with the reason, so that they can be corrected; any other failure fails the job.
+CORRECTABLE = ("rings", "quads", "audit")
 
 Report = Callable[[str, str, float], None]
 
@@ -136,12 +139,13 @@ def prepare(
 
 @dataclass
 class Built:
-    obj: str  # the quad mesh, as an OBJ file
-    facts: dict[str, Any]  # the audit
+    obj: str | None  # the quad mesh, as an OBJ file; None when the build was refused
+    facts: dict[str, Any] | None  # the audit; None when the build was refused before it
     windows: list[dict[str, Any]]  # the ring windows the mesh was built with
     loops: list[tuple[int, list[int]]]  # (window, closed edge path) for each loop found
     warnings: list[str]
     pictures: dict[int, Any]  # by view: the contour drawing with the windows drawn on it
+    refusal: str | None = None  # why there is no mesh, in a sentence
 
 
 def build(
@@ -155,7 +159,9 @@ def build(
 ) -> Built:
     """The quad mesh of the head. `rings` replaces the proposed windows when it is given.
 
-    Raises `StudyError` when the study cannot be made, a mesh that fails the audit included.
+    A failure the windows can be blamed for (one leaves the model, two overlap, the mesh fails
+    the audit) comes back as a `refusal`, without a mesh but with the windows to correct. Raises
+    `StudyError` when the study cannot be made at all.
     """
     warnings: list[str] = []
     report("placing", "Placing the rings round the features", 0.0)
@@ -170,6 +176,35 @@ def build(
                 )
     study.settings["rings"] = rings
 
+    text, facts, loops, refusal = None, None, [], None
+    try:
+        text = _mesh(study, atlas, source, report)
+        report("auditing", "Checking the mesh", 0.9)
+        facts, loops = audit(study, source, text)
+        if not facts["valid"]:
+            raise StudyError("audit", f"the mesh fails the geometry checks ({_failed(facts)})")
+    except StudyError as error:
+        if error.stage not in CORRECTABLE:
+            raise
+        # A mesh that fails the audit is never handed out, nor the loops found on it.
+        text, loops, refusal = None, [], str(error)
+    for k, window in enumerate(rings):
+        window["loops"] = facts["loops"][k] if facts and refusal is None else 0
+        if refusal is None and not window.get("disabled") and window["loops"] == 0:
+            warnings.append(f"{window['name']}: no closed loop of the mesh goes round it")
+    return Built(
+        obj=text,
+        facts=facts,
+        windows=rings,
+        loops=loops,
+        warnings=warnings,
+        pictures=window_pictures(study, rings),
+        refusal=refusal,
+    )
+
+
+def _mesh(study: Study, atlas: Atlas, source: Source, report: Report) -> str:
+    """The quads that follow the drawings, fitted to the model, as an OBJ file."""
     report("assembling", "Reading the drawings", 0.1)
     v, faces, labels, _ = assemble(study, atlas)
     report("quads", "Making quads", 0.5)
@@ -178,25 +213,10 @@ def build(
     report("fitting", "Fitting the quads to the model", 0.6)
     # Two fits. The second starts from what an export of the first holds (8 decimals): the lab's
     # reference was made through a file between them.
-    first = obj_text(fit(source, v, q), q)
-    v, q = read_obj_text(first)
-    text = obj_text(fit(source, v, q), q)
-    report("auditing", "Checking the mesh", 0.9)
-    facts, loops = audit(study, source, text)
-    if not facts["valid"]:
-        raise StudyError("audit", f"the mesh fails the geometry checks ({_failed(facts)})")
-    for window, count in zip(rings, facts["loops"], strict=True):
-        if not window.get("disabled") and count == 0:
-            warnings.append(f"{window['name']}: no closed loop of the mesh goes round it")
-        window["loops"] = count
-    return Built(
-        obj=text,
-        facts=facts,
-        windows=rings,
-        loops=loops,
-        warnings=warnings,
-        pictures=window_pictures(study, rings),
-    )
+    v, q = read_obj_text(obj_text(fit(source, v, q), q))
+    v = fit(source, v, q)
+    report("untangling", "Separating the quads that cross", 0.85)
+    return obj_text(untangle(v, q), q)
 
 
 def propose(
@@ -276,23 +296,27 @@ def report_of(model: str, built: Built, model_height: float) -> dict[str, Any]:
     """`topology_report.json`, format `glaise3d.topology-report/1`."""
     facts = built.facts
     keys = ("name", "view", "centre", "axes", "tilt", "grid", "scales", "drawing")
+    checks = facts and {
+        "all_quads": facts["quads"] == facts["faces"],
+        "one_rim": facts["rims"] == 1,
+        "connected": facts["components"] == 1,
+        "manifold": facts["manifold"],
+        "crossings": facts["crossings"],
+        "folded": facts["folded"],
+    }
     return {
         "format": "glaise3d.topology-report/1",
         "model": model,
-        "quads": facts["quads"],
-        "vertices": facts["vertices"],
-        "valid": facts["valid"],
-        "checks": {
-            "all_quads": facts["quads"] == facts["faces"],
-            "one_rim": facts["rims"] == 1,
-            "connected": facts["components"] == 1,
-            "manifold": facts["manifold"],
-            "crossings": facts["crossings"],
-            "folded": facts["folded"],
-        },
-        "irregular_vertices": facts["irregular"],
+        # Why there is no mesh, or null when there is one. The counts and the checks are then
+        # those of the mesh that was refused, or 0 and null when it was never made.
+        "refusal": built.refusal,
+        "quads": facts["quads"] if facts else 0,
+        "vertices": facts["vertices"] if facts else 0,
+        "valid": built.refusal is None,
+        "checks": checks,
+        "irregular_vertices": facts["irregular"] if facts else None,
         # In thousandths of the model's height: comparable between models of any size.
-        "distance_p95": round(facts["p95"] / max(model_height, 1e-12), 3),
+        "distance_p95": round(facts["p95"] / max(model_height, 1e-12), 3) if facts else None,
         "rings": [
             {
                 **{key: w[key] for key in keys},

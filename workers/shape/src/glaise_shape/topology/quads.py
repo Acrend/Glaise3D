@@ -11,6 +11,7 @@ from collections import defaultdict
 import numpy as np
 from scipy import sparse
 
+from . import checks
 from .assemble import edges, norm
 from .source import Source
 from .study import StudyError
@@ -119,4 +120,48 @@ def fit(source: Source, v: np.ndarray, faces: list[list[int]]) -> np.ndarray:
         opposite = bad[ix, (worst + 3) % 4]
         middle = (v[bad[ix, worst]] + v[bad[ix, (worst + 2) % 4]]) / 2
         v[j] += 0.35 * (middle - v[j]) + 0.055 * (middle - v[opposite])
+    return v
+
+
+# How many times a mesh whose faces cross or fold is smoothed there, at most.
+UNTANGLE_STEPS = 60
+# Once the smoothing has begun, a quad this close to folding is smoothed too: without a margin,
+# separating two quads folds the next one.
+NEARLY_FOLDED = 0.005
+
+
+def untangle(v: np.ndarray, faces: list[list[int]]) -> np.ndarray:
+    """Smooth the mesh round the quads that cut through each other or fold, until none does.
+
+    The fit can push a lock of hair or an eyelid through its neighbour: a handful of quads, far
+    from the rest. Only they and the vertices close to them move, a little further out each time
+    it was not enough. A mesh with no such quad comes back as it is; one that cannot be untangled
+    comes back changed, and the audit refuses it.
+    """
+    q = np.array(faces)
+    sides = np.array([e for p in faces for e in edges(p)])
+    a, b = sides.T
+    joined = sparse.csr_matrix((np.ones(len(a)), (a, b)), shape=(len(v), len(v)))
+    joined = joined.maximum(joined.T)
+    mean = sparse.diags(1 / joined.sum(1).A1) @ joined
+    # The rim stays where the neck was cut.
+    directed = set(map(tuple, sides.tolist()))
+    rim = sorted({i for i, j in directed if (j, i) not in directed})
+    # The triangles the audit tests: two per quad, in the order of the quads.
+    fans = q[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+    v = v.copy()
+    for step in range(UNTANGLE_STEPS):
+        bad = np.unique(checks.crossings(v, fans) // 2)
+        bad = np.union1d(bad, np.flatnonzero(quality(v, q) <= (NEARLY_FOLDED if step else 0)))
+        if not len(bad):
+            break
+        share = np.zeros(len(v))
+        share[q[bad]] = 1
+        for _ in range(1 + step // 10):
+            near = np.zeros(len(v))
+            np.maximum.at(near, a, share[b])
+            np.maximum.at(near, b, share[a])
+            share = np.maximum(share, 0.6 * near)
+        share[rim] = 0
+        v += 0.5 * share[:, None] * (mean @ v - v)
     return v
