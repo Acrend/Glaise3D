@@ -119,8 +119,11 @@
     if (result && windowsFrom !== result.id) {
       windowsFrom = result.id;
       windows = windowsToEdit(result.report.rings);
-      // Nothing else to show of a refused build: it opens on the first window to correct.
-      editing = result.mesh ? null : (windows.find((ring) => !ring.disabled)?.name ?? null);
+      // Nothing else to show of a refused build: it opens on the ring its reason names, or the
+      // first that was used.
+      const used = windows.filter((ring) => !ring.disabled);
+      const blamed = used.find((ring) => result.report.refusal?.includes(ring.name)) ?? used[0];
+      editing = result.mesh ? null : (blamed?.name ?? null);
     }
   });
   const proposed = $derived(report ? windowsToEdit(report.rings) : []);

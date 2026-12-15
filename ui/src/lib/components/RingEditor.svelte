@@ -137,8 +137,8 @@
           class:disabled={ring.disabled}
           cx={ring.centre[0]}
           cy={ring.centre[1]}
-          rx={ring.axes[0] * Math.max(...band.scales)}
-          ry={ring.axes[1] * Math.max(...band.scales)}
+          rx={ring.axes[0] * Math.max(...ring.scales)}
+          ry={ring.axes[1] * Math.max(...ring.scales)}
           transform="rotate({ring.tilt} {ring.centre[0]} {ring.centre[1]})"
           onpointerdown={() => onselect(ring.name)}
         />
@@ -245,6 +245,8 @@
 
   .body {
     fill: #ff5a00;
+    /* Not the stroke every drawing of the interface inherits. */
+    stroke: none;
     fill-opacity: 0.08;
     cursor: move;
   }
