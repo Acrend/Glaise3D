@@ -138,6 +138,11 @@ About two minutes of each run are three loads of the image model, one per prompt
   place of the disk and stayed two vertices, which opened a hole. They are now one vertex, and the
   same drawings give a valid mesh; the man and the warrior woman are unchanged, byte for byte.
 
+  Proposed nostrils can be wrong: on the knight and the warrior woman one ring sat beside the
+  nostril. On the warrior woman, moving both and turning the mouth on gave 12 loops, valid, in 19 s
+  with no new drawing. Another seed changes the density a lot: the knight drawn again with seed 7
+  gave 5,396 quads, valid, 5 loops, P95 1.133.
+
 ## Consequences
 
 - **Placement is assisted.** The windows are proposed, not guaranteed: the shares that place and
