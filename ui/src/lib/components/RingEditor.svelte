@@ -137,8 +137,8 @@
           class:disabled={ring.disabled}
           cx={ring.centre[0]}
           cy={ring.centre[1]}
-          rx={ring.axes[0] * Math.max(...ring.scales)}
-          ry={ring.axes[1] * Math.max(...ring.scales)}
+          rx={ring.axes[0] * Math.max(...band.scales)}
+          ry={ring.axes[1] * Math.max(...band.scales)}
           transform="rotate({ring.tilt} {ring.centre[0]} {ring.centre[1]})"
           onpointerdown={() => onselect(ring.name)}
         />
@@ -146,7 +146,7 @@
       <g class="window" class:disabled={selected.disabled}>
         {#each selected.scales as scale (scale)}
           <ellipse
-            class="ring"
+            class="band"
             class:contour={scale === 1}
             cx={selected.centre[0]}
             cy={selected.centre[1]}
@@ -198,7 +198,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 16px;
+    /* Under the tabs of the stage, which float over its top. */
+    padding: 4.25rem 16px 16px;
     background: var(--stage-backdrop);
   }
 
@@ -223,7 +224,7 @@
     vector-effect: non-scaling-stroke;
   }
 
-  .ring,
+  .band,
   .stem {
     fill: none;
     stroke: #ff5a00;
@@ -232,12 +233,12 @@
     pointer-events: none;
   }
 
-  .ring.contour {
+  .band.contour {
     stroke-width: 2.5;
     opacity: 1;
   }
 
-  .disabled .ring,
+  .disabled .band,
   .disabled .stem {
     stroke: #7d7d7d;
   }
@@ -274,6 +275,7 @@
   @media (max-width: 980px) {
     .ring-editor {
       inset-inline-end: 0;
+      padding-top: 16px;
     }
   }
 </style>

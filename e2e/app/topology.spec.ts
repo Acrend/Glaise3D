@@ -2,8 +2,10 @@
 // all-quad mesh of the head (the preparation, the drawings over its renders, the build). The
 // result is a study of its own under the model, which stays as it was: the quad mesh with the
 // edges of its polygons and its verified loops, the facts of its report, the contour drawings
-// with the ring windows, and the rings, each of which can be switched off or on before the mesh
-// is built again from the same drawings. Screenshots go to data/shots/app/<project>/.
+// with the ring windows, and the rings, each of which can be switched off or on, and moved,
+// resized and turned on its drawing, before the mesh is built again from the same drawings. A
+// refused build opens on its windows, and the head can be drawn again. Screenshots go to
+// data/shots/app/<project>/.
 import { expect, test, type Page } from '@playwright/test';
 import type { Job } from '../../ui/src/lib/api/types';
 import {
@@ -32,7 +34,7 @@ test('a head topology study is made from a model, read, corrected and built agai
   page,
   request,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors = watchForErrors(page);
   const stage = page.getByRole('region', { name: 'Result' });
 
@@ -141,36 +143,68 @@ test('a head topology study is made from a model, read, corrected and built agai
   await expect(rings.getByText('left eye: its ring was switched off')).toBeVisible();
   await screenshot(page, testInfo, '48-topology-4-rebuilt');
 
-  // A build that cannot be made says why, in a sentence; the model and the study stay.
-  const report = (await (
-    await request.get((await study.getByRole('link', { name: 'Report' }).getAttribute('href'))!)
-  ).json()) as { rings: Record<string, unknown>[] };
-  const outside = report.rings.map(({ confidence: _c, loops: _l, ...ring }) =>
-    ring.name === 'right eye' ? { ...ring, centre: [1020, 465], disabled: false } : ring,
+  // The window of the right eye, corrected on its drawing: dragged, then set with a slider.
+  await rings.getByRole('button', { name: 'Adjust: Right eye' }).click();
+  const editor = study.getByRole('img', { name: /^Right eye: the window of the ring/ });
+  await expect(editor).toBeVisible();
+  const across = rings.getByRole('spinbutton', { name: 'Position across, exact value' });
+  const down = rings.getByRole('spinbutton', { name: 'Position down, exact value' });
+  await expect(across).toHaveValue('609');
+  await editor.scrollIntoViewIfNeeded();
+  const box = (await editor.locator('[data-grip="move"]').boundingBox())!;
+  const middle = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.mouse.move(...middle);
+  await page.mouse.down();
+  await page.mouse.move(middle[0] + 10, middle[1] - 6, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await across.inputValue())).toBeGreaterThan(609);
+  expect(Number(await down.inputValue())).toBeLessThan(465);
+  const width = rings.getByRole('spinbutton', { name: 'Half-width, exact value' });
+  await width.fill('40.5');
+  await width.press('Enter');
+  await screenshot(page, testInfo, '48-topology-5-adjust');
+  // What was changed can be undone, for this ring alone.
+  await rings.getByRole('button', { name: 'Undo the changes to this ring' }).click();
+  await expect(across).toHaveValue('609');
+  await expect(width).toHaveValue('46');
+
+  // A window out of the model gives no mesh: the study says why and opens on the windows.
+  await across.fill('1020');
+  await across.press('Enter');
+  const refused = await created(page, () => rebuild.click());
+  expect(
+    (refused.params as { rings: { name: string; centre: number[] }[] }).rings.find(
+      (ring) => ring.name === 'right eye',
+    )?.centre,
+  ).toEqual([1020, 465]);
+  await expect(
+    study.getByText(/view 6: the window of the right eye leaves the model/),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(study.getByRole('button', { name: /^Build 3.*Refused/ })).toBeVisible();
+  await expect(study.getByRole('link', { name: 'Download the OBJ' })).toHaveCount(0);
+  await expect(study.getByRole('img', { name: /the window of the ring on its drawing/ })).toBeVisible();
+  await screenshot(page, testInfo, '48-topology-6-refused');
+
+  // The head drawn again, with a seed of its own, gives a new build of the same study.
+  const redrawn = await created(page, () =>
+    study.getByRole('button', { name: 'Draw again' }).click(),
   );
-  const failing = await request.post('/api/v1/jobs', {
-    data: {
-      task: 'shape.topology_build',
-      params: { topology: again.params.topology, rings: outside },
-    },
-  });
-  expect(failing.ok()).toBe(true);
-  const third = study.getByRole('button', { name: /^Build 3/ });
-  await expect(third).toBeVisible();
-  await third.click();
-  await expect(stage.getByText(/view 6: the window of the right eye leaves the model/)).toBeVisible(
-    {
-      timeout: 30_000,
-    },
+  expect(redrawn.task).toBe('image.topology');
+  expect(redrawn.parent).toBe(prepare.id);
+  expect(redrawn.params).toMatchObject({ seed: expect.any(Number) });
+  await expect(study.getByRole('button', { name: 'Build 4' })).toHaveAttribute(
+    'aria-current',
+    'true',
+    { timeout: 45_000 },
   );
-  await screenshot(page, testInfo, '48-topology-5-failed');
+  await expect(download).toBeVisible({ timeout: 30_000 });
 
   // Back to the model: untouched, with its study listed under it.
   await study.getByRole('button', { name: 'Open the model' }).click();
   await expect(stage.getByText('3D model ready')).toBeVisible();
   const studies = stage.getByRole('region', { name: 'Head topology studies' });
   await expect(studies.getByRole('button', { name: /Study 1.*720 quads/ })).toBeVisible();
-  await screenshot(page, testInfo, '48-topology-6-model');
+  await screenshot(page, testInfo, '48-topology-7-model');
 
   await expectNoHorizontalScroll(page);
   expect(errors).toEqual([]);

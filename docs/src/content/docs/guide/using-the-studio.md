@@ -229,11 +229,18 @@ the 95th percentile in thousandths of its height, and, for each ring, how sure t
 and how many loops it gave. The contour drawings show the window of each ring, in orange, grey for
 a ring that is off. **Download the OBJ** saves the mesh.
 
-A ring whose drawing is wrong can be switched off, and one the study left out can be switched on;
-**Build again** then builds the mesh again from the same drawings, on the processor, with no new
-drawing, and the study lists each build. Moving or resizing the window of a ring is not possible
-yet. The demo simulates the study with a round head; the real workers and the decision record
-behind them (ADR 0068) come in a pull request of their own.
+A ring whose drawing is wrong can be switched off, and one the study left out can be switched on.
+**Adjust** opens the window of a ring on its drawing: drag it to move it, drag its handles to
+resize or turn it, or set exact values under the ring; the mouth can be read from the detailed
+front or from the contours. **Build again** then builds the mesh again from the same drawings, on
+the processor, with no new drawing, and the study lists each build.
+
+When a window leaves the head, two windows overlap or the mesh fails its checks, the build is
+marked **Refused**: no mesh is kept, the study says why and opens on the windows to correct.
+**Draw again** makes other drawings of the same head, then a new build. The demo simulates the
+study with a round head. [ADR
+0068](../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md) records how the
+study works and its limits.
 
 ## Review a 3D model
 

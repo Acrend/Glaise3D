@@ -238,10 +238,18 @@ la fenêtre de chaque anneau, en orange, en gris pour un anneau désactivé. **T
 enregistre le maillage.
 
 Un anneau dont le dessin est faux peut être désactivé, et un anneau que l'étude a écarté peut être
-activé ; **Reconstruire** construit alors le maillage de nouveau à partir des mêmes dessins, sur le
-processeur, sans nouveau dessin, et l'étude liste chaque construction. Déplacer ou redimensionner la
-fenêtre d'un anneau n'est pas encore possible. La démo simule l'étude avec une tête ronde ; les vrais
-workers et la décision qui les fonde (ADR 0068) viennent dans une demande de fusion à part.
+activé. **Ajuster** ouvre la fenêtre d'un anneau sur son dessin : faites-la glisser pour la déplacer,
+tirez ses poignées pour la redimensionner ou la tourner, ou donnez des valeurs exactes sous
+l'anneau ; la bouche peut être lue sur la face détaillée ou sur les contours. **Reconstruire**
+construit alors le maillage de nouveau à partir des mêmes dessins, sur le processeur, sans nouveau
+dessin, et l'étude liste chaque construction.
+
+Quand une fenêtre sort de la tête, que deux fenêtres se chevauchent ou que le maillage échoue aux
+contrôles, la construction est marquée **Refusée** : aucun maillage n'est gardé, l'étude dit pourquoi
+et s'ouvre sur les fenêtres à corriger. **Redessiner** fait d'autres dessins de la même tête, puis
+une nouvelle construction. La démo simule l'étude avec une tête ronde. L'[ADR
+0068](../../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md) (en anglais)
+consigne le fonctionnement de l'étude et ses limites.
 
 ## Faire relire un modèle 3D
 
