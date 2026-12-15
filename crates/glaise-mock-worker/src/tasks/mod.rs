@@ -160,7 +160,6 @@ impl TaskParams {
             Self::Project(p) => p.refusal(data_dir),
             Self::Shape(p) => p.refusal(data_dir),
             Self::ShapeExport(p) => p.refusal(data_dir),
-            Self::TopologyBuild(p) => p.refusal(),
             _ => None,
         }
     }

@@ -16,7 +16,6 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-use glaise_protocol::common::{ErrorCode, ErrorInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -356,21 +355,18 @@ impl BuildParams {
         Ok(params)
     }
 
-    /// A study that cannot be made fails at once, with a sentence that names the stage and the
-    /// view: here, a ring window that reaches out of the picture of its view.
-    pub fn refusal(&self) -> Option<ErrorInfo> {
+    /// Why the windows give no mesh, in a sentence that names the stage and the view: here, a
+    /// window that reaches out of the picture of its view. As the real worker, the build then
+    /// hands back its report with this reason and the windows, so that they can be corrected.
+    fn refusal(&self) -> Option<String> {
         let ring = self.rings.iter().flatten().filter(|ring| !ring.disabled).find(|ring| {
             let reach =
                 ring.axes[0].max(ring.axes[1]) * ring.scales.iter().copied().fold(0.0, f64::max);
             ring.centre.iter().any(|&c| c - reach < 0.0 || c + reach > VIEW_SIDE)
         })?;
-        Some(ErrorInfo::new(
-            ErrorCode::Internal,
-            format!(
-                "Placing the rings, view {}: the window of the {} leaves the model. Move it \
-                 inside the head or switch its ring off.",
-                ring.view, ring.name
-            ),
+        Some(format!(
+            "rings, view {}: the window of the {} leaves the model: move or shrink it",
+            ring.view, ring.name
         ))
     }
 
@@ -411,11 +407,14 @@ impl BuildParams {
             ),
         };
 
+        let refusal = self.refusal();
+        let made = refusal.is_none();
         let mesh = QuadHead::new(CELLS, centre, radius);
         let mut loops = Vec::new();
         let mut listed = Vec::new();
         for ring in &rings {
-            let found = if ring.disabled { Vec::new() } else { mesh.feature_loops(&ring.name) };
+            let found =
+                if ring.disabled || !made { Vec::new() } else { mesh.feature_loops(&ring.name) };
             let mut entry = serde_json::to_value(ring)?;
             entry["confidence"] = json!(confidence(&ring.name));
             entry["loops"] = json!(found.len());
@@ -433,42 +432,44 @@ impl BuildParams {
         let report = json!({
             "format": REPORT_FORMAT,
             "model": bundle["model"],
-            "quads": mesh.quads.len(),
-            "vertices": mesh.positions.len(),
-            "valid": audit.valid,
-            "checks": {
+            "refusal": refusal,
+            "quads": if made { mesh.quads.len() } else { 0 },
+            "vertices": if made { mesh.positions.len() } else { 0 },
+            "valid": made,
+            "checks": made.then(|| json!({
                 "all_quads": audit.all_quads,
                 "one_rim": audit.one_rim,
                 "connected": audit.connected,
                 "manifold": audit.manifold,
                 "crossings": 0,
                 "folded": audit.folded,
-            },
-            "irregular_vertices": audit.irregular,
-            "distance_p95": audit.distance_p95,
+            })),
+            "irregular_vertices": made.then_some(audit.irregular),
+            "distance_p95": made.then_some(audit.distance_p95),
             "rings": listed,
             "loops": loops,
             "warnings": warnings,
         });
 
-        let mut artefacts = vec![
-            write_file(
+        let mut artefacts = Vec::new();
+        if made {
+            artefacts.push(write_file(
                 dir,
                 output_dir,
                 "topology_mesh",
                 "head_quads.obj",
                 "model/obj",
                 mesh.obj().as_bytes(),
-            )?,
-            write_file(
-                dir,
-                output_dir,
-                "topology_report",
-                "topology_report.json",
-                "application/json",
-                &{ serde_json::to_vec_pretty(&report)? },
-            )?,
-        ];
+            )?);
+        }
+        artefacts.push(write_file(
+            dir,
+            output_dir,
+            "topology_report",
+            "topology_report.json",
+            "application/json",
+            &{ serde_json::to_vec_pretty(&report)? },
+        )?);
         for view in CONTOUR_VIEWS {
             let picture = windows_png(view, &rings);
             let name = format!("windows_{view}.png");
@@ -482,11 +483,12 @@ impl BuildParams {
             )?);
         }
         let mut metadata = Map::new();
-        metadata.insert("quads".into(), json!(mesh.quads.len()));
-        metadata.insert("vertices".into(), json!(mesh.positions.len()));
+        metadata.insert("quads".into(), report["quads"].clone());
+        metadata.insert("vertices".into(), report["vertices"].clone());
         metadata.insert("loops".into(), json!(report["loops"].as_array().map_or(0, Vec::len)));
-        metadata.insert("valid".into(), json!(audit.valid));
-        metadata.insert("distance_p95".into(), json!(audit.distance_p95));
+        metadata.insert("valid".into(), json!(made));
+        metadata.insert("refusal".into(), report["refusal"].clone());
+        metadata.insert("distance_p95".into(), report["distance_p95"].clone());
         Ok(Output { artefacts, metadata })
     }
 }
@@ -1035,21 +1037,26 @@ mod tests {
     }
 
     #[test]
-    fn a_window_that_leaves_the_model_fails_the_study_with_a_sentence() {
+    fn a_window_that_leaves_the_model_gives_a_report_to_correct_and_no_mesh() {
         let dir = data_dir();
         let bundle = drawn(dir.path());
         let mut ring = serde_json::to_value(&proposal()[0].0).unwrap();
         ring["centre"] = json!([10, 458]);
         let request = json!({"topology": bundle, "rings": [ring]});
-        let params = TaskParams::parse(BUILD_TASK, &request, dir.path(), None).unwrap();
-        let refusal = params.refusal(dir.path()).expect("a refusal");
-        assert_eq!(refusal.code, ErrorCode::Internal);
-        assert!(refusal.message.contains("view 6") && refusal.message.contains("left eye"));
-        // Switched off, the same window is no reason to fail.
+        let refused = run(dir.path(), BUILD_TASK, request, "jobs/refused");
+        assert!(refused.artefacts.iter().all(|artefact| artefact.role != "topology_mesh"));
+        let report = json_of(dir.path(), &refused.artefacts[0].path);
+        let refusal = report["refusal"].as_str().expect("a refusal");
+        assert!(refusal.contains("view 6") && refusal.contains("left eye"), "{refusal}");
+        assert_eq!(report["valid"], false);
+        assert_eq!(report["checks"], Value::Null);
+        assert_eq!(report["rings"][0]["centre"], json!([10.0, 458.0]));
+        // Switched off, the same window is no reason to refuse.
         ring["disabled"] = json!(true);
         let request = json!({"topology": bundle, "rings": [ring]});
-        let params = TaskParams::parse(BUILD_TASK, &request, dir.path(), None).unwrap();
-        assert!(params.refusal(dir.path()).is_none());
+        let made = run(dir.path(), BUILD_TASK, request, "jobs/made");
+        assert_eq!(made.artefacts[0].role, "topology_mesh");
+        assert_eq!(json_of(dir.path(), &made.artefacts[1].path)["refusal"], Value::Null);
     }
 
     #[test]

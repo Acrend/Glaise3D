@@ -2015,13 +2015,16 @@ async fn a_head_topology_study_runs_its_three_jobs_and_builds_again_without_draw
     assert_eq!(corrected["rings"][0]["loops"], 0);
     assert_eq!(studio.jobs().await.iter().filter(|job| job.task == "image.topology").count(), 1);
 
-    // A window out of the model fails the build with a sentence that says where.
+    // A window out of the model gives no mesh, but a report that says where, with the windows.
     rings[1]["centre"] = json!([1020, 465]);
     let refused =
         studio.create("shape.topology_build", json!({ "topology": bundle, "rings": rings })).await;
-    let refused = studio.wait_for_state(&refused.id, JobState::Failed).await;
-    let (_, message) = error_of(&refused);
+    let refused = studio.wait_for_state(&refused.id, JobState::Succeeded).await;
+    let report: Value =
+        studio.get_json(&format!("/api/v1/files/{}", file_of(&refused, "topology_report"))).await;
+    let message = report["refusal"].as_str().expect("a refusal");
     assert!(message.contains("view 6") && message.contains("right eye"), "{message}");
+    assert_eq!(report["rings"][1]["centre"], json!([1020.0, 465.0]));
 
     // The model of the library is never touched.
     let after = std::fs::read(studio.data_dir.path().join(&model)).expect("the model");
