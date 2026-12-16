@@ -76,10 +76,13 @@ export async function startWindow(options: StartOptions = {}): Promise<Started> 
 
 /**
  * Waits until the window shows the interface, and returns the address it was given. The window
- * gives its control plane 20 seconds to listen: the test waits a little longer than that.
+ * gives its control plane 20 seconds to listen: the test waits a little longer than that. The
+ * address changes as soon as the window starts to load the interface, before the page has a body:
+ * a test that reaches into the page waits for its document too.
  */
 export async function interfaceShown(page: Page): Promise<string> {
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 30_000 });
+  await page.waitForLoadState('domcontentloaded');
   return new URL(page.url()).origin;
 }
 
