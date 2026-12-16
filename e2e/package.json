@@ -10,6 +10,6 @@
     "test:desktop": "playwright test --config playwright.desktop.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.66.0"
   }
 }
