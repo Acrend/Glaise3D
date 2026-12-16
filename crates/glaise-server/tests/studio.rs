@@ -34,8 +34,10 @@ const FAST: f32 = 0.03;
 const SLOW: f32 = 0.15;
 /// Explicit test limits keep unrelated job tests independent of the host memory.
 const TEST_BUDGET: Option<(u32, u32)> = Some((16_000, 64_000));
-/// A test that waits longer than this has hung: fail with what was last seen.
-const PATIENCE: Duration = Duration::from_secs(30);
+/// A test that waits longer than this has hung: fail with what was last seen. Generous because the
+/// tests run side by side: on the Windows runner of CI the five jobs of the chain once took more
+/// than 30 s while still moving.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// One control plane, running until [`Plane::stop`].
 struct Plane {
