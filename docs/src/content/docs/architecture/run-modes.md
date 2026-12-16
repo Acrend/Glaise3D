@@ -1,6 +1,6 @@
 ---
 title: Run modes
-description: One set of images, two ways to run them - the developer workflow and a plain docker compose up - with desktop packages left open for later.
+description: One set of images, two ways to run them - the developer workflow and a plain docker compose up - and the Linux archive and desktop application that run the workers without Docker.
 sidebar:
   order: 3
 ---
@@ -22,13 +22,14 @@ Glaise3D has two audiences with different needs. Both run the same images.
 > replaces the simulated workers by FLUX.2 klein 4B for images, TRELLIS.2 for 3D models, a
 > vision model for reviews, SkinTokens for rigs, UniMate for animations (downloaded only
 > when the user agrees) and the assembly of pieces, which needs no model and no GPU. Otherwise
-> today both modes start the **demo**: the real control plane
-> and interface with simulated workers, so no GPU is needed. `task up` builds the image from the
-> sources and serves it on <http://localhost:7900>; `task ui:dev` adds the interface with hot
-> reload on port 7920. Rust sources are not mounted yet: run `task up` again after changing them
-> (dependencies stay compiled in a build cache). The released images are published by the
-> release workflow (see [Where the images come from](#where-the-images-come-from)); installing
-> from them is new and little tested.
+> both modes start the **demo**: the real control plane and interface with simulated workers, so
+> no GPU is needed. On Linux the same workers also run without Docker
+> ([The real workers without Docker](#the-real-workers-without-docker)). `task up` builds the
+> image from the sources and serves it on <http://localhost:7900>; `task ui:dev` adds the
+> interface with hot reload on port 7920. Rust sources are not mounted yet: run `task up` again
+> after changing them (dependencies stay compiled in a build cache). The released images are
+> published by the release workflow (see [Where the images come from](#where-the-images-come-from));
+> installing from them is new and little tested.
 
 ## Developer mode
 
@@ -164,7 +165,7 @@ and `glaise serve` knows three answers, chosen with `--launch` (or `GLAISE_LAUNC
 | --- | --- | --- |
 | `external` (the default) | Somebody else: Docker Compose starts one container per worker, and `--worker name=url` (`GLAISE_WORKERS`) says where each one is | `compose.yaml`, `compose.gpu.yaml` |
 | `demo` | The control plane itself: it starts the six simulated workers as processes of this machine, from the `glaise-mock-worker` installed beside it, each on a local port the system picks | The Linux archive (`glaise-demo`) |
-| `local` | The control plane itself: it starts each real worker whose engine is installed on this machine, from that engine, each on a local port the system picks ([ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)) | A machine without Docker |
+| `local` | The control plane itself: it starts each real worker whose engine is installed on this machine, from that engine, each on a local port the system picks ([ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)) | The Linux archive (`glaise-studio`) and the desktop application on a machine with an NVIDIA driver |
 
 A worker the control plane started is its own to look after:
 
@@ -233,7 +234,7 @@ starts as soon as its installation ends, and stops before its engine is deleted 
 again. What uv prints goes to `logs/engine-<worker>.log` in the data directory. The Models window
 shows the engines, and a stage without a worker offers to install its engine.
 
-## After 1.0: desktop packages
+## Desktop packages
 
 Installable packages for Linux, Windows and macOS are the long-term goal. Three shapes are
 possible, and the architecture keeps all of them reachable
@@ -242,7 +243,7 @@ possible, and the architecture keeps all of them reachable
 | Shape | What the package contains | What it relies on |
 | --- | --- | --- |
 | Launcher | A small desktop application that checks the machine, starts the containers and opens the interface | Docker on the user's machine |
-| Native | The control plane binary plus managed Python environments for the workers | Working GPU drivers; much more packaging work per platform |
+| Native | The control plane binary plus managed Python environments for the workers; on Linux since 1.2.0, the archive and the desktop AppImage | Working GPU drivers; much more packaging work per platform |
 | Client | Only the interface and the control plane, connected to a machine that has the GPU | A reachable Glaise3D server |
 
 What makes this possible is the split described in the [overview](overview.md): the control plane

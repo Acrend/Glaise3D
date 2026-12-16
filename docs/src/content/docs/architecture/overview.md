@@ -115,7 +115,9 @@ One binary, `glaise`, with no model code in it.
 ### Model plane (Python)
 
 Workers stay in Python because the models are Python: PyTorch, Diffusers, research repositories,
-Blender as a module. Each worker is a container with its own pinned environment.
+Blender as a module. Each worker has its own pinned environment: in a container, or, without
+Docker, in an engine folder installed by uv
+([ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)).
 
 A small shared package, the **worker SDK**, implements the protocol once: HTTP server, job life
 cycle, progress and cancellation, memory measurement, error mapping. A worker only writes its task
@@ -150,11 +152,14 @@ crates/
 workers/
   sdk/                 Python package implementing the worker protocol
   image/ shape/ judge/ rig/ animation/ assembly/     one directory per worker: code, lock, tests
+  engines/             installer of the worker engines, for running without Docker
   examples/            example workers written with the SDK
-docker/                the application image and, under workers/, one Dockerfile per worker
+docker/                the application image, the packages and, under workers/, one Dockerfile per worker
 ui/                    web interface
+desktop/               the desktop window around the interface (Electron)
+packaging/linux/       launchers and README of the Linux archive
 protocol/              generated OpenAPI documents, committed
-e2e/                   Playwright tests: tests/ for this site, app/ for the application
+e2e/                   Playwright tests: tests/ for this site, app/ for the application, desktop/ for the window
 scripts/               small POSIX shell helpers used by Task and CI
 docs/                  this site
 compose.yaml           run mode for users: pulls the released images

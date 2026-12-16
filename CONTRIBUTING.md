@@ -40,10 +40,10 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0
 <type>(<optional scope>): <subject>
 ```
 
-| Type | Use it for | Counts as | Next version before 1.0 |
+| Type | Use it for | Counts as | Next version |
 | --- | --- | --- | --- |
-| `feat` | A new capability | a change for users | minor (`0.2.0` → `0.3.0`) |
-| `fix` | A bug fix | a change for users | patch (`0.2.0` → `0.2.1`) |
+| `feat` | A new capability | a change for users | minor (`1.2.0` → `1.3.0`) |
+| `fix` | A bug fix | a change for users | patch (`1.2.0` → `1.2.1`) |
 | `perf` | A measurable speed or memory gain | a change for users | patch |
 | `revert` | Reverting an earlier change | a change for users | patch |
 | `docs` | Documentation only | upkeep | none |
@@ -52,8 +52,9 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0
 The owner of the repository chooses the next version from these titles and cuts a release by
 pushing a tag: nobody else creates one.
 
-A breaking change adds `!` before the colon (`feat(protocol)!: rename job states`) and explains the
-migration in the description. Check a title before you open the pull request:
+A breaking change adds `!` before the colon (`feat(protocol)!: rename job states`), which makes the
+next version a major one, and explains the migration in the description. Check a title before you
+open the pull request:
 
 ```sh
 task lint:pr-title -- "feat(ui): add the model viewer"

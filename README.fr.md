@@ -11,9 +11,11 @@ rigge et l'anime, sur votre propre carte graphique NVIDIA. Rien ne quitte votre 
 [Feuille de route](docs/src/content/docs/fr/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Version candidate.** Les fonctions prévues pour la 1.0 sont écrites. Chaque version publie
-> ses images sur le GitHub Container Registry ; l'installation depuis ces images est récente et
-> peu testée, et la construction depuis les sources, ci-dessous, fonctionne toujours.
+> Chaque version publie ses images sur le GitHub Container Registry, une archive Linux et une
+> AppImage de bureau qui font tourner les vrais workers sans Docker
+> ([installation](docs/src/content/docs/fr/guide/installing.md)). L'installation depuis ces
+> fichiers est récente et peu testée ; la construction depuis les sources, ci-dessous, fonctionne
+> toujours.
 
 ## Ce qu'il fait
 

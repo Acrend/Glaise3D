@@ -11,12 +11,12 @@ sidebar:
 > [ADR 0014](../decisions/0014-desktop-packaging-stays-open.md): Linux first, small packages,
 > engines and models fetched, never bundled. Step 1 is done: each release carries the Linux
 > archives. Step 2 is done: `glaise serve --launch demo` starts the simulated workers, and
-> `glaise serve --launch local` the real ones from their engines. Step 3 has started: what an
-> engine is, how it is installed and what a release must publish for it is proposed in
+> `glaise serve --launch local` the real ones from their engines. Step 3 is done: what an engine
+> is, how it is installed and what a release must publish for it is decided in
 > [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md),
-> and the engines install from the Models window. The release does not publish their compiled
-> parts yet.
-> The window of step 5 exists for the demo: `task package:appimage` builds its AppImage.
+> the engines install from the Models window, and each release since 1.2.0 publishes their
+> compiled parts. The window of step 5 exists: `task package:appimage` builds its AppImage, which
+> starts the real workers on a machine with an NVIDIA driver and the demo elsewhere.
 
 Version 1.0 runs in containers: one image for the control plane and one per worker, started by
 Docker Compose. A native package removes Docker from what a user must install. Linux comes first:
@@ -39,7 +39,7 @@ What is tied to Linux or to Docker today:
 | --- | --- | --- |
 | RAM detection of the control plane | reads `/proc/meminfo` on Linux; elsewhere asks the system through the `sysinfo` crate | `crates/glaise-server/src/memory.rs` |
 | RAM measure of a worker | reads `/proc/self/status` | `workers/sdk/src/glaise_worker/memory.py` |
-| Starting and stopping the real workers | done by Docker Compose; the control plane starts only the simulated ones itself | `compose.gpu.yaml`, `crates/glaise-server/src/launcher.rs` |
+| Starting and stopping the real workers | done by Docker Compose in containers; without Docker, by the control plane from the engines (`--launch local`) | `compose.gpu.yaml`, `crates/glaise-server/src/launcher.rs` |
 | Compiled extensions (the TRELLIS.2 extensions) | built inside the worker images, for CUDA 12.8 and RTX 30, 40 and 50; flash-attn, natten and llama.cpp come as the Linux builds their authors publish | `docker/workers/` |
 | Blender as a module (rig, animation) | unpacked inside the images | `docker/workers/blender-as-module.sh` |
 
@@ -119,9 +119,9 @@ Each worker's engine is installed with uv into the user's data folder
 (`~/.local/share/glaise3d/engines/<name>` by default). uv also downloads the Python version the
 worker needs.
 
-- Work: the release publishing the compiled parts as files, prepared
-  (`task package:engine-parts`, a job of the release workflow) and waiting for the owner's
-  decision. Blender as a module is a wheel of Blender's own index, in the locks already.
+- Done in 1.2.0: the release publishes the compiled parts as files (`task package:engine-parts`,
+  a job of the release workflow). Blender as a module is a wheel of Blender's own index, in the
+  locks already.
 - Done: the installer (`glaise_engines`, [ADR 0063](../decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)),
   the profile that starts the workers from their engines, and the engines in the interface: an
   engine state per worker in the public API (absent, installing with its step, installed, out of
@@ -192,9 +192,9 @@ anything on the maintainer's own.
 
 - **Accepted:** ADR 0037 supersedes ADR 0014. Step 2 still changes how workers start: Docker
   stops being the only way.
-- **The publication of compiled wheels and binaries** in the release: their licences allow it
-  (flash-attn BSD, llama.cpp MIT, Blender GPL as a separate program, as in the images), but it makes
-  the release publish more than images.
+- **Done in 1.2.0: the publication of compiled wheels and binaries** in the release: their
+  licences allow it (flash-attn BSD, llama.cpp MIT, Blender GPL as a separate program, as in the
+  images), but it makes the release publish more than images.
 - **A first start that takes long**: tens of GB of engines, then the models. The interface shows the
   progress of each, but it stays a long wait on a slow connection.
 - **A GPU runner**, or not. Without one, steps 3 to 5 are tested by hand before each release, as
@@ -262,13 +262,13 @@ One issue per step or track, in the order they are meant to be taken:
 | 1 | [#20](https://github.com/Acrend/Glaise3D/issues/20) | Linux step 1: the control plane and the demo as archives (done in #31) |
 | 2 | [#21](https://github.com/Acrend/Glaise3D/issues/21) | Windows W1: the GPU path through WSL 2 |
 | 3 | [#22](https://github.com/Acrend/Glaise3D/issues/22) | macOS M1: the Mac as a client of a GPU machine |
-| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers (the launcher and the demo profile are done; the real workers follow with step 3) |
-| 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface |
+| 4 | [#23](https://github.com/Acrend/Glaise3D/issues/23) | Linux step 2: the control plane starts its workers (done: `--launch demo` and, with step 3, `--launch local`) |
+| 5 | [#24](https://github.com/Acrend/Glaise3D/issues/24) | Linux step 3: engines installed from the interface (done in 1.2.0) |
 | 6 | [#25](https://github.com/Acrend/Glaise3D/issues/25) | Linux step 4: smaller engines |
-| 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage |
+| 7 | [#26](https://github.com/Acrend/Glaise3D/issues/26) | Linux step 5: the AppImage (attached to each release since 1.1.0; it starts the real workers since 1.2.0) |
 | 8 | [#27](https://github.com/Acrend/Glaise3D/issues/27) | Windows W2 and macOS M2: native control plane and demo (started: built and tested on Windows in CI) |
 | 9 | [#28](https://github.com/Acrend/Glaise3D/issues/28) | macOS M3: what runs on Apple Silicon |
 | 10 | [#29](https://github.com/Acrend/Glaise3D/issues/29) | Windows W3: what native Windows workers would take |
 
-Step 3 counts an engine's size the way a model's is counted. That accounting is being reworked in
-[#17](https://github.com/Acrend/Glaise3D/issues/17), so step 3 starts after it.
+Step 3 counts an engine's size the way a model's is counted. That accounting was reworked in
+[#17](https://github.com/Acrend/Glaise3D/issues/17) before step 3 started.

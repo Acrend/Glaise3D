@@ -11,9 +11,10 @@ rigs and animates it, on your own NVIDIA GPU. Nothing leaves your machine.
 [Roadmap](docs/src/content/docs/guide/roadmap.md)
 
 > [!IMPORTANT]
-> **Release candidate.** The features planned for 1.0 are written. Each release publishes its
-> images on the GitHub Container Registry; installing from them is new and little tested, and
-> building from the sources, as below, always works.
+> Each release publishes its images on the GitHub Container Registry, a Linux archive and a
+> desktop AppImage that run the real workers without Docker
+> ([installing](docs/src/content/docs/guide/installing.md)). Installing from them is new and
+> little tested; building from the sources, as below, always works.
 
 ## What it does
 

@@ -278,7 +278,7 @@ export const fr = {
     accent: 'avec Docker',
     lead: 'Essayez la démo ou lancez les vrais workers avec une carte NVIDIA. Ouvrez ensuite le studio dans votre navigateur.',
     release:
-      'Ces commandes utilisent les images publiées. Tant qu’elles ne sont pas disponibles, partez du code source.',
+      'Ces commandes utilisent les images publiées. Vous pouvez aussi les construire depuis les sources.',
     source: 'Construire à partir des sources',
     token:
       'Le modèle 3D par défaut demande un jeton de lecture Hugging Face gratuit et l’autorisation d’accéder à DINOv3.',
@@ -286,7 +286,7 @@ export const fr = {
     ram: '64 Go de RAM pour être à l’aise',
     storage: 'Environ 44 Go de modèles pour la chaîne par défaut',
     platform: 'Linux · WSL 2 non testé · macOS hors périmètre',
-    desktop: 'Des applications de bureau font partie des objectifs après la 1.0.',
+    desktop: 'Sans Docker sous Linux : chaque version porte aussi une archive et une AppImage de bureau.',
     demo: 'Démo',
     real: 'Vrais workers',
     demoComment: 'la démo : la vraie interface, des résultats simulés, sans carte graphique',

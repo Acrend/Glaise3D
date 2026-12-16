@@ -5,13 +5,14 @@ sidebar:
   order: 2
 ---
 
-Glaise3D tourne dans Docker. Il y a deux façons de le lancer : la **démo**, qui n'a pas besoin de
-GPU et montre toute l'interface avec des résultats simulés, et les **vrais workers**, qui
-demandent un GPU NVIDIA et téléchargent des modèles. Les deux servent l'application sur
+Glaise3D tourne dans Docker ou, sous Linux, sans Docker depuis une archive ou une AppImage de
+bureau. Il y a deux façons de le lancer : la **démo**, qui n'a pas besoin de GPU et montre toute
+l'interface avec des résultats simulés, et les **vrais workers**, qui demandent un GPU NVIDIA et
+téléchargent des modèles. Les deux servent l'application sur
 <http://localhost:7900>.
 
 > [!IMPORTANT]
-> > Chaque version publie ses images sur le GitHub Container Registry, et l'installation en une
+> Chaque version publie ses images sur le GitHub Container Registry, et l'installation en une
 > commande (`docker compose up` avec un `compose.yaml` téléchargé) les récupère. Cette voie est
 > récente et peu testée. La construction depuis les sources, décrite juste à côté plus bas,
 > fonctionne toujours.
@@ -73,16 +74,29 @@ Ouvrez ensuite <http://127.0.0.1:7900> ; Ctrl-C l'arrête. Sa bibliothèque est 
 `~/.local/share/glaise3d-demo`, à part de la vraie. `glaise-demo` lit `GLAISE_LISTEN`,
 `GLAISE_DATA_DIR` et `GLAISE_MOCK_SPEED`. Le plan de contrôle démarre lui-même les six workers
 simulés, relance celui qui s'arrête, et garde le journal de chacun dans le dossier `logs` de
-cette bibliothèque. Les vrais workers ne sont pas encore dans l'archive : ils
-tournent toujours en images de conteneurs, décrites ci-dessous. Depuis les sources,
-`task package:linux` construit l'archive dans `data/dist/` et `task test:archive` l'essaie.
+cette bibliothèque. Depuis les sources, `task package:linux` construit l'archive dans
+`data/dist/` et `task test:archive` l'essaie.
+
+L'archive démarre aussi les vrais workers, sans Docker, sur une carte NVIDIA avec le pilote 570
+ou plus récent, un compilateur C (gcc) et les bibliothèques OpenGL d'un bureau :
+`glaise3d-X.Y.Z-linux-x86_64/glaise-studio`. Sa bibliothèque est `~/.local/share/glaise3d`.
+Aucun worker ne tourne au début : chacun a besoin de son moteur (Python, PyTorch, les
+bibliothèques CUDA, plusieurs gigaoctets), installé une fois depuis la section **Moteurs** de la
+fenêtre Modèles, qui le démarre ensuite ; les modèles se téléchargent depuis la même fenêtre,
+comme avec les conteneurs. Les moteurs des workers de modèle 3D, de rig et d'animation ont aussi
+besoin de pièces que chaque release publie pour sa version, à partir de la 1.2.0 ; une
+construction depuis les sources n'a pas de release et les prend dans un dossier donné par
+`GLAISE_ENGINE_PARTS`.
 
 ### La démo dans sa propre fenêtre, sous Linux
 
-L'application de bureau est la même démo dans une fenêtre : pas de navigateur à ouvrir, pas de
-terminal, et fermer la fenêtre arrête tout. C'est un seul fichier, une AppImage pour `x86_64`,
-qui contient la fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé et
-l'interface. Chaque release la porte, à partir de la première après la 1.0.1 :
+L'application de bureau est la même archive dans une fenêtre : pas de navigateur à ouvrir, pas
+de terminal, et fermer la fenêtre arrête tout. Sur une machine qui a un pilote NVIDIA, elle
+démarre les vrais workers, comme `glaise-studio`, avec la bibliothèque `~/.local/share/glaise3d` ;
+ailleurs, elle démarre la démo. `--demo` (ou `GLAISE_DESKTOP_LAUNCH=demo`) demande la démo sur
+n'importe quelle machine. C'est un seul fichier, une AppImage pour `x86_64`, qui contient la
+fenêtre et, de l'archive ci-dessus, le plan de contrôle, le worker simulé, l'interface, uv et le
+code des vrais workers. Chaque release la porte, à partir de la première après la 1.0.1 :
 
 ```sh
 # Téléchargez Glaise3D-X.Y.Z-x86_64.AppImage et son .sha256 sur la page des releases, puis :
@@ -97,8 +111,9 @@ Depuis les sources, `task package:linux package:appimage` la construit dans `dat
 - La fenêtre affiche l'interface du plan de contrôle qu'elle a démarré elle-même, sur
   `http://127.0.0.1:7900` ou, si ce port est pris, sur le premier port libre suivant, qu'elle
   garde ensuite : l'interface retient ses réglages par adresse.
-- La bibliothèque est celle de la démo de l'archive, `~/.local/share/glaise3d-demo`
-  (`GLAISE_DATA_DIR` en choisit une autre). Son dossier `logs` contient `window.log`,
+- La bibliothèque est `~/.local/share/glaise3d` avec les vrais workers, et celle de la démo de
+  l'archive, `~/.local/share/glaise3d-demo`, avec la démo (`GLAISE_DATA_DIR` en choisit une
+  autre). Son dossier `logs` contient `window.log`,
   `glaise.log` et le journal de chaque worker. Quand le plan de contrôle ne démarre pas, ou
   s'arrête, la fenêtre le dit, affiche l'erreur sur laquelle le plan de contrôle s'est arrêté
   quand il en a écrit une (en anglais), et montre où sont ces journaux. Une bibliothèque sert un

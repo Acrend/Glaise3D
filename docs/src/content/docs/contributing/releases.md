@@ -99,10 +99,10 @@ last tag.
 
 - A suffix marks a pre-release: `1.0.0-rc.1`. Its images are tagged `1.0.0-rc.1` only, with no
   `1.0` and no `latest`, so a plain `docker compose up` does not pull it: it is started with
-  `GLAISE_VERSION=1.0.0-rc.1 docker compose up`. Until a first plain release exists, `latest`
-  does not exist either.
+  `GLAISE_VERSION=1.0.0-rc.1 docker compose up`.
 - Minor versions follow the [roadmap](../guide/roadmap.md) milestones.
-- **1.0.0 is cut on purpose**, when the parity checklist is met.
+- **1.0.0 was cut on purpose**, on 6 December 2026, when the
+  [parity checklist](../guide/parity.md) was met.
 - The sources always say `0.0.0` (`version.txt`): that is what a build from the sources reports.
   A released image reports the version of its tag.
 
