@@ -203,8 +203,6 @@ const fr: Messages = {
   straighten: 'Redresser et poser au sol',
   straightenHint: 'Modèle aligné sur les axes, origine entre les pieds',
   reproject: 'Projeter l’image sur la texture',
-  reprojectHint: 'Couleurs plus nettes là où l’image montre le modèle',
-  reprojectHead: 'Projeter l’image sur la tête uniquement',
   reprojectHeadHint:
     'Pour un personnage : la tête est découpée, redessinée nette puis replaquée. Visage plus net, trois étapes de plus',
   headStrength: 'Force du redessin de la tête',

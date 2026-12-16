@@ -200,7 +200,6 @@ const ja: Translation = {
   straighten: '向きを補正して地面に置く',
   straightenHint: '軸に揃えたモデル、原点は両足の間',
   reproject: '画像をテクスチャに投影',
-  reprojectHint: '画像に写っている部分の色がより鮮明に',
   modelAdvanced: '詳細設定',
   modelAdvancedModified: '変更あり',
   modelAdvancedReset: 'リセット',

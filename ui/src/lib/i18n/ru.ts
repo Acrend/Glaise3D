@@ -201,7 +201,6 @@ const ru: Translation = {
   straighten: 'Выровнять и поставить на землю',
   straightenHint: 'Модель выровнена по осям, начало координат между ступнями',
   reproject: 'Спроецировать изображение на текстуру',
-  reprojectHint: 'Более чёткие цвета там, где изображение показывает модель',
   modelAdvanced: 'Дополнительно',
   modelAdvancedModified: 'изменено',
   modelAdvancedReset: 'Сбросить',

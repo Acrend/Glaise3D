@@ -200,8 +200,6 @@ export const en = {
   straighten: 'Straighten and place on the ground',
   straightenHint: 'Model aligned to the axes, origin between the feet',
   reproject: 'Project the picture onto the texture',
-  reprojectHint: 'Sharper colours where the picture shows the model',
-  reprojectHead: 'Project the picture onto the head only',
   reprojectHeadHint:
     'For a character: the head is cut off, drawn again sharp, then laid back onto it. A sharper face, three more steps',
   headStrength: 'Head redrawing strength',

@@ -302,10 +302,6 @@ def _lock(workers: Path, environment: Environment) -> Path:
     return workers / environment.project / "uv.lock"
 
 
-def _same(one: Path, other: Path) -> bool:
-    return one.is_file() and other.is_file() and one.read_bytes() == other.read_bytes()
-
-
 def _size(folder: Path) -> int:
     """Bytes on disk, each file counted once even when it is linked from several places."""
     seen: set[tuple[int, int]] = set()
