@@ -106,7 +106,7 @@ services:
   # under data/cache, never in the sources.
   python:
     <<: *tool
-    image: ghcr.io/astral-sh/uv:0.13.13-python3.15-trixie-slim
+    image: ghcr.io/astral-sh/uv:0.13.15-python3.15-trixie-slim
     profiles: [tools]
     environment:
       <<: *tool-env
@@ -127,14 +127,14 @@ services:
   # Browsers for the end-to-end tests. The image version must match @playwright/test in e2e/package.json.
   e2e:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
     profiles: [tools]
     ipc: host
 
   # The window of the desktop application, driven on a virtual screen: `task test:appimage`.
   e2e-window:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
     profiles: [tools]
     ipc: host
     # `xvfb-run` waits for a signal from the X server it starts, and the first process of a
@@ -169,7 +169,7 @@ services:
   # RUN. The image has no shell and reads its standard input by default, hence the entrypoint.
   hadolint:
     <<: *tool
-    image: hadolint/hadolint:v2.14.0
+    image: hadolint/hadolint:v2.15.1
     entrypoint: ["/bin/hadolint"]
     profiles: [tools]
 
@@ -211,7 +211,7 @@ services:
   # Browsers for the end-to-end tests of the application: `task test:app`.
   e2e-app:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
     profiles: [app]
     ipc: host
     networks: [app]

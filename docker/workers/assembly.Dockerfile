@@ -50,7 +50,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     GLAISE_WORKER_LISTEN=0.0.0.0:8000 \
     GLAISE_DATA_DIR=/data
-USER glaise
+USER 10001
 VOLUME ["/data"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "glaise_assembly"]

@@ -308,7 +308,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     CUBLAS_WORKSPACE_CONFIG=:4096:8 \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
-USER glaise
+USER 10001
 VOLUME ["/data", "/models"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "glaise_shape"]
