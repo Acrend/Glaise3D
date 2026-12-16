@@ -44,7 +44,7 @@ GitHub flow: no other long-lived branch. A release is a tag that the owner alone
 <type>(<optional scope>): <subject>
 ```
 
-| Type | Use it for | Counts as | Next version before 1.0 |
+| Type | Use it for | Counts as | Next version |
 | --- | --- | --- | --- |
 | `feat` | A new capability | a change for users | minor |
 | `fix` | A bug fix | a change for users | patch |
@@ -53,7 +53,8 @@ GitHub flow: no other long-lived branch. A release is a tag that the owner alone
 | `docs` | Documentation only | upkeep | none |
 | `refactor`, `test`, `build`, `ci`, `chore` | No change in behaviour | upkeep | none |
 
-A breaking change adds `!` before the colon and explains the migration in the description.
+A breaking change adds `!` before the colon, which makes the next version a major one, and
+explains the migration in the description.
 Suggested scopes: `server`, `protocol`, `ui`, `worker-sdk`, `worker-image`, `worker-shape`,
 `worker-judge`, `worker-rig`, `worker-animation`, `worker-assembly`, `docker`, `docs`, `ci`,
 `deps`.

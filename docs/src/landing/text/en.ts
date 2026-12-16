@@ -269,7 +269,7 @@ export const en = {
     accent: 'with Docker',
     lead: 'Try the demo, or use real workers with an NVIDIA GPU. Then open the studio in your browser.',
     release:
-      'These commands use published images. Before release images are available, build from the sources.',
+      'These commands use the published images. You can also build them from the sources.',
     source: 'Building from the sources',
     token:
       'The default 3D model needs a free Hugging Face read token and access to DINOv3, which is gated.',
@@ -277,7 +277,7 @@ export const en = {
     ram: '64 GB RAM comfortable',
     storage: '~44 GB of models for the default chain',
     platform: 'Linux · WSL 2 untested · no macOS',
-    desktop: 'Desktop packages are a goal after 1.0.',
+    desktop: 'Without Docker on Linux: each release also carries an archive and a desktop AppImage.',
     demo: 'Demo',
     real: 'Real workers',
     demoComment: 'the demo: the real interface with simulated results, no GPU needed',

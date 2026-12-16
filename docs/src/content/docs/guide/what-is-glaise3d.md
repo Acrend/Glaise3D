@@ -36,14 +36,16 @@ spans one week, from 28 November to 4 December 2026. It works, and it taught a l
 [origins report](../history/origins.md) records what was built, measured, kept and rejected.
 
 The prototype was also shaped by its speed. This repository is the rewrite that turns it into a
-project other people can run, read and contribute to.
+project other people can run, read and contribute to. Its first release, 1.0.0, came out on
+6 December 2026; the [releases page](https://github.com/Acrend/Glaise3D/releases) lists the
+others.
 
-| | Prototype | Rewrite (target for 1.0.0) |
+| | Prototype | Rewrite |
 | --- | --- | --- |
 | Hardware | Built for one RTX 5090 | NVIDIA RTX 30, 40 and 50 series, with [memory tiers](hardware.md) |
 | Code | Python gateway in one 2,365-line file, 2,351-line UI script | Small modules with typed contracts between them |
 | Language | French only, down to task names | English code; interface in English, French and seven more languages |
-| Running it | The author's Task and Docker workflow | That workflow for developers, plus `docker compose up` for everyone else |
+| Running it | The author's Task and Docker workflow | That workflow for developers, plus `docker compose up`, a Linux archive and a desktop AppImage for everyone else |
 | Changes | One person, local git | Pull requests, CI, releases cut by a tag |
 
 The plan and its milestones are on the [roadmap](roadmap.md). The reasoning is in the
@@ -53,7 +55,7 @@ The plan and its milestones are on the [roadmap](roadmap.md). The reasoning is i
 ## Principles kept from the prototype
 
 - **Local first.** Nothing leaves the machine. Nothing is installed on it either: everything runs
-  in containers.
+  in containers or, without Docker, in folders of the user's data directory.
 - **A step never replaces its reference unless it wins.** Any refinement (reprojection, remeshing,
   a detailed head) is compared with the model it started from on a fixed benchmark set. If it
   loses, the reference stays.

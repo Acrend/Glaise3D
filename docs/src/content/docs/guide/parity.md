@@ -6,11 +6,12 @@ sidebar:
 ---
 
 > [!NOTE]
-> Version 1.0.0 is reached when every line below is **done** or **dropped**. The lines marked
-> "drop proposed" are proposals: they become decisions when the maintainers confirm them.
+> Version 1.0.0 was cut on 6 December 2026 against this list; the lines are kept up to date since.
+> The lines marked "drop proposed" are proposals: they become decisions when the maintainers
+> confirm them.
 
 The list is the feature inventory of the [origins report](../history/origins.md), line by line.
-A version number says in which milestone of the [roadmap](roadmap.md) the line is planned.
+What comes next is on the [roadmap](roadmap.md).
 
 ## Generation
 

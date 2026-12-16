@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Glaise3D is at the release-candidate stage. Only the latest release receives fixes.
+Only the latest release of Glaise3D receives fixes.
 
 | Version | Supported |
 | --- | --- |

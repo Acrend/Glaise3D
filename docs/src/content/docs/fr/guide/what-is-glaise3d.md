@@ -11,7 +11,7 @@ l'anime. Chaque étape tourne sur votre propre ordinateur. La glaise, c'est l'ar
 ![L'interface du prototype en mode simulation : une vue 3D au centre, les outils d'édition à gauche, les versions, la fiche d'identité et la bibliothèque à droite](../../../../assets/prototype-model-view.png)
 
 *L'interface du prototype, en mode simulation (sans carte graphique, modèle synthétique). La
-réécriture sera livrée en français et en anglais.*
+réécriture est livrée en anglais, en français et en sept autres langues.*
 
 ## La chaîne
 
@@ -37,14 +37,16 @@ appris : le [rapport des origines](../../history/origins.md) consigne ce qui a �
 mesuré, gardé et écarté.
 
 Ce prototype porte aussi la marque de sa vitesse. Ce dépôt est la réécriture qui en fait un projet
-que d'autres peuvent lancer, lire et faire évoluer.
+que d'autres peuvent lancer, lire et faire évoluer. Sa première version, la 1.0.0, est sortie le
+6 décembre 2026 ; la [page des releases](https://github.com/Acrend/Glaise3D/releases) liste les
+suivantes.
 
-| | Prototype | Réécriture (cible de la 1.0.0) |
+| | Prototype | Réécriture |
 | --- | --- | --- |
 | Matériel | Construit pour une RTX 5090 | NVIDIA RTX séries 30, 40 et 50, avec des [paliers de mémoire](../../guide/hardware.md) |
 | Code | Passerelle Python dans un fichier de 2 365 lignes, script d'interface de 2 351 lignes | De petits modules reliés par des contrats typés |
-| Langue | Français uniquement, jusqu'aux noms des tâches | Code en anglais, interface en français et en anglais |
-| Lancement | Le flux Task et Docker de l'auteur | Ce flux pour les développeurs, plus `docker compose up` pour tous les autres |
+| Langue | Français uniquement, jusqu'aux noms des tâches | Code en anglais ; interface en anglais, en français et en sept autres langues |
+| Lancement | Le flux Task et Docker de l'auteur | Ce flux pour les développeurs, plus `docker compose up`, une archive Linux et une AppImage de bureau pour tous les autres |
 | Changements | Une personne, git en local | Pull requests, CI, releases déclenchées par un tag |
 
 Le plan et ses jalons sont dans la [feuille de route](roadmap.md). Le raisonnement est dans la
@@ -54,7 +56,7 @@ Le plan et ses jalons sont dans la [feuille de route](roadmap.md). Le raisonneme
 ## Les principes gardés du prototype
 
 - **Local d'abord.** Rien ne quitte la machine. Rien n'y est installé non plus : tout tourne dans
-  des conteneurs.
+  des conteneurs ou, sans Docker, dans des dossiers du répertoire de données de l'utilisateur.
 - **Une étape ne remplace jamais sa référence sans la battre.** Tout affinage (reprojection,
   remaillage, tête détaillée) est comparé au modèle dont il part, sur un banc d'essai fixe. S'il
   perd, la référence reste.

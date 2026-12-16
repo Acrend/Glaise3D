@@ -11,8 +11,9 @@ then rigs and animates it, on the user's own GPU. This repository is the ground-
 working prototype. The prototype's code is not published here; what was learned from it is recorded
 in the [origins report](docs/src/content/docs/history/origins.md).
 
-**Current phase: release candidates (the features of the prototype kept for 1.0 are written; the
-publication of images by a release, the upgrade of a library and the access gate are too).** The
+**Current phase: released.** 1.0.0 came out on 6 December 2026 with the features of the prototype
+kept for it, and later releases add to it (the
+[releases page](https://github.com/Acrend/Glaise3D/releases) lists them). The
 control plane and the interface exist and run without a GPU against simulated workers, from the
 prompt to an animated clip. Six real workers exist. Five need an NVIDIA GPU: the image worker
 (FLUX.2 klein 4B by default, also FLUX 3 Klein and Qwen-Image 2.1 Turbo), which also edits a picture
@@ -25,7 +26,10 @@ request ([ADR
 worker has no model and runs on the CPU: it places the pieces of a character and merges them into
 one model. UniMate forbids commercial use: it is downloaded only when the user agrees. One request
 can chain a picture, its 3D model, its rig and its clips. The memory budget is detected from the
-machine, and models are parked, unloaded, downloaded and deleted from the interface. The interface
+machine, and models are parked, unloaded, downloaded and deleted from the interface. The real
+workers run in containers or, on Linux, without Docker: `glaise serve --launch local` starts them
+from engines installed from the Models window, and the desktop AppImage does so when it finds an
+NVIDIA driver. The interface
 follows the layout of the prototype (one viewer in the centre, a tab per stage, a library of
 thumbnails). Check the [roadmap](docs/src/content/docs/guide/roadmap.md) before assuming a component
 exists.
@@ -60,7 +64,7 @@ exists.
 | `workers/rig/` | The rig worker (`glaise_rig`): skeleton and skin weights with SkinTokens or UniRig, run as a child process in its own locked environment (`tool/` for SkinTokens, `unirig-tool/` for UniRig); its unit tests need no GPU |
 | `workers/animation/` | The animation worker (`glaise_animation`): a clip for a rigged model from a sentence with UniMate, run as child processes in their own locked environment (`tool/`), and the clothes of a rig, cut and simulated with Blender in that environment ([ADR 0066](docs/src/content/docs/decisions/0066-clothes-are-cut-to-the-collider-of-a-rig-and-simulated-by-blender.md)); its unit tests need no GPU |
 | `workers/assembly/` | The assembly worker (`glaise_assembly`): places the pieces of a character and merges them into one GLB with one texture atlas; no model, no GPU |
-| `workers/engines/` | The installer of the engines (`glaise_engines`): installs each worker's locked environments and files into a folder of the user's machine, for `glaise serve --launch local` without Docker ([ADR 0063](docs/src/content/docs/decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)); standard library only |
+| `workers/engines/` | The installer of the engines (`glaise_engines`): installs each worker's locked environments and files into a folder of the user's machine, for `glaise serve --launch local` without Docker; `docker/engine-parts.Dockerfile` builds the compiled parts each release publishes for them ([ADR 0063](docs/src/content/docs/decisions/0063-an-engine-is-a-folder-installed-by-uv-from-the-locks-of-the-package.md)); standard library only |
 | `workers/examples/` | Example workers written with the SDK; the SDK tests drive the demo worker |
 | `e2e/` | Playwright tests: `tests/` for the documentation site, `app/` for the application, `desktop/` for its desktop window |
 | `scripts/` | Small POSIX shell helpers used by Task and CI |

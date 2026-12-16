@@ -5,12 +5,13 @@ sidebar:
   order: 2
 ---
 
-Glaise3D runs in Docker. There are two ways to start it: the **demo**, which needs no GPU and
-shows the whole interface with simulated results, and the **real workers**, which need an NVIDIA
-GPU and download models. Both serve the application on <http://localhost:7900>.
+Glaise3D runs in Docker or, on Linux, from an archive or a desktop AppImage without Docker. There
+are two ways to start it: the **demo**, which needs no GPU and shows the whole interface with
+simulated results, and the **real workers**, which need an NVIDIA GPU and download models. Both
+serve the application on <http://localhost:7900>.
 
 > [!IMPORTANT]
-> > Each release publishes its images on the GitHub Container Registry, and the one-command install
+> Each release publishes its images on the GitHub Container Registry, and the one-command install
 > (`docker compose up` with a downloaded `compose.yaml`) pulls them. That path is new and little
 > tested. Building from the sources, described beside it below, always works.
 
@@ -78,8 +79,9 @@ newer, a C compiler (gcc) and the OpenGL libraries of a desktop:
 runs at first: each needs its engine (Python, PyTorch, the CUDA libraries, several gigabytes),
 installed once from the **Engines** section of the Models window, which then starts it; the models
 are downloaded from the same window, as with the containers. The engines of the 3D model, rig and
-animation workers also need parts that the release publishes for its version; until a release
-does, they install only from a folder given in `GLAISE_ENGINE_PARTS`.
+animation workers also need parts that each release publishes for its version, from 1.2.0 on; a
+build from the sources has no release and takes them from a folder given in
+`GLAISE_ENGINE_PARTS`.
 
 ### The demo in a window of its own, on Linux
 

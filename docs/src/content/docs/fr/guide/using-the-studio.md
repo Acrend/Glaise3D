@@ -446,6 +446,15 @@ est demandée : la liste **Modèle** se trouve à côté du bouton d'une image, 
 relecture, d'un rig ou d'une animation. La section **Compte Hugging Face** reçoit le jeton que
 certains modèles demandent ([installation](installing.md#le-jeton-hugging-face)).
 
+Quand Glaise3D fait tourner ses workers sans Docker, la fenêtre Modèles liste aussi leurs
+**Moteurs** : ce sur quoi chaque worker tourne (Python, PyTorch, les bibliothèques CUDA),
+installé une fois depuis internet, plusieurs gigaoctets chacun. **Installer** en récupère un et
+démarre son worker ; **Mettre à jour** apparaît quand une nouvelle version de Glaise3D a changé ce
+que contient un moteur ; **Supprimer** arrête le worker et rend l'espace disque, en gardant ses
+modèles. Une étape dont le moteur manque le dit sous son bouton et propose de l'installer là. Les
+moteurs qui utilisent la carte graphique demandent le pilote NVIDIA 570 ou plus récent ; avec un
+pilote plus ancien, la fenêtre le dit et ne les propose pas.
+
 Le bouton **Palette de couleurs** ouvre les apparences : trois habillages (Atelier, Planche,
 Galet) pour les formes et les titres, vingt palettes pour les couleurs, et **Personnalisée**, une
 palette à vous faite de cinq couleurs, qui se partage sous forme de texte.
