@@ -38,6 +38,13 @@ dependencies = [
   "einops",
   "kornia",
   "timm",
+  # The head topology study (ADR 0068, `topology/`): the drawings are read with scikit-image
+  # (BSD-3-Clause), the cells are compared on a disk with shapely (BSD-3-Clause; 2.1 brought the
+  # constrained Delaunay triangulation), and the disk is flattened and the dense model queried
+  # with libigl (MPL-2.0, imported as it is published).
+  "scikit-image",
+  "shapely>=2.1",
+  "libigl",
 ]
 
 # PyTorch is an extra, not a plain dependency, so that the unit tests can install its CPU build
@@ -55,7 +62,19 @@ packages = ["src/glaise_shape"]
 # rasteriser is written with PyTorch, so the tests install its CPU build (about 200 MB), never the
 # CUDA one.
 [dependency-groups]
-test = ["pytest>=8", "pillow", "numpy", "scipy", "opencv-python-headless", "safetensors", "torch"]
+test = [
+  "pytest>=8",
+  "pillow",
+  "numpy",
+  "scipy",
+  "opencv-python-headless",
+  "safetensors",
+  "torch",
+  "trimesh",
+  "scikit-image",
+  "shapely>=2.1",
+  "libigl",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -197,6 +197,13 @@ Candidates looked at and not started:
   ([ADR 0045](../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **WebP textures**, the last advanced option of the prototype that is not back.
 
+Started, opt-in and experimental: **a quad mesh of the head** whose edges follow drawings of the
+image model, with closed loops round the eyes, the nostrils, the mouth and the ears, made beside
+the model and audited before it is given ([ADR
+0068](../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md)). Its three jobs
+exist in the image and shape workers; the simulated worker and the interface come next. The
+placement of its rings is assisted: it was validated on human faces only.
+
 ## How versions move
 
 Version numbers are chosen by the owner from the pull requests merged since the last release, following

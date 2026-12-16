@@ -81,6 +81,27 @@ class HeadParams:
 
 
 @dataclass
+class TopologyParams:
+    topology: str = field(
+        metadata={
+            "min_length": 1,
+            "description": (
+                "Path of the `topology.json` bundle of `shape.topology_prepare`, relative to the "
+                "data directory: it names the renders to draw over."
+            ),
+        }
+    )
+    seed: int = field(
+        default=0,
+        metadata={
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "The seed of every drawing of the study",
+        },
+    )
+
+
+@dataclass
 class CharacterParams:
     image: str = field(metadata=SOURCE)
     subject: str = field(

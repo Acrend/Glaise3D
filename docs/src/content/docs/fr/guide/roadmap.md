@@ -215,6 +215,13 @@ Pistes regardées et pas commencées :
   ([ADR 0045](../../decisions/0045-ultratex-may-repaint-a-model-and-direct3d-v3-waits.md)).
 - **Les textures WebP**, la dernière option avancée du prototype qui n'est pas revenue.
 
+Commencé, à la demande et expérimental : **un maillage en quads de la tête** dont les arêtes
+suivent des dessins du modèle d'image, avec des boucles fermées autour des yeux, des narines, de la
+bouche et des oreilles, fait à côté du modèle et vérifié avant d'être rendu ([ADR
+0068](../../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md)). Ses trois
+tâches existent dans les workers d'image et de forme ; le worker simulé et l'interface viennent
+ensuite. Le placement de ses anneaux est assisté : il n'a été validé que sur des visages humains.
+
 ## Comment les versions avancent
 
 Les numéros de version sont choisis par le propriétaire à partir des pull requests fusionnées depuis
