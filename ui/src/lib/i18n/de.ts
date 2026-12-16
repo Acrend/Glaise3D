@@ -202,7 +202,6 @@ const de: Translation = {
   straighten: 'Ausrichten und auf den Boden setzen',
   straightenHint: 'Modell an den Achsen ausgerichtet, Ursprung zwischen den Füßen',
   reproject: 'Bild auf die Textur projizieren',
-  reprojectHint: 'Schärfere Farben, wo das Bild das Modell zeigt',
   modelAdvanced: 'Erweitert',
   modelAdvancedModified: 'geändert',
   modelAdvancedReset: 'Zurücksetzen',

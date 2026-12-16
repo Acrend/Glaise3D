@@ -197,7 +197,6 @@ const ar: Translation = {
   straighten: 'تقويم ووضع على الأرض',
   straightenHint: 'النموذج محاذٍ للمحاور، والأصل بين القدمين',
   reproject: 'إسقاط الصورة على الخامة',
-  reprojectHint: 'ألوان أوضح حيث تُظهر الصورة النموذج',
   modelAdvanced: 'متقدم',
   modelAdvancedModified: 'معدَّل',
   modelAdvancedReset: 'إعادة تعيين',

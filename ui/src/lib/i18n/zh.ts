@@ -194,7 +194,6 @@ const zh: Translation = {
   straighten: '摆正并放到地面',
   straightenHint: '模型与坐标轴对齐，原点位于两脚之间',
   reproject: '将图像投射到贴图上',
-  reprojectHint: '在图像可见的部位颜色更清晰',
   modelAdvanced: '高级',
   modelAdvancedModified: '已修改',
   modelAdvancedReset: '重置',

@@ -202,7 +202,6 @@ const es: Translation = {
   straighten: 'Enderezar y apoyar en el suelo',
   straightenHint: 'Modelo alineado con los ejes, origen entre los pies',
   reproject: 'Proyectar la imagen sobre la textura',
-  reprojectHint: 'Colores más nítidos donde la imagen muestra el modelo',
   modelAdvanced: 'Avanzado',
   modelAdvancedModified: 'modificado',
   modelAdvancedReset: 'Restablecer',

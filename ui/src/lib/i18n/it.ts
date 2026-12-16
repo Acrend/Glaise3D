@@ -204,7 +204,6 @@ const it: Translation = {
   straighten: 'Raddrizza e appoggia a terra',
   straightenHint: 'Modello allineato agli assi, origine tra i piedi',
   reproject: 'Proietta l’immagine sulla texture',
-  reprojectHint: 'Colori più nitidi dove l’immagine mostra il modello',
   modelAdvanced: 'Avanzate',
   modelAdvancedModified: 'modificate',
   modelAdvancedReset: 'Reimposta',
