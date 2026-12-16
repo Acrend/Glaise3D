@@ -44,7 +44,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Pinned commits: the ones the prototype ran. Moving one is a change to test on a GPU.
-# `git fetch <commit>` instead of `git clone`: only that commit is downloaded.
+# `git fetch <commit>` instead of `git clone`: only that commit is downloaded. DL3064 reads
+# "TOKEN" in the name of SkinTokens as a secret: it is a commit.
+# hadolint ignore=DL3064
 ARG SKINTOKENS_REF=273b691d35989d71cd17ff2895fdc735097b92d1
 ARG UNIRIG_REF=6793c6640ff01c8fb389f3993434124bb43d2933
 
@@ -137,7 +139,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
-USER glaise
+USER 10001
 VOLUME ["/data", "/models"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "glaise_rig"]

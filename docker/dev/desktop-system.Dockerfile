@@ -9,8 +9,9 @@ FROM ${SYSTEM}
 # The names of the same libraries differ between distributions and between their versions
 # (Ubuntu 24.04 and Debian 13 renamed some with a `t64` suffix). curl and procps are for the
 # test script; Xvfb is the screen. No version is pinned: the point is the system as its
-# distribution ships it today.
-# hadolint ignore=DL3008,DL3041
+# distribution ships it today. DL3040: the script runs `dnf clean all`, which hadolint does not see
+# inside a heredoc.
+# hadolint ignore=DL3008,DL3040,DL3041
 RUN <<SCRIPT
 set -eu
 . /etc/os-release
@@ -39,5 +40,5 @@ else
 fi
 SCRIPT
 
-RUN useradd --create-home tester
-USER tester
+RUN useradd --create-home --uid 10001 tester
+USER 10001

@@ -62,7 +62,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
-USER glaise
+USER 10001
 VOLUME ["/data", "/models"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "glaise_image"]

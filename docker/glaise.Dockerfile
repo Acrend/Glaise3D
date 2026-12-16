@@ -46,7 +46,7 @@ COPY --from=ui /src/ui/build /usr/share/glaise/ui
 ENV GLAISE_LISTEN=0.0.0.0:8080 \
     GLAISE_DATA_DIR=/data \
     GLAISE_UI_DIR=/usr/share/glaise/ui
-USER glaise
+USER 10001
 VOLUME /data
 EXPOSE 8080
 ENTRYPOINT ["glaise"]

@@ -95,7 +95,7 @@ ENV PATH=/opt/venv/bin:/opt/llama:$PATH \
     HF_HUB_DISABLE_TELEMETRY=1 \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
-USER glaise
+USER 10001
 VOLUME ["/data", "/models"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "glaise_judge"]
