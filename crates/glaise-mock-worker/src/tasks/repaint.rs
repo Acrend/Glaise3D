@@ -20,7 +20,7 @@ use super::shape::{
     VIEWS_FILE, check_rasteriser, default_rasteriser, keep_cut_out, rasteriser_schema, views_svg,
 };
 use super::{Output, Rng, SimulatedFailure, Stage, default_seed, hsl_to_rgb, safe_relative};
-use crate::{glb, rigged};
+use crate::{glb, png, rigged};
 
 pub const TASK: &str = "shape.repaint";
 pub const MODEL: &str = "ultratex";
@@ -232,65 +232,17 @@ pub fn schema() -> Value {
 }
 
 /// A PNG of two columns and three rows of tiles, one hue each, standing for the six views.
-///
-/// The pixels are written in stored (uncompressed) deflate blocks: the file is small and this
-/// avoids a compression dependency for a simulated picture.
 fn painted_png(hue: f32) -> Vec<u8> {
     let (width, height) = (2 * TILE, 3 * TILE);
-    let mut raw = Vec::with_capacity(height * (1 + 3 * width));
+    let mut pixels = Vec::with_capacity(width * height);
     for y in 0..height {
-        raw.push(0); // filter: none
         for x in 0..width {
             let tile = (y / TILE) * 2 + x / TILE;
             let [r, g, b] = hsl_to_rgb(hue + 12.0 * tile as f32, 0.55, 0.5);
-            raw.extend([r, g, b].map(|c| (c * 255.0).round() as u8));
+            pixels.push([r, g, b].map(|c| (c * 255.0).round() as u8));
         }
     }
-
-    let mut zlib = vec![0x78, 0x01];
-    let mut blocks = raw.chunks(65_535).peekable();
-    while let Some(block) = blocks.next() {
-        zlib.push(u8::from(blocks.peek().is_none()));
-        zlib.extend((block.len() as u16).to_le_bytes());
-        zlib.extend((!(block.len() as u16)).to_le_bytes());
-        zlib.extend(block);
-    }
-    zlib.extend(adler32(&raw).to_be_bytes());
-
-    let mut header = Vec::new();
-    header.extend((width as u32).to_be_bytes());
-    header.extend((height as u32).to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]); // 8 bits, RGB, default compression, filter and interlace
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", header), (b"IDAT", zlib), (b"IEND", Vec::new())] {
-        png.extend((data.len() as u32).to_be_bytes());
-        let start = png.len();
-        png.extend(kind);
-        png.extend(&data);
-        let crc = crc32(&png[start..]);
-        png.extend(crc.to_be_bytes());
-    }
-    png
-}
-
-fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for &byte in data {
-        a = (a + u32::from(byte)) % 65_521;
-        b = (b + a) % 65_521;
-    }
-    (b << 16) | a
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for &byte in data {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
-        }
-    }
-    !crc
+    png::encode_rgb(width, height, &pixels)
 }
 
 #[cfg(test)]

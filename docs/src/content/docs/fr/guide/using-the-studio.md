@@ -215,6 +215,42 @@ chaque modèle qui l'a fabriqué, ce que sa licence permet, si le modèle lui-m�
 redistribué, et le jour où son texte a été relu. Un clic ailleurs, ou
 Échap, le referme. C'est un rappel, pas un avis juridique : le texte de chaque licence fait foi.
 
+### Étude de la topologie de la tête (expérimental)
+
+Un modèle 3D terminé d'un personnage humain peut recevoir une **Étude de la topologie de la tête**,
+depuis sa carte du panneau **Modifier** (onglet modèle 3D), marquée **Expérimental**. L'étude
+construit un maillage modifiable de la tête seule, en quads seulement, dont les arêtes suivent des
+dessins que le modèle d'image fait sur des rendus de la tête, avec des boucles autour des yeux, des
+narines, de la bouche et des oreilles ; elle s'arrête au cou. Trois travaux la font : la tête est
+préparée (découpée, rendue sous neuf vues), dessinée par le modèle d'image choisi sur la carte, puis
+construite en quads, ajustée au modèle et vérifiée. Le modèle lui-même n'est jamais modifié :
+l'étude est un résultat à part, listé sous le modèle dans **Études de la topologie de la tête**, et
+une étude qui échoue dit pourquoi, dans une phrase qui nomme l'étape et la vue, tandis que le modèle
+reste tel quel.
+
+L'étude montre le maillage en quads avec les arêtes de ses polygones (un quad ne montre jamais de
+diagonale) et ses boucles vérifiées en orange, que **Boucles** masque ou montre. Ses faits donnent
+le nombre de quads et de sommets, les contrôles du maillage (quads seulement, un seul bord ouvert au
+cou, d'un seul tenant, variété, aucune face qui en traverse une autre, aucun quad replié), les
+sommets irréguliers, l'écart au modèle au 95e centile en millièmes de sa hauteur et, pour chaque
+anneau, l'assurance de l'étude et le nombre de boucles obtenues. Les dessins des contours montrent
+la fenêtre de chaque anneau, en orange, en gris pour un anneau désactivé. **Télécharger l'OBJ**
+enregistre le maillage.
+
+Un anneau dont le dessin est faux peut être désactivé, et un anneau que l'étude a écarté peut être
+activé. **Ajuster** ouvre la fenêtre d'un anneau sur son dessin : faites-la glisser pour la déplacer,
+tirez ses poignées pour la redimensionner ou la tourner, ou donnez des valeurs exactes sous
+l'anneau ; la bouche peut être lue sur la face détaillée ou sur les contours. **Reconstruire**
+construit alors le maillage de nouveau à partir des mêmes dessins, sur le processeur, sans nouveau
+dessin, et l'étude liste chaque construction.
+
+Quand une fenêtre sort de la tête, que deux fenêtres se chevauchent ou que le maillage échoue aux
+contrôles, la construction est marquée **Refusée** : aucun maillage n'est gardé, l'étude dit pourquoi
+et s'ouvre sur les fenêtres à corriger. **Redessiner** fait d'autres dessins de la même tête, puis
+une nouvelle construction. La démo simule l'étude avec une tête ronde. L'[ADR
+0068](../../decisions/0068-the-quads-of-a-head-follow-drawings-of-the-image-model.md) (en anglais)
+consigne le fonctionnement de l'étude et ses limites.
+
 ## Faire relire un modèle 3D
 
 **Faire relire ce modèle 3D** travaille sur une planche : chaque export vient avec six vues du

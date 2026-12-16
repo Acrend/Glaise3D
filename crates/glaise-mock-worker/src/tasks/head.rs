@@ -54,7 +54,7 @@ pub struct BundleParams {
     pub simulate_failure: Option<SimulatedFailure>,
 }
 
-fn existing(data_dir: &Path, name: &str, path: &str) -> Result<(), String> {
+pub(super) fn existing(data_dir: &Path, name: &str, path: &str) -> Result<(), String> {
     let relative = safe_relative(path).map_err(|e| format!("`{name}`: {e}"))?;
     if data_dir.join(relative).is_file() {
         Ok(())

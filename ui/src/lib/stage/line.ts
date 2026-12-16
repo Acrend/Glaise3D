@@ -11,7 +11,8 @@ import {
   MODEL_TASKS,
   RETEXTURE_TASKS,
   RIG_TASK,
-  SHAPE_TASK
+  SHAPE_TASK,
+  TOPOLOGY_TASKS
 } from '../jobs/params';
 import { clothJobIds, simulationsOf } from './cloth';
 
@@ -21,7 +22,13 @@ export type StageTab = (typeof STAGE_TABS)[number];
 export function tabOf(job: Job): StageTab {
   if (CLOTH_TASKS.includes(job.task)) return 'cloth';
   if (job.task === RIG_TASK || job.task === ANIMATION_TASK) return 'rig';
-  if (MODEL_TASKS.includes(job.task) || job.task === MODEL_REVIEW_TASK) return 'model';
+  // A head topology study is shown in the 3D model tab, beside the model it studies.
+  if (
+    MODEL_TASKS.includes(job.task) ||
+    job.task === MODEL_REVIEW_TASK ||
+    TOPOLOGY_TASKS.includes(job.task)
+  )
+    return 'model';
   return 'image';
 }
 

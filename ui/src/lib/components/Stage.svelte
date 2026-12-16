@@ -33,6 +33,8 @@
   import StageFailure from './StageFailure.svelte';
   import StageProgress from './StageProgress.svelte';
   import StateBadge from './StateBadge.svelte';
+  import TopologyStudy from './TopologyStudy.svelte';
+  import { isTopologyJob } from '../jobs/topology';
 
   let {
     active,
@@ -57,17 +59,21 @@
   const tab = $derived(job ? stageTab.of(job) : 'image');
   const line = $derived(job && stageLine(job, jobs.list));
   const reviewing = $derived(!!job && REVIEW_TASKS.includes(job.task) && job.state === 'succeeded');
+  // A head topology study has a view of its own: the model it studies is not shown under it.
+  const studying = $derived(!!job && isTopologyJob(job));
   const preview = $derived(
-    tab === 'cloth'
-      ? line?.rig &&
+    studying
+      ? undefined
+      : tab === 'cloth'
+        ? line?.rig &&
           (job && isClothSimulation(job.task) && job.state === 'succeeded' ? job : line.rig)
-      : job?.state !== 'succeeded'
-        ? undefined
-        : tab === 'model'
-          ? line?.model
-          : tab === 'rig'
-            ? job
-            : undefined
+        : job?.state !== 'succeeded'
+          ? undefined
+          : tab === 'model'
+            ? line?.model
+            : tab === 'rig'
+              ? job
+              : undefined
   );
   let fitting = $state.raw<{ rig: string; value: TextileFitting }>();
   let screenshots = $state.raw<Record<string, string>>({});
@@ -254,6 +260,8 @@
         <Icon name="plus" />{t('generate')}
       </button>
     </div>
+  {:else if studying}
+    <TopologyStudy {job} />
   {:else if job.state !== 'succeeded' && tab !== 'cloth'}
     <div class="view status-view">
       {#if pending}

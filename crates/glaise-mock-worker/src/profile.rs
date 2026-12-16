@@ -8,7 +8,7 @@ use glaise_protocol::worker::{
 use serde_json::json;
 
 use crate::tasks::{
-    animation, assembly, cloth, head, image, project, redraw, repaint, review, rig, shape,
+    animation, assembly, cloth, head, image, project, redraw, repaint, review, rig, shape, topology,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -109,6 +109,12 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     image::MODEL,
                     head::bundle_schema(true),
                 ),
+                gpu_task(
+                    topology::IMAGE_TASK,
+                    "Draw over the renders of a head for its topology study",
+                    image::MODEL,
+                    topology::image_schema(),
+                ),
             ],
             image_models(),
         ),
@@ -151,6 +157,23 @@ pub fn manifest(kind: ProfileKind) -> WorkerManifest {
                     head::MODEL,
                     head::bundle_schema(false),
                 ),
+                gpu_task(
+                    topology::PREPARE_TASK,
+                    "Prepare the topology study of a head",
+                    topology::PREPARE_MODEL,
+                    topology::prepare_schema(),
+                ),
+                // The build reads drawings and makes quads: no model, no GPU.
+                TaskDescriptor {
+                    lane: Lane::Cpu,
+                    model: None,
+                    ..gpu_task(
+                        topology::BUILD_TASK,
+                        "Build the quad mesh of a head from its drawings",
+                        topology::PREPARE_MODEL,
+                        topology::build_schema(),
+                    )
+                },
             ],
             shape_models(),
         ),
@@ -777,8 +800,8 @@ mod tests {
     fn the_repaint_offers_its_painters_and_the_shape_tasks_their_engines() {
         let manifest = Profile::new(ProfileKind::Shape).manifest;
         for task in &manifest.tasks {
-            if matches!(task.model.as_deref(), Some(head::MODEL | project::MODEL)) {
-                continue; // one model, nothing to choose
+            if matches!(task.model.as_deref(), None | Some(head::MODEL | project::MODEL)) {
+                continue; // no model or one model, nothing to choose
             }
             let choices: &[_] = if task.name == repaint::TASK {
                 &[repaint::MODEL, repaint::MV_ADAPTER]

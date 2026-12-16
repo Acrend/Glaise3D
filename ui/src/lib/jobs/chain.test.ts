@@ -8,6 +8,7 @@ import {
   planSummary,
   rigStep,
   shapeStep,
+  topologySteps,
   usualClip
 } from './chain';
 import { DEFAULT_MODEL_OPTIONS } from './model-settings';
@@ -23,6 +24,12 @@ function tasksOf(steps: readonly { task: string; then?: unknown }[] | undefined)
   const [first] = steps ?? [];
   return first ? [first.task, ...tasksOf(first.then as never)] : [];
 }
+
+describe('the plan of a head topology study', () => {
+  it('counts the study where its build is, after the preparation', () => {
+    expect(planSummary(topologySteps())).toEqual([{ kind: 'study', count: 1 }]);
+  });
+});
 
 describe('the usual clips', () => {
   it('uses the trained captions in order, preserving tries and each loop choice', () => {
