@@ -142,7 +142,7 @@ test('guide pages render their tables and images', async ({ page }, testInfo) =>
   await screenshot(page, testInfo, '03-what-is-glaise3d');
 
   await page.goto('guide/roadmap/');
-  await expect(page.getByRole('cell', { name: '1.0.0' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '1.2.0' })).toBeVisible();
   await screenshot(page, testInfo, '04-roadmap');
 });
 
