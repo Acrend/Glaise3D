@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # ── uv: installs the engines (a static binary, MIT or Apache-2.0) ───────────
 # The version the images of the workers use.
-FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
 # ── The archive ─────────────────────────────────────────────────────────────
 FROM debian:13.8-slim AS package
