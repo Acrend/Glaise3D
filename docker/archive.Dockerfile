@@ -10,7 +10,7 @@
 # the release builds it on an x86_64 and on an aarch64 runner.
 
 # ── Interface: static files ─────────────────────────────────────────────────
-FROM node:26.14.0-trixie-slim AS ui
+FROM node:26.15.0-trixie-slim AS ui
 WORKDIR /src
 # The lock file covers every workspace, so npm needs each manifest even to install one of them.
 COPY package.json package-lock.json ./
@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # ── uv: installs the engines (a static binary, MIT or Apache-2.0) ───────────
 # The version the images of the workers use.
-FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 # ── The archive ─────────────────────────────────────────────────────────────
 FROM debian:13.8-slim AS package
