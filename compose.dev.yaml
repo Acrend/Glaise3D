@@ -26,7 +26,7 @@ services:
   # Node.js for the documentation site and for installing JavaScript dependencies.
   node:
     <<: *tool
-    image: node:26.14.0-trixie-slim
+    image: node:26.15.0-trixie-slim
     profiles: [tools]
 
   # Rust toolchain for the control plane: `task lint:rust`, `task test:rust`, `task cargo -- <args>`.
@@ -106,7 +106,7 @@ services:
   # under data/cache, never in the sources.
   python:
     <<: *tool
-    image: ghcr.io/astral-sh/uv:0.13.15-python3.15-trixie-slim
+    image: ghcr.io/astral-sh/uv:0.14.0-python3.15-trixie-slim
     profiles: [tools]
     environment:
       <<: *tool-env
@@ -118,7 +118,7 @@ services:
   # Documentation site with hot reload: `task docs:dev`.
   docs:
     <<: *tool
-    image: node:26.14.0-trixie-slim
+    image: node:26.15.0-trixie-slim
     profiles: [docs]
     ports:
       - "127.0.0.1:${DOCS_PORT:-7910}:4321"
@@ -127,14 +127,14 @@ services:
   # Browsers for the end-to-end tests. The image version must match @playwright/test in e2e/package.json.
   e2e:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [tools]
     ipc: host
 
   # The window of the desktop application, driven on a virtual screen: `task test:appimage`.
   e2e-window:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [tools]
     ipc: host
     # `xvfb-run` waits for a signal from the X server it starts, and the first process of a
@@ -169,7 +169,7 @@ services:
   # RUN. The image has no shell and reads its standard input by default, hence the entrypoint.
   hadolint:
     <<: *tool
-    image: hadolint/hadolint:v2.15.1
+    image: hadolint/hadolint:v2.16.1
     entrypoint: ["/bin/hadolint"]
     profiles: [tools]
 
@@ -198,7 +198,7 @@ services:
   # Interface with hot reload, talking to the running application: `task up`, then `task ui:dev`.
   ui:
     <<: *tool
-    image: node:26.14.0-trixie-slim
+    image: node:26.15.0-trixie-slim
     profiles: [app]
     networks: [app]
     ports:
@@ -211,7 +211,7 @@ services:
   # Browsers for the end-to-end tests of the application: `task test:app`.
   e2e-app:
     <<: *tool
-    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [app]
     ipc: host
     networks: [app]
