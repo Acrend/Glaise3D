@@ -7,7 +7,7 @@
 # Three stages, so that compilers and node_modules never reach the image that runs.
 
 # ── Interface: static files ─────────────────────────────────────────────────
-FROM node:26.14.0-trixie-slim AS ui
+FROM node:26.15.0-trixie-slim AS ui
 WORKDIR /src
 # The lock file covers every workspace, so npm needs each manifest even to install one of them.
 COPY package.json package-lock.json ./

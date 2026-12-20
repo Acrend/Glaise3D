@@ -7,7 +7,7 @@
 #
 # x86_64 only: the archive given must be the x86_64 one.
 
-FROM node:26.14.0-trixie-slim AS build
+FROM node:26.15.0-trixie-slim AS build
 # squashfs-tools: to make the AppImage again without the libraries nobody loads (see below).
 # No pinned apt versions: the mirrors drop a revision when the next one is out.
 # hadolint ignore=DL3008
